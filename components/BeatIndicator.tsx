@@ -918,7 +918,20 @@ export function BeatIndicator({
   }, [isPlaying, blockSelectStart, loopBlocks, onLoopBlocksChange]);
 
   const removeLoopBlock = useCallback((index: number) => {
-    const updated = loopBlocks.filter((_, i) => i !== index);
+    const updated = loopBlocks
+      .filter((_, i) => i !== index)
+      .map((block) => {
+        let newBlock = { ...block };
+        if (newBlock.jumpToBlock !== undefined && newBlock.jumpToBlock !== null) {
+          if (newBlock.jumpToBlock === index) {
+            newBlock.jumpToBlock = undefined;
+            newBlock.jumpCount = undefined;
+          } else if (newBlock.jumpToBlock > index) {
+            newBlock.jumpToBlock = newBlock.jumpToBlock - 1;
+          }
+        }
+        return newBlock;
+      });
     onLoopBlocksChange(updated);
     if (editingBlockIndex === index) setEditingBlockIndex(null);
     else if (editingBlockIndex !== null && editingBlockIndex > index) setEditingBlockIndex(editingBlockIndex - 1);
@@ -1546,18 +1559,22 @@ export function BeatIndicator({
           >
             <View style={[styles.barMeasureInner, { paddingTop: centerPad, paddingBottom: centerPad, gap: barGap }]}>
               {allBarRows}
-              {!isPlaying && jumpConnections.map((jc, jci) => {
+              {jumpConnections.map((jc, jci) => {
                 const fromY = centerPad + jc.fromBeat * rowH + BAR_HEIGHT / 2;
                 const toY = centerPad + jc.toBeat * rowH + BAR_HEIGHT / 2;
                 const topY = Math.min(fromY, toY);
                 const height = Math.abs(toY - fromY);
                 const goesDown = toY > fromY;
+                const isActiveJump = isPlaying && progressInfo && progressInfo.blockIndex === jc.fromIndex && (progressInfo.jumpTotal ?? 0) > 0;
+                const jumpProgressText = isActiveJump
+                  ? `${(progressInfo!.jumpCurrent ?? 0) + 1}/${progressInfo!.jumpTotal}`
+                  : `×${jc.jumpCount}`;
                 return (
                   <View key={`jump-${jci}`} pointerEvents="none" style={{
                     position: "absolute",
                     left: 0,
                     top: topY,
-                    width: 20,
+                    width: 22,
                     height: Math.max(height, 1),
                   }}>
                     <View style={{
@@ -1566,8 +1583,8 @@ export function BeatIndicator({
                       top: 0,
                       bottom: 0,
                       width: 2,
-                      backgroundColor: "#f0ad4e",
-                      opacity: 0.6,
+                      backgroundColor: isActiveJump ? "#f0ad4e" : "#f0ad4e",
+                      opacity: isActiveJump ? 1 : 0.6,
                       borderRadius: 1,
                     }} />
                     <View style={{
@@ -1591,7 +1608,7 @@ export function BeatIndicator({
                       borderRadius: 3,
                     }}>
                       <Text style={{ color: "#f0ad4e", fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>
-                        ×{jc.jumpCount}
+                        {jumpProgressText}
                       </Text>
                     </View>
                   </View>
