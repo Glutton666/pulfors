@@ -13,6 +13,7 @@ export interface ProgressInfo {
   blockRepeatTotal: number;
   jumpCurrent?: number;
   jumpTotal?: number;
+  jumpSourceBlockIndex?: number;
 }
 
 export const soundSets = {
@@ -55,6 +56,7 @@ interface ScheduledTick {
   blockRepeatTotal: number;
   jumpIteration: number;
   jumpTotal: number;
+  jumpSourceBlockIndex: number;
 }
 
 export class MetronomeEngine {
@@ -368,8 +370,10 @@ export class MetronomeEngine {
       .sort((a, b) => a.block.startBeat - b.block.startBeat);
     const sortedBlocks = filteredWithOrigIdx.map(e => e.block);
     const origToSorted = new Map<number, number>();
+    const sortedToOrig = new Map<number, number>();
     filteredWithOrigIdx.forEach((e, sortedIdx) => {
       origToSorted.set(e.origIdx, sortedIdx);
+      sortedToOrig.set(sortedIdx, e.origIdx);
     });
 
     const startBeatToBlocks = new Map<number, number[]>();
@@ -383,6 +387,7 @@ export class MetronomeEngine {
 
     let currentJumpIteration = 0;
     let currentJumpTotal = 0;
+    let currentJumpSourceBlockIndex = -1;
 
     const addBeatTicks = (beat: number, iteration: number, barRepIter: number, barRepTotal: number, blkIdx: number, blkRepTotal: number) => {
       const subPattern = this.getSubPattern(beat);
@@ -402,6 +407,7 @@ export class MetronomeEngine {
           blockRepeatTotal: blkRepTotal,
           jumpIteration: currentJumpIteration,
           jumpTotal: currentJumpTotal,
+          jumpSourceBlockIndex: currentJumpSourceBlockIndex,
         });
         time += subDur;
       }
@@ -512,14 +518,19 @@ export class MetronomeEngine {
         const jumpSortedIdx = origToSorted.get(block.jumpToBlock);
         if (jumpSortedIdx !== undefined) {
           const jumpCount = Math.max(1, block.jumpCount || 1);
+          const prevJumpTotal = currentJumpTotal;
+          const prevJumpIteration = currentJumpIteration;
+          const prevJumpSource = currentJumpSourceBlockIndex;
           currentJumpTotal = jumpCount;
+          currentJumpSourceBlockIndex = sortedToOrig.get(blockIdx) ?? blockIdx;
           for (let ji = 0; ji < jumpCount; ji++) {
             currentJumpIteration = ji;
             const jumpVisitedCopy = new Set(jumpVisited);
             processBlock(jumpSortedIdx, jumpVisitedCopy);
           }
-          currentJumpIteration = 0;
-          currentJumpTotal = 0;
+          currentJumpIteration = prevJumpIteration;
+          currentJumpTotal = prevJumpTotal;
+          currentJumpSourceBlockIndex = prevJumpSource;
         }
       }
     };
@@ -653,6 +664,7 @@ export class MetronomeEngine {
         blockRepeatTotal: tick.blockRepeatTotal,
         jumpCurrent: tick.jumpIteration,
         jumpTotal: tick.jumpTotal,
+        jumpSourceBlockIndex: tick.jumpSourceBlockIndex >= 0 ? tick.jumpSourceBlockIndex : undefined,
       });
     }
 

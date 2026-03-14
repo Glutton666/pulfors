@@ -293,7 +293,7 @@ interface BeatIndicatorProps {
   bpm?: number;
   barStartBeat?: number | null;
   onBarStartBeatSelect?: (beat: number | null) => void;
-  progressInfo?: { beat: number; barRepeatCurrent: number; barRepeatTotal: number; blockIndex: number; blockRepeatCurrent: number; blockRepeatTotal: number; jumpCurrent?: number; jumpTotal?: number } | null;
+  progressInfo?: { beat: number; barRepeatCurrent: number; barRepeatTotal: number; blockIndex: number; blockRepeatCurrent: number; blockRepeatTotal: number; jumpCurrent?: number; jumpTotal?: number; jumpSourceBlockIndex?: number } | null;
   measureCount?: number;
   onBarReset?: () => void;
 }
@@ -1146,8 +1146,8 @@ export function BeatIndicator({
                               {progressInfo.blockRepeatCurrent + 1}/{progressInfo.blockRepeatTotal}
                             </Text>
                           )}
-                          {isPlaying && progressInfo && progressInfo.blockIndex === bs.index && (progressInfo.jumpTotal ?? 0) > 1 && (
-                            <Text style={{ color: Colors.warning || "#f0ad4e", fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>
+                          {isPlaying && progressInfo && progressInfo.jumpSourceBlockIndex === bs.index && (progressInfo.jumpTotal ?? 0) > 1 && (
+                            <Text style={{ color: "#f0ad4e", fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>
                               J{(progressInfo.jumpCurrent ?? 0) + 1}/{progressInfo.jumpTotal}
                             </Text>
                           )}
@@ -1570,7 +1570,7 @@ export function BeatIndicator({
                     const topY = Math.min(fromY, toY);
                     const height = Math.abs(toY - fromY);
                     const goesDown = toY > fromY;
-                    const isActiveJump = isPrimaryCopy && isPlaying && progressInfo && progressInfo.blockIndex === jc.fromIndex && (progressInfo.jumpTotal ?? 0) > 0;
+                    const isActiveJump = isPrimaryCopy && isPlaying && progressInfo && progressInfo.jumpSourceBlockIndex === jc.fromIndex && (progressInfo.jumpTotal ?? 0) > 0;
                     const jumpProgressText = isActiveJump
                       ? `${(progressInfo!.jumpCurrent ?? 0) + 1}/${progressInfo!.jumpTotal}`
                       : `×${jc.jumpCount}`;
