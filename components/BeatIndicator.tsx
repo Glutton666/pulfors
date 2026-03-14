@@ -1559,61 +1559,68 @@ export function BeatIndicator({
           >
             <View style={[styles.barMeasureInner, { paddingTop: centerPad, paddingBottom: centerPad, gap: barGap }]}>
               {allBarRows}
-              {jumpConnections.map((jc, jci) => {
-                const fromY = centerPad + jc.fromBeat * rowH + BAR_HEIGHT / 2;
-                const toY = centerPad + jc.toBeat * rowH + BAR_HEIGHT / 2;
-                const topY = Math.min(fromY, toY);
-                const height = Math.abs(toY - fromY);
-                const goesDown = toY > fromY;
-                const isActiveJump = isPlaying && progressInfo && progressInfo.blockIndex === jc.fromIndex && (progressInfo.jumpTotal ?? 0) > 0;
-                const jumpProgressText = isActiveJump
-                  ? `${(progressInfo!.jumpCurrent ?? 0) + 1}/${progressInfo!.jumpTotal}`
-                  : `×${jc.jumpCount}`;
-                return (
-                  <View key={`jump-${jci}`} pointerEvents="none" style={{
-                    position: "absolute",
-                    left: 0,
-                    top: topY,
-                    width: 22,
-                    height: Math.max(height, 1),
-                  }}>
-                    <View style={{
-                      position: "absolute",
-                      left: 2,
-                      top: 0,
-                      bottom: 0,
-                      width: 2,
-                      backgroundColor: isActiveJump ? "#f0ad4e" : "#f0ad4e",
-                      opacity: isActiveJump ? 1 : 0.6,
-                      borderRadius: 1,
-                    }} />
-                    <View style={{
-                      position: "absolute",
-                      left: 0,
-                      top: goesDown ? undefined : 0,
-                      bottom: goesDown ? 0 : undefined,
-                      width: 8,
-                      height: 8,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}>
-                      <Ionicons name={goesDown ? "caret-down" : "caret-up"} size={8} color="#f0ad4e" />
-                    </View>
-                    <View style={{
-                      position: "absolute",
-                      left: 6,
-                      top: height / 2 - 7,
-                      backgroundColor: Colors.background,
-                      paddingHorizontal: 2,
-                      borderRadius: 3,
-                    }}>
-                      <Text style={{ color: "#f0ad4e", fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>
-                        {jumpProgressText}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })}
+              {(() => {
+                const copies = (isPlaying && barLoopMode !== "once") ? [0, 1, 2] : [0];
+                return copies.flatMap((copyIdx) => {
+                  const isPrimaryCopy = isPlaying ? (barLoopMode === "once" ? copyIdx === 0 : copyIdx === CENTER_COPY) : copyIdx === 0;
+                  return jumpConnections.map((jc, jci) => {
+                    const copyOffset = copyIdx * copyHeight;
+                    const fromY = centerPad + copyOffset + jc.fromBeat * rowH + BAR_HEIGHT / 2;
+                    const toY = centerPad + copyOffset + jc.toBeat * rowH + BAR_HEIGHT / 2;
+                    const topY = Math.min(fromY, toY);
+                    const height = Math.abs(toY - fromY);
+                    const goesDown = toY > fromY;
+                    const isActiveJump = isPrimaryCopy && isPlaying && progressInfo && progressInfo.blockIndex === jc.fromIndex && (progressInfo.jumpTotal ?? 0) > 0;
+                    const jumpProgressText = isActiveJump
+                      ? `${(progressInfo!.jumpCurrent ?? 0) + 1}/${progressInfo!.jumpTotal}`
+                      : `×${jc.jumpCount}`;
+                    return (
+                      <View key={`jump-${copyIdx}-${jci}`} pointerEvents="none" style={{
+                        position: "absolute",
+                        left: 0,
+                        top: topY,
+                        width: 22,
+                        height: Math.max(height, 1),
+                      }}>
+                        <View style={{
+                          position: "absolute",
+                          left: 2,
+                          top: 0,
+                          bottom: 0,
+                          width: 2,
+                          backgroundColor: "#f0ad4e",
+                          opacity: isActiveJump ? 1 : 0.6,
+                          borderRadius: 1,
+                        }} />
+                        <View style={{
+                          position: "absolute",
+                          left: 0,
+                          top: goesDown ? undefined : 0,
+                          bottom: goesDown ? 0 : undefined,
+                          width: 8,
+                          height: 8,
+                          alignItems: "center",
+                          justifyContent: "center",
+                        }}>
+                          <Ionicons name={goesDown ? "caret-down" : "caret-up"} size={8} color="#f0ad4e" />
+                        </View>
+                        <View style={{
+                          position: "absolute",
+                          left: 6,
+                          top: height / 2 - 7,
+                          backgroundColor: Colors.background,
+                          paddingHorizontal: 2,
+                          borderRadius: 3,
+                        }}>
+                          <Text style={{ color: "#f0ad4e", fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>
+                            {jumpProgressText}
+                          </Text>
+                        </View>
+                      </View>
+                    );
+                  });
+                });
+              })()}
             </View>
           </ScrollView>
           <LinearGradient
