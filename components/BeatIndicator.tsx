@@ -274,14 +274,6 @@ export interface BarRepeat {
   bpm?: number;
 }
 
-export interface BlockLayer {
-  id: string;
-  beats: number;
-  beatTypes: BeatType[];
-  subdivisions: Record<number, BeatType[]>;
-  bpm?: number;
-}
-
 export interface LoopBlock {
   startBeat: number;
   endBeat: number;
@@ -290,7 +282,7 @@ export interface LoopBlock {
   jumpToBlock?: number;
   jumpCount?: number;
   bpm?: number;
-  layers?: BlockLayer[];
+  layerOf?: number;
 }
 
 interface BeatIndicatorProps {
@@ -344,6 +336,176 @@ interface BeatIndicatorProps {
   beatDirection?: "cw" | "ccw";
   onEnterNoteMode?: () => void;
 }
+
+interface BlockPillProps {
+  origIndex: number;
+  block: LoopBlock;
+  isEditing: boolean;
+  isActive: boolean;
+  isPlaying: boolean;
+  isDragSource: boolean;
+  isDropTarget: boolean;
+  hasJump: boolean;
+  layerCount: number;
+  beatsPerMeasure: number;
+  progressInfo?: any;
+  accentColor: string;
+  textColor: string;
+  textTertiaryColor: string;
+  bgSecondary: string;
+  whiteColor: string;
+  onPress: () => void;
+  onDragStart: (origIndex: number) => void;
+  onDragMove: (origIndex: number, pageX: number, pageY: number) => void;
+  onDragEnd: (origIndex: number, pageX: number, pageY: number) => void;
+  onMeasure: (origIndex: number, layout: { x: number; y: number; w: number; h: number }) => void;
+  size?: "small" | "normal";
+}
+
+const BlockPill = React.memo(function BlockPill({
+  origIndex, block, isEditing, isActive, isPlaying, isDragSource, isDropTarget, hasJump,
+  layerCount, beatsPerMeasure, progressInfo, accentColor, textColor, textTertiaryColor,
+  bgSecondary, whiteColor, onPress, onDragStart, onDragMove, onDragEnd, onMeasure, size = "small",
+}: BlockPillProps) {
+  const pillRef = useRef<View>(null);
+  const isDraggingRef = useRef(false);
+  const isPlayingRef = useRef(isPlaying);
+  const origIndexRef = useRef(origIndex);
+  const onDragStartRef = useRef(onDragStart);
+  const onDragMoveRef = useRef(onDragMove);
+  const onDragEndRef = useRef(onDragEnd);
+
+  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  useEffect(() => { origIndexRef.current = origIndex; }, [origIndex]);
+  useEffect(() => { onDragStartRef.current = onDragStart; }, [onDragStart]);
+  useEffect(() => { onDragMoveRef.current = onDragMove; }, [onDragMove]);
+  useEffect(() => { onDragEndRef.current = onDragEnd; }, [onDragEnd]);
+
+  useEffect(() => {
+    if (!pillRef.current) return;
+    const measure = () => (pillRef.current as any)?.measureInWindow?.((x: number, y: number, w: number, h: number) => {
+      if (w > 0) onMeasure(origIndex, { x, y, w, h });
+    });
+    setTimeout(measure, 50);
+  }, [origIndex, block.startBeat, block.endBeat]);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gs) => {
+        if (isPlayingRef.current) return false;
+        return Math.abs(gs.dy) > 10;
+      },
+      onPanResponderGrant: () => { isDraggingRef.current = false; },
+      onPanResponderMove: (e, gs) => {
+        const idx = origIndexRef.current;
+        if (isDraggingRef.current) {
+          onDragMoveRef.current(idx, e.nativeEvent.pageX, e.nativeEvent.pageY);
+          return;
+        }
+        if (Math.abs(gs.dy) > 10) {
+          isDraggingRef.current = true;
+          onDragStartRef.current(idx);
+          onDragMoveRef.current(idx, e.nativeEvent.pageX, e.nativeEvent.pageY);
+        }
+      },
+      onPanResponderRelease: (e) => {
+        if (isDraggingRef.current) {
+          isDraggingRef.current = false;
+          onDragEndRef.current(origIndexRef.current, e.nativeEvent.pageX, e.nativeEvent.pageY);
+        }
+      },
+      onPanResponderTerminate: (e) => {
+        if (isDraggingRef.current) {
+          isDraggingRef.current = false;
+          onDragEndRef.current(origIndexRef.current, e.nativeEvent.pageX, e.nativeEvent.pageY);
+        }
+      },
+    })
+  ).current;
+
+  const webGestureRef = useRef({ isDown: false, startX: 0, startY: 0, isDragging: false });
+
+  useEffect(() => {
+    if (Platform.OS !== "web") return;
+    const node = pillRef.current as unknown as HTMLElement;
+    if (!node?.addEventListener) return;
+
+    const handleDown = (e: PointerEvent) => {
+      webGestureRef.current = { isDown: true, startX: e.clientX, startY: e.clientY, isDragging: false };
+    };
+    const handleMove = (e: PointerEvent) => {
+      const g = webGestureRef.current;
+      if (!g.isDown || isPlayingRef.current) return;
+      const idx = origIndexRef.current;
+      if (g.isDragging) {
+        onDragMoveRef.current(idx, e.clientX, e.clientY);
+        return;
+      }
+      const dy = e.clientY - g.startY;
+      if (Math.abs(dy) > 10) {
+        g.isDragging = true;
+        onDragStartRef.current(idx);
+        onDragMoveRef.current(idx, e.clientX, e.clientY);
+      }
+    };
+    const handleUp = (e: PointerEvent) => {
+      const g = webGestureRef.current;
+      if (g.isDragging) {
+        onDragEndRef.current(origIndexRef.current, e.clientX, e.clientY);
+      }
+      webGestureRef.current = { isDown: false, startX: 0, startY: 0, isDragging: false };
+    };
+
+    node.addEventListener("pointerdown", handleDown, true);
+    document.addEventListener("pointermove", handleMove);
+    document.addEventListener("pointerup", handleUp);
+    return () => {
+      node.removeEventListener("pointerdown", handleDown, true);
+      document.removeEventListener("pointermove", handleMove);
+      document.removeEventListener("pointerup", handleUp);
+    };
+  }, []);
+
+  const nativePan = Platform.OS !== "web" ? panResponder.panHandlers : {};
+  const isSmall = size === "small";
+  const px = isSmall ? 6 : 8;
+  const py = isSmall ? 2 : 4;
+  const br = isSmall ? 4 : 6;
+  const mw = isSmall ? 36 : 48;
+  const fs1 = isSmall ? 10 : 12;
+  const fs2 = isSmall ? 8 : 9;
+  const badgeSize = isSmall ? { top: -3, right: -3, r: 5, mw: 10, h: 10, px: 1, fs: 6 } : { top: -4, right: -4, r: 6, mw: 12, h: 12, px: 2, fs: 7 };
+
+  return (
+    <View ref={pillRef} {...nativePan}>
+      <Pressable
+        onPress={onPress}
+        style={{
+          paddingHorizontal: px, paddingVertical: py, borderRadius: br,
+          backgroundColor: isDropTarget ? accentColor + "50" : isActive ? accentColor + "30" : isEditing ? accentColor + "20" : bgSecondary,
+          borderWidth: isDropTarget ? 2 : isActive ? (isSmall ? 1 : 1.5) : isEditing ? 1 : 0,
+          borderColor: isDropTarget ? accentColor : isActive ? accentColor : isEditing ? accentColor + "60" : "transparent",
+          minWidth: mw, alignItems: "center",
+          opacity: isDragSource ? 0.3 : 1,
+        }}
+      >
+        <Text style={{ color: isActive ? accentColor : textColor, fontSize: fs1, fontFamily: "SpaceGrotesk_700Bold" }}>
+          {block.startBeat + 1}-{Math.min(block.endBeat + 1, beatsPerMeasure)}
+        </Text>
+        <Text style={{ color: isActive ? accentColor : textTertiaryColor, fontSize: fs2, fontFamily: "SpaceGrotesk_500Medium" }}>
+          ×{block.value}
+          {isActive && progressInfo?.blockRepeatTotal > 1 && ` ${progressInfo.blockRepeatCurrent + 1}/${progressInfo.blockRepeatTotal}`}
+        </Text>
+        {layerCount > 0 && (
+          <View style={{ position: "absolute" as any, top: badgeSize.top, right: badgeSize.right, backgroundColor: accentColor, borderRadius: badgeSize.r, minWidth: badgeSize.mw, height: badgeSize.h, alignItems: "center", justifyContent: "center", paddingHorizontal: badgeSize.px }}>
+            <Text style={{ color: whiteColor, fontSize: badgeSize.fs, fontFamily: "SpaceGrotesk_700Bold" }}>L{layerCount}</Text>
+          </View>
+        )}
+      </Pressable>
+    </View>
+  );
+});
 
 export function BeatIndicator({
   beatsPerMeasure,
@@ -902,7 +1064,76 @@ export function BeatIndicator({
 
   const [blockSelectStart, setBlockSelectStart] = useState<number | null>(null);
   const [editingBlockIndex, setEditingBlockIndex] = useState<number | null>(null);
-  const [editingLayerIndex, setEditingLayerIndex] = useState<number | null>(null);
+
+  const [pillDrag, setPillDrag] = useState<{ origIndex: number; x: number; y: number } | null>(null);
+  const [pillDropTarget, setPillDropTarget] = useState<number | null>(null);
+  const [pillChoiceModal, setPillChoiceModal] = useState<{ sourceIdx: number; targetIdx: number } | null>(null);
+  const pillLayoutsRef = useRef<Record<number, { x: number; y: number; w: number; h: number }>>({});
+
+  const findPillDropTarget = useCallback((pageX: number, pageY: number, sourceIdx: number): number | null => {
+    const layouts = pillLayoutsRef.current;
+    for (const key of Object.keys(layouts)) {
+      const idx = parseInt(key, 10);
+      if (idx === sourceIdx) continue;
+      const l = layouts[idx];
+      if (pageX >= l.x - 8 && pageX <= l.x + l.w + 8 && pageY >= l.y - 8 && pageY <= l.y + l.h + 8) {
+        return idx;
+      }
+    }
+    return null;
+  }, []);
+
+  const handlePillDragStart = useCallback((origIndex: number) => {
+    if (isPlaying) return;
+    if (Platform.OS !== "web") {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    }
+    setPillDrag({ origIndex, x: 0, y: 0 });
+  }, [isPlaying]);
+
+  const handlePillDragMove = useCallback((origIndex: number, pageX: number, pageY: number) => {
+    setPillDrag({ origIndex, x: pageX, y: pageY });
+    const target = findPillDropTarget(pageX, pageY, origIndex);
+    setPillDropTarget(target);
+  }, [findPillDropTarget]);
+
+  const handlePillDragEnd = useCallback((origIndex: number, pageX: number, pageY: number) => {
+    const target = findPillDropTarget(pageX, pageY, origIndex);
+    setPillDrag(null);
+    setPillDropTarget(null);
+    if (target !== null) {
+      if (Platform.OS !== "web") {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }
+      setPillChoiceModal({ sourceIdx: origIndex, targetIdx: target });
+    }
+  }, [findPillDropTarget]);
+
+  const handlePillChoiceJump = useCallback(() => {
+    if (!pillChoiceModal) return;
+    const { sourceIdx, targetIdx } = pillChoiceModal;
+    const updated = loopBlocks.map((b, i) => i === sourceIdx ? { ...b, jumpToBlock: targetIdx, jumpCount: b.jumpCount || 1 } : b);
+    onLoopBlocksChange(updated);
+    setPillChoiceModal(null);
+  }, [pillChoiceModal, loopBlocks, onLoopBlocksChange]);
+
+  const handlePillChoiceLayer = useCallback(() => {
+    if (!pillChoiceModal) return;
+    const { sourceIdx, targetIdx } = pillChoiceModal;
+    const targetBlock = loopBlocks[targetIdx];
+    if (targetBlock?.layerOf !== undefined) {
+      setPillChoiceModal(null);
+      return;
+    }
+    const sourceHasChildren = loopBlocks.some(b => b.layerOf === sourceIdx);
+    let updated = loopBlocks.map((b, i) => {
+      if (i === sourceIdx) return { ...b, layerOf: targetIdx, jumpToBlock: undefined, jumpCount: undefined };
+      if (sourceHasChildren && b.layerOf === sourceIdx) return { ...b, layerOf: targetIdx };
+      return b;
+    });
+    onLoopBlocksChange(updated);
+    setPillChoiceModal(null);
+  }, [pillChoiceModal, loopBlocks, onLoopBlocksChange]);
 
   const openRepeatModal = useCallback((beat: number) => {
     const existing = barRepeats[beat];
@@ -1010,6 +1241,13 @@ export function BeatIndicator({
             newBlock.jumpToBlock = newBlock.jumpToBlock - 1;
           }
         }
+        if (newBlock.layerOf !== undefined) {
+          if (newBlock.layerOf === index) {
+            newBlock.layerOf = undefined;
+          } else if (newBlock.layerOf > index) {
+            newBlock.layerOf = newBlock.layerOf - 1;
+          }
+        }
         return newBlock;
       });
     onLoopBlocksChange(updated);
@@ -1064,8 +1302,13 @@ export function BeatIndicator({
   const getLayerCountForBeat = (beat: number): number => {
     for (let i = 0; i < loopBlocks.length; i++) {
       const b = loopBlocks[i];
-      if (beat >= b.startBeat && beat <= Math.min(b.endBeat, beatsPerMeasure - 1) && b.layers && b.layers.length > 0) {
-        return b.layers.length;
+      if (b.layerOf !== undefined) continue;
+      if (beat >= b.startBeat && beat <= Math.min(b.endBeat, beatsPerMeasure - 1)) {
+        let count = 0;
+        for (let j = 0; j < loopBlocks.length; j++) {
+          if (loopBlocks[j].layerOf === i) count++;
+        }
+        return count;
       }
     }
     return 0;
@@ -1182,6 +1425,54 @@ export function BeatIndicator({
       })
       .filter(Boolean) as { fromIndex: number; toIndex: number; fromBeat: number; toBeat: number; jumpCount: number }[];
   }, [loopBlocks]);
+
+  const pillDragGhost = pillDrag && pillDrag.x > 0 ? (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: pillDrag.x - 24,
+        top: pillDrag.y - 16,
+        paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6,
+        backgroundColor: C.accent + "90",
+        alignItems: "center",
+        zIndex: 10000,
+      }}
+    >
+      <Text style={{ color: C.white, fontSize: 10, fontFamily: "SpaceGrotesk_700Bold" }}>
+        {loopBlocks[pillDrag.origIndex]?.startBeat !== undefined
+          ? `${loopBlocks[pillDrag.origIndex].startBeat + 1}-${Math.min(loopBlocks[pillDrag.origIndex].endBeat + 1, beatsPerMeasure)}`
+          : "?"}
+      </Text>
+    </View>
+  ) : null;
+
+  const pillChoiceModalElement = (
+    <Modal visible={!!pillChoiceModal} transparent animationType="fade" onRequestClose={() => setPillChoiceModal(null)}>
+      <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", alignItems: "center", justifyContent: "center" }} onPress={() => setPillChoiceModal(null)}>
+        <View style={{ backgroundColor: C.backgroundSecondary, borderRadius: 12, padding: 20, minWidth: 200, gap: 12, borderWidth: 1, borderColor: C.accent + "30" }}>
+          <Text style={{ color: C.text, fontSize: 14, fontFamily: "SpaceGrotesk_700Bold", textAlign: "center" }}>
+            {pillChoiceModal ? `${loopBlocks[pillChoiceModal.sourceIdx]?.startBeat !== undefined ? loopBlocks[pillChoiceModal.sourceIdx].startBeat + 1 : "?"} → ${loopBlocks[pillChoiceModal.targetIdx]?.startBeat !== undefined ? loopBlocks[pillChoiceModal.targetIdx].startBeat + 1 : "?"}` : ""}
+          </Text>
+          <Pressable
+            onPress={handlePillChoiceJump}
+            style={{ backgroundColor: "#f0ad4e" + "30", paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: "#f0ad4e", alignItems: "center" }}
+          >
+            <Text style={{ color: "#f0ad4e", fontSize: 13, fontFamily: "SpaceGrotesk_700Bold" }}>{t("blocks", "jump") || "점프 (Jump)"}</Text>
+          </Pressable>
+          <Pressable
+            onPress={handlePillChoiceLayer}
+            style={{ backgroundColor: C.accent + "30", paddingVertical: 10, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: C.accent, alignItems: "center" }}
+          >
+            <Text style={{ color: C.accent, fontSize: 13, fontFamily: "SpaceGrotesk_700Bold" }}>{t("blocks", "layer") || "레이어 (Layer)"}</Text>
+          </Pressable>
+          <Pressable onPress={() => setPillChoiceModal(null)} style={{ alignItems: "center", paddingTop: 4 }}>
+            <Text style={{ color: C.textTertiary, fontSize: 11, fontFamily: "SpaceGrotesk_500Medium" }}>{t("common", "cancel") || "취소"}</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    </Modal>
+  );
 
   if (barMode) {
     const isDropping = dropTargetBeat !== null;
@@ -1466,27 +1757,32 @@ export function BeatIndicator({
       onLoopBlocksChange(updated);
     };
 
-    const getLayersForBeat = (beat: number): { blockIndex: number; layers: BlockLayer[]; isLastBeat: boolean } | null => {
+    const getLayersForBeat = (beat: number): { blockIndex: number; stackedBlocks: { block: LoopBlock; origIndex: number }[] } | null => {
       for (let i = 0; i < loopBlocks.length; i++) {
         const b = loopBlocks[i];
-        if (beat >= b.startBeat && beat <= Math.min(b.endBeat, beatsPerMeasure - 1) && b.layers && b.layers.length > 0) {
-          return { blockIndex: i, layers: b.layers, isLastBeat: beat === Math.min(b.endBeat, beatsPerMeasure - 1) };
+        if (b.layerOf !== undefined) continue;
+        if (beat >= b.startBeat && beat <= Math.min(b.endBeat, beatsPerMeasure - 1)) {
+          const stacked: { block: LoopBlock; origIndex: number }[] = [];
+          for (let j = 0; j < loopBlocks.length; j++) {
+            if (loopBlocks[j].layerOf === i) stacked.push({ block: loopBlocks[j], origIndex: j });
+          }
+          if (stacked.length > 0) return { blockIndex: i, stackedBlocks: stacked };
         }
       }
       return null;
     };
 
-    const renderLayerRow = (beat: number, copyIndex: number, layer: BlockLayer, layerIdx: number, blockIndex: number) => {
+    const renderLayerRow = (beat: number, copyIndex: number, stackedBlock: LoopBlock, stackedOrigIdx: number, layerNum: number, parentBlockIndex: number) => {
       const isPrimary = isPlaying ? (barLoopMode === "once" ? copyIndex === 0 : copyIndex === CENTER_COPY) : copyIndex === 0;
-      const layerBeats = Math.max(1, layer.beats);
-      const layerKey = `${blockIndex}:${layerIdx + 1}`;
+      const layerBeats = Math.max(1, stackedBlock.endBeat - stackedBlock.startBeat + 1);
+      const layerKey = `${stackedOrigIdx}:${layerNum}`;
       const layerCurrentBeat = layerProgressMap[layerKey];
-      const isCurrentBeatRow = progressInfo && progressInfo.beat === beat && progressInfo.blockIndex === blockIndex;
+      const isCurrentBeatRow = progressInfo && progressInfo.beat === beat && progressInfo.blockIndex === parentBlockIndex;
       const isLayerActive = isPlaying && layerCurrentBeat !== undefined && isCurrentBeatRow;
 
       return (
         <View
-          key={`layer-${copyIndex}-${beat}-L${layerIdx}`}
+          key={`layer-${copyIndex}-${beat}-L${layerNum}`}
           style={{
             flexDirection: "row",
             alignItems: "stretch",
@@ -1499,31 +1795,19 @@ export function BeatIndicator({
         >
           <View style={{ width: S.ms(22, 0.4), alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 7, color: C.textTertiary, fontFamily: "SpaceGrotesk_500Medium", opacity: isPrimary ? 1 : 0 }}>
-              L{layerIdx + 1}
+              L{layerNum}
             </Text>
           </View>
           <View style={{ flex: 1, flexDirection: "row", borderBottomWidth: 1, borderBottomColor: C.overlay06 }}>
             {Array.from({ length: layerBeats }).map((_, ci) => {
-              const type = layer.beatTypes[ci] || "normal";
+              const type = beatTypes[stackedBlock.startBeat + ci] || "normal";
               const isActiveCell = isLayerActive && layerCurrentBeat === ci;
               const isLast = ci === layerBeats - 1;
               const isStrongType = type === "strong";
               const isAccentType = type === "accent";
               return (
-                <Pressable
+                <View
                   key={ci}
-                  onPress={() => {
-                    if (isPrimary && !isPlaying) {
-                      const newTypes = [...layer.beatTypes];
-                      while (newTypes.length < layerBeats) newTypes.push("normal");
-                      const cur = newTypes[ci] || "normal";
-                      const cycle: BeatType[] = ["strong", "accent", "normal", "mute"];
-                      newTypes[ci] = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
-                      const newLayers = [...(loopBlocks[blockIndex].layers || [])];
-                      newLayers[layerIdx] = { ...layer, beatTypes: newTypes };
-                      updateBlock(blockIndex, { layers: newLayers });
-                    }
-                  }}
                   style={[{ flex: 1, alignItems: "stretch", justifyContent: "center" as const }, !isLast && { borderRightWidth: 1, borderRightColor: C.overlay06 }]}
                 >
                   {isStrongType ? (
@@ -1553,7 +1837,7 @@ export function BeatIndicator({
                       opacity: isActiveCell ? 1 : 0.5,
                     }} />
                   )}
-                </Pressable>
+                </View>
               );
             })}
           </View>
@@ -1570,7 +1854,7 @@ export function BeatIndicator({
           rows.push(
             <View key={`grp-${copyIndex}-${beat}`} style={{ gap: 0 }}>
               {renderBarRow(beat, copyIndex)}
-              {layerInfo.layers.map((layer, li) => renderLayerRow(beat, copyIndex, layer, li, layerInfo.blockIndex))}
+              {layerInfo.stackedBlocks.map((sb, li) => renderLayerRow(beat, copyIndex, sb.block, sb.origIndex, li + 1, layerInfo.blockIndex))}
             </View>
           );
         } else {
@@ -1709,7 +1993,7 @@ export function BeatIndicator({
             {subdivisionBarElement && (
               <View style={{ width: "125%", paddingHorizontal: 8 }}>
                 {loopBlocks.length > 0 && (() => {
-                  const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).sort((a, b) => a.block.startBeat - b.block.startBeat);
+                  const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).filter(({ block }) => block.layerOf === undefined).sort((a, b) => a.block.startBeat - b.block.startBeat);
                   const editBlock = editingBlockIndex !== null ? loopBlocks[editingBlockIndex] : null;
                   const otherBlocks = editBlock ? loopBlocks.map((b, i) => ({ b, i })).filter(({ i }) => i !== editingBlockIndex) : [];
                   const editHasJump = editBlock ? editBlock.jumpToBlock !== undefined && editBlock.jumpToBlock !== null : false;
@@ -1724,29 +2008,18 @@ export function BeatIndicator({
                           const jumpTarget = hasJump ? loopBlocks[block.jumpToBlock!] : null;
                           return (
                             <View key={`flow-${origIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
-                              <Pressable
+                              <BlockPill
+                                origIndex={origIndex} block={block} isEditing={isEditing} isActive={!!isActive} isPlaying={isPlaying}
+                                isDragSource={!!pillDrag && pillDrag.origIndex === origIndex}
+                                isDropTarget={pillDropTarget === origIndex}
+                                hasJump={hasJump} layerCount={loopBlocks.filter(b => b.layerOf === origIndex).length}
+                                beatsPerMeasure={beatsPerMeasure} progressInfo={progressInfo}
+                                accentColor={C.accent} textColor={C.text} textTertiaryColor={C.textTertiary} bgSecondary={C.backgroundSecondary} whiteColor={C.white}
                                 onPress={() => { if (!isPlaying) setEditingBlockIndex(isEditing ? null : origIndex); }}
-                                style={{
-                                  paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
-                                  backgroundColor: isActive ? C.accent + "30" : isEditing ? C.accent + "20" : C.backgroundSecondary,
-                                  borderWidth: isActive ? 1 : isEditing ? 1 : 0,
-                                  borderColor: isActive ? C.accent : isEditing ? C.accent + "60" : "transparent",
-                                  minWidth: 36, alignItems: "center",
-                                }}
-                              >
-                                <Text style={{ color: isActive ? C.accent : C.text, fontSize: 10, fontFamily: "SpaceGrotesk_700Bold" }}>
-                                  {block.startBeat + 1}-{Math.min(block.endBeat + 1, beatsPerMeasure)}
-                                </Text>
-                                <Text style={{ color: isActive ? C.accent : C.textTertiary, fontSize: 8, fontFamily: "SpaceGrotesk_500Medium" }}>
-                                  ×{block.value}
-                                  {isActive && progressInfo!.blockRepeatTotal > 1 && ` ${progressInfo!.blockRepeatCurrent + 1}/${progressInfo!.blockRepeatTotal}`}
-                                </Text>
-                                {block.layers && block.layers.length > 0 && (
-                                  <View style={{ position: "absolute" as any, top: -3, right: -3, backgroundColor: C.accent, borderRadius: 5, minWidth: 10, height: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 1 }}>
-                                    <Text style={{ color: C.white, fontSize: 6, fontFamily: "SpaceGrotesk_700Bold" }}>L{block.layers.length}</Text>
-                                  </View>
-                                )}
-                              </Pressable>
+                                onDragStart={handlePillDragStart} onDragMove={handlePillDragMove} onDragEnd={handlePillDragEnd}
+                                onMeasure={(idx, layout) => { pillLayoutsRef.current[idx] = layout; }}
+                                size="small"
+                              />
                               {hasJump && jumpTarget && (() => {
                                 const targetSortedIdx = sorted.findIndex(s => s.origIndex === block.jumpToBlock);
                                 const goesBack = targetSortedIdx >= 0 && targetSortedIdx <= si;
@@ -1909,90 +2182,6 @@ export function BeatIndicator({
                           </Pressable>
                         </View>
                       )}
-                      {(() => {
-                        const layers = editBlock.layers || [];
-                        const selLi = editingLayerIndex !== null && editingLayerIndex < layers.length ? editingLayerIndex : null;
-                        const selLayer = selLi !== null ? layers[selLi] : null;
-                        return (
-                          <>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4, flexWrap: "wrap" }}>
-                              <Text style={{ color: C.textSecondary, fontSize: 9, fontFamily: "SpaceGrotesk_500Medium", width: 36 }}>Layers</Text>
-                              {layers.map((_, li) => (
-                                <Pressable key={li} onPress={() => setEditingLayerIndex(selLi === li ? null : li)}
-                                  style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: selLi === li ? C.accent + "30" : C.overlay08, borderWidth: 1, borderColor: selLi === li ? C.accent : C.overlay08 }}>
-                                  <Text style={{ color: selLi === li ? C.accent : C.text, fontSize: 8, fontFamily: "SpaceGrotesk_700Bold" }}>L{li + 1}</Text>
-                                </Pressable>
-                              ))}
-                              <Pressable onPress={() => {
-                                const newLayer: BlockLayer = { id: Date.now().toString() + Math.random().toString(36).substr(2, 9), beats: editBlock.endBeat - editBlock.startBeat + 1, beatTypes: Array.from({ length: editBlock.endBeat - editBlock.startBeat + 1 }, () => "normal" as BeatType), subdivisions: {} };
-                                const newLayers = [...layers, newLayer]; updateBlock(editingBlockIndex!, { layers: newLayers }); setEditingLayerIndex(newLayers.length - 1);
-                              }} style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: C.accent + "20", borderWidth: 1, borderColor: C.accent + "40" }}>
-                                <Text style={{ color: C.accent, fontSize: 8, fontFamily: "SpaceGrotesk_700Bold" }}>+ Add</Text>
-                              </Pressable>
-                            </View>
-                            {selLayer && selLi !== null && (
-                              <View style={{ marginTop: 3, paddingLeft: 4, borderLeftWidth: 2, borderLeftColor: C.accent + "40", gap: 3 }}>
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                                  <Text style={{ color: C.accent, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold" }}>L{selLi + 1}</Text>
-                                  <Pressable onPress={() => { if (selLayer.beats > 1) { const nl = [...layers]; const nb = selLayer.beats - 1; nl[selLi] = { ...selLayer, beats: nb, beatTypes: selLayer.beatTypes.slice(0, nb) }; updateBlock(editingBlockIndex!, { layers: nl }); } }}
-                                    style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: C.accent + "20", alignItems: "center", justifyContent: "center" }}><Ionicons name="remove" size={10} color={C.accent} /></Pressable>
-                                  <Text style={{ color: C.text, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold", minWidth: 20, textAlign: "center" }}>{selLayer.beats}b</Text>
-                                  <Pressable onPress={() => { const nl = [...layers]; const nb = selLayer.beats + 1; const nt = [...selLayer.beatTypes]; while (nt.length < nb) nt.push("normal"); nl[selLi] = { ...selLayer, beats: nb, beatTypes: nt }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                    style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: C.accent + "20", alignItems: "center", justifyContent: "center" }}><Ionicons name="add" size={10} color={C.accent} /></Pressable>
-                                  <Text style={{ color: C.textTertiary, fontSize: 8, fontFamily: "SpaceGrotesk_500Medium", marginLeft: 3 }}>BPM</Text>
-                                  {selLayer.bpm ? (
-                                    <TextInput style={{ color: C.accent, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold", minWidth: 32, textAlign: "center", paddingHorizontal: 3, paddingVertical: 1, borderRadius: 3, backgroundColor: C.accent + "20", borderWidth: 1, borderColor: C.accent + "50" }}
-                                      keyboardType="number-pad" defaultValue={String(selLayer.bpm)} key={`lbpm-l-${editingBlockIndex}-${selLi}-${selLayer.bpm}`}
-                                      onEndEditing={(e) => { const v = parseInt(e.nativeEvent.text, 10); const nl = [...layers]; if (!isNaN(v) && v >= 20 && v <= 300) nl[selLi] = { ...selLayer, bpm: v }; else nl[selLi] = { ...selLayer, bpm: undefined }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                      selectTextOnFocus />
-                                  ) : (
-                                    <Pressable onPress={() => { const nl = [...layers]; nl[selLi] = { ...selLayer, bpm: bpm || 120 }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                      style={{ paddingHorizontal: 3, paddingVertical: 1, borderRadius: 3, backgroundColor: "transparent", borderWidth: 1, borderColor: C.accent + "30" }}>
-                                      <Text style={{ color: C.textTertiary, fontSize: 8, fontFamily: "SpaceGrotesk_700Bold" }}>—</Text>
-                                    </Pressable>
-                                  )}
-                                  <Pressable onPress={() => { const nl = layers.filter((_, idx) => idx !== selLi); updateBlock(editingBlockIndex!, { layers: nl.length > 0 ? nl : undefined }); setEditingLayerIndex(null); }}
-                                    style={{ marginLeft: "auto" as any, width: 18, height: 18, borderRadius: 9, backgroundColor: "#ff4444" + "20", alignItems: "center", justifyContent: "center" }}><Ionicons name="trash" size={9} color="#ff4444" /></Pressable>
-                                </View>
-                                <View style={{ flexDirection: "row", gap: 2, flexWrap: "wrap" }}>
-                                  {Array.from({ length: selLayer.beats }).map((_, ci) => {
-                                    const t = selLayer.beatTypes[ci] || "normal";
-                                    const bgMap: Record<string, string> = { strong: C.white, accent: C.accent, normal: C.text, mute: "transparent" };
-                                    const borderMap: Record<string, string> = { strong: C.accent, accent: C.accent, normal: C.textTertiary, mute: C.textTertiary };
-                                    return (
-                                      <Pressable key={ci} onPress={() => {
-                                        const nt = [...selLayer.beatTypes]; while (nt.length < selLayer.beats) nt.push("normal");
-                                        const cycle: BeatType[] = ["strong", "accent", "normal", "mute"]; nt[ci] = cycle[(cycle.indexOf(nt[ci] || "normal") + 1) % cycle.length];
-                                        const nl = [...layers]; nl[selLi] = { ...selLayer, beatTypes: nt }; updateBlock(editingBlockIndex!, { layers: nl });
-                                      }} style={{ width: 14, height: 14, borderRadius: 2, backgroundColor: t === "mute" ? "transparent" : bgMap[t] + (t === "strong" ? "" : "80"), borderWidth: 1, borderColor: borderMap[t], borderStyle: t === "mute" ? ("dashed" as any) : "solid", alignItems: "center", justifyContent: "center" }}>
-                                        {t === "strong" && <Text style={{ fontSize: 5, color: C.accent, fontWeight: "bold" as const }}>S</Text>}
-                                      </Pressable>
-                                    );
-                                  })}
-                                </View>
-                                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                                  <Text style={{ color: C.textTertiary, fontSize: 8, fontFamily: "SpaceGrotesk_500Medium" }}>Subdiv</Text>
-                                  {[1, 2, 3, 4].map(sd => {
-                                    const curSubs = selLayer.subdivisions || {};
-                                    const hasCustom = Object.keys(curSubs).length > 0;
-                                    const firstSubLen = hasCustom ? (curSubs[0]?.length || 1) : 1;
-                                    const isActive = sd === firstSubLen;
-                                    return (
-                                      <Pressable key={sd} onPress={() => {
-                                        const nl = [...layers]; const newSubs: Record<number, BeatType[]> = {};
-                                        for (let b = 0; b < selLayer.beats; b++) { if (sd === 1) continue; const bt = selLayer.beatTypes[b] || "normal"; newSubs[b] = Array.from({ length: sd }, (_, si) => si === 0 ? bt : "normal"); }
-                                        nl[selLi] = { ...selLayer, subdivisions: newSubs }; updateBlock(editingBlockIndex!, { layers: nl });
-                                      }} style={{ paddingHorizontal: 4, paddingVertical: 1, borderRadius: 3, backgroundColor: isActive ? C.accent + "30" : C.overlay08, borderWidth: 1, borderColor: isActive ? C.accent : "transparent" }}>
-                                        <Text style={{ color: isActive ? C.accent : C.textSecondary, fontSize: 8, fontFamily: "SpaceGrotesk_700Bold" }}>{sd}</Text>
-                                      </Pressable>
-                                    );
-                                  })}
-                                </View>
-                              </View>
-                            )}
-                          </>
-                        );
-                      })()}
                     </View>
                   );
                 })()}
@@ -2000,7 +2189,7 @@ export function BeatIndicator({
               </View>
             )}
             {!subdivisionBarElement && loopBlocks.length > 0 && (() => {
-              const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).sort((a, b) => a.block.startBeat - b.block.startBeat);
+              const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).filter(({ block }) => block.layerOf === undefined).sort((a, b) => a.block.startBeat - b.block.startBeat);
               return (
                 <View style={{ flexGrow: 0 }}>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 42 }} contentContainerStyle={{ paddingHorizontal: 6, paddingVertical: 3, gap: 4, alignItems: "center" }}>
@@ -2011,29 +2200,18 @@ export function BeatIndicator({
                       const jumpTarget = hasJump ? loopBlocks[block.jumpToBlock!] : null;
                       return (
                         <View key={`flow-${origIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
-                          <Pressable
+                          <BlockPill
+                            origIndex={origIndex} block={block} isEditing={isEditing} isActive={!!isActive} isPlaying={isPlaying}
+                            isDragSource={!!pillDrag && pillDrag.origIndex === origIndex}
+                            isDropTarget={pillDropTarget === origIndex}
+                            hasJump={hasJump} layerCount={loopBlocks.filter(b => b.layerOf === origIndex).length}
+                            beatsPerMeasure={beatsPerMeasure} progressInfo={progressInfo}
+                            accentColor={C.accent} textColor={C.text} textTertiaryColor={C.textTertiary} bgSecondary={C.backgroundSecondary} whiteColor={C.white}
                             onPress={() => { if (!isPlaying) setEditingBlockIndex(isEditing ? null : origIndex); }}
-                            style={{
-                              paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
-                              backgroundColor: isActive ? C.accent + "30" : isEditing ? C.accent + "20" : C.backgroundSecondary,
-                              borderWidth: isActive ? 1 : isEditing ? 1 : 0,
-                              borderColor: isActive ? C.accent : isEditing ? C.accent + "60" : "transparent",
-                              minWidth: 36, alignItems: "center",
-                            }}
-                          >
-                            <Text style={{ color: isActive ? C.accent : C.text, fontSize: 10, fontFamily: "SpaceGrotesk_700Bold" }}>
-                              {block.startBeat + 1}-{Math.min(block.endBeat + 1, beatsPerMeasure)}
-                            </Text>
-                            <Text style={{ color: isActive ? C.accent : C.textTertiary, fontSize: 8, fontFamily: "SpaceGrotesk_500Medium" }}>
-                              ×{block.value}
-                              {isActive && progressInfo!.blockRepeatTotal > 1 && ` ${progressInfo!.blockRepeatCurrent + 1}/${progressInfo!.blockRepeatTotal}`}
-                            </Text>
-                            {block.layers && block.layers.length > 0 && (
-                              <View style={{ position: "absolute" as any, top: -3, right: -3, backgroundColor: C.accent, borderRadius: 5, minWidth: 10, height: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 1 }}>
-                                <Text style={{ color: C.white, fontSize: 6, fontFamily: "SpaceGrotesk_700Bold" }}>L{block.layers.length}</Text>
-                              </View>
-                            )}
-                          </Pressable>
+                            onDragStart={handlePillDragStart} onDragMove={handlePillDragMove} onDragEnd={handlePillDragEnd}
+                            onMeasure={(idx, layout) => { pillLayoutsRef.current[idx] = layout; }}
+                            size="small"
+                          />
                           {hasJump && jumpTarget && (() => {
                             const targetSortedIdx = sorted.findIndex(s => s.origIndex === block.jumpToBlock);
                             const goesBack = targetSortedIdx >= 0 && targetSortedIdx <= si;
@@ -2183,6 +2361,7 @@ export function BeatIndicator({
     }
 
     return (
+      <>
       <View style={styles.barModeContainer} testID="beat-indicator-bar-mode">
         <Animated.View
           pointerEvents="none"
@@ -2214,7 +2393,7 @@ export function BeatIndicator({
         </View>
 
         {loopBlocks.length > 0 && (() => {
-          const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).sort((a, b) => a.block.startBeat - b.block.startBeat);
+          const sorted = loopBlocks.map((b, i) => ({ block: b, origIndex: i })).filter(({ block }) => block.layerOf === undefined).sort((a, b) => a.block.startBeat - b.block.startBeat);
           const editBlock = editingBlockIndex !== null ? loopBlocks[editingBlockIndex] : null;
           const otherBlocks = editBlock ? loopBlocks.map((b, i) => ({ b, i })).filter(({ i }) => i !== editingBlockIndex) : [];
           const editHasJump = editBlock ? editBlock.jumpToBlock !== undefined && editBlock.jumpToBlock !== null : false;
@@ -2229,32 +2408,18 @@ export function BeatIndicator({
                   const jumpTarget = hasJump ? loopBlocks[block.jumpToBlock!] : null;
                   return (
                     <View key={`flow-${origIndex}`} style={{ flexDirection: "row", alignItems: "center" }}>
-                      <Pressable
+                      <BlockPill
+                        origIndex={origIndex} block={block} isEditing={isEditing} isActive={!!isActive} isPlaying={isPlaying}
+                        isDragSource={!!pillDrag && pillDrag.origIndex === origIndex}
+                        isDropTarget={pillDropTarget === origIndex}
+                        hasJump={hasJump} layerCount={loopBlocks.filter(b => b.layerOf === origIndex).length}
+                        beatsPerMeasure={beatsPerMeasure} progressInfo={progressInfo}
+                        accentColor={C.accent} textColor={C.text} textTertiaryColor={C.textTertiary} bgSecondary={C.backgroundSecondary} whiteColor={C.white}
                         onPress={() => { if (!isPlaying) setEditingBlockIndex(isEditing ? null : origIndex); }}
-                        style={{
-                          paddingHorizontal: 8,
-                          paddingVertical: 4,
-                          borderRadius: 6,
-                          backgroundColor: isActive ? C.accent + "30" : isEditing ? C.accent + "20" : C.backgroundSecondary,
-                          borderWidth: isActive ? 1.5 : isEditing ? 1 : 0,
-                          borderColor: isActive ? C.accent : isEditing ? C.accent + "60" : "transparent",
-                          minWidth: 48,
-                          alignItems: "center",
-                        }}
-                      >
-                        <Text style={{ color: isActive ? C.accent : C.text, fontSize: 12, fontFamily: "SpaceGrotesk_700Bold" }}>
-                          {block.startBeat + 1}-{Math.min(block.endBeat + 1, beatsPerMeasure)}
-                        </Text>
-                        <Text style={{ color: isActive ? C.accent : C.textTertiary, fontSize: 9, fontFamily: "SpaceGrotesk_500Medium" }}>
-                          ×{block.value}
-                          {isActive && progressInfo!.blockRepeatTotal > 1 && ` ${progressInfo!.blockRepeatCurrent + 1}/${progressInfo!.blockRepeatTotal}`}
-                        </Text>
-                        {block.layers && block.layers.length > 0 && (
-                          <View style={{ position: "absolute" as any, top: -4, right: -4, backgroundColor: C.accent, borderRadius: 6, minWidth: 12, height: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 }}>
-                            <Text style={{ color: C.white, fontSize: 7, fontFamily: "SpaceGrotesk_700Bold" }}>L{block.layers.length}</Text>
-                          </View>
-                        )}
-                      </Pressable>
+                        onDragStart={handlePillDragStart} onDragMove={handlePillDragMove} onDragEnd={handlePillDragEnd}
+                        onMeasure={(idx, layout) => { pillLayoutsRef.current[idx] = layout; }}
+                        size="normal"
+                      />
                       {hasJump && jumpTarget && (() => {
                         const targetSortedIdx = sorted.findIndex(s => s.origIndex === block.jumpToBlock);
                         const goesBack = targetSortedIdx >= 0 && targetSortedIdx <= si;
@@ -2482,121 +2647,6 @@ export function BeatIndicator({
                       </Pressable>
                     </View>
                   )}
-                  {(() => {
-                    const layers = editBlock.layers || [];
-                    const selLi = editingLayerIndex !== null && editingLayerIndex < layers.length ? editingLayerIndex : null;
-                    const selLayer = selLi !== null ? layers[selLi] : null;
-                    return (
-                      <>
-                        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
-                          <Text style={{ color: C.textSecondary, fontSize: 10, fontFamily: "SpaceGrotesk_500Medium", width: 48 }}>Layers</Text>
-                          {layers.map((_, li) => (
-                            <Pressable
-                              key={li}
-                              onPress={() => setEditingLayerIndex(selLi === li ? null : li)}
-                              style={{
-                                paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4,
-                                backgroundColor: selLi === li ? C.accent + "30" : C.overlay08,
-                                borderWidth: 1, borderColor: selLi === li ? C.accent : C.overlay08,
-                              }}
-                            >
-                              <Text style={{ color: selLi === li ? C.accent : C.text, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold" }}>L{li + 1}</Text>
-                            </Pressable>
-                          ))}
-                          <Pressable
-                            onPress={() => {
-                              const newLayer: BlockLayer = {
-                                id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-                                beats: editBlock.endBeat - editBlock.startBeat + 1,
-                                beatTypes: Array.from({ length: editBlock.endBeat - editBlock.startBeat + 1 }, () => "normal" as BeatType),
-                                subdivisions: {},
-                              };
-                              const newLayers = [...layers, newLayer];
-                              updateBlock(editingBlockIndex!, { layers: newLayers });
-                              setEditingLayerIndex(newLayers.length - 1);
-                            }}
-                            style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, backgroundColor: C.accent + "20", borderWidth: 1, borderColor: C.accent + "40" }}
-                          >
-                            <Text style={{ color: C.accent, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold" }}>+ Add</Text>
-                          </Pressable>
-                        </View>
-                        {selLayer && selLi !== null && (
-                          <View style={{ marginTop: 4, paddingLeft: 6, borderLeftWidth: 2, borderLeftColor: C.accent + "40", gap: 4 }}>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                              <Text style={{ color: C.accent, fontSize: 10, fontFamily: "SpaceGrotesk_700Bold" }}>L{selLi + 1}</Text>
-                              <Pressable
-                                onPress={() => { if (selLayer.beats > 1) { const nl = [...layers]; const nb = selLayer.beats - 1; nl[selLi] = { ...selLayer, beats: nb, beatTypes: selLayer.beatTypes.slice(0, nb) }; updateBlock(editingBlockIndex!, { layers: nl }); } }}
-                                style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.accent + "20", alignItems: "center", justifyContent: "center" }}
-                              ><Ionicons name="remove" size={11} color={C.accent} /></Pressable>
-                              <Text style={{ color: C.text, fontSize: 11, fontFamily: "SpaceGrotesk_700Bold", minWidth: 24, textAlign: "center" }}>{selLayer.beats}b</Text>
-                              <Pressable
-                                onPress={() => { const nl = [...layers]; const nb = selLayer.beats + 1; const nt = [...selLayer.beatTypes]; while (nt.length < nb) nt.push("normal"); nl[selLi] = { ...selLayer, beats: nb, beatTypes: nt }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: C.accent + "20", alignItems: "center", justifyContent: "center" }}
-                              ><Ionicons name="add" size={11} color={C.accent} /></Pressable>
-                              <Text style={{ color: C.textTertiary, fontSize: 9, fontFamily: "SpaceGrotesk_500Medium", marginLeft: 6 }}>BPM</Text>
-                              {selLayer.bpm ? (
-                                <TextInput
-                                  style={{ color: C.accent, fontSize: 10, fontFamily: "SpaceGrotesk_700Bold", minWidth: 38, textAlign: "center", paddingHorizontal: 4, paddingVertical: 2, borderRadius: 3, backgroundColor: C.accent + "20", borderWidth: 1, borderColor: C.accent + "50" }}
-                                  keyboardType="number-pad" defaultValue={String(selLayer.bpm)} key={`lbpm-p-${editingBlockIndex}-${selLi}-${selLayer.bpm}`}
-                                  onEndEditing={(e) => { const v = parseInt(e.nativeEvent.text, 10); const nl = [...layers]; if (!isNaN(v) && v >= 20 && v <= 300) nl[selLi] = { ...selLayer, bpm: v }; else nl[selLi] = { ...selLayer, bpm: undefined }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                  selectTextOnFocus
-                                />
-                              ) : (
-                                <Pressable onPress={() => { const nl = [...layers]; nl[selLi] = { ...selLayer, bpm: bpm || 120 }; updateBlock(editingBlockIndex!, { layers: nl }); }}
-                                  style={{ paddingHorizontal: 4, paddingVertical: 2, borderRadius: 3, backgroundColor: "transparent", borderWidth: 1, borderColor: C.accent + "30" }}>
-                                  <Text style={{ color: C.textTertiary, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold" }}>—</Text>
-                                </Pressable>
-                              )}
-                              <Pressable
-                                onPress={() => { const nl = layers.filter((_, idx) => idx !== selLi); updateBlock(editingBlockIndex!, { layers: nl.length > 0 ? nl : undefined }); setEditingLayerIndex(null); }}
-                                style={{ marginLeft: "auto" as any, width: 22, height: 22, borderRadius: 11, backgroundColor: "#ff4444" + "20", alignItems: "center", justifyContent: "center" }}
-                              ><Ionicons name="trash" size={10} color="#ff4444" /></Pressable>
-                            </View>
-                            <View style={{ flexDirection: "row", gap: 2, flexWrap: "wrap" }}>
-                              {Array.from({ length: selLayer.beats }).map((_, ci) => {
-                                const t = selLayer.beatTypes[ci] || "normal";
-                                const bgMap: Record<string, string> = { strong: C.white, accent: C.accent, normal: C.text, mute: "transparent" };
-                                const borderMap: Record<string, string> = { strong: C.accent, accent: C.accent, normal: C.textTertiary, mute: C.textTertiary };
-                                return (
-                                  <Pressable key={ci} onPress={() => {
-                                    const nt = [...selLayer.beatTypes]; while (nt.length < selLayer.beats) nt.push("normal");
-                                    const cycle: BeatType[] = ["strong", "accent", "normal", "mute"]; nt[ci] = cycle[(cycle.indexOf(nt[ci] || "normal") + 1) % cycle.length];
-                                    const nl = [...layers]; nl[selLi] = { ...selLayer, beatTypes: nt }; updateBlock(editingBlockIndex!, { layers: nl });
-                                  }} style={{ width: 16, height: 16, borderRadius: 3, backgroundColor: t === "mute" ? "transparent" : bgMap[t] + (t === "strong" ? "" : "80"), borderWidth: 1, borderColor: borderMap[t], borderStyle: t === "mute" ? ("dashed" as any) : "solid", alignItems: "center", justifyContent: "center" }}>
-                                    {t === "strong" && <Text style={{ fontSize: 6, color: C.accent, fontWeight: "bold" as const }}>S</Text>}
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                              <Text style={{ color: C.textTertiary, fontSize: 9, fontFamily: "SpaceGrotesk_500Medium" }}>Subdiv</Text>
-                              {[1, 2, 3, 4].map(sd => {
-                                const curSubs = selLayer.subdivisions || {};
-                                const hasCustom = Object.keys(curSubs).length > 0;
-                                const firstSubLen = hasCustom ? (curSubs[0]?.length || 1) : 1;
-                                const isActive = sd === firstSubLen;
-                                return (
-                                  <Pressable key={sd} onPress={() => {
-                                    const nl = [...layers];
-                                    const newSubs: Record<number, BeatType[]> = {};
-                                    for (let b = 0; b < selLayer.beats; b++) {
-                                      if (sd === 1) continue;
-                                      const bt = selLayer.beatTypes[b] || "normal";
-                                      newSubs[b] = Array.from({ length: sd }, (_, si) => si === 0 ? bt : "normal");
-                                    }
-                                    nl[selLi] = { ...selLayer, subdivisions: newSubs };
-                                    updateBlock(editingBlockIndex!, { layers: nl });
-                                  }} style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, backgroundColor: isActive ? C.accent + "30" : C.overlay08, borderWidth: 1, borderColor: isActive ? C.accent : "transparent" }}>
-                                    <Text style={{ color: isActive ? C.accent : C.textSecondary, fontSize: 9, fontFamily: "SpaceGrotesk_700Bold" }}>{sd}</Text>
-                                  </Pressable>
-                                );
-                              })}
-                            </View>
-                          </View>
-                        )}
-                      </>
-                    );
-                  })()}
                 </View>
               )}
             </View>
@@ -3089,6 +3139,9 @@ export function BeatIndicator({
         </Modal>
 
       </View>
+      {pillDragGhost}
+      {pillChoiceModalElement}
+      </>
     );
   }
 
@@ -3209,37 +3262,47 @@ export function BeatIndicator({
 
   if (isLandscape) {
     return (
-      <View style={[styles.touchArea, { flexDirection: "row" as const, gap: 12 }]} testID="beat-indicator-swipe" {...nativePanHandlers}>
-        {dialContent}
-        <View style={{ flexDirection: "column" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8 }}>
-          <Pressable
-            onPress={() => onBarModeChange(true)}
-            style={styles.landscapeModeBtn}
-            testID="open-bar-mode"
-            hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
-            accessibilityRole="button"
-            accessibilityLabel="Open bar mode"
-          >
-            <Ionicons name="reorder-three" size={S.ms(16, 0.4)} color={C.textTertiary} />
-          </Pressable>
-          {onEnterNoteMode && (
+      <>
+        <View style={[styles.touchArea, { flexDirection: "row" as const, gap: 12 }]} testID="beat-indicator-swipe" {...nativePanHandlers}>
+          {dialContent}
+          <View style={{ flexDirection: "column" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: 8 }}>
             <Pressable
-              onPress={onEnterNoteMode}
+              onPress={() => onBarModeChange(true)}
               style={styles.landscapeModeBtn}
-              testID="open-note-mode"
+              testID="open-bar-mode"
               hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Open note mode"
+              accessibilityLabel="Open bar mode"
             >
-              <Ionicons name="musical-notes-outline" size={S.ms(14, 0.4)} color={C.textTertiary} />
+              <Ionicons name="reorder-three" size={S.ms(16, 0.4)} color={C.textTertiary} />
             </Pressable>
-          )}
+            {onEnterNoteMode && (
+              <Pressable
+                onPress={onEnterNoteMode}
+                style={styles.landscapeModeBtn}
+                testID="open-note-mode"
+                hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel="Open note mode"
+              >
+                <Ionicons name="musical-notes-outline" size={S.ms(14, 0.4)} color={C.textTertiary} />
+              </Pressable>
+            )}
+          </View>
         </View>
-      </View>
+        {pillDragGhost}
+        {pillChoiceModalElement}
+      </>
     );
   }
 
-  return dialContent;
+  return (
+    <>
+      {dialContent}
+      {pillDragGhost}
+      {pillChoiceModalElement}
+    </>
+  );
 }
 
 const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
