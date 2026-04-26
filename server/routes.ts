@@ -83,6 +83,7 @@ const MAX_ANALYSIS_SECONDS = 3;
 const FFMPEG_SAMPLE_RATE = 48000;
 const MAX_PCM_BYTES = MAX_ANALYSIS_SECONDS * FFMPEG_SAMPLE_RATE * 2;
 const MAX_AUDIO_SAMPLES = MAX_ANALYSIS_SECONDS * FFMPEG_SAMPLE_RATE;
+const MAX_ANALYSIS_WINDOWS = 5;
 
 let activeFfmpegCount = 0;
 const MAX_CONCURRENT_FFMPEG = 2;
@@ -169,10 +170,13 @@ function analyzeWavDirect(audioBuffer: Buffer): { frequency: number | null; note
   if (samples.length < WINDOW_SIZE) return { frequency: null, note: null };
   const readings: number[] = [];
   const step = Math.floor(WINDOW_SIZE / 2);
+  let windowCount = 0;
   for (let offset = 0; offset + WINDOW_SIZE <= samples.length; offset += step) {
+    if (windowCount >= MAX_ANALYSIS_WINDOWS) break;
     const win = samples.slice(offset, offset + WINDOW_SIZE);
     const freq = autoCorrelate(win, rate, MIC_GATE);
     if (freq > 20 && freq <= 20000) readings.push(freq);
+    windowCount++;
   }
   const dominant = pickDominantFreq(readings);
   if (!dominant) return { frequency: null, note: null };
@@ -236,12 +240,15 @@ async function analyzeAudioHandler(req: Request, res: Response) {
 
     const readings: number[] = [];
     const step = Math.floor(WINDOW_SIZE / 2);
+    let windowCount = 0;
     for (let offset = 0; offset + WINDOW_SIZE <= numSamples; offset += step) {
+      if (windowCount >= MAX_ANALYSIS_WINDOWS) break;
       const win = samples.slice(offset, offset + WINDOW_SIZE);
       const freq = autoCorrelate(win, SAMPLE_RATE, MIC_GATE);
       if (freq > 20 && freq <= 20000) {
         readings.push(freq);
       }
+      windowCount++;
     }
 
     const dominant = pickDominantFreq(readings);
@@ -256,7 +263,8 @@ async function analyzeAudioHandler(req: Request, res: Response) {
     return res.json({ frequency: null, note: null });
   } catch (e: any) {
     console.error("[analyze-audio] Error:", e.message);
-    return res.status(500).json({ error: e.message });
+    const status = typeof e.message === "string" && e.message.startsWith("Server busy") ? 503 : 500;
+    return res.status(status).json({ error: e.message });
   } finally {
     if (tmpDir) {
       try {
