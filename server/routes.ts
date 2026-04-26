@@ -128,7 +128,11 @@ function decodeWavBuffer(buf: Buffer): { samples: Float32Array; rate: number } |
       if (tag === "data") {
         offset += 8;
         const bytesPerSample = bitsPerSample / 8;
-        const numSamples = Math.floor(chunkSize / (bytesPerSample * numChannels));
+        const availableBytes = buf.length - offset;
+        const samplesFromHeader = Math.floor(chunkSize / (bytesPerSample * numChannels));
+        const samplesFromBuffer = Math.floor(availableBytes / (bytesPerSample * numChannels));
+        const numSamples = Math.min(samplesFromHeader, samplesFromBuffer, MAX_AUDIO_SAMPLES);
+        if (numSamples <= 0) return null;
         const samples = new Float32Array(numSamples);
         for (let i = 0; i < numSamples; i++) {
           const off = offset + i * bytesPerSample * numChannels;
