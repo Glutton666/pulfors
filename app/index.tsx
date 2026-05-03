@@ -4114,11 +4114,11 @@ export default function MetronomeScreen() {
         onClose={() => setShowMoreMenu(false)}
         onScheduledStart={() => {
           setShowMoreMenu(false);
-          setShowScheduledStart(true);
+          setTimeout(() => setShowScheduledStart(true), 50);
         }}
         onFadeOut={() => {
           setShowMoreMenu(false);
-          setShowFadeOut(true);
+          setTimeout(() => setShowFadeOut(true), 50);
         }}
         onDrumKit={() => {
           setShowMoreMenu(false);
@@ -4129,7 +4129,7 @@ export default function MetronomeScreen() {
           resetPlaybackVisuals();
           setIsPreparing(false);
           setIsPlaying(false);
-          setShowDrumKit(true);
+          setTimeout(() => setShowDrumKit(true), 50);
         }}
         onTempoQuiz={() => {
           setShowMoreMenu(false);
@@ -4159,7 +4159,7 @@ export default function MetronomeScreen() {
           }
           setTempoQuizMeasureProgress(0);
           setTempoQuizPhase("ready");
-          setShowTempoQuiz(true);
+          setTimeout(() => setShowTempoQuiz(true), 50);
         }}
       />
 
