@@ -595,9 +595,11 @@ interface SignalGeneratorModalProps {
   /**
    * 앱 레벨에서 TuningGuideModal을 렌더링하도록 위임. 두 모달이 동시에
    * 활성화되어 입력이 한쪽에 묶이는 'ghost' 상태를 막기 위해 SignalGenerator
-   * 내부에서는 더 이상 TuningGuideModal을 중첩 렌더링하지 않는다.
+   * 내부에서는 TuningGuideModal을 중첩 렌더링하지 않는다. 이 prop은 필수이며,
+   * 누락 시 튜닝 가이드 트리거가 무동작이 되는 것을 막기 위해 타입 레벨에서
+   * 강제한다.
    */
-  onOpenTuningGuide?: (currentFreq: number, onSelectFreq: (freq: number) => void) => void;
+  onOpenTuningGuide: (currentFreq: number, onSelectFreq: (freq: number) => void) => void;
 }
 
 export function SignalGeneratorModal({ visible, onClose, onAndroidMicToggle, androidMicFrequency, androidMicNote, onOpenTuningGuide }: SignalGeneratorModalProps) {
@@ -1501,7 +1503,7 @@ export function SignalGeneratorModal({ visible, onClose, onAndroidMicToggle, and
               onPress={() => {
                 hapticFeedback();
                 const capturedFreq = frequency;
-                onOpenTuningGuide?.(capturedFreq, (selectedFreq) => {
+                onOpenTuningGuide(capturedFreq, (selectedFreq) => {
                   if (preGuideFreqRef.current === null) preGuideFreqRef.current = capturedFreq;
                   setFrequency(selectedFreq);
                 });
@@ -1597,7 +1599,7 @@ export function SignalGeneratorModal({ visible, onClose, onAndroidMicToggle, and
               onPress={() => {
                 hapticFeedback();
                 const capturedFreq = frequency;
-                onOpenTuningGuide?.(capturedFreq, (selectedFreq) => {
+                onOpenTuningGuide(capturedFreq, (selectedFreq) => {
                   if (preGuideFreqRef.current === null) preGuideFreqRef.current = capturedFreq;
                   setFrequency(selectedFreq);
                 });

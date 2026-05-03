@@ -301,6 +301,44 @@ export default function MetronomeScreen() {
     teardownTempoQuizRef.current();
     setShowTempoQuiz(false);
   }, []);
+
+  /**
+   * 단일 활성 모달 보장: 새 모달을 열기 전에 알려진 모든 모달을 닫는다.
+   * TuningGuide ↔ SignalGenerator는 의도적으로 형제로 겹쳐 사용하므로
+   * `keep` 옵션으로 예외를 둘 수 있다.
+   */
+  const closeAllModals = useCallback((keep?: { signalGen?: boolean; tuningGuide?: boolean }) => {
+    setShowSettings(false);
+    setShowMenu(false);
+    if (!keep?.signalGen) {
+      setShowSignalGen(false);
+    }
+    if (!keep?.tuningGuide) {
+      tuningGuideOnSelectRef.current = null;
+      setShowTuningGuide(false);
+    }
+    setShowPracticeBook(false);
+    setShowWorkUp(false);
+    setShowOnboarding(false);
+    setShowReboot(false);
+    setShowMoreMenu(false);
+    setShowDrumKit(false);
+    setShowScheduledStart(false);
+    setShowFadeOut(false);
+    setShowTempoQuiz(false);
+    setLandscapeImageModalVisible(false);
+    setRecorderTarget(null);
+  }, []);
+
+  /**
+   * 모달 진입을 단일 게이트로 강제하는 공용 헬퍼. 다른 모달을 먼저 닫은 뒤
+   * 짧은 지연(50ms)을 두고 새 모달을 연다 — RN 네이티브 Modal의 fade 전환
+   * 동안 두 모달이 겹쳐 입력이 'ghost' 상태가 되는 것을 방지한다.
+   */
+  const openExclusive = useCallback((open: () => void, opts?: { keep?: { signalGen?: boolean; tuningGuide?: boolean }; delay?: number }) => {
+    closeAllModals(opts?.keep);
+    setTimeout(open, opts?.delay ?? 50);
+  }, [closeAllModals]);
   const fadeOutStatusText = useMemo(() => {
     const sess = fadeOutSessionRef.current;
     if (!sess || !fadeOutPhase) return null;
@@ -4039,10 +4077,7 @@ export default function MetronomeScreen() {
             <View style={[styles.menuDropdown, { backgroundColor: C.surface, borderColor: C.border }, isLandscape ? { left: S.ms(20, 0.3), right: "auto" as any, top: (insets.top || webTopInset) + S.ms(40, 0.3) } : { top: (insets.top || webTopInset) + 52 }]}>
               <Pressable
                 style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-                onPress={() => {
-                  setShowMenu(false);
-                  setTimeout(() => setShowSettings(true), 50);
-                }}
+                onPress={() => openExclusive(() => setShowSettings(true))}
                 accessibilityRole="menuitem"
                 accessibilityLabel={t("a11y", "menuSettings")}
               >
@@ -4053,9 +4088,8 @@ export default function MetronomeScreen() {
               <Pressable
                 style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
                 onPress={() => {
-                  setShowMenu(false);
                   if (loggingEnabled) featureStartRef.current = { name: "signal_generator", start: Date.now() };
-                  setTimeout(() => setShowSignalGen(true), 50);
+                  openExclusive(() => setShowSignalGen(true));
                 }}
                 accessibilityRole="menuitem"
                 accessibilityLabel={t("a11y", "menuSignalGenerator")}
@@ -4066,10 +4100,7 @@ export default function MetronomeScreen() {
               <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
               <Pressable
                 style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-                onPress={() => {
-                  setShowMenu(false);
-                  setTimeout(() => setShowWorkUp(true), 50);
-                }}
+                onPress={() => openExclusive(() => setShowWorkUp(true))}
                 accessibilityRole="menuitem"
                 accessibilityLabel={t("a11y", "menuWorkUp")}
               >
@@ -4080,9 +4111,8 @@ export default function MetronomeScreen() {
               <Pressable
                 style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
                 onPress={() => {
-                  setShowMenu(false);
                   if (loggingEnabled) featureStartRef.current = { name: "practice_note", start: Date.now() };
-                  setTimeout(() => setShowPracticeBook(true), 50);
+                  openExclusive(() => setShowPracticeBook(true));
                 }}
                 accessibilityRole="menuitem"
                 accessibilityLabel={t("a11y", "menuPracticeBook")}
@@ -4093,10 +4123,7 @@ export default function MetronomeScreen() {
               <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
               <Pressable
                 style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-                onPress={() => {
-                  setShowMenu(false);
-                  setTimeout(() => setShowMoreMenu(true), 50);
-                }}
+                onPress={() => openExclusive(() => setShowMoreMenu(true))}
                 accessibilityRole="menuitem"
                 accessibilityLabel={t("main", "menuMore")}
                 testID="menu-more"
@@ -4112,16 +4139,9 @@ export default function MetronomeScreen() {
       <MoreMenuModal
         visible={showMoreMenu}
         onClose={() => setShowMoreMenu(false)}
-        onScheduledStart={() => {
-          setShowMoreMenu(false);
-          setTimeout(() => setShowScheduledStart(true), 50);
-        }}
-        onFadeOut={() => {
-          setShowMoreMenu(false);
-          setTimeout(() => setShowFadeOut(true), 50);
-        }}
+        onScheduledStart={() => openExclusive(() => setShowScheduledStart(true))}
+        onFadeOut={() => openExclusive(() => setShowFadeOut(true))}
         onDrumKit={() => {
-          setShowMoreMenu(false);
           const engine = engineRef.current;
           if (engine?.getIsRunning()) engine.stop();
           stopRenderedAudio();
@@ -4129,10 +4149,9 @@ export default function MetronomeScreen() {
           resetPlaybackVisuals();
           setIsPreparing(false);
           setIsPlaying(false);
-          setTimeout(() => setShowDrumKit(true), 50);
+          openExclusive(() => setShowDrumKit(true));
         }}
         onTempoQuiz={() => {
-          setShowMoreMenu(false);
           const engine = engineRef.current;
           if (engine?.getIsRunning()) engine.stop();
           stopRenderedAudio();
@@ -4159,7 +4178,7 @@ export default function MetronomeScreen() {
           }
           setTempoQuizMeasureProgress(0);
           setTempoQuizPhase("ready");
-          setTimeout(() => setShowTempoQuiz(true), 50);
+          openExclusive(() => setShowTempoQuiz(true));
         }}
       />
 
@@ -4493,10 +4512,7 @@ export default function MetronomeScreen() {
           scheduleReRender();
         }}
         onEnterNoteMode={handleEnterNoteMode}
-        onShowOnboarding={() => {
-          setShowSettings(false);
-          setShowOnboarding(true);
-        }}
+        onShowOnboarding={() => openExclusive(() => setShowOnboarding(true))}
       />
       )}
 
