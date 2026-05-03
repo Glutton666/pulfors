@@ -228,6 +228,39 @@ test("saveNoteSamples: in-flight write 실패 + 동시 호출 모두 settle (han
   }
 });
 
+test("saveNoteSamples: 늦게 실패하는 in-flight write 도중 도착한 호출도 모두 settle (race regression)", async () => {
+  const original = AsyncStorage.setItem;
+  let callCount = 0;
+  AsyncStorage.setItem = async (k: string, v: string) => {
+    if (k !== "@note_samples") return original(k, v);
+    callCount++;
+    if (callCount === 1) {
+      // 첫 write는 200ms 후 실패 → 그동안 B의 디바운스 타이머가 writing=true
+      // 시점에서 소진되도록 만든다.
+      await new Promise((r) => setTimeout(r, 200));
+      throw new Error("disk full");
+    }
+    return original(k, v);
+  };
+  try {
+    const p1 = saveNoteSamples({ "0-0": "a" });
+    // ~60ms 시점에 B 호출: 첫 write가 이미 in-flight, B의 50ms debounce
+    // 타이머는 ~110ms에 fire → flushNow는 writing=true라 early return → B의
+    // pending 값이 디바운스 큐에 묶임. 첫 write 실패 후 자동 후속 cycle이
+    // 돌아야 hang 없이 settle된다.
+    await new Promise((r) => setTimeout(r, 60));
+    const p2 = saveNoteSamples({ "0-0": "b" });
+    // 모두 hang 없이 settle 되어야 함 (saveNoteSamples는 에러 삼킴).
+    const settled = await Promise.allSettled([p1, p2]);
+    assert.equal(settled.length, 2);
+    for (const s of settled) assert.equal(s.status, "fulfilled");
+    const loaded = await loadNoteSamples();
+    assert.deepEqual(loaded, { "0-0": "b" });
+  } finally {
+    AsyncStorage.setItem = original;
+  }
+});
+
 test("saveNoteSamples: 서로 다른 호출자 모두 resolve된다", async () => {
   let resolved = 0;
   const promises = Array.from({ length: 30 }, (_, i) =>
