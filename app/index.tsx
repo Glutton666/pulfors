@@ -305,6 +305,10 @@ export default function MetronomeScreen() {
     teardownTempoQuizRef.current();
     setShowTempoQuiz(false);
   }, []);
+  // closeAllModals 내에서 TempoQuiz가 실제로 활성화되어 있을 때만 teardown을
+  // 실행하기 위한 ref. setState 클로저 대신 ref로 최신 값을 읽는다.
+  const showTempoQuizRef = useRef(false);
+  useEffect(() => { showTempoQuizRef.current = showTempoQuiz; }, [showTempoQuiz]);
 
   /**
    * 단일 활성 모달 보장: 새 모달을 열기 전에 알려진 모든 모달을 닫는다.
@@ -328,8 +332,12 @@ export default function MetronomeScreen() {
     setShowDrumKit(false);
     setShowScheduledStart(false);
     setShowFadeOut(false);
-    // TempoQuiz는 teardown 콜백이 있어 정규 close 함수를 통해 닫는다.
-    closeTempoQuiz();
+    // TempoQuiz는 teardown 부수효과(엔진 정지/시각 리셋)가 있으므로
+    // 실제로 활성화된 경우에만 정규 close 함수를 호출한다. 그렇지 않으면
+    // openExclusive가 메트로놈 재생을 의도치 않게 중단시킨다.
+    if (showTempoQuizRef.current) {
+      closeTempoQuiz();
+    }
     setLandscapeImageModalVisible(false);
     setRecorderTarget(null);
   }, [closeTempoQuiz]);
