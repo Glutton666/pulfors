@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState, useCallback } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import {
@@ -20,6 +20,7 @@ import { VoiceAssistantProvider } from "@/contexts/VoiceAssistantContext";
 import { initErrorTracking } from "@/lib/error-tracking";
 import { StorageErrorAlert } from "@/components/StorageErrorAlert";
 import { rollbackPendingRestoreIfAny } from "@/lib/backup/full";
+import { notifyInterruptionBegin, notifyInterruptionEnd } from "@/lib/audio-session";
 
 import {
   useFonts,
@@ -87,6 +88,27 @@ export default function RootLayout() {
     rollbackPendingRestoreIfAny().catch((e) => {
       logger.warn("Pending restore rollback failed:", e);
     });
+  }, []);
+
+  // 외부 OS 오디오 인터럽션(전화 수신, Siri, 알람, 다른 앱의 미디어 재생 등)
+  // 처리. expo-audio가 JS 레벨 인터럽션 콜백을 노출하지 않으므로 AppState를
+  // 신호로 사용한다. iOS는 인터럽션이 들어오면 'inactive' 상태로 전이되므로
+  // 'inactive' 진입 시점에 메트로놈을 일시정지하고, 'active'로 돌아오면
+  // 자동 재개한다. 'background'는 사용자가 의도적으로 백그라운드로 보낸 것
+  // (홈 버튼/잠금)이고 우리는 shouldPlayInBackground=true로 설정되어 있으므로
+  // 건드리지 않는다. Android는 'inactive'가 거의 발생하지 않아 효과가 제한적
+  // 이지만, 인터럽션 후 'active'로 복귀할 때 engine.resyncTiming()이 별도로
+  // 호출되어 타이밍을 정렬한다.
+  useEffect(() => {
+    if (Platform.OS === "web") return;
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "inactive") {
+        notifyInterruptionBegin();
+      } else if (next === "active") {
+        notifyInterruptionEnd();
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   // 앱 준비 완료 체크
