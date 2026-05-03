@@ -310,6 +310,11 @@ test("pureEmitStackedBlockTicks: 다중 layer(2개) 동시 emit 시 layerIndex 1
   // layer2의 첫 서브는 isMainBeat=true, 두번째는 false
   assert.equal(layer2[0].isMainBeat, true);
   assert.equal(layer2[1].isMainBeat, false);
+  // type도 검증: 부모의 beatTypes를 기본 사용 (beat 0=accent, beat 1=normal)
+  assert.equal(layer1[0].type, "accent");
+  assert.equal(layer1[1].type, "normal");
+  assert.equal(layer2[0].type, "normal");
+  assert.equal(layer2[2].type, "normal");
 });
 
 test("pureEmitStackedBlockTicks: 3개 layer가 같은 부모에 layerIndex 1..3 순서로 부여", () => {
