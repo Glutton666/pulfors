@@ -341,14 +341,16 @@ test("modal acquired during interruption: only resumes once after both clear", a
   assert.equal(state.resumeCount, 1, "resume only after both clear");
 });
 
-test("interruption begin before bridge is registered still tracks state", async () => {
+test("interruption begin before bridge is registered is a no-op", async () => {
   _resetAudioSessionForTests();
-  // bridge 등록 전 인터럽션 시작 (앱 부팅 직후 등).
+  // bridge 등록 전에 들어온 인터럽션은 우리가 제어할 게 없으므로 추적하지
+  // 않는다. 나중에 bridge가 등록되고 end가 호출돼도 잘못된 자동 재개를
+  // 시도하지 않아야 한다.
   notifyInterruptionBegin();
   const { state, bridge } = makeBridge(false);
   registerMetronomeBridge(bridge);
-  // 인터럽션 끝. 메트로놈은 원래 꺼져있었으므로 켜지 않는다.
   notifyInterruptionEnd();
+  assert.equal(state.pauseCount, 0);
   assert.equal(state.resumeCount, 0);
   assert.equal(state.running, false);
 });
