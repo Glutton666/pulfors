@@ -33,13 +33,19 @@ function createSerializedWriter<T>(
     () => ({ value: snapshot as T }),
     async (merged) => {
       // write 진입 시점에 대기 중이던 호출자들을 캡처. write 동안 들어온
-      // 새 호출자는 다음 사이클에서 resolve 된다.
+      // 새 호출자는 다음 사이클에서 settle 된다.
       const current = waiters;
       waiters = [];
       try {
         await AsyncStorage.setItem(key, JSON.stringify(merged.value));
         for (const w of current) w.resolve();
       } catch (e) {
+        // 현재 사이클의 호출자는 즉시 reject. 단, await 동안 새로 들어온
+        // 호출자(waiters)가 있다면 그들의 persister() 호출이 이미 다음
+        // 디바운스 사이클을 예약했으므로 hang 없이 이어서 settle된다.
+        // 만약 어떤 이유로 새 사이클이 예약되지 않았더라도(예: 디바운스
+        // 시점에서 모종의 race), 다음 saveX() 호출이 새 사이클을 시작해
+        // 기존 waiters까지 함께 settle한다. waiters 자체는 유지한다.
         for (const w of current) w.reject(e);
         throw e;
       }

@@ -190,6 +190,44 @@ test("saveNoteSamples: 디바운스 윈도우 내 빠른 연속 호출은 1회 w
   }
 });
 
+test("saveNoteSamples: in-flight write 실패 + 동시 호출 모두 settle (hang 없음)", async () => {
+  const original = AsyncStorage.setItem;
+  let callCount = 0;
+  let release: ((ok: boolean) => void) | null = null;
+  AsyncStorage.setItem = async (k: string, v: string) => {
+    if (k !== "@note_samples") return original(k, v);
+    callCount++;
+    if (callCount === 1) {
+      // 첫 write는 외부에서 명시적으로 실패시킴.
+      await new Promise<void>((resolve, reject) => {
+        release = (ok) => (ok ? resolve() : reject(new Error("disk full")));
+      });
+      return;
+    }
+    return original(k, v);
+  };
+  try {
+    // 1) 첫 호출 → 50ms 후 첫 write가 시작되고 await에 갇힘.
+    const p1 = saveNoteSamples({ "0-0": "a" });
+    await new Promise((r) => setTimeout(r, 60));
+    // 2) in-flight 동안 추가 호출 5건 — 다음 사이클에서 settle 되어야 함.
+    const others = [1, 2, 3, 4, 5].map((i) => saveNoteSamples({ "0-0": `b${i}` }));
+    // 3) 첫 write 실패. 모든 호출자(p1 + 5건)가 hang 없이 settle 되어야 한다.
+    //    saveNoteSamples는 에러를 try/catch로 삼키므로 외부에서 본 Promise는
+    //    항상 resolve 되지만, 핵심은 "절대 hang 하지 않음" + "마지막 값 저장".
+    release!(false);
+    const settled = await Promise.allSettled([p1, ...others]);
+    assert.equal(settled.length, 6);
+    const fulfilled = settled.filter((s) => s.status === "fulfilled").length;
+    assert.equal(fulfilled, 6, "모든 호출이 hang 없이 settle 되어야 함");
+    // in-flight 동안 도착한 호출들의 마지막 값이 다음 사이클에서 디스크에 안착.
+    const loaded = await loadNoteSamples();
+    assert.deepEqual(loaded, { "0-0": "b5" });
+  } finally {
+    AsyncStorage.setItem = original;
+  }
+});
+
 test("saveNoteSamples: 서로 다른 호출자 모두 resolve된다", async () => {
   let resolved = 0;
   const promises = Array.from({ length: 30 }, (_, i) =>
