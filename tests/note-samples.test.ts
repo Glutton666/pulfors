@@ -168,6 +168,28 @@ test("saveNoteSamples: 진행 중 write가 후속 호출을 1회 쓰기로 합�
   }
 });
 
+test("saveNoteSamples: 디바운스 윈도우 내 빠른 연속 호출은 1회 write로 합쳐진다", async () => {
+  const original = AsyncStorage.setItem;
+  let writeCount = 0;
+  AsyncStorage.setItem = async (k: string, v: string) => {
+    if (k === "@note_samples") writeCount++;
+    return original(k, v);
+  };
+  try {
+    // 동기적으로 50회 호출 → 모두 디바운스 윈도우(50ms) 안에 들어와야 함.
+    const promises: Promise<void>[] = [];
+    for (let i = 0; i < 50; i++) {
+      promises.push(saveNoteSamples({ "0-0": `d${i}` }));
+    }
+    await Promise.all(promises);
+    assert.equal(writeCount, 1, `debounced writes == 1, actual=${writeCount}`);
+    const loaded = await loadNoteSamples();
+    assert.deepEqual(loaded, { "0-0": "d49" });
+  } finally {
+    AsyncStorage.setItem = original;
+  }
+});
+
 test("saveNoteSamples: 서로 다른 호출자 모두 resolve된다", async () => {
   let resolved = 0;
   const promises = Array.from({ length: 30 }, (_, i) =>
