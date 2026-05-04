@@ -70,7 +70,13 @@ import { VoiceAssistantButton } from "@/components/VoiceAssistantButton";
 import { useVoiceAssistant } from "@/contexts/VoiceAssistantContext";
 import { make_styles } from "./index.styles";
 import { defaultBeatTypes, isSafeNoteSampleUri, createInitialDialConfig, createInitialBarConfig, createShuffledIndices as createShuffledIndicesPure, applyQueueInsert, beatSubdivisionCounts as beatSubdivisionCountsPure, selectCurrentBarConfig, computeLandscapeStats, entryToBarConfig, applyEntryToEngine as applyEntryToEngineCore } from "./index.helpers";
-import { type ActiveModal, deriveModalFlags } from "@/lib/modal-routing";
+import {
+  type ActiveModal,
+  type SgTgState,
+  deriveModalFlags,
+  openTuningGuideFromSignalGen,
+  closeTuningGuide,
+} from "@/lib/modal-routing";
 import { useAudioPlayers } from "@/hooks/useAudioPlayers";
 import { useNoteSamples } from "@/hooks/useNoteSamples";
 import { useBarConfig, useDialConfig } from "@/hooks/useBarDialConfig";
@@ -4337,11 +4343,15 @@ export default function MetronomeScreen() {
         androidMicFrequency={androidMicFreq}
         androidMicNote={androidMicNote}
         onOpenTuningGuide={(currentFreq, onSelectFreq) => {
-          // activeModal 상태 머신: SignalGen → TuningGuide를 단일 렌더에서 전환.
-          // TG 종료 시 자동 재오픈하기 위해 플래그를 세팅.
+          // activeModal 상태 머신: SignalGen → TuningGuide 전환.
+          // openTuningGuideFromSignalGen 이 activeModal + 재오픈 플래그를 원자적으로 결정한다.
           tuningGuideOnSelectRef.current = onSelectFreq;
-          reopenSignalGenAfterTuningGuideRef.current = true;
-          setActiveModal("tuningGuide");
+          const next = openTuningGuideFromSignalGen({
+            activeModal,
+            reopenSignalGenAfterTuningGuide: reopenSignalGenAfterTuningGuideRef.current,
+          } satisfies SgTgState);
+          reopenSignalGenAfterTuningGuideRef.current = next.reopenSignalGenAfterTuningGuide;
+          setActiveModal(next.activeModal);
         }}
       />
       {androidMicActive && Platform.OS === "android" && (
@@ -4376,13 +4386,13 @@ export default function MetronomeScreen() {
         visible={showTuningGuide}
         onClose={() => {
           tuningGuideOnSelectRef.current = null;
-          // SignalGen에서 진입한 흐름이면 TG 종료 후 SignalGen을 재오픈한다.
-          if (reopenSignalGenAfterTuningGuideRef.current) {
-            reopenSignalGenAfterTuningGuideRef.current = false;
-            setActiveModal("signalGen");
-          } else {
-            setActiveModal(null);
-          }
+          // closeTuningGuide 가 재오픈 플래그를 보고 다음 activeModal 을 결정한다.
+          const next = closeTuningGuide({
+            activeModal,
+            reopenSignalGenAfterTuningGuide: reopenSignalGenAfterTuningGuideRef.current,
+          } satisfies SgTgState);
+          reopenSignalGenAfterTuningGuideRef.current = next.reopenSignalGenAfterTuningGuide;
+          setActiveModal(next.activeModal);
         }}
         onSelectFreq={(freq) => {
           // SignalGen이 닫혀 있어도 콜백 자체는 호출한다.
@@ -4390,12 +4400,12 @@ export default function MetronomeScreen() {
             tuningGuideOnSelectRef.current(freq);
           }
           tuningGuideOnSelectRef.current = null;
-          if (reopenSignalGenAfterTuningGuideRef.current) {
-            reopenSignalGenAfterTuningGuideRef.current = false;
-            setActiveModal("signalGen");
-          } else {
-            setActiveModal(null);
-          }
+          const next = closeTuningGuide({
+            activeModal,
+            reopenSignalGenAfterTuningGuide: reopenSignalGenAfterTuningGuideRef.current,
+          } satisfies SgTgState);
+          reopenSignalGenAfterTuningGuideRef.current = next.reopenSignalGenAfterTuningGuide;
+          setActiveModal(next.activeModal);
         }}
         lang={language as "ko" | "en"}
         accentColor={C.accent}
