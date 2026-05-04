@@ -3,6 +3,7 @@ import {
   View,
   Text,
   StyleSheet,
+  Modal,
   Pressable,
   Platform,
   ScrollView,
@@ -921,7 +922,7 @@ export function WorkUpOverviewModal({
             </ScrollView>
           </View>
         </View>
-      </AnimatedModal>
+      </Modal>
 
       {/* ── Yearly Summary Modal ── */}
       <AnimatedModal visible={showYearlySummary} transparent onRequestClose={() => setShowYearlySummary(false)} statusBarTranslucent>
