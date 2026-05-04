@@ -392,67 +392,104 @@ test("rapid-tap: menu → signalGen → tuningGuide — 연속 전환에서 동�
 // ────────────────────────────────────────────────────────────────
 // 5. 소스 구조 테스트 — MoreMenuModal testID 및 props 동기화 검증
 //
-//    새 모달 항목 추가 시 다음 두 가지를 모두 갖추지 않으면 실패한다:
-//      a) 항목 Pressable 에 testID 속성이 있어야 한다
-//      b) MoreMenuModalProps 의 onXxx 핸들러 목록이 MORE_MENU_ITEMS 와 일치해야 한다
+//    정답(canonical) 소스: app/index.tsx 의 <MoreMenuModal … /> JSX 블록
+//    해당 블록의 openExclusive("key") 호출이 "어떤 항목이 있어야 하는가"를 결정한다.
+//
+//    새 모달 항목 추가 시 다음이 모두 갖춰지지 않으면 자동으로 실패한다:
+//      a) components/MoreMenuModal.tsx 의 각 항목 Pressable 에 testID 가 있어야 한다
+//      b) MoreMenuModalProps 의 onXxx 핸들러 목록이 app/index.tsx 의 openExclusive 키 목록과 일치해야 한다
 // ────────────────────────────────────────────────────────────────
 
-test("source: MoreMenuModal — 각 항목 Pressable에 testID 속성이 존재한다", () => {
-  const src = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
+/**
+ * app/index.tsx 의 <MoreMenuModal … /> JSX 블록에서
+ * openExclusive("key") 호출 키를 추출한다.
+ * 이것이 "moreMenu 하위 모달 목록"의 유일한 정답(canonical) 소스다.
+ */
+function extractMoreMenuOpenExclusiveKeys(): string[] {
+  const src = readFileSync(join(process.cwd(), "app/index.tsx"), "utf-8");
 
-  // MORE_MENU_ITEMS 에 등록된 각 항목의 핸들러 이름 도출
-  // 예: "scheduledStart" → "onScheduledStart"
-  const navHandlers = MORE_MENU_ITEMS.map(([key]) => {
-    const k = String(key);
-    return "on" + k.charAt(0).toUpperCase() + k.slice(1);
-  });
+  // <MoreMenuModal 시작 위치 탐색
+  const startIdx = src.indexOf("<MoreMenuModal");
+  assert.ok(startIdx !== -1, "app/index.tsx 에서 <MoreMenuModal 를 찾을 수 없다");
+
+  // 닫는 /> 탐색 — MoreMenuModal prop 콜백 내부에는 JSX가 없으므로
+  // 첫 번째 /> 가 MoreMenuModal 의 닫는 태그다
+  const endIdx = src.indexOf("/>", startIdx);
+  assert.ok(endIdx !== -1, "app/index.tsx 에서 <MoreMenuModal 의 닫는 /> 를 찾을 수 없다");
+
+  const block = src.slice(startIdx, endIdx + 2);
+
+  // openExclusive("key") 패턴에서 key 추출
+  const re = /openExclusive\(["']([a-zA-Z]+)["']\)/g;
+  const keys: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(block)) !== null) {
+    keys.push(m[1]);
+  }
+
+  assert.ok(
+    keys.length > 0,
+    "app/index.tsx <MoreMenuModal 블록에서 openExclusive 호출을 찾을 수 없다 — MoreMenuModal 의 항목 핸들러는 openExclusive(\"key\") 형태로 작성되어야 한다",
+  );
+
+  return keys;
+}
+
+test("source: MoreMenuModal — 각 항목 Pressable에 testID 속성이 존재한다", () => {
+  // 정답 소스: app/index.tsx <MoreMenuModal> 블록의 openExclusive 호출 키
+  const canonicalKeys = extractMoreMenuOpenExclusiveKeys();
+
+  const modalSrc = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
 
   // <Pressable 태그 기준으로 소스를 분할해 각 블록을 독립 검사
-  const pressableBlocks = src.split("<Pressable");
+  const pressableBlocks = modalSrc.split("<Pressable");
 
-  for (const handler of navHandlers) {
+  for (const key of canonicalKeys) {
+    // 키 → 핸들러 이름 변환: "scheduledStart" → "onScheduledStart"
+    const handler = "on" + key.charAt(0).toUpperCase() + key.slice(1);
+
     const block = pressableBlocks.find((b) => b.includes(`onPress={${handler}}`));
 
     assert.ok(
       block !== undefined,
-      `onPress={${handler}} 가 있는 <Pressable 블록을 찾을 수 없다 — MoreMenuModal 에 항목을 추가할 때 <Pressable onPress={${handler}} …> 형태로 작성해야 한다`,
+      `onPress={${handler}} 가 있는 <Pressable 블록을 찾을 수 없다 (modal key: "${key}") — MoreMenuModal 에 항목을 추가할 때 <Pressable onPress={${handler}} …> 형태로 작성해야 한다`,
     );
 
     assert.ok(
       block!.includes("testID="),
-      `onPress={${handler}} 가 있는 <Pressable 에 testID 속성이 없다 — 새 항목 추가 시 testID="more-menu-<key>" 형태로 포함해야 한다`,
+      `onPress={${handler}} 가 있는 <Pressable 에 testID 속성이 없다 (modal key: "${key}") — 새 항목 추가 시 testID="more-menu-${key}" 형태로 포함해야 한다`,
     );
   }
 });
 
-test("source: MoreMenuModal onXxx 핸들러 목록과 MORE_MENU_ITEMS 키 목록이 동기화되어 있다", () => {
-  const src = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
+test("source: MoreMenuModal onXxx 핸들러 목록과 app/index.tsx openExclusive 키 목록이 동기화되어 있다", () => {
+  // 정답 소스: app/index.tsx <MoreMenuModal> 블록의 openExclusive 호출 키
+  const canonicalKeys = [...extractMoreMenuOpenExclusiveKeys()].sort();
+
+  const modalSrc = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
 
   // MoreMenuModalProps 인터페이스 본문 추출
-  const interfaceMatch = src.match(/export interface MoreMenuModalProps \{([\s\S]*?)\}/);
-  assert.ok(interfaceMatch, "MoreMenuModalProps 인터페이스를 찾을 수 없다 — components/MoreMenuModal.tsx 에 export interface MoreMenuModalProps { … } 가 있어야 한다");
-
-  const interfaceBody = interfaceMatch[1];
+  const interfaceMatch = modalSrc.match(/export interface MoreMenuModalProps \{([\s\S]*?)\}/);
+  assert.ok(
+    interfaceMatch,
+    "MoreMenuModalProps 인터페이스를 찾을 수 없다 — components/MoreMenuModal.tsx 에 export interface MoreMenuModalProps { … } 가 있어야 한다",
+  );
 
   // onXxx: () => void 형태의 핸들러 prop 이름 추출 (onClose 제외)
-  const handlerRegex = /\bon([A-Z][a-zA-Z]+)\s*:\s*\(\)\s*=>/g;
+  const handlerRe = /\bon([A-Z][a-zA-Z]+)\s*:\s*\(\)\s*=>/g;
   const handlerKeys: string[] = [];
   let m: RegExpExecArray | null;
-  while ((m = handlerRegex.exec(interfaceBody)) !== null) {
+  while ((m = handlerRe.exec(interfaceMatch[1])) !== null) {
     const pascal = m[1]; // e.g. "ScheduledStart"
     if (pascal === "Close") continue; // onClose 는 항목 핸들러가 아님
-    handlerKeys.push(pascal.charAt(0).toLowerCase() + pascal.slice(1)); // camelCase modal key
+    handlerKeys.push(pascal.charAt(0).toLowerCase() + pascal.slice(1));
   }
-
   handlerKeys.sort();
-
-  const moreMenuKeys = MORE_MENU_ITEMS.map(([key]) => String(key));
-  moreMenuKeys.sort();
 
   assert.deepEqual(
     handlerKeys,
-    moreMenuKeys,
-    `MoreMenuModal 인터페이스 onXxx 파생 키(${handlerKeys.join(", ")})와 MORE_MENU_ITEMS 키(${moreMenuKeys.join(", ")})가 일치하지 않는다\n` +
-    "새 항목 추가 시: MoreMenuModalProps 인터페이스, 컴포넌트 onPress 핸들러, testID, MORE_MENU_ITEMS 를 함께 업데이트하세요.",
+    canonicalKeys,
+    `MoreMenuModal 인터페이스 onXxx 파생 키(${handlerKeys.join(", ")})와 app/index.tsx openExclusive 키(${canonicalKeys.join(", ")})가 일치하지 않는다\n` +
+    "새 항목 추가 시: MoreMenuModalProps 인터페이스, Pressable(testID 포함), app/index.tsx <MoreMenuModal 블록을 함께 업데이트하세요.",
   );
 });
