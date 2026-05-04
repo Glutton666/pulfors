@@ -14,6 +14,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   type ActiveModal,
   deriveModalFlags,
@@ -385,4 +387,72 @@ test("rapid-tap: menu → signalGen → tuningGuide — 연속 전환에서 동�
       "tuningGuide → signalGen 재오픈 전환 중 두 모달이 동시에 visible 이면 안 된다",
     );
   }
+});
+
+// ────────────────────────────────────────────────────────────────
+// 5. 소스 구조 테스트 — MoreMenuModal testID 및 props 동기화 검증
+//
+//    새 모달 항목 추가 시 다음 두 가지를 모두 갖추지 않으면 실패한다:
+//      a) 항목 Pressable 에 testID 속성이 있어야 한다
+//      b) MoreMenuModalProps 의 onXxx 핸들러 목록이 MORE_MENU_ITEMS 와 일치해야 한다
+// ────────────────────────────────────────────────────────────────
+
+test("source: MoreMenuModal — 각 항목 Pressable에 testID 속성이 존재한다", () => {
+  const src = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
+
+  // MORE_MENU_ITEMS 에 등록된 각 항목의 핸들러 이름 도출
+  // 예: "scheduledStart" → "onScheduledStart"
+  const navHandlers = MORE_MENU_ITEMS.map(([key]) => {
+    const k = String(key);
+    return "on" + k.charAt(0).toUpperCase() + k.slice(1);
+  });
+
+  // <Pressable 태그 기준으로 소스를 분할해 각 블록을 독립 검사
+  const pressableBlocks = src.split("<Pressable");
+
+  for (const handler of navHandlers) {
+    const block = pressableBlocks.find((b) => b.includes(`onPress={${handler}}`));
+
+    assert.ok(
+      block !== undefined,
+      `onPress={${handler}} 가 있는 <Pressable 블록을 찾을 수 없다 — MoreMenuModal 에 항목을 추가할 때 <Pressable onPress={${handler}} …> 형태로 작성해야 한다`,
+    );
+
+    assert.ok(
+      block!.includes("testID="),
+      `onPress={${handler}} 가 있는 <Pressable 에 testID 속성이 없다 — 새 항목 추가 시 testID="more-menu-<key>" 형태로 포함해야 한다`,
+    );
+  }
+});
+
+test("source: MoreMenuModal onXxx 핸들러 목록과 MORE_MENU_ITEMS 키 목록이 동기화되어 있다", () => {
+  const src = readFileSync(join(process.cwd(), "components/MoreMenuModal.tsx"), "utf-8");
+
+  // MoreMenuModalProps 인터페이스 본문 추출
+  const interfaceMatch = src.match(/export interface MoreMenuModalProps \{([\s\S]*?)\}/);
+  assert.ok(interfaceMatch, "MoreMenuModalProps 인터페이스를 찾을 수 없다 — components/MoreMenuModal.tsx 에 export interface MoreMenuModalProps { … } 가 있어야 한다");
+
+  const interfaceBody = interfaceMatch[1];
+
+  // onXxx: () => void 형태의 핸들러 prop 이름 추출 (onClose 제외)
+  const handlerRegex = /\bon([A-Z][a-zA-Z]+)\s*:\s*\(\)\s*=>/g;
+  const handlerKeys: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = handlerRegex.exec(interfaceBody)) !== null) {
+    const pascal = m[1]; // e.g. "ScheduledStart"
+    if (pascal === "Close") continue; // onClose 는 항목 핸들러가 아님
+    handlerKeys.push(pascal.charAt(0).toLowerCase() + pascal.slice(1)); // camelCase modal key
+  }
+
+  handlerKeys.sort();
+
+  const moreMenuKeys = MORE_MENU_ITEMS.map(([key]) => String(key));
+  moreMenuKeys.sort();
+
+  assert.deepEqual(
+    handlerKeys,
+    moreMenuKeys,
+    `MoreMenuModal 인터페이스 onXxx 파생 키(${handlerKeys.join(", ")})와 MORE_MENU_ITEMS 키(${moreMenuKeys.join(", ")})가 일치하지 않는다\n` +
+    "새 항목 추가 시: MoreMenuModalProps 인터페이스, 컴포넌트 onPress 핸들러, testID, MORE_MENU_ITEMS 를 함께 업데이트하세요.",
+  );
 });
