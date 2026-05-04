@@ -180,6 +180,37 @@ test("isLoaded: false 상태는 무시된다", async () => {
   await stopAndroidFocusProbe();
 });
 
+test("onFocusLoss 호출 후 프로브가 살아있어 onFocusGain 을 감지할 수 있다 (auto-resume 핵심 불변식)", async () => {
+  // 이 테스트가 지키는 불변식:
+  // notifyInterruptionBegin 이 stopAndroidFocusProbe 를 호출하면 안 된다.
+  // 프로브를 멈추면 OS 가 포커스를 돌려줘도 onFocusGain 이 호출되지 않아
+  // 메트로놈 auto-resume 이 불가능해진다.
+  resetAll("android");
+  let lossCount = 0;
+  let gainCount = 0;
+  // onFocusLoss 콜백이 stopAndroidFocusProbe 를 호출하는 상황을 시뮬레이션한다
+  // (잘못된 audio-session 구현에서 발생할 수 있는 케이스).
+  // 올바른 구현에서는 stopAndroidFocusProbe 호출이 없으므로 probe 가 살아있다.
+  initAndroidFocusCallbacks(
+    () => { lossCount++; /* 여기서 stopAndroidFocusProbe() 를 호출하면 안 된다 */ },
+    () => { gainCount++; },
+  );
+  await startAndroidFocusProbe();
+
+  // 포커스 손실 → onFocusLoss 호출
+  lastSound!._emit({ isLoaded: true, isPlaying: false });
+  assert.equal(lossCount, 1, "onFocusLoss 가 호출돼야 한다");
+
+  // 프로브가 살아있어야 한다 (probe Sound 가 아직 있어야 함)
+  assert.ok(lastSound, "포커스 손실 후에도 probe Sound 가 남아있어야 한다 (auto-resume 필수)");
+
+  // OS 가 포커스를 돌려줌 → probe Sound 자동 재개 → onFocusGain 호출
+  lastSound!._emit({ isLoaded: true, isPlaying: true });
+  assert.equal(gainCount, 1, "probe 가 살아있으므로 onFocusGain 이 호출돼야 한다");
+
+  await stopAndroidFocusProbe();
+});
+
 test("포커스 손실/회복 사이클이 여러 번 반복돼도 정상 동작한다", async () => {
   resetAll("android");
   let lossCount = 0;

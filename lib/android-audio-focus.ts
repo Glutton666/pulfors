@@ -19,14 +19,21 @@ import { logger } from "@/lib/logger";
  *   onFocusLoss 를, 복귀하면 onFocusGain 을 호출한다.
  *
  * 프로브 생명주기:
- * - 메트로놈이 재생을 시작할 때만 프로브를 시작해 오디오 포커스를 점유한다.
- * - 메트로놈이 정지하면 프로브를 즉시 언로드해 다른 앱 오디오를 간섭하지 않는다.
- * - audio-session.ts 가 bridge.resume/pause 를 호출할 때 및 사용자 토글 시
- *   startAndroidFocusProbe / stopAndroidFocusProbe 를 각각 호출한다.
+ * ┌─────────────────────────────────────────────────────────────────┐
+ * │ startAndroidFocusProbe() — 메트로놈이 재생 시작할 때           │
+ * │ stopAndroidFocusProbe()  — 메트로놈이 완전히 정지할 때         │
+ * └─────────────────────────────────────────────────────────────────┘
+ *
+ * 중요: OS 인터럽션(전화 수신 등)이 발생하면 시스템이 Sound 를 일시정지할
+ * 뿐이고 프로브는 살아있다. 통화가 끝나면 시스템이 Sound 를 자동 재개하여
+ * isPlaying: true 이벤트를 발생시키므로, 그 신호로 onFocusGain 을 호출해
+ * 메트로놈을 자동 재개한다.
+ * → audio-session.ts 의 notifyInterruptionBegin/End 는 프로브를
+ *   절대 정지/시작하지 않는다. 이 원칙을 지켜야 auto-resume 이 동작한다.
  *
  * 우선순위:
- * 1. expo-audio 가 나중에 인터럽션 콜백을 노출하면 그 API를 우선 사용
- *    (현재 expo-audio v1.x 에서는 미노출 → 가드 조건이 false 로 평가됨).
+ * 1. expo-audio 가 나중에 인터럽션 콜백을 노출하면 그 API를 우선 사용.
+ *    (현재 expo-audio v1.x 에서는 미노출 → 가드 조건이 false 로 평가됨)
  * 2. 현재는 expo-av 폴백으로 동작한다.
  */
 
@@ -41,6 +48,9 @@ let probe: ProbeState | null = null;
 let _onFocusLoss: FocusCallback | null = null;
 let _onFocusGain: FocusCallback | null = null;
 
+// expo-audio 네이티브 구독 — stopAndroidFocusProbe 시 반드시 해제해야 한다.
+let expoAudioSub: { remove: () => void } | null = null;
+
 function handlePlaybackStatus(status: AVPlaybackStatus): void {
   if (!probe) return;
   if (!status.isLoaded) return;
@@ -49,6 +59,8 @@ function handlePlaybackStatus(status: AVPlaybackStatus): void {
 
   if (!isPlaying && !probe.interrupted) {
     // 우리가 멈추지 않았는데 isPlaying 이 false → audio focus 손실
+    // 프로브는 언로드하지 않는다. 포커스가 회복되면 OS 가 Sound 를
+    // 자동 재개해 isPlaying: true 이벤트를 보내준다.
     probe.interrupted = true;
     logger.info("[androidFocus] audio focus lost → calling onFocusLoss");
     _onFocusLoss?.();
@@ -77,23 +89,31 @@ export function initAndroidFocusCallbacks(
  * 오디오 포커스 프로브를 시작한다.
  * 메트로놈이 실제로 재생을 시작할 때만 호출해야 한다.
  * 이미 프로브가 실행 중이면 no-op 이다.
+ *
+ * OS 인터럽션 중에는 호출하면 안 된다 — 인터럽션 중에는 프로브가 살아있어야
+ * focus 회복 이벤트를 받을 수 있다. audio-session.ts 에서 interruption
+ * begin/end 경로에 이 함수를 절대 넣지 않도록 주의한다.
  */
 export async function startAndroidFocusProbe(): Promise<void> {
   if (Platform.OS !== "android") return;
-  if (probe) return; // 이미 실행 중
+  if (probe || expoAudioSub) return; // 이미 실행 중
 
   // ── 우선순위 1: expo-audio 네이티브 인터럽션 콜백 (현재 미노출) ──────────
   // expo-audio 가 향후 addInterruptionListener 등을 노출하면 여기서 사용한다.
-  // 현재(expo-audio ^1.1.x)는 해당 API 가 없으므로 조건이 false 로 평가된다.
+  // 구독은 expoAudioSub 에 저장하고 stopAndroidFocusProbe 에서 제거한다.
   try {
     const expoAudioMod = await import("expo-audio");
     const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
-      | { addInterruptionListener?: (event: string, cb: (e: { type: string }) => void) => { remove: () => void } }
+      | {
+          addInterruptionListener?: (
+            event: string,
+            cb: (e: { type: string }) => void,
+          ) => { remove: () => void };
+        }
       | undefined;
     if (audioModule && typeof audioModule.addInterruptionListener === "function") {
-      logger.info("[androidFocus] expo-audio native interruption API detected — will use it instead");
-      // 네이티브 API 노출 시 프로브 없이 직접 콜백을 연결한다.
-      audioModule.addInterruptionListener("interruption", (event) => {
+      logger.info("[androidFocus] expo-audio native interruption API detected — using it");
+      const sub = audioModule.addInterruptionListener("interruption", (event) => {
         if (event.type === "began") {
           logger.info("[androidFocus] expo-audio: interruption began");
           _onFocusLoss?.();
@@ -102,6 +122,7 @@ export async function startAndroidFocusProbe(): Promise<void> {
           _onFocusGain?.();
         }
       });
+      expoAudioSub = sub;
       return;
     }
   } catch (err) {
@@ -140,10 +161,27 @@ export async function startAndroidFocusProbe(): Promise<void> {
 
 /**
  * 오디오 포커스 프로브를 정지하고 리소스를 해제한다.
- * 메트로놈이 정지할 때 호출해야 한다.
+ * 메트로놈이 사용자에 의해 정지할 때만 호출해야 한다.
+ *
+ * OS 인터럽션 중에는 호출하면 안 된다 — 프로브가 살아있어야 포커스 회복을
+ * 감지할 수 있다. 인터럽션 종료 후 auto-resume 이 완료된 다음에도 여전히
+ * 프로브가 필요하므로 "재생 중 = 프로브 존재" 불변식을 유지한다.
+ *
  * 프로브가 없으면 no-op 이다.
  */
 export async function stopAndroidFocusProbe(): Promise<void> {
+  // expo-audio 구독이 있으면 먼저 해제한다.
+  if (expoAudioSub) {
+    const sub = expoAudioSub;
+    expoAudioSub = null;
+    try {
+      sub.remove();
+      logger.info("[androidFocus] expo-audio subscription removed");
+    } catch (err) {
+      logger.warn("[androidFocus] expo-audio subscription removal failed:", err);
+    }
+  }
+
   if (!probe) return;
   const p = probe;
   probe = null;
@@ -158,6 +196,7 @@ export async function stopAndroidFocusProbe(): Promise<void> {
 /** 테스트 전용: 모듈 수준 상태를 초기화한다. */
 export function _resetAndroidFocusForTests(): void {
   probe = null;
+  expoAudioSub = null;
   _onFocusLoss = null;
   _onFocusGain = null;
 }

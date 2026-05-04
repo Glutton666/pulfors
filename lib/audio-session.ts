@@ -196,7 +196,9 @@ export function notifyInterruptionBegin(): void {
       suppressUserToggle++;
       try {
         bridge.pause();
-        androidProbe?.stop();
+        // 주의: androidProbe?.stop() 을 호출하지 않는다.
+        // 프로브는 OS 인터럽션 동안 살아있어야 포커스 회복(isPlaying: true)을
+        // 감지하고 onFocusGain → notifyInterruptionEnd 를 호출할 수 있다.
       } finally {
         suppressUserToggle--;
       }
@@ -248,7 +250,9 @@ export function notifyInterruptionEnd(): void {
       suppressUserToggle++;
       try {
         bridge.resume();
-        androidProbe?.start();
+        // 주의: androidProbe?.start() 를 호출하지 않는다.
+        // 프로브는 이미 살아있다 — OS 가 Sound 를 자동 재개해 isPlaying: true
+        // 이벤트를 발생시키고 그 이벤트가 이 함수를 호출했다.
       } finally {
         suppressUserToggle--;
       }
