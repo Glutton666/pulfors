@@ -70,6 +70,7 @@ import { VoiceAssistantButton } from "@/components/VoiceAssistantButton";
 import { useVoiceAssistant } from "@/contexts/VoiceAssistantContext";
 import { make_styles } from "./index.styles";
 import { defaultBeatTypes, isSafeNoteSampleUri, createInitialDialConfig, createInitialBarConfig, createShuffledIndices as createShuffledIndicesPure, applyQueueInsert, beatSubdivisionCounts as beatSubdivisionCountsPure, selectCurrentBarConfig, computeLandscapeStats, entryToBarConfig, applyEntryToEngine as applyEntryToEngineCore } from "./index.helpers";
+import { type ActiveModal, deriveModalFlags } from "@/lib/modal-routing";
 import { useAudioPlayers } from "@/hooks/useAudioPlayers";
 import { useNoteSamples } from "@/hooks/useNoteSamples";
 import { useBarConfig, useDialConfig } from "@/hooks/useBarDialConfig";
@@ -117,21 +118,6 @@ import {
   type PracticeRoom,
 } from "@/lib/practice-room";
 
-
-type ActiveModal =
-  | "settings"
-  | "menu"
-  | "signalGen"
-  | "tuningGuide"
-  | "practiceBook"
-  | "workUp"
-  | "onboarding"
-  | "moreMenu"
-  | "drumKit"
-  | "scheduledStart"
-  | "fadeOut"
-  | "tempoQuiz"
-  | null;
 
 export default function MetronomeScreen() {
   const insets = useSafeAreaInsets();
@@ -238,18 +224,20 @@ export default function MetronomeScreen() {
   const sampleVolumeRef = useRef(0.8);
   // 단일 활성 모달 상태 머신: null = 모달 없음. openExclusive로만 전환해 mutual exclusion 보장.
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
-  const showSettings     = activeModal === "settings";
-  const showMenu         = activeModal === "menu";
-  const showSignalGen    = activeModal === "signalGen";
-  const showTuningGuide  = activeModal === "tuningGuide";
-  const showPracticeBook = activeModal === "practiceBook";
-  const showWorkUp       = activeModal === "workUp";
-  const showOnboarding   = activeModal === "onboarding";
-  const showMoreMenu     = activeModal === "moreMenu";
-  const showDrumKit      = activeModal === "drumKit";
-  const showScheduledStart = activeModal === "scheduledStart";
-  const showFadeOut      = activeModal === "fadeOut";
-  const showTempoQuiz    = activeModal === "tempoQuiz";
+  const {
+    showSettings,
+    showMenu,
+    showSignalGen,
+    showTuningGuide,
+    showPracticeBook,
+    showWorkUp,
+    showOnboarding,
+    showMoreMenu,
+    showDrumKit,
+    showScheduledStart,
+    showFadeOut,
+    showTempoQuiz,
+  } = deriveModalFlags(activeModal);
   const [backgroundPlay, setBackgroundPlay] = useState(false);
   const [soundSet, setSoundSet] = useState<SoundSet>("classic");
   const [layerSoundSets, setLayerSoundSets] = useState<Record<number, SoundSet>>({});
