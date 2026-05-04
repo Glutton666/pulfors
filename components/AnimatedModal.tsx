@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from "react";
-import { Modal, ModalProps, StyleSheet } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { Modal, ModalProps } from "react-native";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -21,14 +21,19 @@ export function AnimatedModal({
 }: AnimatedModalProps) {
   const opacity = useSharedValue(visible ? 1 : 0);
   const [nativeVisible, setNativeVisible] = useState(visible);
+  const generationRef = useRef(0);
 
   useEffect(() => {
+    const gen = ++generationRef.current;
+
     if (visible) {
       setNativeVisible(true);
       opacity.value = withTiming(1, { duration: FADE_MS });
     } else {
       opacity.value = withTiming(0, { duration: FADE_MS }, (finished) => {
-        if (finished) runOnJS(setNativeVisible)(false);
+        if (finished && gen === generationRef.current) {
+          runOnJS(setNativeVisible)(false);
+        }
       });
     }
   }, [visible]);
