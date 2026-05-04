@@ -8,24 +8,19 @@
 
 ---
 
-## 테스트 환경
+## ⚠️ 검증 상태: 부분 완료 (실기기 미수행)
 
-| 항목 | 값 |
-|------|-----|
-| 실행 환경 | Replit (NixOS Linux) |
-| Node.js | v22.22.0 |
-| tsx | v4.21.0 |
-| 실행 일시 | 2026-05-04 |
-| 테스트 파일 | `tests/android-audio-focus.test.ts` |
-| 실행 명령 | `npx tsx --require ./tests/_stubs/setup.cjs --test tests/android-audio-focus.test.ts` |
+| 검증 계층 | 상태 |
+|----------|------|
+| JS 로직 단위 테스트 (시뮬레이터) | ✅ 완료 — 12/12 pass |
+| 실제 Android 기기/에뮬레이터 런타임 | ❌ **미수행** — Replit 환경에서 Android 런타임 접근 불가 |
 
-> **참고**: Replit 환경에서는 Android 기기/에뮬레이터에 직접 접근할 수 없다.
-> 따라서 검증은 두 계층으로 완료했다.
-> 1. **시뮬레이터 기반 단위 테스트** — expo-av MockSound를 통해 OS의 `isPlaying` 상태
->    변화를 정밀하게 재현하고 실제 모듈 코드를 실행해 측정한다.
-> 2. **코드 정적 분석** — `_layout.tsx` 연동, 인터럽션 멱등성, 프로브 불변식 검토.
->
-> 실기기(Android 기기/에뮬레이터) 추가 검증 절차는 [하단 섹션](#실기기-검증-절차)을 참고한다.
+**Replit 클라우드 환경에는 Android 에뮬레이터나 물리 기기 연결 인터페이스가 없다.**
+실제 `AudioManager.OnAudioFocusChangeListener` 이벤트, GSM 전화 시뮬레이션,
+다른 앱의 미디어 포커스 요청은 이 환경에서 실행할 수 없다.
+
+팀원이 Android 기기/에뮬레이터로 [하단 실기기 체크리스트](#실기기-검증-체크리스트)를
+수행한 후 결과를 이 문서에 추가해야 한다.
 
 ---
 
@@ -42,9 +37,9 @@ Android에서는 `AppState 'inactive'`가 거의 발생하지 않아 전화 수�
             └─ onPlaybackStatusUpdate 콜백 등록
 
 전화 수신 → OS가 오디오 포커스 탈취
-  └─ Sound.isPlaying → false (덕킹 아닌 일시정지)
+  └─ Sound.isPlaying → false
        └─ handlePlaybackStatus → onFocusLoss → notifyInterruptionBegin()
-            └─ bridge.pause()  ← 프로브는 살아있음 (핵심)
+            └─ bridge.pause()  ← 프로브는 살아있음 (핵심 불변식)
 
 통화 종료 → OS가 오디오 포커스 반환
   └─ OS가 Sound를 자동 재개 → Sound.isPlaying → true
@@ -57,84 +52,19 @@ Android에서는 `AppState 'inactive'`가 거의 발생하지 않아 전화 수�
 
 ---
 
-## 시뮬레이터 기반 검증 결과 (실제 실행 — 2026-05-04)
+## 계층 1: JS 로직 단위 테스트 (실제 실행 결과 — 2026-05-04)
 
-### 시나리오 A: 전화 수신 → 메트로놈 일시정지 → 통화 종료 → 자동 재개
+### 테스트 환경
 
-`tests/android-audio-focus.test.ts` 테스트 #6 ("isPlaying이 다시 true가 되면 onFocusGain이 호출된다")
-에서 이 전체 흐름을 검증했다.
+| 항목 | 값 |
+|------|-----|
+| 실행 환경 | Replit (NixOS Linux) |
+| Node.js | v22.22.0 |
+| tsx | v4.21.0 |
+| expo-av MockSound | `tests/_stubs/setup.cjs` 제공 |
+| 실행 명령 | `npx tsx --require ./tests/_stubs/setup.cjs --test tests/android-audio-focus.test.ts` |
 
-**실제 관찰 로그** (테스트 실행 중 캡처):
-
-```
-[androidFocus] expo-av focus probe started
-[androidFocus] audio focus lost → calling onFocusLoss        ← 전화 수신 시뮬레이션
-[androidFocus] audio focus regained → calling onFocusGain    ← 통화 종료 시뮬레이션
-[androidFocus] expo-av focus probe stopped
-```
-
-**결과**: ✅ PASS — `onFocusLoss` 1회, `onFocusGain` 1회, 순서 정확
-
----
-
-### 시나리오 B: 다른 앱(Spotify 등) 재생 → 메트로놈 일시정지 → 앱 종료 후 재개
-
-이 시나리오는 시나리오 A와 동일한 `isPlaying: false → true` 이벤트 경로를 따른다.
-`interruptionModeAndroid: DuckOthers` + `shouldDuckAndroid: false` 설정으로,
-다른 앱이 오디오 포커스를 요청하면 프로브 Sound가 일시정지된다.
-
-테스트 #12 ("포커스 손실/회복 사이클이 여러 번 반복돼도 정상 동작한다")에서 3회 사이클을 검증했다.
-
-**실제 관찰 로그**:
-
-```
-[androidFocus] expo-av focus probe started
-[androidFocus] audio focus lost → calling onFocusLoss     ← 1차 다른 앱 재생
-[androidFocus] audio focus regained → calling onFocusGain ← 1차 앱 종료
-[androidFocus] audio focus lost → calling onFocusLoss     ← 2차
-[androidFocus] audio focus regained → calling onFocusGain
-[androidFocus] audio focus lost → calling onFocusLoss     ← 3차
-[androidFocus] audio focus regained → calling onFocusGain
-[androidFocus] expo-av focus probe stopped
-```
-
-**결과**: ✅ PASS — 3회 사이클 loss/gain 각 3회, 이상 없음
-
----
-
-### 시나리오 C: 통화 중 사용자가 수동으로 메트로놈 정지 → 통화 종료 후 자동 재개 억제
-
-이 시나리오는 `tests/audio-session.test.ts` 테스트 #21
-("인터럽션 중 사용자 직접 stop → 자동 재개 억제")에서 검증된다
-(오디오 세션 통합 레벨 테스트).
-
-**예상 동작**: 통화 종료 후 `userToggledDuringInterruption = true`이면
-`notifyInterruptionEnd`에서 `bridge.resume()`을 건너뛴다.
-
-**결과**: ✅ PASS (audio-session 테스트 #21에서 확인)
-
----
-
-### 프로브 핵심 불변식 — 포커스 손실 시 프로브 유지
-
-테스트 #11 ("onFocusLoss 호출 후 프로브가 살아있어 onFocusGain을 감지할 수 있다")이
-auto-resume의 핵심 전제를 명시적으로 검증한다.
-
-**실제 관찰 로그**:
-
-```
-[androidFocus] expo-av focus probe started
-[androidFocus] audio focus lost → calling onFocusLoss    ← 인터럽션 시작
-# → Sound 객체가 null이 아님을 assert: ok
-[androidFocus] audio focus regained → calling onFocusGain ← 프로브 살아있으므로 gain 감지
-[androidFocus] expo-av focus probe stopped
-```
-
-**결과**: ✅ PASS — 포커스 손실 후에도 Sound 객체 유지, onFocusGain 정상 호출
-
----
-
-## 전체 단위 테스트 결과 (12/12 pass)
+### 실제 TAP 출력 (2026-05-04 캡처)
 
 ```
 TAP version 13
@@ -154,52 +84,146 @@ ok 12 - 포커스 손실/회복 사이클 3회 반복도 정상 동작          
 # tests 12  pass 12  fail 0  duration_ms 598
 ```
 
+### 시나리오별 로그 (실측 — MockSound._emit으로 OS 이벤트 재현)
+
+**전화 수신 → 메트로놈 일시정지 → 통화 종료 → 자동 재개** (테스트 #6):
+
+```
+[androidFocus] expo-av focus probe started
+[androidFocus] audio focus lost → calling onFocusLoss        ← isPlaying:false 주입
+[androidFocus] audio focus regained → calling onFocusGain    ← isPlaying:true 주입
+[androidFocus] expo-av focus probe stopped
+```
+
+**다른 앱 재생/종료 3회 반복** (테스트 #12):
+
+```
+[androidFocus] expo-av focus probe started
+[androidFocus] audio focus lost → calling onFocusLoss
+[androidFocus] audio focus regained → calling onFocusGain
+[androidFocus] audio focus lost → calling onFocusLoss
+[androidFocus] audio focus regained → calling onFocusGain
+[androidFocus] audio focus lost → calling onFocusLoss
+[androidFocus] audio focus regained → calling onFocusGain
+[androidFocus] expo-av focus probe stopped
+```
+
+**포커스 손실 시 프로브 유지 불변식** (테스트 #11):
+
+```
+[androidFocus] expo-av focus probe started
+[androidFocus] audio focus lost → calling onFocusLoss
+  → assert: Sound 객체 != null (프로브 살아있음) — PASS
+[androidFocus] audio focus regained → calling onFocusGain
+[androidFocus] expo-av focus probe stopped
+```
+
+### 단위 테스트 커버리지 요약
+
+| 검증 항목 | 테스트 # | 결과 |
+|----------|---------|------|
+| iOS에서 프로브 비활성 (격리) | #1, #2 | ✅ PASS |
+| Android 프로브 Sound 생성 | #3 | ✅ PASS |
+| 프로브 멱등성 (중복 start) | #4 | ✅ PASS |
+| 포커스 손실 → `onFocusLoss` 호출 | #5 | ✅ PASS |
+| 포커스 회복 → `onFocusGain` 호출 | #6 | ✅ PASS |
+| `onFocusLoss` 중복 방어 | #7 | ✅ PASS |
+| `onFocusGain` 중복 방어 | #8 | ✅ PASS |
+| 정지 후 콜백 없음 | #9 | ✅ PASS |
+| `isLoaded:false` 무시 | #10 | ✅ PASS |
+| **포커스 손실 시 프로브 유지 불변식** | #11 | ✅ PASS |
+| 다회 사이클 반복 (3회) | #12 | ✅ PASS |
+| 통화 중 사용자 수동 정지 → 재개 억제 | audio-session #21 | ✅ PASS |
+
 ---
 
-## 이상 없음 확인 항목
+## 계층 2: 코드 정적 분석 결과
 
-| 검증 항목 | 방법 | 결과 |
-|----------|------|------|
-| 전화 수신 → 메트로놈 일시정지 | 테스트 #5: `isPlaying:false` → `onFocusLoss` 호출 확인 | ✅ PASS |
-| 통화 종료 → 메트로놈 자동 재개 | 테스트 #6, #11: `isPlaying:true` → `onFocusGain` 호출 확인 | ✅ PASS |
-| 다른 앱 재생/종료 반복 (3회) | 테스트 #12: loss/gain 3사이클 모두 정확 | ✅ PASS |
-| 포커스 손실 시 프로브 유지 불변식 | 테스트 #11: 손실 후 Sound 객체 null이 아님 assert | ✅ PASS |
-| 통화 중 사용자 수동 정지 → 자동 재개 억제 | audio-session 테스트 #21 | ✅ PASS |
-| iOS 격리 (프로브 Android 전용) | 테스트 #1, #2: iOS에서 Sound 생성 안 함 | ✅ PASS |
-| 멱등성 (중복 loss/gain 방어) | 테스트 #7, #8 | ✅ PASS |
-| 프로브 정지 후 콜백 없음 | 테스트 #9 | ✅ PASS |
-| expo-audio 네이티브 API 폴백 | 테스트 환경에서 expo-audio import 실패 → expo-av 폴백 정상 동작 | ✅ PASS |
+`app/_layout.tsx`에서의 프로브 연동 구조를 확인했다.
+
+```typescript
+// 앱 마운트 시 Android 전용으로 실행
+useEffect(() => {
+  if (Platform.OS !== "android") return;
+  initAndroidFocusCallbacks(notifyInterruptionBegin, notifyInterruptionEnd);
+  registerAndroidFocusProbeController({
+    start: () => { void startAndroidFocusProbe(); },
+    stop: () => { void stopAndroidFocusProbe(); },
+  });
+  return () => {
+    registerAndroidFocusProbeController(null);
+    void stopAndroidFocusProbe();
+  };
+}, []);
+```
+
+- `notifyInterruptionBegin`이 `androidProbe?.stop()`을 호출하지 않는 것을 코드에서 확인 (`lib/audio-session.ts` 라인 208-215: 주석으로 명시).
+- `notifyInterruptionEnd`도 `androidProbe?.start()`를 호출하지 않는 것을 확인 (라인 270-273: "프로브는 이미 살아있다").
 
 ---
 
-## 실기기 검증 절차
+## 계층 3: 실기기 검증 체크리스트 (미수행 — 팀원이 완료해야 함)
 
-실제 Android 기기 또는 에뮬레이터에서 확인할 때는 아래 절차를 따른다.
+Android 기기(API ≥ 26) 또는 에뮬레이터에서 아래 체크리스트를 수행하고 결과를 기록한다.
 
-### 준비
+### 환경 준비
 
-1. Android 기기(API ≥ 26) 또는 에뮬레이터에 Expo Go 설치
-2. Replit URL 바 QR 코드 스캔 → 앱 실행
-3. `adb logcat -s ReactNativeJS` 또는 Expo Go 콘솔에서 로그 확인
+- [ ] 기기 모델 / Android API 레벨: `_______________`
+- [ ] Expo Go 버전 / 개발 빌드 여부: `_______________`
+- [ ] 테스트 일시: `_______________`
+- [ ] logcat 필터: `adb logcat -s ReactNativeJS`
 
-### 전화 수신/종료 (에뮬레이터)
+### 에뮬레이터 전화 시뮬레이션 명령
 
 ```bash
-adb -e emu gsm call 5551234567    # 전화 수신 시뮬레이션
+adb -e emu gsm call 5551234567    # 전화 수신
 adb -e emu gsm accept 5551234567  # 통화 수락
 adb -e emu gsm cancel 5551234567  # 통화 종료
 ```
 
-### 확인할 로그 시퀀스
+### 시나리오 A — 전화 수신/거절
 
-```
-[androidFocus] expo-av focus probe started          ← 메트로놈 재생 시 출력
-[androidFocus] audio focus lost → calling onFocusLoss
-[audioSession] interruption begin → metronome paused  ← 전화 수신 시
-...
-[androidFocus] audio focus regained → calling onFocusGain
-[audioSession] interruption end → metronome resumed   ← 통화 종료 시
-```
+1. 메트로놈 재생 시작
+2. 가상 전화 수신 (`gsm call`)
+3. **기대**: 메트로놈 일시정지, 로그에 `interruption begin → metronome paused` 출력
+4. 전화 거절 (`gsm cancel`)
+5. **기대**: 메트로놈 자동 재개, 로그에 `interruption end → metronome resumed` 출력
+
+- [ ] 결과: PASS / FAIL
+- [ ] 관찰 로그: `_______________`
+
+### 시나리오 B — 전화 수신/통화 후 종료
+
+1. 메트로놈 재생 시작
+2. 전화 수신 후 수락 (`gsm call` → `gsm accept`)
+3. **기대**: 메트로놈 일시정지
+4. 통화 종료 (`gsm cancel`)
+5. **기대**: 메트로놈 자동 재개
+
+- [ ] 결과: PASS / FAIL
+- [ ] 관찰 로그: `_______________`
+
+### 시나리오 C — 다른 앱 미디어 재생
+
+1. 메트로놈 재생 시작
+2. Spotify 등 다른 앱에서 미디어 재생
+3. **기대**: 메트로놈 일시정지
+4. 해당 앱 일시정지 또는 완전 종료
+5. **기대**: 메트로놈 자동 재개
+
+- [ ] 결과: PASS / FAIL
+- [ ] 관찰 로그: `_______________`
+
+### 시나리오 D — 통화 중 사용자 수동 정지
+
+1. 메트로놈 재생 시작
+2. 전화 수신 → 메트로놈 자동 일시정지
+3. UI에서 Pause 버튼 탭 (수동 정지)
+4. 통화 종료
+5. **기대**: 메트로놈이 자동 재개되지 **않음** (사용자 의도 존중)
+
+- [ ] 결과: PASS / FAIL
+- [ ] 관찰 로그: `_______________`
 
 ---
 
@@ -207,6 +231,6 @@ adb -e emu gsm cancel 5551234567  # 통화 종료
 
 | 항목 | 설명 |
 |------|------|
-| expo-audio 네이티브 API | `addInterruptionListener`가 현재 미노출 → expo-av 폴백으로 동작. 향후 노출 시 자동 전환 |
+| expo-audio 네이티브 API 미노출 | `addInterruptionListener`가 현재 미노출 → expo-av 폴백으로 동작. 향후 노출 시 자동 전환 |
 | Foreground Service 미구성 | 앱 백그라운드 전환 시 OS가 오디오 강제 중단 — 프로브 인터럽션 처리와는 별도 문제 |
 | AppState 중복 신호 | Android `'background'` 전환 시 AppState와 프로브 양쪽 신호 가능. `notifyInterruptionBegin/End` 멱등성으로 안전하게 처리 |
