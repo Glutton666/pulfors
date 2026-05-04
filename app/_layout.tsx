@@ -20,8 +20,16 @@ import { DeepLinkProvider } from "@/contexts/DeepLinkContext";
 import { initErrorTracking } from "@/lib/error-tracking";
 import { StorageErrorAlert } from "@/components/StorageErrorAlert";
 import { rollbackPendingRestoreIfAny } from "@/lib/backup/full";
-import { notifyInterruptionBegin, notifyInterruptionEnd } from "@/lib/audio-session";
-import { startAndroidAudioFocusMonitor } from "@/lib/android-audio-focus";
+import {
+  notifyInterruptionBegin,
+  notifyInterruptionEnd,
+  registerAndroidFocusProbeController,
+} from "@/lib/audio-session";
+import {
+  initAndroidFocusCallbacks,
+  startAndroidFocusProbe,
+  stopAndroidFocusProbe,
+} from "@/lib/android-audio-focus";
 
 import {
   useFonts,
@@ -93,19 +101,27 @@ export default function RootLayout() {
 
   // ── Android: expo-av 프로브 기반 오디오 포커스 모니터 ────────────────────────
   // Android는 AppState 'inactive'가 거의 발생하지 않아 전화 수신 같은 포그라운드
-  // 인터럽션을 AppState만으로 감지할 수 없다. 본 effect는 expo-av Sound 프로브를
-  // 사용해 AudioManager 의 AUDIOFOCUS_LOSS / AUDIOFOCUS_LOSS_TRANSIENT 이벤트를
-  // 안정적으로 감지한다.
+  // 인터럽션을 AppState만으로 감지할 수 없다.
+  //
+  // 구조:
+  // 1. initAndroidFocusCallbacks — 인터럽션 콜백만 등록, 사운드 없음.
+  // 2. registerAndroidFocusProbeController — 메트로놈이 실제로 재생을 시작/정지할
+  //    때 audio-session.ts 가 start/stop 을 호출하도록 컨트롤러를 주입한다.
+  //    프로브는 메트로놈이 실행 중일 때만 오디오 포커스를 점유한다.
   //
   // notifyInterruptionBegin / notifyInterruptionEnd 는 멱등하므로 아래 AppState
   // 백업과 중복 호출돼도 안전하다.
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    let cleanup: (() => void) | undefined;
-    startAndroidAudioFocusMonitor(notifyInterruptionBegin, notifyInterruptionEnd)
-      .then((fn) => { cleanup = fn; })
-      .catch((e) => logger.warn("[layout] android audio focus monitor failed:", e));
-    return () => { cleanup?.(); };
+    initAndroidFocusCallbacks(notifyInterruptionBegin, notifyInterruptionEnd);
+    registerAndroidFocusProbeController({
+      start: () => { void startAndroidFocusProbe(); },
+      stop: () => { void stopAndroidFocusProbe(); },
+    });
+    return () => {
+      registerAndroidFocusProbeController(null);
+      void stopAndroidFocusProbe();
+    };
   }, []);
 
   // ── AppState 기반 인터럽션 감지 (iOS 주 경로, Android 백업) ─────────────────

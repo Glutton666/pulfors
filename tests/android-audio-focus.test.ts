@@ -1,15 +1,23 @@
 /**
  * android-audio-focus 모듈 단위 테스트.
  *
- * react-native 스텁의 Platform 객체 참조를 직접 변경하여 Android/iOS 를
- * 제어한다. expo-av 스텁의 MockSound._emit() 으로 isPlaying 상태 변화를
- * 시뮬레이션한다.
+ * 새 API:
+ * - initAndroidFocusCallbacks(onLoss, onGain) — 콜백만 등록, 사운드 없음
+ * - startAndroidFocusProbe()                  — 프로브 시작 (메트로놈 재생 시)
+ * - stopAndroidFocusProbe()                   — 프로브 정지 (메트로놈 정지 시)
+ *
+ * expo-av 스텁의 MockSound._emit() 으로 isPlaying 상태 변화를 시뮬레이션한다.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Platform } from "react-native";
 import { Audio } from "expo-av";
-import { startAndroidAudioFocusMonitor } from "../lib/android-audio-focus";
+import {
+  initAndroidFocusCallbacks,
+  startAndroidFocusProbe,
+  stopAndroidFocusProbe,
+  _resetAndroidFocusForTests,
+} from "../lib/android-audio-focus";
 
 // ── MockSound 타입 (expo-av 스텁과 일치) ──────────────────────────────────
 interface MockSound {
@@ -21,13 +29,13 @@ interface MockSound {
 
 // expo-av 스텁의 createAsync 를 패치해 마지막 생성된 Sound 를 캡처한다.
 let lastSound: MockSound | null = null;
-const origCreateAsync = (Audio.Sound as any).createAsync as (
+const origCreateAsync = (Audio.Sound as unknown as { createAsync: (
   src: unknown,
   opts: Record<string, unknown>,
   cb: (s: Record<string, unknown>) => void,
-) => Promise<{ sound: MockSound; status: Record<string, unknown> }>;
+) => Promise<{ sound: MockSound; status: Record<string, unknown> }> }).createAsync;
 
-(Audio.Sound as any).createAsync = async (
+(Audio.Sound as unknown as Record<string, unknown>).createAsync = async (
   src: unknown,
   opts: Record<string, unknown>,
   cb: (s: Record<string, unknown>) => void,
@@ -37,45 +45,60 @@ const origCreateAsync = (Audio.Sound as any).createAsync as (
   return result;
 };
 
-// 각 테스트 전에 Platform.OS 를 안전한 기본값으로 초기화한다.
-// 테스트 격리를 위해 lastSound 도 초기화한다.
-function resetState(os: "android" | "ios") {
-  (Platform as any).OS = os;
+/**
+ * 각 테스트 전에 모듈 상태와 로컬 추적 변수를 초기화한다.
+ */
+function resetAll(os: "android" | "ios") {
+  (Platform as unknown as Record<string, unknown>).OS = os;
   lastSound = null;
+  _resetAndroidFocusForTests();
 }
 
 // ── 테스트 ──────────────────────────────────────────────────────────────────
 
-test("iOS 에서는 no-op cleanup 을 즉시 반환한다", async () => {
-  resetState("ios");
-  const lossEvents: number[] = [];
-  const gainEvents: number[] = [];
-  const cleanup = await startAndroidAudioFocusMonitor(
-    () => lossEvents.push(1),
-    () => gainEvents.push(1),
-  );
-  assert.equal(typeof cleanup, "function", "cleanup 함수 반환");
-  assert.equal(lastSound, null, "iOS 에서 Sound 를 생성하지 않아야 한다");
-  cleanup();
-  assert.equal(lossEvents.length, 0);
-  assert.equal(gainEvents.length, 0);
+test("iOS 에서 initAndroidFocusCallbacks 는 no-op 이다", () => {
+  resetAll("ios");
+  let called = false;
+  initAndroidFocusCallbacks(() => { called = true; }, () => {});
+  assert.equal(called, false, "iOS 에서 콜백을 즉시 호출하지 않아야 한다");
 });
 
-test("Android 에서 프로브 Sound 가 생성된다", async () => {
-  resetState("android");
-  const cleanup = await startAndroidAudioFocusMonitor(() => {}, () => {});
+test("iOS 에서 startAndroidFocusProbe 는 Sound 를 생성하지 않는다", async () => {
+  resetAll("ios");
+  initAndroidFocusCallbacks(() => {}, () => {});
+  await startAndroidFocusProbe();
+  assert.equal(lastSound, null, "iOS 에서 Sound 를 생성하면 안 된다");
+  await stopAndroidFocusProbe(); // no-op
+});
+
+test("Android 에서 startAndroidFocusProbe 가 Sound 를 생성한다", async () => {
+  resetAll("android");
+  initAndroidFocusCallbacks(() => {}, () => {});
+  await startAndroidFocusProbe();
   assert.ok(lastSound !== null, "Sound 가 생성돼야 한다");
-  await cleanup();
+  await stopAndroidFocusProbe();
+});
+
+test("startAndroidFocusProbe 는 멱등하다 (이미 실행 중이면 no-op)", async () => {
+  resetAll("android");
+  initAndroidFocusCallbacks(() => {}, () => {});
+  await startAndroidFocusProbe();
+  const firstSound = lastSound;
+  lastSound = null; // 리셋해서 두 번째 createAsync 호출 여부 확인
+
+  await startAndroidFocusProbe(); // 두 번째 호출 → no-op
+  assert.equal(lastSound, null, "이미 실행 중이면 Sound 를 다시 생성하지 않아야 한다");
+
+  lastSound = firstSound; // 정리용으로 복원
+  await stopAndroidFocusProbe();
 });
 
 test("isPlaying 이 예기치 않게 false 가 되면 onFocusLoss 가 호출된다", async () => {
-  resetState("android");
+  resetAll("android");
   let lossCount = 0;
   let gainCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(
-    () => lossCount++,
-    () => gainCount++,
-  );
+  initAndroidFocusCallbacks(() => lossCount++, () => gainCount++);
+  await startAndroidFocusProbe();
   assert.ok(lastSound, "Sound 있어야 함");
 
   // 시스템이 오디오 포커스를 가져가 isPlaying 이 false 로 전환.
@@ -83,89 +106,86 @@ test("isPlaying 이 예기치 않게 false 가 되면 onFocusLoss 가 호출된�
   assert.equal(lossCount, 1, "onFocusLoss 가 1회 호출돼야 한다");
   assert.equal(gainCount, 0);
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 });
 
 test("isPlaying 이 다시 true 가 되면 onFocusGain 이 호출된다", async () => {
-  resetState("android");
+  resetAll("android");
   let lossCount = 0;
   let gainCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(
-    () => lossCount++,
-    () => gainCount++,
-  );
+  initAndroidFocusCallbacks(() => lossCount++, () => gainCount++);
+  await startAndroidFocusProbe();
 
-  // 포커스 손실.
   lastSound!._emit({ isLoaded: true, isPlaying: false });
   assert.equal(lossCount, 1);
 
-  // 포커스 회복.
   lastSound!._emit({ isLoaded: true, isPlaying: true });
   assert.equal(gainCount, 1, "onFocusGain 이 1회 호출돼야 한다");
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 });
 
 test("onFocusLoss 는 중복 호출되지 않는다 (멱등)", async () => {
-  resetState("android");
+  resetAll("android");
   let lossCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(() => lossCount++, () => {});
+  initAndroidFocusCallbacks(() => lossCount++, () => {});
+  await startAndroidFocusProbe();
 
   lastSound!._emit({ isLoaded: true, isPlaying: false });
   lastSound!._emit({ isLoaded: true, isPlaying: false }); // 재전송
   assert.equal(lossCount, 1, "첫 번째 손실 이벤트만 lossCount 를 증가시켜야 한다");
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 });
 
 test("onFocusGain 은 중복 호출되지 않는다 (멱등)", async () => {
-  resetState("android");
+  resetAll("android");
   let gainCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(() => {}, () => gainCount++);
+  initAndroidFocusCallbacks(() => {}, () => gainCount++);
+  await startAndroidFocusProbe();
 
-  // 포커스 손실 → 회복 → 재차 회복 신호 (중복).
   lastSound!._emit({ isLoaded: true, isPlaying: false });
   lastSound!._emit({ isLoaded: true, isPlaying: true });
   lastSound!._emit({ isLoaded: true, isPlaying: true }); // 중복
   assert.equal(gainCount, 1, "중복 gain 신호는 무시돼야 한다");
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 });
 
-test("cleanup 후에는 포커스 이벤트가 콜백을 호출하지 않는다", async () => {
-  resetState("android");
+test("stopAndroidFocusProbe 후에는 포커스 이벤트가 콜백을 호출하지 않는다", async () => {
+  resetAll("android");
   let lossCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(() => lossCount++, () => {});
+  initAndroidFocusCallbacks(() => lossCount++, () => {});
+  await startAndroidFocusProbe();
   const soundRef = lastSound;
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 
-  // cleanup 이후 isPlaying 변화는 무시되어야 한다.
+  // 정지 이후 isPlaying 변화는 무시되어야 한다.
   if (soundRef) {
     soundRef._emit({ isLoaded: true, isPlaying: false });
   }
-  assert.equal(lossCount, 0, "cleanup 후 콜백이 호출되면 안 된다");
+  assert.equal(lossCount, 0, "프로브 정지 후 콜백이 호출되면 안 된다");
 });
 
 test("isLoaded: false 상태는 무시된다", async () => {
-  resetState("android");
+  resetAll("android");
   let lossCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(() => lossCount++, () => {});
+  initAndroidFocusCallbacks(() => lossCount++, () => {});
+  await startAndroidFocusProbe();
 
   lastSound!._emit({ isLoaded: false, isPlaying: false });
   assert.equal(lossCount, 0, "isLoaded: false 이면 상태 변화를 무시해야 한다");
 
-  await cleanup();
+  await stopAndroidFocusProbe();
 });
 
 test("포커스 손실/회복 사이클이 여러 번 반복돼도 정상 동작한다", async () => {
-  resetState("android");
+  resetAll("android");
   let lossCount = 0;
   let gainCount = 0;
-  const cleanup = await startAndroidAudioFocusMonitor(
-    () => lossCount++,
-    () => gainCount++,
-  );
+  initAndroidFocusCallbacks(() => lossCount++, () => gainCount++);
+  await startAndroidFocusProbe();
 
   for (let i = 0; i < 3; i++) {
     lastSound!._emit({ isLoaded: true, isPlaying: false });
@@ -174,8 +194,7 @@ test("포커스 손실/회복 사이클이 여러 번 반복돼도 정상 동작
   assert.equal(lossCount, 3, "3 사이클 loss");
   assert.equal(gainCount, 3, "3 사이클 gain");
 
-  await cleanup();
-
+  await stopAndroidFocusProbe();
   // 테스트 종료 후 Platform.OS 복구 (다른 테스트에 영향 없도록).
-  (Platform as any).OS = "ios";
+  (Platform as unknown as Record<string, unknown>).OS = "ios";
 });
