@@ -51,6 +51,13 @@ let _onFocusGain: FocusCallback | null = null;
 // expo-audio 네이티브 구독 — stopAndroidFocusProbe 시 반드시 해제해야 한다.
 let expoAudioSub: { remove: () => void } | null = null;
 
+// expo-audio 네이티브 API 가용 여부 캐시.
+// null = 아직 확인 안 함, true/false = 확인 완료.
+// 매 startAndroidFocusProbe 호출마다 동적 import 와 경고 로그가 반복되지
+// 않도록 한 번만 체크하고 결과를 재사용한다.
+let expoAudioCapabilityChecked: boolean | null = null;
+let expoAudioNativeAvailable = false;
+
 function handlePlaybackStatus(status: AVPlaybackStatus): void {
   if (!probe) return;
   if (!status.isLoaded) return;
@@ -100,33 +107,58 @@ export async function startAndroidFocusProbe(): Promise<void> {
 
   // ── 우선순위 1: expo-audio 네이티브 인터럽션 콜백 (현재 미노출) ──────────
   // expo-audio 가 향후 addInterruptionListener 등을 노출하면 여기서 사용한다.
-  // 구독은 expoAudioSub 에 저장하고 stopAndroidFocusProbe 에서 제거한다.
-  try {
-    const expoAudioMod = await import("expo-audio");
-    const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
-      | {
-          addInterruptionListener?: (
-            event: string,
-            cb: (e: { type: string }) => void,
-          ) => { remove: () => void };
-        }
-      | undefined;
-    if (audioModule && typeof audioModule.addInterruptionListener === "function") {
-      logger.info("[androidFocus] expo-audio native interruption API detected — using it");
-      const sub = audioModule.addInterruptionListener("interruption", (event) => {
-        if (event.type === "began") {
-          logger.info("[androidFocus] expo-audio: interruption began");
-          _onFocusLoss?.();
-        } else if (event.type === "ended") {
-          logger.info("[androidFocus] expo-audio: interruption ended");
-          _onFocusGain?.();
-        }
-      });
-      expoAudioSub = sub;
-      return;
+  // 가용성 확인은 최초 1회만 수행하고 결과를 캐시해 반복 경고 로그를 방지한다.
+  if (expoAudioCapabilityChecked === null) {
+    try {
+      const expoAudioMod = await import("expo-audio");
+      const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
+        | {
+            addInterruptionListener?: (
+              event: string,
+              cb: (e: { type: string }) => void,
+            ) => { remove: () => void };
+          }
+        | undefined;
+      expoAudioNativeAvailable =
+        audioModule != null &&
+        typeof audioModule.addInterruptionListener === "function";
+    } catch (err) {
+      logger.warn("[androidFocus] expo-audio import check failed:", err);
+      expoAudioNativeAvailable = false;
     }
-  } catch (err) {
-    logger.warn("[androidFocus] expo-audio import check failed:", err);
+    expoAudioCapabilityChecked = expoAudioNativeAvailable;
+    if (expoAudioNativeAvailable) {
+      logger.info("[androidFocus] expo-audio native interruption API detected");
+    }
+  }
+
+  if (expoAudioNativeAvailable) {
+    try {
+      const expoAudioMod = await import("expo-audio");
+      const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
+        | {
+            addInterruptionListener?: (
+              event: string,
+              cb: (e: { type: string }) => void,
+            ) => { remove: () => void };
+          }
+        | undefined;
+      if (audioModule?.addInterruptionListener) {
+        const sub = audioModule.addInterruptionListener("interruption", (event) => {
+          if (event.type === "began") {
+            logger.info("[androidFocus] expo-audio: interruption began");
+            _onFocusLoss?.();
+          } else if (event.type === "ended") {
+            logger.info("[androidFocus] expo-audio: interruption ended");
+            _onFocusGain?.();
+          }
+        });
+        expoAudioSub = sub;
+        return;
+      }
+    } catch (err) {
+      logger.warn("[androidFocus] expo-audio listener registration failed:", err);
+    }
   }
 
   // ── 우선순위 2: expo-av Sound 프로브 ─────────────────────────────────────
@@ -199,4 +231,6 @@ export function _resetAndroidFocusForTests(): void {
   expoAudioSub = null;
   _onFocusLoss = null;
   _onFocusGain = null;
+  expoAudioCapabilityChecked = null;
+  expoAudioNativeAvailable = false;
 }
