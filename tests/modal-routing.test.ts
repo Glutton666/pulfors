@@ -401,9 +401,31 @@ test("rapid-tap: menu → signalGen → tuningGuide — 연속 전환에서 동�
 // ────────────────────────────────────────────────────────────────
 
 /**
+ * lib/modal-routing.ts 의 ActiveModal 유니온 타입에 선언된
+ * 모든 비-null 리터럴 값을 추출한다.
+ */
+function extractActiveModalLiterals(): Set<string> {
+  const src = readFileSync(join(process.cwd(), "lib/modal-routing.ts"), "utf-8");
+
+  // "foo" | "bar" | null; 형태의 유니온에서 문자열 리터럴만 추출
+  const typeMatch = src.match(/export type ActiveModal\s*=\s*([\s\S]*?);/);
+  assert.ok(typeMatch, "lib/modal-routing.ts 에서 ActiveModal 타입 선언을 찾을 수 없다");
+
+  const literals = new Set<string>();
+  const literalRe = /["']([a-zA-Z]+)["']/g;
+  let m: RegExpExecArray | null;
+  while ((m = literalRe.exec(typeMatch[1])) !== null) {
+    literals.add(m[1]);
+  }
+  return literals;
+}
+
+/**
  * app/index.tsx 의 <MoreMenuModal … /> JSX 블록에서
  * openExclusive("key") 호출 키를 추출한다.
  * 이것이 "moreMenu 하위 모달 목록"의 유일한 정답(canonical) 소스다.
+ *
+ * 각 키가 ActiveModal 타입에 선언된 유효한 리터럴인지도 검증한다.
  */
 function extractMoreMenuOpenExclusiveKeys(): string[] {
   const src = readFileSync(join(process.cwd(), "app/index.tsx"), "utf-8");
@@ -431,6 +453,15 @@ function extractMoreMenuOpenExclusiveKeys(): string[] {
     keys.length > 0,
     "app/index.tsx <MoreMenuModal 블록에서 openExclusive 호출을 찾을 수 없다 — MoreMenuModal 의 항목 핸들러는 openExclusive(\"key\") 형태로 작성되어야 한다",
   );
+
+  // 각 키가 ActiveModal 타입에 선언된 유효한 리터럴인지 검증
+  const validLiterals = extractActiveModalLiterals();
+  for (const key of keys) {
+    assert.ok(
+      validLiterals.has(key),
+      `openExclusive("${key}") 의 키 "${key}" 가 lib/modal-routing.ts 의 ActiveModal 타입에 선언되어 있지 않다 — ActiveModal 타입에 먼저 추가해야 한다`,
+    );
+  }
 
   return keys;
 }
