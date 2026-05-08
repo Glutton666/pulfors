@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Modal, ModalProps } from "react-native";
+import { Modal, ModalProps, useWindowDimensions } from "react-native";
 import Animated, {
+  Easing,
   useSharedValue,
   useAnimatedStyle,
   withTiming,
@@ -8,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 const FADE_MS = 150;
+const SLIDE_MS = 200;
 
 export type AnimatedModalProps = Omit<ModalProps, "animationType"> & {
   visible: boolean;
@@ -41,6 +43,63 @@ export function AnimatedModal({
   const animStyle = useAnimatedStyle(() => ({
     flex: 1,
     opacity: opacity.value,
+  }));
+
+  return (
+    <Modal
+      visible={nativeVisible}
+      animationType="none"
+      onRequestClose={onRequestClose}
+      {...rest}
+    >
+      <Animated.View style={animStyle}>{children}</Animated.View>
+    </Modal>
+  );
+}
+
+export type AnimatedSlideModalProps = Omit<ModalProps, "animationType"> & {
+  visible: boolean;
+  duration?: number;
+};
+
+export function AnimatedSlideModal({
+  visible,
+  children,
+  onRequestClose,
+  duration = SLIDE_MS,
+  ...rest
+}: AnimatedSlideModalProps) {
+  const { height } = useWindowDimensions();
+  const translateY = useSharedValue(visible ? 0 : height);
+  const [nativeVisible, setNativeVisible] = useState(visible);
+  const generationRef = useRef(0);
+
+  useEffect(() => {
+    const gen = ++generationRef.current;
+
+    if (visible) {
+      translateY.value = height;
+      setNativeVisible(true);
+      translateY.value = withTiming(0, {
+        duration,
+        easing: Easing.out(Easing.cubic),
+      });
+    } else {
+      translateY.value = withTiming(
+        height,
+        { duration, easing: Easing.in(Easing.cubic) },
+        (finished) => {
+          if (finished && gen === generationRef.current) {
+            runOnJS(setNativeVisible)(false);
+          }
+        }
+      );
+    }
+  }, [visible]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    flex: 1,
+    transform: [{ translateY: translateY.value }],
   }));
 
   return (
