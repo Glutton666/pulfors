@@ -60,6 +60,8 @@ export function AnimatedModal({
 export type AnimatedSlideModalProps = Omit<ModalProps, "animationType"> & {
   visible: boolean;
   duration?: number;
+  enterEasing?: (t: number) => number;
+  exitEasing?: (t: number) => number;
 };
 
 export function AnimatedSlideModal({
@@ -67,6 +69,8 @@ export function AnimatedSlideModal({
   children,
   onRequestClose,
   duration = SLIDE_MS,
+  enterEasing = Easing.out(Easing.cubic),
+  exitEasing = Easing.in(Easing.cubic),
   ...rest
 }: AnimatedSlideModalProps) {
   const { height } = useWindowDimensions();
@@ -82,12 +86,12 @@ export function AnimatedSlideModal({
       setNativeVisible(true);
       translateY.value = withTiming(0, {
         duration,
-        easing: Easing.out(Easing.cubic),
+        easing: enterEasing,
       });
     } else {
       translateY.value = withTiming(
         height,
-        { duration, easing: Easing.in(Easing.cubic) },
+        { duration, easing: exitEasing },
         (finished) => {
           if (finished && gen === generationRef.current) {
             runOnJS(setNativeVisible)(false);
