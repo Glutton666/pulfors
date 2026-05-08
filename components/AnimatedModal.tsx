@@ -99,7 +99,7 @@ export function AnimatedSlideModal({
         }
       );
     }
-  }, [visible]);
+  }, [visible, height, duration, enterEasing, exitEasing]);
 
   const animStyle = useAnimatedStyle(() => ({
     flex: 1,
