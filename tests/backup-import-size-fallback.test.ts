@@ -133,3 +133,46 @@ test("importPracticeEntry: picker size absent + fs stat within limit → proceed
   await importPracticeEntry();
   assert.equal(fileWasRead, true, "File should be read when size is within limit");
 });
+
+// getInfoAsync throw cases: both paths must fail open (proceed to read) when
+// the filesystem stat itself throws, because the thrown error may be transient
+// and we prefer compatibility over false rejection. The parse-time string-length
+// guard in restoreFromJson / parsePracticeJson still catches oversized content.
+
+test("importBackup: picker size absent + getInfoAsync throws → proceeds cautiously (fail open)", async () => {
+  let fileWasRead = false;
+  FileSystemStub.readAsStringAsync = async () => {
+    fileWasRead = true;
+    return "{}";
+  };
+  FileSystemStub.getInfoAsync = async () => {
+    throw new Error("simulated stat failure");
+  };
+  DocumentPickerStub.getDocumentAsync = async () => ({
+    canceled: false,
+    assets: [{ uri: "file:///stub/unknown.json" }],
+  });
+
+  const { importBackup } = require("../lib/backup/full");
+  await importBackup();
+  assert.equal(fileWasRead, true, "When stat throws, file should still be attempted (parse-time guard is the backstop)");
+});
+
+test("importPracticeEntry: picker size absent + getInfoAsync throws → proceeds cautiously (fail open)", async () => {
+  let fileWasRead = false;
+  FileSystemStub.readAsStringAsync = async () => {
+    fileWasRead = true;
+    return "{}";
+  };
+  FileSystemStub.getInfoAsync = async () => {
+    throw new Error("simulated stat failure");
+  };
+  DocumentPickerStub.getDocumentAsync = async () => ({
+    canceled: false,
+    assets: [{ uri: "file:///stub/unknown.json" }],
+  });
+
+  const { importPracticeEntry } = require("../lib/backup/practice");
+  await importPracticeEntry();
+  assert.equal(fileWasRead, true, "When stat throws, file should still be attempted (parse-time guard is the backstop)");
+});
