@@ -99,6 +99,23 @@ test("importBackup: picker size absent + fs stat missing size → proceeds cauti
   assert.equal(fileWasRead, true, "File should be read when fs stat does not report a size");
 });
 
+test("importPracticeEntry: picker size present and oversized → rejected without fs stat", async () => {
+  let statWasCalled = false;
+  FileSystemStub.getInfoAsync = async () => {
+    statWasCalled = true;
+    return { exists: true, size: OVER_LIMIT };
+  };
+  DocumentPickerStub.getDocumentAsync = async () => ({
+    canceled: false,
+    assets: [{ uri: "file:///stub/huge.json", size: OVER_LIMIT }],
+  });
+
+  const { importPracticeEntry } = require("../lib/backup/practice");
+  const result = await importPracticeEntry();
+  assert.equal(result.success, false);
+  assert.equal(statWasCalled, false, "fs stat must not be called when picker already reported size");
+});
+
 test("importPracticeEntry: picker size absent + fs stat oversized → rejected without reading file", async () => {
   let fileWasRead = false;
   FileSystemStub.readAsStringAsync = async () => {
