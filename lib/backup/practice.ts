@@ -109,8 +109,8 @@ export async function importPracticeEntry(): Promise<{ success: boolean; entry?:
       // Picker did not report size — fall back to filesystem stat before reading.
       try {
         const info = await FileSystem.getInfoAsync(asset.uri);
-        if (info.exists && typeof (info as any).size === "number" && (info as any).size > MAX_IMPORT_JSON_CHARS) {
-          logger.warn("[Backup] Native practice import too large (fs stat):", (info as any).size);
+        if (info.exists && "size" in info && typeof info.size === "number" && info.size > MAX_IMPORT_JSON_CHARS) {
+          logger.warn("[Backup] Native practice import too large (fs stat):", info.size);
           return { success: false };
         }
       } catch (statErr) {
