@@ -118,13 +118,15 @@ function sanitizeCustomSoundSample(sample: unknown): CustomSoundSample | null {
   };
   if (typeof s.sourceSet === "string") out.sourceSet = s.sourceSet as BuiltinSoundSet;
   if (typeof s.sourceRole === "string") out.sourceRole = s.sourceRole as SoundRole;
-  if (typeof s.sampleName === "string") out.sampleName = s.sampleName;
   if (typeof s.sampleUri === "string") {
     if (isSafeCustomSoundUri(s.sampleUri)) {
       out.sampleUri = s.sampleUri;
+      if (typeof s.sampleName === "string") out.sampleName = s.sampleName;
     } else {
       out.type = "builtin";
     }
+  } else if (typeof s.sampleName === "string") {
+    out.sampleName = s.sampleName;
   }
   return out;
 }
