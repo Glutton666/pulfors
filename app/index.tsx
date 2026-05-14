@@ -132,6 +132,7 @@ import {
   type KeyBindingsMap,
 } from "@/lib/keyboard-bindings";
 import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal";
+import { NativeKeyboardHintOverlay } from "@/components/NativeKeyboardHintOverlay";
 
 
 export default function MetronomeScreen() {
@@ -184,6 +185,9 @@ export default function MetronomeScreen() {
   const [showKbShortcuts, setShowKbShortcuts] = useState(false);
   const showKbShortcutsRef = useRef(false);
   useEffect(() => { showKbShortcutsRef.current = showKbShortcuts; }, [showKbShortcuts]);
+  const [showNativeKbHint, setShowNativeKbHint] = useState(false);
+  const nativeKbDownRef = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const nativeKbUpRef = useRef<((e: KeyboardEvent) => void) | null>(null);
   const stopwatchTimerRef = useRef<StopwatchTimerHandle>(null);
   const stopwatchTimerLandscapeRef = useRef<StopwatchTimerHandle>(null);
   const [barRepeats, setBarRepeats] = useState<Record<number, BarRepeat>>({});
@@ -2215,13 +2219,68 @@ export default function MetronomeScreen() {
   }, [setCommandHandler]);
   const handleNoteTogglePlayRef = useRef<(() => void) | null>(null);
   const anyModalOpenRef = useRef(false);
-  useEffect(() => { anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts; }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts]);
+  useEffect(() => { anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts || showNativeKbHint; }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts, showNativeKbHint]);
 
   const bpmTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const bpmTapCountRef = useRef<{ direction: string; count: number }>({ direction: "", count: 0 });
 
+  const handleNativeKeyDown = useCallback((nativeEvent: { key: string; shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean }) => {
+    if (!nativeKbDownRef.current) return;
+    const key = nativeEvent.key;
+    const staticCodeMap: Record<string, string> = {
+      " ": "Space", "ArrowUp": "ArrowUp", "ArrowDown": "ArrowDown",
+      "ArrowLeft": "ArrowLeft", "ArrowRight": "ArrowRight",
+      "Enter": "Enter", "Escape": "Escape", "Tab": "Tab",
+      "Backspace": "Backspace", "Delete": "Delete",
+    };
+    let code = staticCodeMap[key];
+    if (!code && key.length === 1) {
+      if (/[0-9]/.test(key)) code = `Digit${key}`;
+      else if (/[a-zA-Z]/.test(key)) code = `Key${key.toUpperCase()}`;
+      else if (key === "?" || key === "/") code = "Slash";
+      else code = key;
+    }
+    if (!code) code = key;
+    nativeKbDownRef.current({
+      code,
+      key,
+      shiftKey: nativeEvent.shiftKey ?? false,
+      ctrlKey: nativeEvent.ctrlKey ?? false,
+      altKey: nativeEvent.altKey ?? false,
+      metaKey: nativeEvent.metaKey ?? false,
+      preventDefault: () => {},
+      target: null,
+    } as unknown as KeyboardEvent);
+  }, []);
+
+  const handleNativeKeyUp = useCallback((nativeEvent: { key: string }) => {
+    if (!nativeKbUpRef.current) return;
+    const key = nativeEvent.key;
+    const staticCodeMap: Record<string, string> = {
+      " ": "Space", "ArrowUp": "ArrowUp", "ArrowDown": "ArrowDown",
+      "ArrowLeft": "ArrowLeft", "ArrowRight": "ArrowRight",
+      "Enter": "Enter", "Escape": "Escape", "Tab": "Tab",
+    };
+    let code = staticCodeMap[key];
+    if (!code && key.length === 1) {
+      if (/[0-9]/.test(key)) code = `Digit${key}`;
+      else if (/[a-zA-Z]/.test(key)) code = `Key${key.toUpperCase()}`;
+      else code = key;
+    }
+    if (!code) code = key;
+    nativeKbUpRef.current({
+      code,
+      key,
+      shiftKey: false,
+      ctrlKey: false,
+      altKey: false,
+      metaKey: false,
+      preventDefault: () => {},
+      target: null,
+    } as unknown as KeyboardEvent);
+  }, []);
+
   useEffect(() => {
-    if (Platform.OS !== "web") return;
     const repeatTimerRef = { current: null as ReturnType<typeof setInterval> | null };
     const heldKeyRef = { current: "" };
     const repeatCountRef = { current: 0 };
@@ -2391,10 +2450,14 @@ export default function MetronomeScreen() {
         return;
       }
 
-      // ? — 단축키 목록 팝업
+      // ? — 단축키 목록 팝업 (web) / 힌트 오버레이 (native)
       if (matchesBinding(e, b.showShortcuts)) {
         e.preventDefault();
-        setShowKbShortcuts((prev) => !prev);
+        if (Platform.OS === "web") {
+          setShowKbShortcuts((prev) => !prev);
+        } else {
+          setShowNativeKbHint((prev) => !prev);
+        }
         return;
       }
 
@@ -2522,13 +2585,23 @@ export default function MetronomeScreen() {
       if (e.code === heldKeyRef.current) clearRepeat();
     };
 
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("keyup", handleKeyUp);
-    return () => {
-      clearRepeat();
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("keyup", handleKeyUp);
-    };
+    if (Platform.OS === "web") {
+      window.addEventListener("keydown", handleKeyDown);
+      window.addEventListener("keyup", handleKeyUp);
+      return () => {
+        clearRepeat();
+        window.removeEventListener("keydown", handleKeyDown);
+        window.removeEventListener("keyup", handleKeyUp);
+      };
+    } else {
+      nativeKbDownRef.current = handleKeyDown;
+      nativeKbUpRef.current = handleKeyUp;
+      return () => {
+        clearRepeat();
+        nativeKbDownRef.current = null;
+        nativeKbUpRef.current = null;
+      };
+    }
   }, []);
 
   useEffect(() => {
@@ -4245,8 +4318,14 @@ export default function MetronomeScreen() {
     );
   }
 
+  const nativeKbViewProps = Platform.OS !== "web" ? ({
+    focusable: true,
+    onKeyDown: (e: { nativeEvent: { key: string; shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean } }) => handleNativeKeyDown(e.nativeEvent),
+    onKeyUp: (e: { nativeEvent: { key: string } }) => handleNativeKeyUp(e.nativeEvent),
+  } as object) : {};
+
   return (
-    <View style={styles.screen}>
+    <View style={styles.screen} {...nativeKbViewProps}>
       <StatusBar style={themeMode === "day" ? "dark" : "light"} />
       {permissionRecoveryToast ? (
         <View
@@ -5210,6 +5289,14 @@ export default function MetronomeScreen() {
         <KeyboardShortcutsModal
           visible={showKbShortcuts}
           onClose={() => setShowKbShortcuts(false)}
+          bindings={keyBindings}
+        />
+      )}
+
+      {Platform.OS !== "web" && (
+        <NativeKeyboardHintOverlay
+          visible={showNativeKbHint}
+          onClose={() => setShowNativeKbHint(false)}
           bindings={keyBindings}
         />
       )}
