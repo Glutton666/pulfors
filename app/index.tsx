@@ -2442,7 +2442,8 @@ export default function MetronomeScreen() {
       }
 
       // ? — 단축키 목록 팝업 (web) / 힌트 오버레이 (native)
-      if (matchesBinding(e, b.showShortcuts)) {
+      // 네이티브에서는 shiftKey 없이 key==="?" 만 전달될 수 있으므로 직접 비교도 추가
+      if (matchesBinding(e, b.showShortcuts) || (Platform.OS !== "web" && e.key === "?")) {
         e.preventDefault();
         if (Platform.OS === "web") {
           setShowKbShortcuts((prev) => !prev);
