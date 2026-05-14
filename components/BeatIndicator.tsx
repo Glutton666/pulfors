@@ -2422,7 +2422,7 @@ export function BeatIndicator({
                 </View>
                 <Text style={{ color: C.textTertiary, fontSize: FontSize.micro, textAlign: "center", marginTop: Spacing.xxs }}>Swipe left/right to switch mode</Text>
               </View>
-              <View style={styles.barTimerCard}>
+              <View style={styles.barTimerCard} dataSet={{ capturesKeys: "true" }}>
                 <View style={styles.barTimerHeader}>
                   <Ionicons name="timer-outline" size={S.ms(20, 0.4)} color={C.danger} />
                   <Text style={styles.barTimerTitle}>Timer</Text>
