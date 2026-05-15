@@ -293,6 +293,9 @@ export function sanitizeCustomSoundSetsJson(json: string): string {
 /**
  * PracticeEntry 를 재귀적으로 sanitize 한다.
  *
+ * `raw` 가 null / non-object / Array 이면 null 을 반환한다 (호출자가 필터).
+ * 개별 하위 항목의 처리 오류는 그 항목만 드랍하고 나머지를 계속 진행한다.
+ *
  * - imageUri: 로컬 스킴만 허용 (sanitizeImageUri)
  * - noteSamples / noteSampleChannels: 기존 헬퍼로 검증
  * - noteQueueEntries: MAX_QUEUE_ENTRIES 로 절단 후 재귀 처리
@@ -300,18 +303,27 @@ export function sanitizeCustomSoundSetsJson(json: string): string {
  *   pathological 중첩 페이로드로 인한 지속적 DoS 를 방지한다.
  * - noteQueueEntryIds: MAX_QUEUE_IDS 로 절단
  */
-export function sanitizePracticeEntry(entry: PracticeEntry, depth = 0): PracticeEntry {
-  let queueEntries = entry.noteQueueEntries;
-  if (Array.isArray(queueEntries)) {
+export function sanitizePracticeEntry(raw: unknown, depth = 0): PracticeEntry | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    logger.warn("[Backup] sanitizePracticeEntry: null/non-object input, dropping entry");
+    return null;
+  }
+  const entry = raw as PracticeEntry;
+
+  let queueEntries: PracticeEntry[] | undefined;
+  if (Array.isArray(entry.noteQueueEntries)) {
     if (depth >= MAX_ENTRY_DEPTH) {
       logger.warn(`[Backup] noteQueueEntries 재귀 깊이 초과 (${MAX_ENTRY_DEPTH}), 하위 항목 드랍`);
       queueEntries = undefined;
     } else {
-      if (queueEntries.length > MAX_QUEUE_ENTRIES) {
-        logger.warn(`[Backup] noteQueueEntries too large (${queueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
-        queueEntries = queueEntries.slice(0, MAX_QUEUE_ENTRIES);
+      let raw_queue = entry.noteQueueEntries;
+      if (raw_queue.length > MAX_QUEUE_ENTRIES) {
+        logger.warn(`[Backup] noteQueueEntries too large (${raw_queue.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
+        raw_queue = raw_queue.slice(0, MAX_QUEUE_ENTRIES);
       }
-      queueEntries = queueEntries.map((qe) => sanitizePracticeEntry(qe, depth + 1));
+      queueEntries = raw_queue
+        .map((qe) => { try { return sanitizePracticeEntry(qe, depth + 1); } catch { return null; } })
+        .filter((qe): qe is PracticeEntry => qe !== null);
     }
   }
 
@@ -376,15 +388,31 @@ export function sanitizeBackupData(
     } catch {}
   }
 
-  if (result["practice_book"]) {
+  if (result["practice_book"] !== undefined) {
+    let safe: PracticeEntry[] = [];
     try {
-      let entries: PracticeEntry[] = JSON.parse(result["practice_book"]!);
-      if (entries.length > MAX_PRACTICE_BOOK_ENTRIES) {
-        logger.warn(`[Backup] Practice book too large (${entries.length}), truncating to ${MAX_PRACTICE_BOOK_ENTRIES}`);
-        entries = entries.slice(0, MAX_PRACTICE_BOOK_ENTRIES);
+      const parsed: unknown = JSON.parse(result["practice_book"] ?? "[]");
+      if (!Array.isArray(parsed)) {
+        logger.warn("[Backup] practice_book is not an array, resetting to []");
+      } else {
+        let entries = parsed as unknown[];
+        if (entries.length > MAX_PRACTICE_BOOK_ENTRIES) {
+          logger.warn(`[Backup] Practice book too large (${entries.length}), truncating to ${MAX_PRACTICE_BOOK_ENTRIES}`);
+          entries = entries.slice(0, MAX_PRACTICE_BOOK_ENTRIES);
+        }
+        for (const e of entries) {
+          try {
+            const sanitized = sanitizePracticeEntry(e);
+            if (sanitized !== null) safe.push(sanitized);
+          } catch (err) {
+            logger.warn("[Backup] practice_book entry sanitization failed, dropping entry:", err);
+          }
+        }
       }
-      result["practice_book"] = JSON.stringify(entries.map((e) => sanitizePracticeEntry(e)));
-    } catch {}
+    } catch (err) {
+      logger.warn("[Backup] practice_book JSON parse failed, resetting to []:", err);
+    }
+    result["practice_book"] = JSON.stringify(safe);
   }
 
   return result;

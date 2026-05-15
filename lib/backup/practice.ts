@@ -158,6 +158,10 @@ async function parsePracticeJson(
     }
 
     const sanitized = sanitizePracticeEntry(entry);
+    if (sanitized === null) {
+      logger.warn("[Backup] Practice entry failed sanitization, rejecting import");
+      return { success: false };
+    }
 
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
