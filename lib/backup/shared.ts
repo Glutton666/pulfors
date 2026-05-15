@@ -38,6 +38,10 @@ export const MAX_AUDIO_FILE_B64_CHARS = 70 * 1024 * 1024;
 export const MAX_NOTE_SAMPLES_PER_MAP = 200;
 // 백업에서 복원하는 practice book 항목의 최대 수.
 export const MAX_PRACTICE_BOOK_ENTRIES = 500;
+// 단일 practice entry 의 noteQueueEntries / noteQueueEntryIds 최대 수.
+// deep-link-import.ts 의 동일 상수와 값을 맞춘다.
+export const MAX_QUEUE_ENTRIES = 500;
+export const MAX_QUEUE_IDS = 500;
 
 export interface BackupFile {
   _meta: {
@@ -213,6 +217,25 @@ export function sanitizeNoteSampleUris(
   return safe;
 }
 
+/**
+ * 이미지 URI 가 로컬 스킴(file://, asset://, blob:, data:)인지 확인한다.
+ * 원격 URL(http, https 등)은 빈 문자열로 교체해 아웃바운드 요청을 차단한다.
+ */
+export function sanitizeImageUri(uri: unknown): string | undefined {
+  if (typeof uri !== "string") return undefined;
+  const raw = uri.split("#")[0];
+  const isLocal =
+    raw.startsWith("file://") ||
+    raw.startsWith("asset://") ||
+    raw.startsWith("blob:") ||
+    raw.startsWith("data:");
+  if (!isLocal) {
+    logger.warn("[Backup] Unsafe image URI stripped at import:", raw.slice(0, 80));
+    return undefined;
+  }
+  return uri;
+}
+
 export function sanitizeNoteSampleChannelMap(
   channels: Record<string, unknown> | undefined,
 ): Record<string, SampleChannel> | undefined {
@@ -292,6 +315,24 @@ export function sanitizeBackupData(
     } catch {}
   }
 
+  if (result["metronome_hub_images"]) {
+    try {
+      const rawImages: unknown[] = JSON.parse(result["metronome_hub_images"]!);
+      if (Array.isArray(rawImages)) {
+        const sanitizedImages = rawImages.map((img) => {
+          if (typeof img !== "object" || img === null) return img;
+          const o = img as Record<string, unknown>;
+          const safeUri = sanitizeImageUri(o.uri);
+          if (safeUri === undefined) {
+            return { ...o, uri: "" };
+          }
+          return { ...o, uri: safeUri };
+        });
+        result["metronome_hub_images"] = JSON.stringify(sanitizedImages);
+      }
+    } catch {}
+  }
+
   if (result["practice_book"]) {
     try {
       let entries: PracticeEntry[] = JSON.parse(result["practice_book"]!);
@@ -299,16 +340,34 @@ export function sanitizeBackupData(
         logger.warn(`[Backup] Practice book too large (${entries.length}), truncating to ${MAX_PRACTICE_BOOK_ENTRIES}`);
         entries = entries.slice(0, MAX_PRACTICE_BOOK_ENTRIES);
       }
-      const sanitized = entries.map((e) => ({
-        ...e,
-        noteSamples: sanitizeNoteSampleUris(e.noteSamples),
-        noteSampleChannels: sanitizeNoteSampleChannelMap(e.noteSampleChannels),
-        noteQueueEntries: e.noteQueueEntries?.map((qe) => ({
-          ...qe,
-          noteSamples: sanitizeNoteSampleUris(qe.noteSamples),
-          noteSampleChannels: sanitizeNoteSampleChannelMap(qe.noteSampleChannels),
-        })),
-      }));
+      const sanitized = entries.map((e) => {
+        let queueEntries = e.noteQueueEntries;
+        if (Array.isArray(queueEntries)) {
+          if (queueEntries.length > MAX_QUEUE_ENTRIES) {
+            logger.warn(`[Backup] noteQueueEntries too large (${queueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
+            queueEntries = queueEntries.slice(0, MAX_QUEUE_ENTRIES);
+          }
+          queueEntries = queueEntries.map((qe) => ({
+            ...qe,
+            noteSamples: sanitizeNoteSampleUris(qe.noteSamples),
+            noteSampleChannels: sanitizeNoteSampleChannelMap(qe.noteSampleChannels),
+            imageUri: sanitizeImageUri(qe.imageUri),
+          }));
+        }
+        let queueEntryIds = e.noteQueueEntryIds;
+        if (Array.isArray(queueEntryIds) && queueEntryIds.length > MAX_QUEUE_IDS) {
+          logger.warn(`[Backup] noteQueueEntryIds too large (${queueEntryIds.length}), truncating to ${MAX_QUEUE_IDS}`);
+          queueEntryIds = queueEntryIds.slice(0, MAX_QUEUE_IDS);
+        }
+        return {
+          ...e,
+          noteSamples: sanitizeNoteSampleUris(e.noteSamples),
+          noteSampleChannels: sanitizeNoteSampleChannelMap(e.noteSampleChannels),
+          imageUri: sanitizeImageUri(e.imageUri),
+          noteQueueEntries: queueEntries,
+          noteQueueEntryIds: queueEntryIds,
+        };
+      });
       result["practice_book"] = JSON.stringify(sanitized);
     } catch {}
   }

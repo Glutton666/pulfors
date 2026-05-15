@@ -8,6 +8,8 @@ import { logger } from "../logger";
 import { captureBreadcrumb } from "../error-tracking";
 import {
   MAX_IMPORT_JSON_CHARS,
+  MAX_QUEUE_ENTRIES,
+  MAX_QUEUE_IDS,
   type PracticeShareFile,
   collectUrisFromSampleMap,
   downloadJsonWeb,
@@ -16,6 +18,7 @@ import {
   readStringFromFile,
   remapSampleMap,
   restoreAudioFiles,
+  sanitizeImageUri,
   sanitizeNoteSampleChannelMap,
   sanitizeNoteSampleUris,
   writeStringToFile,
@@ -164,12 +167,24 @@ async function parsePracticeJson(
     if (entry.noteSampleChannels) {
       entry.noteSampleChannels = sanitizeNoteSampleChannelMap(entry.noteSampleChannels) ?? {};
     }
+    if (entry.imageUri !== undefined) {
+      entry.imageUri = sanitizeImageUri(entry.imageUri);
+    }
     if (entry.noteQueueEntries) {
+      if (entry.noteQueueEntries.length > MAX_QUEUE_ENTRIES) {
+        logger.warn(`[Backup] noteQueueEntries too large (${entry.noteQueueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
+        entry.noteQueueEntries = entry.noteQueueEntries.slice(0, MAX_QUEUE_ENTRIES);
+      }
       entry.noteQueueEntries = entry.noteQueueEntries.map((qe) => ({
         ...qe,
         noteSamples: sanitizeNoteSampleUris(qe.noteSamples),
         noteSampleChannels: sanitizeNoteSampleChannelMap(qe.noteSampleChannels),
+        imageUri: sanitizeImageUri(qe.imageUri),
       }));
+    }
+    if (entry.noteQueueEntryIds && entry.noteQueueEntryIds.length > MAX_QUEUE_IDS) {
+      logger.warn(`[Backup] noteQueueEntryIds too large (${entry.noteQueueEntryIds.length}), truncating to ${MAX_QUEUE_IDS}`);
+      entry.noteQueueEntryIds = entry.noteQueueEntryIds.slice(0, MAX_QUEUE_IDS);
     }
 
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
