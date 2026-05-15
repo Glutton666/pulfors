@@ -8,8 +8,6 @@ import { logger } from "../logger";
 import { captureBreadcrumb } from "../error-tracking";
 import {
   MAX_IMPORT_JSON_CHARS,
-  MAX_QUEUE_ENTRIES,
-  MAX_QUEUE_IDS,
   type PracticeShareFile,
   collectUrisFromSampleMap,
   downloadJsonWeb,
@@ -18,9 +16,7 @@ import {
   readStringFromFile,
   remapSampleMap,
   restoreAudioFiles,
-  sanitizeImageUri,
-  sanitizeNoteSampleChannelMap,
-  sanitizeNoteSampleUris,
+  sanitizePracticeEntry,
   writeStringToFile,
 } from "./shared";
 
@@ -161,39 +157,16 @@ async function parsePracticeJson(
       }
     }
 
-    if (entry.noteSamples) {
-      entry.noteSamples = sanitizeNoteSampleUris(entry.noteSamples) ?? {};
-    }
-    if (entry.noteSampleChannels) {
-      entry.noteSampleChannels = sanitizeNoteSampleChannelMap(entry.noteSampleChannels) ?? {};
-    }
-    if (entry.imageUri !== undefined) {
-      entry.imageUri = sanitizeImageUri(entry.imageUri);
-    }
-    if (entry.noteQueueEntries) {
-      if (entry.noteQueueEntries.length > MAX_QUEUE_ENTRIES) {
-        logger.warn(`[Backup] noteQueueEntries too large (${entry.noteQueueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
-        entry.noteQueueEntries = entry.noteQueueEntries.slice(0, MAX_QUEUE_ENTRIES);
-      }
-      entry.noteQueueEntries = entry.noteQueueEntries.map((qe) => ({
-        ...qe,
-        noteSamples: sanitizeNoteSampleUris(qe.noteSamples),
-        noteSampleChannels: sanitizeNoteSampleChannelMap(qe.noteSampleChannels),
-        imageUri: sanitizeImageUri(qe.imageUri),
-      }));
-    }
-    if (entry.noteQueueEntryIds && entry.noteQueueEntryIds.length > MAX_QUEUE_IDS) {
-      logger.warn(`[Backup] noteQueueEntryIds too large (${entry.noteQueueEntryIds.length}), truncating to ${MAX_QUEUE_IDS}`);
-      entry.noteQueueEntryIds = entry.noteQueueEntryIds.slice(0, MAX_QUEUE_IDS);
-    }
+    const sanitized = sanitizePracticeEntry(entry);
 
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
     const book = await loadPracticeBook();
 
-    if (entry.mode === "note" && entry.noteQueueEntries?.length) {
+    let finalEntry = sanitized;
+    if (sanitized.mode === "note" && sanitized.noteQueueEntries?.length) {
       const idMap = new Map<string, string>();
-      for (const qe of entry.noteQueueEntries) {
+      for (const qe of sanitized.noteQueueEntries) {
         const existsInBook = book.some((b) => b.id === qe.id);
         if (!existsInBook) {
           const qeNewId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
@@ -203,15 +176,18 @@ async function parsePracticeJson(
           idMap.set(qe.id, qe.id);
         }
       }
-      entry.noteQueueEntryIds = (entry.noteQueueEntryIds || []).map((id) => idMap.get(id) || id);
-      entry.noteQueueEntries = entry.noteQueueEntries.map((qe) => ({
-        ...qe,
-        id: idMap.get(qe.id) || qe.id,
-      }));
+      finalEntry = {
+        ...sanitized,
+        noteQueueEntryIds: (sanitized.noteQueueEntryIds || []).map((id) => idMap.get(id) || id),
+        noteQueueEntries: sanitized.noteQueueEntries.map((qe) => ({
+          ...qe,
+          id: idMap.get(qe.id) || qe.id,
+        })),
+      };
     }
 
     const importedEntry: PracticeEntry = {
-      ...entry,
+      ...finalEntry,
       id: newId,
       createdAt: Date.now(),
     };

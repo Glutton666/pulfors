@@ -42,6 +42,8 @@ export const MAX_PRACTICE_BOOK_ENTRIES = 500;
 // deep-link-import.ts 의 동일 상수와 값을 맞춘다.
 export const MAX_QUEUE_ENTRIES = 500;
 export const MAX_QUEUE_IDS = 500;
+// noteQueueEntries 최대 재귀 깊이. deep-link-import.ts 의 MAX_DEPTH 와 동일.
+export const MAX_ENTRY_DEPTH = 4;
 
 export interface BackupFile {
   _meta: {
@@ -288,6 +290,47 @@ export function sanitizeCustomSoundSetsJson(json: string): string {
   }
 }
 
+/**
+ * PracticeEntry 를 재귀적으로 sanitize 한다.
+ *
+ * - imageUri: 로컬 스킴만 허용 (sanitizeImageUri)
+ * - noteSamples / noteSampleChannels: 기존 헬퍼로 검증
+ * - noteQueueEntries: MAX_QUEUE_ENTRIES 로 절단 후 재귀 처리
+ *   depth >= MAX_ENTRY_DEPTH 에 도달하면 하위 noteQueueEntries 를 드랍해
+ *   pathological 중첩 페이로드로 인한 지속적 DoS 를 방지한다.
+ * - noteQueueEntryIds: MAX_QUEUE_IDS 로 절단
+ */
+export function sanitizePracticeEntry(entry: PracticeEntry, depth = 0): PracticeEntry {
+  let queueEntries = entry.noteQueueEntries;
+  if (Array.isArray(queueEntries)) {
+    if (depth >= MAX_ENTRY_DEPTH) {
+      logger.warn(`[Backup] noteQueueEntries 재귀 깊이 초과 (${MAX_ENTRY_DEPTH}), 하위 항목 드랍`);
+      queueEntries = undefined;
+    } else {
+      if (queueEntries.length > MAX_QUEUE_ENTRIES) {
+        logger.warn(`[Backup] noteQueueEntries too large (${queueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
+        queueEntries = queueEntries.slice(0, MAX_QUEUE_ENTRIES);
+      }
+      queueEntries = queueEntries.map((qe) => sanitizePracticeEntry(qe, depth + 1));
+    }
+  }
+
+  let queueEntryIds = entry.noteQueueEntryIds;
+  if (Array.isArray(queueEntryIds) && queueEntryIds.length > MAX_QUEUE_IDS) {
+    logger.warn(`[Backup] noteQueueEntryIds too large (${queueEntryIds.length}), truncating to ${MAX_QUEUE_IDS}`);
+    queueEntryIds = queueEntryIds.slice(0, MAX_QUEUE_IDS);
+  }
+
+  return {
+    ...entry,
+    noteSamples: sanitizeNoteSampleUris(entry.noteSamples),
+    noteSampleChannels: sanitizeNoteSampleChannelMap(entry.noteSampleChannels),
+    imageUri: sanitizeImageUri(entry.imageUri),
+    noteQueueEntries: queueEntries,
+    noteQueueEntryIds: queueEntryIds,
+  };
+}
+
 export function sanitizeBackupData(
   data: Record<string, string | null>,
 ): Record<string, string | null> {
@@ -340,35 +383,7 @@ export function sanitizeBackupData(
         logger.warn(`[Backup] Practice book too large (${entries.length}), truncating to ${MAX_PRACTICE_BOOK_ENTRIES}`);
         entries = entries.slice(0, MAX_PRACTICE_BOOK_ENTRIES);
       }
-      const sanitized = entries.map((e) => {
-        let queueEntries = e.noteQueueEntries;
-        if (Array.isArray(queueEntries)) {
-          if (queueEntries.length > MAX_QUEUE_ENTRIES) {
-            logger.warn(`[Backup] noteQueueEntries too large (${queueEntries.length}), truncating to ${MAX_QUEUE_ENTRIES}`);
-            queueEntries = queueEntries.slice(0, MAX_QUEUE_ENTRIES);
-          }
-          queueEntries = queueEntries.map((qe) => ({
-            ...qe,
-            noteSamples: sanitizeNoteSampleUris(qe.noteSamples),
-            noteSampleChannels: sanitizeNoteSampleChannelMap(qe.noteSampleChannels),
-            imageUri: sanitizeImageUri(qe.imageUri),
-          }));
-        }
-        let queueEntryIds = e.noteQueueEntryIds;
-        if (Array.isArray(queueEntryIds) && queueEntryIds.length > MAX_QUEUE_IDS) {
-          logger.warn(`[Backup] noteQueueEntryIds too large (${queueEntryIds.length}), truncating to ${MAX_QUEUE_IDS}`);
-          queueEntryIds = queueEntryIds.slice(0, MAX_QUEUE_IDS);
-        }
-        return {
-          ...e,
-          noteSamples: sanitizeNoteSampleUris(e.noteSamples),
-          noteSampleChannels: sanitizeNoteSampleChannelMap(e.noteSampleChannels),
-          imageUri: sanitizeImageUri(e.imageUri),
-          noteQueueEntries: queueEntries,
-          noteQueueEntryIds: queueEntryIds,
-        };
-      });
-      result["practice_book"] = JSON.stringify(sanitized);
+      result["practice_book"] = JSON.stringify(entries.map((e) => sanitizePracticeEntry(e)));
     } catch {}
   }
 
