@@ -370,22 +370,24 @@ export function sanitizeBackupData(
     } catch {}
   }
 
-  if (result["metronome_hub_images"]) {
+  if (result["metronome_hub_images"] !== undefined) {
+    let safeImages: unknown[] = [];
     try {
-      const rawImages: unknown[] = JSON.parse(result["metronome_hub_images"]!);
-      if (Array.isArray(rawImages)) {
-        const sanitizedImages = rawImages.map((img) => {
+      const parsed: unknown = JSON.parse(result["metronome_hub_images"] ?? "[]");
+      if (!Array.isArray(parsed)) {
+        logger.warn("[Backup] metronome_hub_images is not an array, resetting to []");
+      } else {
+        safeImages = parsed.map((img) => {
           if (typeof img !== "object" || img === null) return img;
           const o = img as Record<string, unknown>;
           const safeUri = sanitizeImageUri(o.uri);
-          if (safeUri === undefined) {
-            return { ...o, uri: "" };
-          }
-          return { ...o, uri: safeUri };
+          return { ...o, uri: safeUri ?? "" };
         });
-        result["metronome_hub_images"] = JSON.stringify(sanitizedImages);
       }
-    } catch {}
+    } catch (err) {
+      logger.warn("[Backup] metronome_hub_images JSON parse failed, resetting to []:", err);
+    }
+    result["metronome_hub_images"] = JSON.stringify(safeImages);
   }
 
   if (result["practice_book"] !== undefined) {

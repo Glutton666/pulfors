@@ -144,23 +144,23 @@ async function parsePracticeJson(
       return { success: false };
     }
 
-    if (data.audioFiles && Object.keys(data.audioFiles).length > 0 && Platform.OS !== "web") {
-      const uriMapping = await restoreAudioFiles(data.audioFiles);
-      if (uriMapping.size > 0 && entry.noteSamples) {
-        entry.noteSamples = remapSampleMap(entry.noteSamples, uriMapping);
-      }
-      if (uriMapping.size > 0 && entry.noteQueueEntries) {
-        entry.noteQueueEntries = entry.noteQueueEntries.map((qe) => ({
-          ...qe,
-          noteSamples: qe.noteSamples ? remapSampleMap(qe.noteSamples, uriMapping) : qe.noteSamples,
-        }));
-      }
-    }
-
     const sanitized = sanitizePracticeEntry(entry);
     if (sanitized === null) {
       logger.warn("[Backup] Practice entry failed sanitization, rejecting import");
       return { success: false };
+    }
+
+    if (data.audioFiles && Object.keys(data.audioFiles).length > 0 && Platform.OS !== "web") {
+      const uriMapping = await restoreAudioFiles(data.audioFiles);
+      if (uriMapping.size > 0 && sanitized.noteSamples) {
+        sanitized.noteSamples = remapSampleMap(sanitized.noteSamples, uriMapping);
+      }
+      if (uriMapping.size > 0 && sanitized.noteQueueEntries) {
+        sanitized.noteQueueEntries = sanitized.noteQueueEntries.map((qe) => ({
+          ...qe,
+          noteSamples: qe.noteSamples ? remapSampleMap(qe.noteSamples, uriMapping) : qe.noteSamples,
+        }));
+      }
     }
 
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
