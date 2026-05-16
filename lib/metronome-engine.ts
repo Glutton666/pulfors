@@ -700,7 +700,7 @@ export class MetronomeEngine {
   private audioOffsetMs: number = 0;
   private loopBlocks: { startBeat: number; endBeat: number; type: "count" | "duration"; value: number; jumpToBlock?: number; jumpCount?: number; bpm?: number; soundSet?: string; layerOf?: number; ownBeatTypes?: Record<number, string>; ownSubdivisions?: Record<string, string[]> }[] = [];
   private blockPlayMode: "sequential" | "loop" | "random" = "loop";
-  private barRepeats: Map<number, { type: "count" | "duration"; value: number }> = new Map();
+  private barRepeats: Map<number, BarRepeatSpec> = new Map();
   private barBpmOverrides: Map<number, number> = new Map();
   private preRenderedAudio = false;
   private pendingMeasureStartAction: (() => void) | null = null;
@@ -901,10 +901,10 @@ export class MetronomeEngine {
     return this.blockPlayMode;
   }
 
-  getAllBarRepeats(): Record<number, { type: "count" | "duration"; value: number }> {
-    const result: Record<number, { type: "count" | "duration"; value: number }> = {};
+  getAllBarRepeats(): Record<number, BarRepeatSpec> {
+    const result: Record<number, BarRepeatSpec> = {};
     for (const [k, v] of this.barRepeats.entries()) {
-      result[k] = { ...v };
+      result[k] = { ...v, layers: v.layers ? v.layers.map(l => ({ ...l })) : undefined };
     }
     return result;
   }
@@ -943,7 +943,7 @@ export class MetronomeEngine {
 
   setBarRepeat(beat: number, repeat: BarRepeatSpec | null) {
     if (repeat) {
-      this.barRepeats.set(beat, { ...repeat });
+      this.barRepeats.set(beat, { ...repeat, layers: repeat.layers ? repeat.layers.map(l => ({ ...l })) : undefined });
     } else {
       this.barRepeats.delete(beat);
     }
@@ -956,7 +956,7 @@ export class MetronomeEngine {
   setAllBarRepeats(repeats: Record<number, BarRepeatSpec>) {
     this.barRepeats.clear();
     for (const [key, value] of Object.entries(repeats)) {
-      this.barRepeats.set(Number(key), { ...value });
+      this.barRepeats.set(Number(key), { ...value, layers: value.layers ? value.layers.map(l => ({ ...l })) : undefined });
     }
     this.invalidateScheduleCache();
     if (this.isRunning) {
@@ -996,12 +996,12 @@ export class MetronomeEngine {
     this.scheduleIndex = 0;
   }
 
-  getScheduleInfo(): { ticks: { time: number; type: BeatType; beat: number; subBeat: number; repeatIteration: number; barRepeatIteration: number }[]; durationMs: number } {
+  getScheduleInfo(): { ticks: ScheduledTick[]; durationMs: number } {
     if (this.schedule.length === 0 || this.scheduleDirty) {
       this.buildScheduleOnly();
     }
     return {
-      ticks: this.schedule.map(t => ({ time: t.time, type: t.type, beat: t.beat, subBeat: t.subBeat, repeatIteration: t.repeatIteration, barRepeatIteration: t.barRepeatIteration })),
+      ticks: this.schedule.slice(),
       durationMs: this.measureDurationMs,
     };
   }
@@ -1248,7 +1248,7 @@ export class MetronomeEngine {
     const subKeys = [...this.beatSubdivisions.keys()].sort((a, b) => a - b);
     const subs: Array<[number, BeatType[]]> = subKeys.map(k => [k, this.beatSubdivisions.get(k)!]);
     const repKeys = [...this.barRepeats.keys()].sort((a, b) => a - b);
-    const reps: Array<[number, { type: string; value: number }]> = repKeys.map(k => [k, this.barRepeats.get(k)!]);
+    const reps: Array<[number, BarRepeatSpec]> = repKeys.map(k => [k, this.barRepeats.get(k)!]);
     const ovKeys = [...this.barBpmOverrides.keys()].sort((a, b) => a - b);
     const ovs: Array<[number, number]> = ovKeys.map(k => [k, this.barBpmOverrides.get(k)!]);
     return JSON.stringify({
