@@ -1103,27 +1103,50 @@ export default function MetronomeScreen() {
     return map;
   }, []);
 
+  const getLayerClickPCMsForSchedule = useCallback(async (
+    ticks: TickInfo[]
+  ): Promise<Map<string, ClickPCMs>> => {
+    const soundSetNames = new Set<string>();
+    for (const tick of ticks) {
+      if ((tick.layerIndex ?? 0) > 0) {
+        const ss = tick.layerSoundSet
+          || layerSoundSetsRef.current[tick.layerIndex ?? 0]
+          || soundSetRef.current;
+        soundSetNames.add(ss);
+      }
+    }
+    const map = new Map<string, ClickPCMs>();
+    await Promise.all([...soundSetNames].map(async (ss) => {
+      const pcms = await getClickPCMs(ss as SoundSet);
+      map.set(ss, pcms);
+    }));
+    return map;
+  }, [getClickPCMs]);
+
   const buildRenderedPlayer = useCallback(async (): Promise<ExpoAudioPlayer | null> => {
     const engine = engineRef.current;
     if (!engine) return null;
 
     try {
       const scheduleInfo = engine.getScheduleInfo();
-      const [clickPCMs] = await Promise.all([
+      const ticks = scheduleInfo.ticks as TickInfo[];
+      const [clickPCMs, layerClickPCMs] = await Promise.all([
         getClickPCMs(soundSetRef.current),
+        getLayerClickPCMsForSchedule(ticks),
       ]);
       const samplePCMs = new Map<string, SamplePCMEntry>();
 
       await new Promise(r => setTimeout(r, 0));
 
       const pcm = renderMeasure({
-        schedule: scheduleInfo.ticks as TickInfo[],
+        schedule: ticks,
         measureDurationMs: scheduleInfo.durationMs,
         clickPCMs,
         samplePCMs,
         clickVolume: 1.0,
         sampleVolume: samplePCMs.size > 0 ? sampleVolumeRef.current * 10.0 : 0,
         metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both",
+        layerClickPCMs,
       });
 
       const wavUri = await saveRenderedWav(pcm);
@@ -1141,7 +1164,7 @@ export default function MetronomeScreen() {
       captureBreadcrumb({ category: "pre-render", message: "Failed, falling back to per-tick audio", level: "warning", data: { error: String(e) } });
       return null;
     }
-  }, [getClickPCMs, getSamplePCMs]);
+  }, [getClickPCMs, getSamplePCMs, getLayerClickPCMsForSchedule]);
 
   const warmupAudioPlayers = useCallback(async () => {
     try {
@@ -1235,16 +1258,21 @@ export default function MetronomeScreen() {
       if (Platform.OS === "web") {
         try {
           const scheduleInfo = engine.getScheduleInfo();
-          const clickPCMs = await getClickPCMs(soundSetRef.current);
+          const ticks = scheduleInfo.ticks as TickInfo[];
+          const [clickPCMs, layerClickPCMs] = await Promise.all([
+            getClickPCMs(soundSetRef.current),
+            getLayerClickPCMsForSchedule(ticks),
+          ]);
           if (!engine.getIsRunning()) return;
           const pcm = renderMeasure({
-            schedule: scheduleInfo.ticks as TickInfo[],
+            schedule: ticks,
             measureDurationMs: scheduleInfo.durationMs,
             clickPCMs,
             samplePCMs: new Map(),
             clickVolume: 1.0,
             sampleVolume: 0,
             metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both",
+            layerClickPCMs,
           });
           engine.setPendingMeasureStartAction(() => {
             if (!engine.getIsRunning()) return;
@@ -1287,7 +1315,7 @@ export default function MetronomeScreen() {
         }
       }
     }, 300);
-  }, [stopRenderedAudio, buildRenderedPlayer, getClickPCMs]);
+  }, [stopRenderedAudio, buildRenderedPlayer, getClickPCMs, getLayerClickPCMsForSchedule]);
 
   const invalidateSamplePCMCache = useCallback((key?: string) => {
     if (key) {
@@ -2090,15 +2118,20 @@ export default function MetronomeScreen() {
 
           try {
             const scheduleInfo = engine.getScheduleInfo();
-            const clickPCMs = await getClickPCMs(soundSetRef.current);
+            const ticks = scheduleInfo.ticks as TickInfo[];
+            const [clickPCMs, layerClickPCMs] = await Promise.all([
+              getClickPCMs(soundSetRef.current),
+              getLayerClickPCMsForSchedule(ticks),
+            ]);
             const pcm = renderMeasure({
-              schedule: scheduleInfo.ticks as TickInfo[],
+              schedule: ticks,
               measureDurationMs: scheduleInfo.durationMs,
               clickPCMs,
               samplePCMs: new Map(),
               clickVolume: 1.0,
               sampleVolume: 0,
               metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both",
+              layerClickPCMs,
             });
             const loop = playWebRenderedLoop(pcm);
             webRenderedLoopRef.current = loop;
@@ -2143,7 +2176,7 @@ export default function MetronomeScreen() {
         setIsPreparing(false);
       }
     }
-  }, [isPlaying, loggingEnabled, bpm, barMode, beatsPerMeasure, getClickPCMs]);
+  }, [isPlaying, loggingEnabled, bpm, barMode, beatsPerMeasure, getClickPCMs, getLayerClickPCMsForSchedule]);
 
   const togglePlayPauseRef = useRef(togglePlayPause);
   useEffect(() => { togglePlayPauseRef.current = togglePlayPause; }, [togglePlayPause]);
@@ -2914,15 +2947,20 @@ export default function MetronomeScreen() {
 
         try {
           const scheduleInfo = engine.getScheduleInfo();
-          const clickPCMs = await getClickPCMs(soundSetRef.current);
+          const ticks = scheduleInfo.ticks as TickInfo[];
+          const [clickPCMs, layerClickPCMs] = await Promise.all([
+            getClickPCMs(soundSetRef.current),
+            getLayerClickPCMsForSchedule(ticks),
+          ]);
           const pcm = renderMeasure({
-            schedule: scheduleInfo.ticks as TickInfo[],
+            schedule: ticks,
             measureDurationMs: scheduleInfo.durationMs,
             clickPCMs,
             samplePCMs: new Map(),
             clickVolume: 1.0,
             sampleVolume: 0,
             metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both",
+            layerClickPCMs,
           });
           const loop = playWebRenderedLoop(pcm);
           webRenderedLoopRef.current = loop;
@@ -2963,7 +3001,7 @@ export default function MetronomeScreen() {
       captureBreadcrumb({ category: "metronome", message: "startMetronome error", level: "error", data: { error: String(e) } });
       setIsPreparing(false);
     }
-  }, [isPlaying, isPreparing, buildRenderedPlayer, stopRenderedAudio, getClickPCMs]);
+  }, [isPlaying, isPreparing, buildRenderedPlayer, stopRenderedAudio, getClickPCMs, getLayerClickPCMsForSchedule]);
 
   useEffect(() => {
     const engine = engineRef.current;
