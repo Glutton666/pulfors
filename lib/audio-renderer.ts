@@ -353,10 +353,12 @@ export function renderMeasure(params: {
         const key = `${tick.beat}-${tick.subBeat}`;
 
         const isLayerTick = (tick.layerIndex ?? 0) > 0;
-        const effectiveClickPCMs =
-          isLayerTick && tick.layerSoundSet
-            ? (layerClickPCMs?.get(tick.layerSoundSet) ?? clickPCMs)
-            : clickPCMs;
+        let effectiveClickPCMs = clickPCMs;
+        if (isLayerTick && layerClickPCMs) {
+          const bySet = tick.layerSoundSet ? layerClickPCMs.get(tick.layerSoundSet) : undefined;
+          const byIdx = layerClickPCMs.get(`#${tick.layerIndex ?? 0}`);
+          effectiveClickPCMs = bySet ?? byIdx ?? clickPCMs;
+        }
 
         let clickPCM: Float32Array;
         if (tick.type === "strong") clickPCM = effectiveClickPCMs.strong;

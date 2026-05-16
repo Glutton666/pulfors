@@ -1106,20 +1106,30 @@ export default function MetronomeScreen() {
   const getLayerClickPCMsForSchedule = useCallback(async (
     ticks: TickInfo[]
   ): Promise<Map<string, ClickPCMs>> => {
-    const soundSetNames = new Set<string>();
+    const soundSetByName = new Set<string>();
+    const fallbackByIndex = new Map<number, string>();
     for (const tick of ticks) {
-      if ((tick.layerIndex ?? 0) > 0) {
-        const ss = tick.layerSoundSet
-          || layerSoundSetsRef.current[tick.layerIndex ?? 0]
-          || soundSetRef.current;
-        soundSetNames.add(ss);
+      const li = tick.layerIndex ?? 0;
+      if (li > 0) {
+        if (tick.layerSoundSet) {
+          soundSetByName.add(tick.layerSoundSet);
+        } else {
+          const ss = layerSoundSetsRef.current[li] || soundSetRef.current;
+          fallbackByIndex.set(li, ss);
+          soundSetByName.add(ss);
+        }
       }
     }
-    const map = new Map<string, ClickPCMs>();
-    await Promise.all([...soundSetNames].map(async (ss) => {
+    const loaded = new Map<string, ClickPCMs>();
+    await Promise.all([...soundSetByName].map(async (ss) => {
       const pcms = await getClickPCMs(ss as SoundSet);
-      map.set(ss, pcms);
+      loaded.set(ss, pcms);
     }));
+    const map = new Map<string, ClickPCMs>(loaded);
+    for (const [li, ss] of fallbackByIndex) {
+      const pcms = loaded.get(ss);
+      if (pcms) map.set(`#${li}`, pcms);
+    }
     return map;
   }, [getClickPCMs]);
 
