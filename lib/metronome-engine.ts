@@ -943,7 +943,7 @@ export class MetronomeEngine {
 
   setBarRepeat(beat: number, repeat: BarRepeatSpec | null) {
     if (repeat) {
-      this.barRepeats.set(beat, { ...repeat });
+      this.barRepeats.set(beat, { ...repeat, layers: repeat.layers ? repeat.layers.map(l => ({ ...l })) : undefined });
     } else {
       this.barRepeats.delete(beat);
     }
@@ -956,7 +956,7 @@ export class MetronomeEngine {
   setAllBarRepeats(repeats: Record<number, BarRepeatSpec>) {
     this.barRepeats.clear();
     for (const [key, value] of Object.entries(repeats)) {
-      this.barRepeats.set(Number(key), { ...value });
+      this.barRepeats.set(Number(key), { ...value, layers: value.layers ? value.layers.map(l => ({ ...l })) : undefined });
     }
     this.invalidateScheduleCache();
     if (this.isRunning) {
