@@ -93,6 +93,22 @@ export function BarPlayButton({
 
   const isRandom = blockPlayMode === "random";
 
+  const barLoopModeLabel = barLoopMode === "loop"
+    ? t("barModeView", "loopModeLoop")
+    : t("barModeView", "loopModeOnce");
+
+  const blockPlayModeLabel = blockPlayMode === "sequential"
+    ? t("barModeView", "blockModeSequential")
+    : blockPlayMode === "loop"
+    ? t("barModeView", "blockModeLoop")
+    : blockPlayMode === "random"
+    ? t("barModeView", "blockModeRandom")
+    : undefined;
+
+  const accessibilityValueText = blockPlayModeLabel
+    ? `${barLoopModeLabel}, ${blockPlayModeLabel}`
+    : barLoopModeLabel;
+
   return (
     <Animated.View style={{ transform: [{ translateX: shakeAnim }] }} {...shakePanel.panHandlers}>
       <Pressable
@@ -110,6 +126,7 @@ export function BarPlayButton({
         disabled={isPreparing}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? t("barModeView", "stopLabel") : t("barModeView", "playLabel")}
+        accessibilityValue={{ text: accessibilityValueText }}
         accessibilityState={{ busy: isPreparing, disabled: isPreparing }}
         accessibilityHint={
           barLoopMode === "loop"
@@ -130,6 +147,8 @@ export function BarPlayButton({
       </Pressable>
       {barLoopMode === "loop" && (
         <View
+          accessible
+          accessibilityLabel={t("barModeView", "loopModeLoop")}
           style={{
             position: "absolute",
             top: -6,
@@ -147,6 +166,8 @@ export function BarPlayButton({
       )}
       {isRandom && !isPlaying && (
         <View
+          accessible
+          accessibilityLabel={t("barModeView", "blockModeRandom")}
           style={{
             position: "absolute",
             bottom: -6,
