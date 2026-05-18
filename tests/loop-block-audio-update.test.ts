@@ -121,26 +121,32 @@ test("setLoopBlocks 재생 중: preRenderedAudio=true 상태에서 onScheduleReb
   engine.setOnScheduleRebuild(() => { rebuildCount += 1; });
 
   // 엔진을 "재생 중 + pre-rendered audio 활성" 상태로 만든다.
-  // start()는 오디오 컨텍스트가 stub이므로 throw 가능 — try/catch로 보호.
-  try { engine.start(0); } catch {}
-  engine.setPreRenderedAudio(true);
+  // start()는 오디오 컨텍스트가 stub이므로 throw 가능 — try/finally로 항상 stop 보장.
+  try {
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
 
-  const wasRunning = engine.getIsRunning();
+    const wasRunning = engine.getIsRunning();
 
-  // 루프 블록 BPM 오버라이드 변경
-  engine.setLoopBlocks([{ startBeat: 0, endBeat: 3, type: "count", value: 1, bpm: 160 }]);
+    // 루프 블록 BPM 오버라이드 변경
+    engine.setLoopBlocks([{ startBeat: 0, endBeat: 3, type: "count", value: 1, bpm: 160 }]);
 
-  if (wasRunning) {
-    assert.equal(
-      rebuildCount,
-      1,
-      "재생 중 BPM 오버라이드 변경 시 onScheduleRebuild가 한 번 호출되어야 한다",
-    );
-  } else {
-    // stub 환경에서 start()가 isRunning을 true로 만들지 못한 경우에도
-    // 블록 변경 후 getScheduleInfo가 최신 BPM을 반영하는지 확인한다.
-    const blocks = engine.getLoopBlocks();
-    assert.equal(blocks[0].bpm, 160, "stub 환경에서도 블록 BPM 오버라이드가 갱신되어야 한다");
+    if (wasRunning) {
+      assert.equal(
+        rebuildCount,
+        1,
+        "재생 중 BPM 오버라이드 변경 시 onScheduleRebuild가 한 번 호출되어야 한다",
+      );
+    } else {
+      // stub 환경에서 start()가 isRunning을 true로 만들지 못한 경우에도
+      // 블록 변경 후 getLoopBlocks가 최신 BPM을 반영하는지 확인한다.
+      const blocks = engine.getLoopBlocks();
+      assert.equal(blocks[0].bpm, 160, "stub 환경에서도 블록 BPM 오버라이드가 갱신되어야 한다");
+    }
+  } finally {
+    // start()가 성공했을 경우 타이머 누수 방지
+    engine.stop();
+    engine.setPreRenderedAudio(false);
   }
 });
 
