@@ -808,3 +808,58 @@ test("halfTime 토글: true→false 전환 후 블록 BPM 오버라이드 간격
     );
   }
 });
+
+test("halfTime 토글 후 블록 교체: 각 블록의 tick 간격이 halfTime 배율을 유지한다", () => {
+  // halfTime=true로 재생 중 루프 블록 집합을 교체했을 때
+  // 새 블록에도 동일하게 /2 배율이 적용된 tick 간격이 나와야 한다.
+  // 재생 중 블록 교체 + halfTime 동시 적용이 stale 스케줄 없이 정확한지 검증.
+  const engine = new MetronomeEngine();
+  engine.setBpm(90);
+  engine.setBeatsPerMeasure(8);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal", "accent", "normal", "normal", "normal"]);
+  engine.setHalfTime(true);
+
+  // 첫 번째 블록 집합: blockBpm=120, halfTime=true → effectiveBpm=60 → 간격 1000ms
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1, bpm: 120 },
+  ]);
+  engine.buildScheduleOnly();
+  const phase1 = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+  assert.ok(phase1.length >= 3, "1단계: 4비트 블록에서 최소 3개의 간격이 있어야 한다");
+  for (const interval of phase1) {
+    assert.equal(
+      interval,
+      1000,
+      `1단계: halfTime=true + blockBpm=120 → 간격 1000ms여야 한다 (실제: ${interval}ms)`,
+    );
+  }
+
+  // 재생 중 블록 교체: 두 블록으로 변경 (blockBpm=60, 180)
+  // halfTime=true 이므로 effectiveBpm: 30 → 2000ms, 90 → ~667ms
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1, bpm: 60 },
+    { startBeat: 4, endBeat: 7, type: "count", value: 1, bpm: 180 },
+  ]);
+  engine.buildScheduleOnly();
+  const ticks2 = engine.getScheduleInfo().ticks;
+  const phase2Block0 = getMainBeatIntervals(ticks2, 0);
+  const phase2Block1 = getMainBeatIntervals(ticks2, 1);
+
+  assert.ok(phase2Block0.length >= 3, "2단계 블록0: 최소 3개의 간격이 있어야 한다");
+  for (const interval of phase2Block0) {
+    assert.equal(
+      interval,
+      2000,
+      `2단계 블록0: halfTime=true + blockBpm=60 → effectiveBpm=30 → 간격 2000ms여야 한다 (실제: ${interval}ms)`,
+    );
+  }
+
+  assert.ok(phase2Block1.length >= 3, "2단계 블록1: 최소 3개의 간격이 있어야 한다");
+  for (const interval of phase2Block1) {
+    assert.equal(
+      Math.round(interval),
+      667,
+      `2단계 블록1: halfTime=true + blockBpm=180 → effectiveBpm=90 → 간격 ~667ms여야 한다 (실제: ${interval}ms)`,
+    );
+  }
+});
