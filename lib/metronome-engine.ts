@@ -823,6 +823,9 @@ export class MetronomeEngine {
       }
     }
     this.invalidateScheduleCache();
+    if (this.isRunning) {
+      this.rebuildSchedule();
+    }
   }
 
   setBeatTypes(types: BeatType[]) {
@@ -867,6 +870,9 @@ export class MetronomeEngine {
       this.beatSubdivisions.set(Number(key), [...value]);
     }
     this.invalidateScheduleCache();
+    if (this.isRunning) {
+      this.rebuildSchedule();
+    }
   }
 
   setLoopBlocks(blocks: { startBeat: number; endBeat: number; type: "count" | "duration"; value: number; jumpToBlock?: number; jumpCount?: number; bpm?: number; soundSet?: string; layerOf?: number; ownBeatTypes?: Record<number, string>; ownSubdivisions?: Record<string, string[]> }[]) {
@@ -927,6 +933,17 @@ export class MetronomeEngine {
       this.barBpmOverrides.set(Number(key), Math.max(20, Math.min(300, value)));
     }
     this.invalidateScheduleCache();
+    if (this.isRunning) {
+      this.rebuildSchedule();
+    }
+  }
+
+  clearBarBpmOverrides() {
+    this.barBpmOverrides.clear();
+    this.invalidateScheduleCache();
+    if (this.isRunning) {
+      this.rebuildSchedule();
+    }
   }
 
   getBarBpmOverrides(): Record<number, number> {
