@@ -2234,23 +2234,29 @@ test("setBarBpmOverride(0, null) 재생 중: preRenderedAudio=true 상태에서 
 
 // ──────────────────────────────────────────────────────────────
 // 재생 중 버퍼 이미 진행된 상태에서 오버라이드 일괄 제거 → 타이밍 정확성 (Task #193)
-// preRenderedAudio=true + 스케줄 한 틱 진행 후 일괄 제거 → 다음 마디 tick 간격 검증
+// start() 시 첫 틱(time=0)이 동기 발화 → scheduleIndex=1(마디 중간) 상태에서
+// 세 오버라이드를 일괄 제거했을 때 다음 마디 tick 간격 검증
 // ──────────────────────────────────────────────────────────────
 
-test("재생 중 버퍼 진행 중 일괄 제거: preRenderedAudio=true + 한 틱 진행 후 세 오버라이드 일괄 제거 → 다음 마디 tick 간격이 모두 500ms여야 한다 (stale 오버라이드 누출 없음)", () => {
-  // Task #193: WAV 버퍼가 이미 한 틱 진행된 상태에서 바 BPM 오버라이드를 일괄 제거할 때
-  // 남은 현재 마디 버퍼가 이전 BPM 오버라이드로 재생되지 않고
+test("재생 중 첫 틱 발화 후 일괄 제거: preRenderedAudio=true + scheduleIndex=1 상태에서 세 오버라이드 일괄 제거 → rebuildSchedule이 비-제로 인덱스로 화해하고 다음 마디 tick 간격이 모두 500ms여야 한다 (stale 오버라이드 누출 없음)", () => {
+  // Task #193: WAV 버퍼가 이미 진행된(마디 중간) 상태에서 바 BPM 오버라이드를 일괄 제거할 때
+  // rebuildSchedule()이 oldIndex>0 경로(lastFiredTick 기반 화해)를 타면서도
   // 다음 전체 마디의 tick 간격이 engineBpm=120 → 500ms로 정확히 복원되는지 검증한다.
   //
-  // 기존 Task #192 테스트와의 차이점:
-  // - 오버라이드 적용 직후 buildScheduleOnly()를 한 번 호출(한 틱 진행 시뮬레이션)하여
-  //   WAV 버퍼가 stale 오버라이드로 이미 채워진 상태를 재현한다.
-  // - 이 상태에서 일괄 제거 후 buildScheduleOnly()를 다시 호출하면
-  //   다음 마디 tick 간격은 stale 오버라이드 없이 500ms여야 한다.
+  // 기존 Task #192 테스트와의 차이점(핵심):
+  // - start()를 호출하면 loop()가 동기 실행되어 첫 틱(time=0)이 즉시 발화하고
+  //   scheduleIndex가 1로 증가한다. 즉 마디 '중간' 상태에서 rebuildSchedule()이
+  //   호출되는 oldIndex>0 경로가 자연스럽게 재현된다.
+  // - 이 상태에서 buildScheduleOnly()를 수동 호출하지 않는다. buildScheduleOnly()는
+  //   scheduleIndex를 0으로 리셋해 oldIndex=0 경로만 타게 만들므로,
+  //   비-제로 인덱스 화해 로직을 우회하게 된다.
+  // - 오버라이드 제거 후에는 getScheduleInfo()를 직접 사용한다. 마지막
+  //   rebuildSchedule() 뒤 scheduleDirty=false 이므로 buildScheduleOnly()를
+  //   재호출하지 않아 scheduleIndex가 보존된다.
   //
   // 설정: BPM=120, 4비트, 블록 오버라이드 없음
   //       beat-0=60(1000ms), beat-1=80(750ms), beat-2=60(1000ms) 바 오버라이드 적용
-  // 검증: 한 틱 진행 후 세 오버라이드 일괄 제거 → 모든 tick 간격 500ms
+  // 검증: scheduleIndex>0 경로의 일괄 제거 후 → 다음 마디 모든 tick 간격 500ms
   const engine = new MetronomeEngine();
   engine.setBpm(120);
   engine.setBeatsPerMeasure(4);
@@ -2261,34 +2267,42 @@ test("재생 중 버퍼 진행 중 일괄 제거: preRenderedAudio=true + 한 �
   ]);
 
   try {
+    // start() → loop()가 동기 실행 → 첫 틱(time=0) 즉시 발화 → scheduleIndex=1
+    // 이것이 "한 틱 진행" 상태다. buildScheduleOnly()로 리셋하지 않는다.
     engine.start(0);
     engine.setPreRenderedAudio(true);
 
     const wasRunning = engine.getIsRunning();
 
-    // 바 BPM 오버라이드 적용 (각기 다른 BPM → stale 검출 용이)
+    // 바 BPM 오버라이드 적용 (각기 다른 BPM → stale 검출 용이).
+    // wasRunning=true 시 각 호출이 rebuildSchedule()을 트리거하며,
+    // 이때 oldIndex=scheduleIndex≥1이므로 lastFiredTick 화해 경로를 탄다.
     engine.setBarBpmOverride(0, 60);  // beat-0 → 1000ms
     engine.setBarBpmOverride(1, 80);  // beat-1 → 750ms
     engine.setBarBpmOverride(2, 60);  // beat-2 → 1000ms
 
-    // 한 틱 진행 시뮬레이션: 오버라이드가 적용된 스케줄을 한 번 빌드하여
-    // WAV 버퍼가 이미 stale 오버라이드로 시작된 상태를 재현한다.
-    engine.buildScheduleOnly();
+    // buildScheduleOnly()를 여기서 호출하지 않는다 — 호출하면 scheduleIndex가
+    // 0으로 리셋되어 oldIndex=0 경로(단순 리셋)만 타게 되고,
+    // 비-제로 인덱스 화해 로직(rebuildSchedule의 핵심 경로)이 우회된다.
 
-    // 재생 중 세 beat 모두 null로 일괄 제거
+    // 세 beat 모두 null로 일괄 제거.
+    // 각 호출이 rebuildSchedule()을 트리거하며, 오버라이드 없는 스케줄로 재구성된다.
     engine.setBarBpmOverride(0, null);
     engine.setBarBpmOverride(1, null);
     engine.setBarBpmOverride(2, null);
 
-    // 스케줄 재구성: 오버라이드 제거 후 다음 마디 tick 간격 검증
-    engine.buildScheduleOnly();
-    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+    // getScheduleInfo(): 마지막 rebuildSchedule() 뒤 scheduleDirty=false + schedule 존재
+    // → buildScheduleOnly()를 재호출하지 않으므로 scheduleIndex가 보존된다.
+    // 반환된 ticks는 오버라이드 제거 후 다음 전체 마디 스케줄이다.
+    const { ticks } = engine.getScheduleInfo();
+    const intervals = getMainBeatIntervals(ticks, 0);
 
     if (wasRunning) {
+      // wasRunning=true: rebuildSchedule()이 실제로 비-제로 인덱스 화해를 수행했다.
       assert.deepEqual(
         engine.getBarBpmOverrides(),
         {},
-        "한 틱 진행 후 세 오버라이드 일괄 제거 시 오버라이드 맵이 비어야 한다",
+        "scheduleIndex>0 상태에서 세 오버라이드 일괄 제거 후 오버라이드 맵이 비어야 한다",
       );
       assert.ok(
         intervals.length >= 3,
@@ -2298,16 +2312,16 @@ test("재생 중 버퍼 진행 중 일괄 제거: preRenderedAudio=true + 한 �
         assert.equal(
           interval,
           500,
-          `재생 중 버퍼 진행 후 전체 제거 시 tick 간격은 engineBpm=120 → 500ms여야 한다 (stale 오버라이드 누출 없음, 실제: ${interval}ms)`,
+          `재생 중 첫 틱 발화 후 전체 제거 시 tick 간격은 engineBpm=120 → 500ms여야 한다 (stale 오버라이드 누출 없음, 실제: ${interval}ms)`,
         );
       }
     } else {
       // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
-      // 오버라이드 맵이 비어 있고 buildScheduleOnly가 500ms 간격을 반환하는지 확인한다.
+      // 오버라이드 맵이 비어 있고 스케줄이 500ms 간격을 반환하는지 확인한다.
       assert.deepEqual(
         engine.getBarBpmOverrides(),
         {},
-        "stub 환경에서도 한 틱 진행 후 세 오버라이드 일괄 제거 시 오버라이드 맵이 비어야 한다",
+        "stub 환경에서도 세 오버라이드 일괄 제거 후 오버라이드 맵이 비어야 한다",
       );
       assert.ok(
         intervals.length >= 3,
@@ -2317,7 +2331,7 @@ test("재생 중 버퍼 진행 중 일괄 제거: preRenderedAudio=true + 한 �
         assert.equal(
           interval,
           500,
-          `stub 환경에서도 한 틱 진행 후 전체 제거 시 tick 간격은 500ms여야 한다 (실제: ${interval}ms)`,
+          `stub 환경에서도 전체 제거 후 tick 간격은 500ms여야 한다 (실제: ${interval}ms)`,
         );
       }
     }
