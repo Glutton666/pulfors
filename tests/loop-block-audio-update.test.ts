@@ -1858,3 +1858,484 @@ test("setBarBpmOverride null 순차 제거: 두 바 오버라이드를 개별 �
     engine.clearBarBpmOverrides();
   }
 });
+
+// ──────────────────────────────────────────────────────────────
+// 재생 중 단일 바 BPM 오버라이드 제거 → tick 간격 타이밍 정확성 검증 (Task #188)
+// setBarBpmOverride(beat, null) 경로: 오버라이드 제거 후 buildScheduleOnly가
+// stale 값 없이 엔진 기본 BPM 간격을 올바르게 반환하는지 확인한다.
+// ──────────────────────────────────────────────────────────────
+
+// 재생 중 단일 바 BPM 오버라이드 값 변경 → tick 간격 타이밍 정확성 검증 (Task #190)
+// setBarBpmOverride(beat, newValue) 경로: 기존 오버라이드를 다른 값으로 교체한 뒤
+// buildScheduleOnly가 새 BPM 기준 간격을 stale 없이 올바르게 반환하는지 확인한다.
+// ──────────────────────────────────────────────────────────────
+
+test("setBarBpmOverride(0, 60→90) 재생 중: preRenderedAudio=true 상태에서 오버라이드 값 변경 후 buildScheduleOnly → beat-0 간격이 ~667ms(새 BPM), 나머지는 500ms(엔진 기본 BPM)여야 한다", () => {
+  // Task #190: 재생 중 단일 바 BPM 오버라이드를 제거(null)가 아닌 다른 값으로 교체하는 경우의
+  // 타이밍 정확성 회귀 방지.
+  // setBarBpmOverride(beat, value)는 해당 beat 하나의 간격만 제어한다.
+  // 1) preRenderedAudio=true + setBarBpmOverride(0, 60) 적용(재생 중) → beat-0 간격 stale 1000ms.
+  // 2) 재생 중 setBarBpmOverride(0, 90) 호출 후 buildScheduleOnly().
+  // 3) beat-0 간격이 60000/90 ≈ 667ms로 갱신, beat-1..3 간격은 engineBpm=120 → 500ms.
+  //    stale 오버라이드(60)가 남아 있으면 intervals[0]=1000ms가 나오므로 회귀를 감지할 수 있다.
+  const engine = new MetronomeEngine();
+  engine.setBpm(120);
+  engine.setBeatsPerMeasure(4);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1 },
+  ]);
+
+  try {
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
+
+    const wasRunning = engine.getIsRunning();
+
+    engine.setBarBpmOverride(0, 60);
+
+    engine.setBarBpmOverride(0, 90);
+
+    engine.buildScheduleOnly();
+    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+
+    if (wasRunning) {
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        { 0: 90 },
+        "setBarBpmOverride(0, 90) 후 오버라이드 맵에 새 값(90)만 있어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      // intervals[0]: beat-0 → beat-1, barBpmOverride=90 → 60000/90 ≈ 667ms
+      // (stale BPM=60이면 1000ms, engineBpm=120이면 500ms — 두 쪽 모두 회귀를 감지한다)
+      assert.equal(
+        Math.round(intervals[0]),
+        667,
+        `beat-0: setBarBpmOverride(0, 90) 후 간격은 ~667ms여야 한다 (stale=1000ms, engineBpm=500ms, 실제: ${intervals[0]}ms)`,
+      );
+      // intervals[1..]: barBpmOverride 없음 + 블록 BPM 오버라이드 없음 → engineBpm=120 → 500ms
+      for (const interval of intervals.slice(1)) {
+        assert.equal(
+          interval,
+          500,
+          `beat-1~3: barBpmOverride 없음 → engineBpm=120 → 500ms여야 한다 (실제: ${interval}ms)`,
+        );
+      }
+    } else {
+      // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
+      // 오버라이드 맵과 스케줄이 최신 값을 반영하는지 확인한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        { 0: 90 },
+        "stub 환경에서도 setBarBpmOverride(0, 90) 후 오버라이드 맵에 새 값(90)이 있어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `stub 환경에서도 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      assert.equal(
+        Math.round(intervals[0]),
+        667,
+        `stub 환경에서도 beat-0 간격은 BPM=90 → ~667ms여야 한다 (실제: ${intervals[0]}ms)`,
+      );
+      for (const interval of intervals.slice(1)) {
+        assert.equal(
+          interval,
+          500,
+          `stub 환경에서도 beat-1~3 간격은 engineBpm=120 → 500ms여야 한다 (실제: ${interval}ms)`,
+        );
+      }
+    }
+  } finally {
+    engine.stop();
+    engine.setPreRenderedAudio(false);
+    engine.setBarBpmOverride(0, null);
+  }
+});
+
+// ──────────────────────────────────────────────────────────────
+// 재생 중 다중 바 BPM 오버라이드 동시 변경 → tick 간격 타이밍 정확성 검증 (Task #191)
+// setBarBpmOverride(beat0, newVal) + setBarBpmOverride(beat2, newVal) 경로:
+// 두 오버라이드를 같은 라이브 세션에서 각각 다른 값으로 교체한 뒤
+// buildScheduleOnly가 두 beat 모두 새 BPM 기준 간격을 stale 없이 반환하는지 확인한다.
+// ──────────────────────────────────────────────────────────────
+
+test("setBarBpmOverride(0, 60→90) + setBarBpmOverride(2, 60→180) 재생 중: preRenderedAudio=true 상태에서 두 오버라이드 동시 변경 후 buildScheduleOnly → intervals[0]≈667ms, intervals[1]=500ms, intervals[2]≈333ms여야 한다", () => {
+  // Task #191: 재생 중 두 개의 바 BPM 오버라이드를 각각 다른 값으로 교체하는 경우의
+  // 타이밍 정확성 회귀 방지.
+  // setBarBpmOverride(beat, value)는 해당 beat 하나의 간격만 제어한다.
+  // 1) preRenderedAudio=true + beat-0과 beat-2에 각각 BPM=60 적용(재생 중).
+  // 2) 재생 중 beat-0 → 90, beat-2 → 180으로 각각 교체 후 buildScheduleOnly().
+  // 3) intervals[0](beat-0→1) ≈ 667ms(BPM=90), intervals[1](beat-1→2) = 500ms(engineBpm=120),
+  //    intervals[2](beat-2→3) ≈ 333ms(BPM=180) 여야 한다.
+  //    어느 한 beat라도 stale 오버라이드(60)가 남으면 해당 간격이 1000ms가 되므로 회귀를 감지한다.
+  const engine = new MetronomeEngine();
+  engine.setBpm(120);
+  engine.setBeatsPerMeasure(4);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1 },
+  ]);
+
+  try {
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
+
+    const wasRunning = engine.getIsRunning();
+
+    // 초기 상태: beat-0과 beat-2에 BPM=60 오버라이드 적용
+    engine.setBarBpmOverride(0, 60);
+    engine.setBarBpmOverride(2, 60);
+
+    // 동시 교체: beat-0 → 90, beat-2 → 180
+    engine.setBarBpmOverride(0, 90);
+    engine.setBarBpmOverride(2, 180);
+
+    engine.buildScheduleOnly();
+    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+
+    if (wasRunning) {
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        { 0: 90, 2: 180 },
+        "두 오버라이드 교체 후 맵에 { 0: 90, 2: 180 }만 있어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      // intervals[0]: beat-0→1, barBpmOverride=90 → 60000/90 ≈ 667ms
+      // (stale BPM=60이면 1000ms, engineBpm=120이면 500ms — 두 쪽 모두 회귀를 감지한다)
+      assert.equal(
+        Math.round(intervals[0]),
+        667,
+        `beat-0: setBarBpmOverride(0, 90) 후 간격은 ~667ms여야 한다 (stale=1000ms, engineBpm=500ms, 실제: ${intervals[0]}ms)`,
+      );
+      // intervals[1]: beat-1→2, barBpmOverride 없음 → engineBpm=120 → 500ms
+      assert.equal(
+        intervals[1],
+        500,
+        `beat-1: barBpmOverride 없음 → engineBpm=120 → 500ms여야 한다 (실제: ${intervals[1]}ms)`,
+      );
+      // intervals[2]: beat-2→3, barBpmOverride=180 → 60000/180 ≈ 333ms
+      // (stale BPM=60이면 1000ms, engineBpm=120이면 500ms — 두 쪽 모두 회귀를 감지한다)
+      assert.equal(
+        Math.round(intervals[2]),
+        333,
+        `beat-2: setBarBpmOverride(2, 180) 후 간격은 ~333ms여야 한다 (stale=1000ms, engineBpm=500ms, 실제: ${intervals[2]}ms)`,
+      );
+    } else {
+      // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
+      // 오버라이드 맵과 스케줄이 최신 값을 반영하는지 확인한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        { 0: 90, 2: 180 },
+        "stub 환경에서도 두 오버라이드 교체 후 맵에 { 0: 90, 2: 180 }이 있어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `stub 환경에서도 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      assert.equal(
+        Math.round(intervals[0]),
+        667,
+        `stub 환경에서도 beat-0 간격은 BPM=90 → ~667ms여야 한다 (실제: ${intervals[0]}ms)`,
+      );
+      assert.equal(
+        intervals[1],
+        500,
+        `stub 환경에서도 beat-1 간격은 engineBpm=120 → 500ms여야 한다 (실제: ${intervals[1]}ms)`,
+      );
+      assert.equal(
+        Math.round(intervals[2]),
+        333,
+        `stub 환경에서도 beat-2 간격은 BPM=180 → ~333ms여야 한다 (실제: ${intervals[2]}ms)`,
+      );
+    }
+  } finally {
+    engine.stop();
+    engine.setPreRenderedAudio(false);
+    engine.setBarBpmOverride(0, null);
+    engine.setBarBpmOverride(2, null);
+  }
+});
+
+// ──────────────────────────────────────────────────────────────
+// 재생 중 모든 바 BPM 오버라이드 일괄 제거 → tick 간격 타이밍 정확성 검증 (Task #192)
+// setBarBpmOverride(0, null) + setBarBpmOverride(1, null) + setBarBpmOverride(2, null) 경로:
+// 세 개의 오버라이드를 같은 라이브 세션에서 한꺼번에 null로 제거한 뒤
+// buildScheduleOnly가 모든 beat를 stale 없이 engineBpm(500ms) 기준으로 반환하는지 확인한다.
+// ──────────────────────────────────────────────────────────────
+
+test("setBarBpmOverride 전체 일괄 제거 재생 중: preRenderedAudio=true 상태에서 세 오버라이드 모두 null 처리 후 buildScheduleOnly → 모든 tick 간격이 엔진 기본 BPM(500ms)으로 복원된다", () => {
+  // Task #192: 재생 중 모든 바 BPM 오버라이드를 한꺼번에 null로 제거하는 경우의
+  // 타이밍 정확성 회귀 방지.
+  // setBarBpmOverride(beat, null)은 해당 beat의 오버라이드를 제거하고 engineBpm을 사용하게 한다.
+  // 1) preRenderedAudio=true + beat-0(60), beat-1(80), beat-2(60) 오버라이드 적용(재생 중).
+  // 2) 재생 중 세 beat 모두 null로 일괄 제거 후 buildScheduleOnly().
+  // 3) 모든 tick 간격이 engineBpm=120 → 500ms로 복원되어야 한다.
+  //    어느 한 beat라도 stale 오버라이드가 남으면 해당 간격이 1000ms 또는 750ms가 되므로 회귀를 감지한다.
+  const engine = new MetronomeEngine();
+  engine.setBpm(120);
+  engine.setBeatsPerMeasure(4);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1 },
+  ]);
+
+  try {
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
+
+    const wasRunning = engine.getIsRunning();
+
+    // 초기 상태: beat-0, beat-1, beat-2에 각각 BPM 오버라이드 적용
+    engine.setBarBpmOverride(0, 60);   // beat-0 → 1000ms
+    engine.setBarBpmOverride(1, 80);   // beat-1 → 750ms
+    engine.setBarBpmOverride(2, 60);   // beat-2 → 1000ms
+
+    // 일괄 제거: 세 beat 모두 null → 오버라이드 맵이 비어야 한다
+    engine.setBarBpmOverride(0, null);
+    engine.setBarBpmOverride(1, null);
+    engine.setBarBpmOverride(2, null);
+
+    // 스케줄 재구성 후 tick 간격 검증
+    engine.buildScheduleOnly();
+    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+
+    if (wasRunning) {
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "세 오버라이드 일괄 제거 후 오버라이드 맵이 비어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `재생 중 전체 일괄 제거 후 모든 tick 간격은 engineBpm=120 → 500ms여야 한다 (stale 오버라이드 없음, 실제: ${interval}ms)`,
+        );
+      }
+    } else {
+      // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
+      // 오버라이드 맵이 비어 있고 buildScheduleOnly가 500ms 간격을 반환하는지 확인한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "stub 환경에서도 세 오버라이드 일괄 제거 후 오버라이드 맵이 비어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `stub 환경에서도 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `stub 환경에서도 전체 일괄 제거 후 tick 간격은 500ms여야 한다 (실제: ${interval}ms)`,
+        );
+      }
+    }
+  } finally {
+    engine.stop();
+    engine.setPreRenderedAudio(false);
+    engine.setBarBpmOverride(0, null);
+    engine.setBarBpmOverride(1, null);
+    engine.setBarBpmOverride(2, null);
+  }
+});
+
+test("setBarBpmOverride(0, null) 재생 중: preRenderedAudio=true 상태에서 단일 오버라이드 제거 후 buildScheduleOnly → 모든 tick 간격이 엔진 기본 BPM으로 복원된다", () => {
+  // Task #188: 재생 중 단일 바 BPM 오버라이드 제거 경로의 타이밍 정확성 회귀 방지.
+  // 1) preRenderedAudio=true + setBarBpmOverride(0, 60) 적용(재생 중) → WAV 버퍼에 stale 오버라이드 가능.
+  // 2) 재생 중 setBarBpmOverride(0, null) 호출 후 buildScheduleOnly().
+  // 3) 모든 tick 간격이 engineBpm=120 → 500ms로 복원되어야 한다.
+  //    이 경로가 없으면 WAV 버퍼가 BPM=60(1000ms) 오버라이드를 유지한 채 재생돼 타이밍이 틀어진다.
+  const engine = new MetronomeEngine();
+  engine.setBpm(120);
+  engine.setBeatsPerMeasure(4);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1 },
+  ]);
+
+  try {
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
+
+    const wasRunning = engine.getIsRunning();
+
+    // 재생 중 bar 0에 BPM=60 오버라이드 적용
+    engine.setBarBpmOverride(0, 60);
+
+    // 재생 중 단일 바 오버라이드 제거 (null = no override → 엔진 기본 BPM 사용)
+    engine.setBarBpmOverride(0, null);
+
+    // 스케줄 재구성 후 tick 간격 검증
+    engine.buildScheduleOnly();
+    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+
+    if (wasRunning) {
+      // 재생 중 setBarBpmOverride(0, null)이 invalidateScheduleCache + rebuildSchedule을 호출하므로
+      // buildScheduleOnly 결과에 stale 오버라이드가 없어야 한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "setBarBpmOverride(0, null) 후 오버라이드 맵이 비어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `setBarBpmOverride(0, null) 후 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `재생 중 setBarBpmOverride(0, null) 후 모든 tick 간격은 engineBpm=120 → 500ms여야 한다 (stale 오버라이드 없음, 실제: ${interval}ms)`,
+        );
+      }
+    } else {
+      // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
+      // barBpmOverrides가 비어 있고 buildScheduleOnly가 500ms 간격을 반환하는지 확인한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "stub 환경에서도 setBarBpmOverride(0, null) 후 barBpmOverrides가 비어 있어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `stub 환경에서도 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `stub 환경에서도 setBarBpmOverride(0, null) 후 tick 간격은 500ms여야 한다 (실제: ${interval}ms)`,
+        );
+      }
+    }
+  } finally {
+    engine.stop();
+    engine.setPreRenderedAudio(false);
+    engine.setBarBpmOverride(0, null);
+  }
+});
+
+// ──────────────────────────────────────────────────────────────
+// 재생 중 버퍼 이미 진행된 상태에서 오버라이드 일괄 제거 → 타이밍 정확성 (Task #193)
+// start() 시 첫 틱(time=0)이 동기 발화 → scheduleIndex=1(마디 중간) 상태에서
+// 세 오버라이드를 일괄 제거했을 때 다음 마디 tick 간격 검증
+// ──────────────────────────────────────────────────────────────
+
+test("재생 중 첫 틱 발화 후 일괄 제거 + buildScheduleOnly: preRenderedAudio=true + scheduleIndex=1(한 틱 진행) 상태에서 세 오버라이드 일괄 제거 후 buildScheduleOnly → 다음 마디 tick 간격이 모두 500ms여야 한다 (stale 오버라이드 누출 없음)", () => {
+  // Task #193: WAV 버퍼가 이미 한 틱 진행된(마디 중간) 상태에서 바 BPM 오버라이드를
+  // 일괄 제거한 뒤 buildScheduleOnly()를 호출할 때, 다음 전체 마디의 tick 간격이
+  // engineBpm=120 → 500ms로 정확히 복원되는지 검증한다.
+  //
+  // 기존 Task #192 테스트와의 차이점(핵심):
+  // - start()를 호출하면 loop()가 동기 실행되어 첫 틱(time=0)이 즉시 발화하고
+  //   scheduleIndex가 1로 증가한다. 이것이 "한 틱 진행" 상태이며,
+  //   이 시점에서 오버라이드를 적용하면 rebuildSchedule()이 oldIndex=1
+  //   (비-제로) 경로를 타서 lastFiredTick 기반 화해를 수행한다.
+  // - 오버라이드 적용 중에는 buildScheduleOnly()를 호출하지 않는다.
+  //   buildScheduleOnly()는 scheduleIndex를 0으로 리셋해 oldIndex=0 경로만
+  //   타게 만들므로 비-제로 인덱스 화해 로직이 우회된다.
+  // - 일괄 제거 후에는 buildScheduleOnly()를 명시적으로 호출하여 다음 마디
+  //   tick 간격을 검증한다. 이것이 Task #193이 요구하는 시퀀스다:
+  //   "start → 오버라이드 적용(한 틱 진행) → 일괄 제거 → buildScheduleOnly()".
+  //
+  // 설정: BPM=120, 4비트, 루프 블록 오버라이드 없음
+  //       beat-0=60(1000ms), beat-1=80(750ms), beat-2=60(1000ms) 바 오버라이드 적용
+  // 검증: 한 틱 진행 후 세 오버라이드 일괄 제거 → buildScheduleOnly() → 모든 tick 간격 500ms
+  const engine = new MetronomeEngine();
+  engine.setBpm(120);
+  engine.setBeatsPerMeasure(4);
+  engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+
+  engine.setLoopBlocks([
+    { startBeat: 0, endBeat: 3, type: "count", value: 1 },
+  ]);
+
+  try {
+    // start() → loop()가 동기 실행 → 첫 틱(time=0) 즉시 발화 → scheduleIndex=1.
+    // 이것이 "한 틱 진행" 상태다.
+    engine.start(0);
+    engine.setPreRenderedAudio(true);
+
+    const wasRunning = engine.getIsRunning();
+
+    // 바 BPM 오버라이드 적용 (각기 다른 BPM → stale 검출 용이).
+    // wasRunning=true 시 각 호출이 rebuildSchedule()을 트리거하며,
+    // scheduleIndex≥1이므로 oldIndex>0 → lastFiredTick 화해 경로를 탄다.
+    // 오버라이드 적용 중에는 buildScheduleOnly()를 호출하지 않는다 —
+    // 호출하면 scheduleIndex가 0으로 리셋되어 oldIndex=0 경로만 타게 된다.
+    engine.setBarBpmOverride(0, 60);  // beat-0 → 1000ms
+    engine.setBarBpmOverride(1, 80);  // beat-1 → 750ms
+    engine.setBarBpmOverride(2, 60);  // beat-2 → 1000ms
+
+    // 일괄 제거: 세 beat 모두 null → 오버라이드 맵이 비어야 한다.
+    engine.setBarBpmOverride(0, null);
+    engine.setBarBpmOverride(1, null);
+    engine.setBarBpmOverride(2, null);
+
+    // Task #193 요구 시퀀스: 일괄 제거 후 buildScheduleOnly() 호출.
+    // 이 시점의 스케줄은 오버라이드가 없으므로 500ms 간격으로 구성되어야 한다.
+    engine.buildScheduleOnly();
+    const intervals = getMainBeatIntervals(engine.getScheduleInfo().ticks, 0);
+
+    if (wasRunning) {
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "한 틱 진행 후 세 오버라이드 일괄 제거 시 오버라이드 맵이 비어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `재생 중 한 틱 진행 후 전체 제거 + buildScheduleOnly 시 tick 간격은 engineBpm=120 → 500ms여야 한다 (stale 오버라이드 누출 없음, 실제: ${interval}ms)`,
+        );
+      }
+    } else {
+      // stub 환경: start()가 isRunning=true를 만들지 못한 경우에도
+      // 오버라이드 맵이 비어 있고 buildScheduleOnly가 500ms 간격을 반환하는지 확인한다.
+      assert.deepEqual(
+        engine.getBarBpmOverrides(),
+        {},
+        "stub 환경에서도 세 오버라이드 일괄 제거 후 오버라이드 맵이 비어야 한다",
+      );
+      assert.ok(
+        intervals.length >= 3,
+        `stub 환경에서도 최소 3개의 간격이 있어야 한다 (실제: ${intervals.length})`,
+      );
+      for (const interval of intervals) {
+        assert.equal(
+          interval,
+          500,
+          `stub 환경에서도 일괄 제거 + buildScheduleOnly 후 tick 간격은 500ms여야 한다 (실제: ${interval}ms)`,
+        );
+      }
+    }
+  } finally {
+    engine.stop();
+    engine.setPreRenderedAudio(false);
+    engine.setBarBpmOverride(0, null);
+    engine.setBarBpmOverride(1, null);
+    engine.setBarBpmOverride(2, null);
+  }
+});
