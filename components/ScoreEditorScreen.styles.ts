@@ -17,6 +17,21 @@ export const makeStyles = (_C: any, _S: any) =>
     iconBtn: {
       padding: 4,
     },
+    playBtnWrapper: {
+      alignItems: "center",
+    },
+    prepareBarTrack: {
+      width: 32,
+      height: 2,
+      borderRadius: 1,
+      backgroundColor: "rgba(128,128,128,0.3)",
+      overflow: "hidden",
+      marginTop: 2,
+    },
+    prepareBarFill: {
+      height: 2,
+      borderRadius: 1,
+    },
     topTitle: {
       flex: 1,
       fontFamily: "SpaceGrotesk_600SemiBold",
