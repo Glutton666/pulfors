@@ -114,6 +114,9 @@ async function _ensureNoteFile(midi: number, waveform: WaveformType): Promise<vo
 // 현재 스케줄된 마디의 취소 함수 (단일)
 let _currentMeasureStop: (() => void) | null = null;
 
+// 현재 재생 중인 미리 듣기의 취소 함수 (단일)
+let _currentPreviewStop: (() => void) | null = null;
+
 // ── 웹: AudioContext 오실레이터 발음 ─────────────────────────
 
 function _playWebNote(midi: number, durationMs: number, volume: number, oscType: WaveformType = "sine"): () => void {
@@ -246,24 +249,59 @@ export function getPrepareBatchSize(): number {
  * 웹: no-op (AudioContext는 지연 초기화)
  *
  * @param onProgress - 진행 상황 콜백 (done: 완료된 음표 수, total: 전체 음표 수)
- * @param instrumentId - 악기 ID (없으면 sine 파형)
+ * @param instrumentId - 악기 ID (없으면 sine 파형; noteInstrumentPairs 미제공 시 전체 음표에 적용)
+ * @param noteInstrumentPairs - 음표별 악기 지정 목록. 제공 시 각 쌍의 instrumentId로
+ *   파형을 결정하며, (MIDI, 파형) 조합별로 별도 WAV 파일을 생성합니다.
+ *   하나의 MIDI 음이 여러 악기에 걸쳐 사용될 경우 각 악기마다 별도 파일이 준비됩니다.
+ *   이 파라미터를 사용하면 midiNotes와 instrumentId는 무시됩니다.
  */
 export async function prepareScoreAudio(
   midiNotes: number[],
   onProgress?: (done: number, total: number) => void,
   batchSize = 4,
   instrumentId?: string,
+  noteInstrumentPairs?: Array<{ midi: number; instrumentId: string }>,
 ): Promise<void> {
   if (Platform.OS === "web") return;
-  const waveform = instrumentToWaveform(instrumentId ?? "");
-  const unique = [...new Set(midiNotes)].filter((m) => m >= 21 && m <= 108);
-  const total = unique.length;
+
+  // Build the unique set of (midi, waveform) pairs to prepare.
+  // When noteInstrumentPairs is supplied we use per-note instrument data so that
+  // a score switching instruments mid-stream generates the correct WAV for each
+  // instrument (e.g. violin → sawtooth AND piano → triangle for the same pitch).
+  let pairs: Array<{ midi: number; waveform: WaveformType }>;
+
+  if (noteInstrumentPairs && noteInstrumentPairs.length > 0) {
+    const seen = new Set<string>();
+    pairs = [];
+    for (const { midi, instrumentId: instId } of noteInstrumentPairs) {
+      if (midi < 21 || midi > 108) continue;
+      const waveform = instrumentToWaveform(instId);
+      const key = `${midi}_${waveform}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        pairs.push({ midi, waveform });
+      }
+    }
+  } else {
+    const waveform = instrumentToWaveform(instrumentId ?? "");
+    const seen = new Set<number>();
+    pairs = [];
+    for (const midi of midiNotes) {
+      if (midi < 21 || midi > 108) continue;
+      if (!seen.has(midi)) {
+        seen.add(midi);
+        pairs.push({ midi, waveform });
+      }
+    }
+  }
+
+  const total = pairs.length;
   let done = 0;
-  for (let i = 0; i < unique.length; i += batchSize) {
-    const batch = unique.slice(i, i + batchSize);
+  for (let i = 0; i < pairs.length; i += batchSize) {
+    const batch = pairs.slice(i, i + batchSize);
     await Promise.all(
-      batch.map(async (m) => {
-        await _ensureNoteFile(m, waveform);
+      batch.map(async ({ midi, waveform }) => {
+        await _ensureNoteFile(midi, waveform);
         done += 1;
         onProgress?.(done, total);
       }),
@@ -338,20 +376,41 @@ export function scheduleMeasureNotes(
 /**
  * 음표 입력 즉시 미리 듣기 (0.3초 고정, 볼륨 0.6)
  * instrumentId가 주어지면 해당 악기의 음색(파형)으로 재생합니다.
+ * 이전 미리 듣기가 아직 재생 중이면 먼저 취소합니다 (빠른 연속 탭 시 겹침 방지).
  * 네이티브: WAV 파일이 캐시에 없으면 먼저 생성 후 발음
  * 웹: AudioContext 오실레이터로 즉시 발음
  */
 export function previewScoreNote(midi: number, instrumentId?: string): void {
   if (midi < 21 || midi > 108) return;
+
+  // 이전 미리 듣기를 즉시 취소
+  if (_currentPreviewStop) {
+    _currentPreviewStop();
+    _currentPreviewStop = null;
+  }
+
   const PREVIEW_MS = 300;
   const PREVIEW_VOL = 0.6;
   const waveform = instrumentToWaveform(instrumentId ?? "");
+
   if (Platform.OS === "web") {
-    _playWebNote(midi, PREVIEW_MS, PREVIEW_VOL, waveform);
+    const stop = _playWebNote(midi, PREVIEW_MS, PREVIEW_VOL, waveform);
+    _currentPreviewStop = stop;
   } else {
-    _ensureNoteFile(midi, waveform).then(() =>
-      _playNativeNote(midi, PREVIEW_MS, PREVIEW_VOL, waveform),
-    ).catch(() => {});
+    // 비동기 경로: 파일 준비가 완료된 시점에도 더 새로운 미리 듣기가
+    // 시작됐을 수 있으므로, 토큰 비교로 최신 호출인지 확인합니다.
+    const token = {};
+    _currentPreviewStop = () => { (token as any).__cancelled = true; };
+
+    _ensureNoteFile(midi, waveform).then(async () => {
+      if ((token as any).__cancelled) return;
+      const stop = await _playNativeNote(midi, PREVIEW_MS, PREVIEW_VOL, waveform);
+      if ((token as any).__cancelled) {
+        stop();
+      } else {
+        _currentPreviewStop = stop;
+      }
+    }).catch(() => {});
   }
 }
 

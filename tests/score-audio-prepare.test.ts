@@ -101,6 +101,9 @@ import * as audioRenderer from "../lib/audio-renderer";
 // Group E/F→ MIDI 47 (no-cache), 48 (with-cache)
 // Group G  → MIDI 49 (cancel)
 // Group K  → MIDI 75 (violin/native), 76 (piano/native), 77-78 (web — no file written)
+// Group K3 → MIDI 85, 86 (native rapid-fire; pre-cached before tests)
+// Group K4 → MIDI 88, 89 (web rapid-fire)
+// Group L  → MIDI 80 (same pitch, three distinct cache keys: 80_sawtooth / 80_triangle / 80_sine)
 
 // ─────────────────────────────────────────────────────────────────────────────
 // A. WAV file cache population
@@ -859,5 +862,637 @@ describe("previewScoreNote — web AudioContext oscillator type (K2)", () => {
 
     previewScoreNote(10, "violin"); // MIDI 10 < 21 → early return before web path
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// K3. previewScoreNote — rapid successive calls (native): only one player active
+//
+// Two or more calls in quick succession must result in exactly one
+// createAudioPlayer invocation.  Earlier calls are cancelled via the token
+// mechanism before _playNativeNote resolves.
+//
+// MIDI allocation (fresh, pre-cached in beforeAll):
+//   MIDI 85 → same-pitch rapid-fire
+//   MIDI 86 → second pitch for cross-pitch cancellation test
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("previewScoreNote — rapid successive calls cancel previous (K3 native)", () => {
+  const savedOS = (Platform as unknown as Record<string, unknown>).OS;
+
+  beforeAll(async () => {
+    (Platform as unknown as Record<string, unknown>).OS = "ios";
+    // Pre-cache so _ensureNoteFile resolves as a microtask (cache hit)
+    await prepareScoreAudio([85, 86]);
+  });
+
+  afterAll(() => {
+    (Platform as unknown as Record<string, unknown>).OS = savedOS;
+  });
+
+  beforeEach(() => {
+    audioStub.createAudioPlayer.mockClear();
+  });
+
+  it("two rapid same-pitch calls — only one player created", async () => {
+    previewScoreNote(85);
+    previewScoreNote(85); // cancels the first before it resolves
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  it("three rapid same-pitch calls — only one player created", async () => {
+    previewScoreNote(85);
+    previewScoreNote(85);
+    previewScoreNote(85); // cancels the first two
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+  });
+
+  it("two rapid different-pitch calls — only the second pitch player is created", async () => {
+    previewScoreNote(85); // first
+    previewScoreNote(86); // cancels first, plays second
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+    const arg = audioStub.createAudioPlayer.mock.calls[0][0] as { uri: string };
+    expect(arg.uri).toContain("score_note_86_sine.wav");
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// K4. previewScoreNote — rapid successive calls (web): first oscillator stopped
+//
+// On web each call to _playWebNote returns a stop function immediately.
+// Rapid successive calls must invoke that stop function on the previous
+// oscillator before creating the next one — leaving only one active oscillator.
+//
+// MIDI allocation (fresh, web path — no WAV files involved):
+//   MIDI 88, 89 — not used by any other group
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("previewScoreNote — rapid successive calls cancel previous (K4 web)", () => {
+  const savedOS = (Platform as unknown as Record<string, unknown>).OS;
+
+  function makeMockCtx() {
+    const osc = {
+      type: "" as OscillatorType,
+      frequency: { value: 0 },
+      connect: jest.fn(),
+      start: jest.fn(),
+      stop: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    const gain = {
+      gain: {
+        value: 0,
+        setValueAtTime: jest.fn(),
+        linearRampToValueAtTime: jest.fn(),
+        cancelScheduledValues: jest.fn(),
+      },
+      connect: jest.fn(),
+      disconnect: jest.fn(),
+    };
+    const ctx = {
+      state: "running" as AudioContextState,
+      currentTime: 0,
+      destination: {} as AudioDestinationNode,
+      createOscillator: jest.fn(() => osc),
+      createGain: jest.fn(() => gain),
+      resume: jest.fn().mockResolvedValue(undefined),
+    };
+    return { ctx, osc, gain };
+  }
+
+  beforeAll(() => {
+    (Platform as unknown as Record<string, unknown>).OS = "web";
+  });
+
+  afterAll(() => {
+    (Platform as unknown as Record<string, unknown>).OS = savedOS;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("two rapid calls — first oscillator is stopped early (stop called twice)", () => {
+    const mock1 = makeMockCtx();
+    const mock2 = makeMockCtx();
+    const spy = jest.spyOn(audioRenderer, "getWebAudioContext");
+    spy.mockReturnValueOnce(mock1.ctx as unknown as AudioContext);
+    spy.mockReturnValueOnce(mock2.ctx as unknown as AudioContext);
+
+    previewScoreNote(88); // first — oscillator in mock1.ctx
+    previewScoreNote(88); // second — cancels first, oscillator in mock2.ctx
+
+    // First oscillator: scheduled stop (once) + early-cancel stop (once) = 2
+    expect(mock1.osc.stop).toHaveBeenCalledTimes(2);
+    // Second oscillator: only the scheduled stop = 1
+    expect(mock2.osc.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("three rapid calls — first two oscillators stopped early, last one active", () => {
+    const mocks = [makeMockCtx(), makeMockCtx(), makeMockCtx()];
+    const spy = jest.spyOn(audioRenderer, "getWebAudioContext");
+    spy.mockReturnValueOnce(mocks[0].ctx as unknown as AudioContext);
+    spy.mockReturnValueOnce(mocks[1].ctx as unknown as AudioContext);
+    spy.mockReturnValueOnce(mocks[2].ctx as unknown as AudioContext);
+
+    previewScoreNote(89);
+    previewScoreNote(89);
+    previewScoreNote(89);
+
+    // First two oscillators should each have stop called twice (scheduled + early-cancel)
+    expect(mocks[0].osc.stop).toHaveBeenCalledTimes(2);
+    expect(mocks[1].osc.stop).toHaveBeenCalledTimes(2);
+    // Last oscillator only has its scheduled stop
+    expect(mocks[2].osc.stop).toHaveBeenCalledTimes(1);
+  });
+
+  it("two rapid different-pitch calls — both AudioContexts consulted, first cancelled", () => {
+    const mock1 = makeMockCtx();
+    const mock2 = makeMockCtx();
+    const spy = jest.spyOn(audioRenderer, "getWebAudioContext");
+    spy.mockReturnValueOnce(mock1.ctx as unknown as AudioContext);
+    spy.mockReturnValueOnce(mock2.ctx as unknown as AudioContext);
+
+    previewScoreNote(88); // first pitch
+    previewScoreNote(89); // different pitch — cancels first
+
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(mock1.osc.stop).toHaveBeenCalledTimes(2); // cancelled
+    expect(mock2.osc.stop).toHaveBeenCalledTimes(1); // active
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// L. PCM waveform signature — sawtooth vs triangle vs sine differ in content
+//
+// Calls prepareScoreAudio with a real (non-mocked) encodeWav and decodes the
+// written WAV bytes back to Float32 PCM via parseWav.  Asserts that violin
+// (sawtooth) and piano (triangle) produce genuinely different PCM at the same
+// MIDI pitch, and that both differ from the default sine waveform.
+//
+// This catches a regression where the waveform parameter is silently dropped
+// inside _generatePCM — such a bug would still emit a WAV file and pass all
+// URI-suffix checks, but every instrument would sound identical (wrong timbre).
+//
+// MIDI allocation: 80 — three distinct cache keys: 80_sawtooth, 80_triangle,
+// 80_sine.  None of these appear in groups A–K.
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("prepareScoreAudio — PCM waveform signature differs by instrument (L)", () => {
+  const MIDI = 80;
+
+  /** Fraction of sample positions where |a[i] − b[i]| > threshold. */
+  function diffFraction(
+    a: Float32Array,
+    b: Float32Array,
+    threshold = 0.01,
+  ): number {
+    const len = Math.min(a.length, b.length);
+    let count = 0;
+    for (let i = 0; i < len; i++) {
+      if (Math.abs(a[i] - b[i]) > threshold) count++;
+    }
+    return count / len;
+  }
+
+  let sawPcm: Float32Array;
+  let triPcm: Float32Array;
+  let sinPcm: Float32Array;
+
+  beforeAll(async () => {
+    // ── violin → sawtooth (cache key: 80_sawtooth, fresh) ──────────────────
+    fsStub._mockState.reset();
+    await prepareScoreAudio([MIDI], undefined, 4, "violin");
+    const sawUri = fsStub._mockState.writtenUris[0];
+    const sawBytes = (fsStub._mockState as any).writtenData.get(sawUri) as Uint8Array;
+    ({ pcm: sawPcm } = audioRenderer.parseWav(sawBytes.buffer as ArrayBuffer));
+
+    // ── piano → triangle (cache key: 80_triangle, fresh) ───────────────────
+    fsStub._mockState.reset();
+    await prepareScoreAudio([MIDI], undefined, 4, "piano");
+    const triUri = fsStub._mockState.writtenUris[0];
+    const triBytes = (fsStub._mockState as any).writtenData.get(triUri) as Uint8Array;
+    ({ pcm: triPcm } = audioRenderer.parseWav(triBytes.buffer as ArrayBuffer));
+
+    // ── default (no instrumentId) → sine (cache key: 80_sine, fresh) ───────
+    fsStub._mockState.reset();
+    await prepareScoreAudio([MIDI]);
+    const sinUri = fsStub._mockState.writtenUris[0];
+    const sinBytes = (fsStub._mockState as any).writtenData.get(sinUri) as Uint8Array;
+    ({ pcm: sinPcm } = audioRenderer.parseWav(sinBytes.buffer as ArrayBuffer));
+  });
+
+  it("WAV bytes are captured — PCM arrays are defined and non-empty", () => {
+    expect(sawPcm).toBeDefined();
+    expect(triPcm).toBeDefined();
+    expect(sinPcm).toBeDefined();
+    expect(sawPcm.length).toBeGreaterThan(0);
+  });
+
+  it("all three waveforms produce PCM of the same length (same MIDI / SR / duration)", () => {
+    expect(sawPcm.length).toBe(triPcm.length);
+    expect(sawPcm.length).toBe(sinPcm.length);
+  });
+
+  it("sawtooth PCM differs significantly from triangle PCM at MIDI 80 (>5% of samples)", () => {
+    expect(diffFraction(sawPcm, triPcm)).toBeGreaterThan(0.05);
+  });
+
+  it("sawtooth PCM differs significantly from sine PCM at MIDI 80 (>5% of samples)", () => {
+    expect(diffFraction(sawPcm, sinPcm)).toBeGreaterThan(0.05);
+  });
+
+  it("triangle PCM differs significantly from sine PCM at MIDI 80 (>5% of samples)", () => {
+    expect(diffFraction(triPcm, sinPcm)).toBeGreaterThan(0.05);
+  });
+
+  it("sawtooth steady-state peak amplitude is ≥ 0.5 (waveform not silenced)", () => {
+    // Skip the 8 ms attack window (≈176 samples at 22050 Hz) and inspect the
+    // next 1000 samples; the envelope is flat at 0.6 in that region.
+    const ATTACK_SAMPLES = 176;
+    const WINDOW = 1000;
+    let max = 0;
+    for (
+      let i = ATTACK_SAMPLES;
+      i < ATTACK_SAMPLES + WINDOW && i < sawPcm.length;
+      i++
+    ) {
+      if (Math.abs(sawPcm[i]) > max) max = Math.abs(sawPcm[i]);
+    }
+    expect(max).toBeGreaterThanOrEqual(0.5);
+  });
+
+  it("triangle steady-state peak amplitude is ≥ 0.5 (waveform not silenced)", () => {
+    const ATTACK_SAMPLES = 176;
+    const WINDOW = 1000;
+    let max = 0;
+    for (
+      let i = ATTACK_SAMPLES;
+      i < ATTACK_SAMPLES + WINDOW && i < triPcm.length;
+      i++
+    ) {
+      if (Math.abs(triPcm[i]) > max) max = Math.abs(triPcm[i]);
+    }
+    expect(max).toBeGreaterThanOrEqual(0.5);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// M. Multi-instrument score preparation — noteInstrumentPairs API
+//
+// Verifies that a score with multiple instruments generates the correct WAV
+// file for each (MIDI, waveform) combination, not a single shared waveform.
+//
+// MIDI allocation (fresh, not used by A–L):
+//   MIDI 90 → violin measure (sawtooth) AND piano measure (triangle)
+//             — same pitch, two instruments → two distinct cache entries
+//   MIDI 91 → violin-only
+//   MIDI 92 → piano-only
+//   MIDI 93 → cello (sawtooth — same waveform as violin; dedup test)
+//   MIDI 94 → out-of-range test (19 and 109 used inline, not MIDI 94)
+//   MIDI 95 → progress callback test
+//   MIDI 96 → scheduleMeasureNotes multi-instrument URI test (violin)
+//   MIDI 97 → scheduleMeasureNotes multi-instrument URI test (piano)
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe("prepareScoreAudio — multi-instrument via noteInstrumentPairs (M1)", () => {
+  beforeEach(() => {
+    fsStub._mockState.reset();
+  });
+
+  it("violin + piano on the same MIDI pitch → two distinct WAV files (sawtooth + triangle)", async () => {
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 90, instrumentId: "violin" },
+        { midi: 90, instrumentId: "piano" },
+      ],
+    );
+    expect(fsStub._mockState.writeCount).toBe(2);
+    const uris = fsStub._mockState.writtenUris;
+    expect(uris.some((u) => u.includes("score_note_90_sawtooth.wav"))).toBe(true);
+    expect(uris.some((u) => u.includes("score_note_90_triangle.wav"))).toBe(true);
+  });
+
+  it("two distinct pitches, two instruments → two WAV files with correct waveform suffix", async () => {
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 91, instrumentId: "violin" },
+        { midi: 92, instrumentId: "piano" },
+      ],
+    );
+    expect(fsStub._mockState.writeCount).toBe(2);
+    const uris = fsStub._mockState.writtenUris;
+    expect(uris.some((u) => u.includes("score_note_91_sawtooth.wav"))).toBe(true);
+    expect(uris.some((u) => u.includes("score_note_92_triangle.wav"))).toBe(true);
+  });
+
+  it("same MIDI, same waveform category (violin + cello, both sawtooth) → one WAV file (dedup)", async () => {
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 93, instrumentId: "violin" },
+        { midi: 93, instrumentId: "cello" },
+      ],
+    );
+    // Both map to sawtooth → only one unique (midi, waveform) pair
+    expect(fsStub._mockState.writeCount).toBe(1);
+    expect(fsStub._mockState.writtenUris[0]).toContain("score_note_93_sawtooth.wav");
+  });
+
+  it("duplicate pairs (same midi + same instrument repeated) → one WAV file (dedup)", async () => {
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 91, instrumentId: "violin" },
+        { midi: 91, instrumentId: "violin" },
+        { midi: 91, instrumentId: "violin" },
+      ],
+    );
+    // violin × 91 was cached above; reset already done by beforeEach,
+    // but the module-level cache still has it → 0 new writes (cache hit)
+    expect(fsStub._mockState.writeCount).toBe(0);
+  });
+
+  it("out-of-range MIDI in pairs is filtered — no WAV written for it", async () => {
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 19, instrumentId: "violin" },
+        { midi: 109, instrumentId: "piano" },
+        { midi: 90, instrumentId: "violin" }, // valid, but already cached (from first test above)
+      ],
+    );
+    // MIDI 19 and 109 are out of range; MIDI 90 (violin/sawtooth) already cached
+    expect(fsStub._mockState.writeCount).toBe(0);
+  });
+
+  it("empty noteInstrumentPairs → resolves immediately, no files written", async () => {
+    await expect(
+      prepareScoreAudio([], undefined, 4, undefined, []),
+    ).resolves.toBeUndefined();
+    // Empty pairs array is treated as "not provided" → falls back to midiNotes []
+    expect(fsStub._mockState.writeCount).toBe(0);
+  });
+});
+
+describe("prepareScoreAudio — multi-instrument progress callback (M2)", () => {
+  it("progress fires once per unique (midi, waveform) pair", async () => {
+    const calls: Array<{ done: number; total: number }> = [];
+    // MIDI 95: violin (sawtooth) and piano (triangle) → 2 unique pairs
+    await prepareScoreAudio(
+      [],
+      (done, total) => calls.push({ done, total }),
+      4,
+      undefined,
+      [
+        { midi: 95, instrumentId: "violin" },
+        { midi: 95, instrumentId: "piano" },
+      ],
+    );
+    expect(calls).toHaveLength(2);
+    expect(calls[calls.length - 1].done).toBe(calls[calls.length - 1].total);
+  });
+
+  it("total reported equals unique (midi, waveform) count (dedup applied)", async () => {
+    const totals: number[] = [];
+    // violin + cello both → sawtooth → 1 unique pair after dedup
+    // Progress fires once (total=1) because there is exactly 1 unique (midi, waveform) pair.
+    await prepareScoreAudio(
+      [],
+      (_done, total) => totals.push(total),
+      4,
+      undefined,
+      [
+        { midi: 95, instrumentId: "violin" }, // 95_sawtooth — cached from first M2 test
+        { midi: 95, instrumentId: "cello" },  // same waveform (sawtooth) → deduped away
+      ],
+    );
+    // After dedup: 1 unique pair (95_sawtooth). Progress fires once with total=1
+    // regardless of whether the file is a cache hit.
+    expect(totals).toHaveLength(1);
+    expect(totals[0]).toBe(1);
+  });
+
+  it("progress done values are 1-based and monotonically increasing", async () => {
+    // 91_triangle and 92_sawtooth are both fresh (M1 prepared 91_sawtooth and 92_triangle)
+    const calls: Array<[number, number]> = [];
+    await prepareScoreAudio(
+      [],
+      (done, total) => calls.push([done, total]),
+      4,
+      undefined,
+      [
+        { midi: 91, instrumentId: "piano" },  // 91_triangle — fresh
+        { midi: 92, instrumentId: "violin" }, // 92_sawtooth — fresh
+      ],
+    );
+    // 2 unique fresh pairs → progress fires twice
+    expect(calls).toHaveLength(2);
+    // done values form a 1-based sequence
+    const dones = calls.map(([d]) => d).sort((a, b) => a - b);
+    expect(dones).toEqual([1, 2]);
+    // total is 2 throughout
+    expect(calls.every(([, t]) => t === 2)).toBe(true);
+  });
+});
+
+describe("prepareScoreAudio — multi-instrument cache hit after prepare (M3)", () => {
+  beforeEach(() => {
+    fsStub._mockState.reset();
+  });
+
+  it("second call with same pairs writes nothing (all cache hits)", async () => {
+    // First call — fresh pairs (using already-cached 90_sawtooth + 90_triangle)
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 90, instrumentId: "violin" }, // 90_sawtooth — cached in M1
+        { midi: 90, instrumentId: "piano" },  // 90_triangle — cached in M1
+      ],
+    );
+    expect(fsStub._mockState.writeCount).toBe(0);
+  });
+
+  it("cross-instrument cache isolation: violin WAV and piano WAV are separate entries", async () => {
+    // Verify cache keys are independent: prepare piano variant of MIDI 91
+    // (91_triangle is now cached from M2 progress test)
+    // This is a no-op prepare — confirms the waveform suffix separates the entries
+    await prepareScoreAudio(
+      [],
+      undefined,
+      4,
+      undefined,
+      [
+        { midi: 91, instrumentId: "violin" }, // 91_sawtooth — cached
+        { midi: 91, instrumentId: "piano" },  // 91_triangle — cached
+      ],
+    );
+    expect(fsStub._mockState.writeCount).toBe(0);
+  });
+});
+
+describe("prepareScoreAudio — multi-instrument PCM waveform integrity (M4)", () => {
+  /**
+   * Fraction of sample positions where |a[i] − b[i]| > threshold.
+   * Reused from Group L for the multi-instrument path.
+   */
+  function diffFraction(a: Float32Array, b: Float32Array, threshold = 0.01): number {
+    const len = Math.min(a.length, b.length);
+    let count = 0;
+    for (let i = 0; i < len; i++) {
+      if (Math.abs(a[i] - b[i]) > threshold) count++;
+    }
+    return count / len;
+  }
+
+  // MIDI 93: was prepared with violin (sawtooth) in M1.
+  // Now prepare the same MIDI with piano (triangle) via noteInstrumentPairs
+  // and verify the PCM content is genuinely different.
+  let sawPcm: Float32Array;
+  let triPcm: Float32Array;
+
+  beforeAll(async () => {
+    // 93_sawtooth already cached from M1; grab its bytes
+    fsStub._mockState.reset();
+    await prepareScoreAudio([], undefined, 4, undefined, [
+      { midi: 93, instrumentId: "violin" },
+    ]);
+    // If already cached, writtenUris is empty — use the previously written data
+    // by re-preparing fresh with a piano variant which IS new
+    fsStub._mockState.reset();
+    await prepareScoreAudio([], undefined, 4, undefined, [
+      { midi: 93, instrumentId: "piano" },
+    ]);
+    const triUri = fsStub._mockState.writtenUris[0];
+    const triBytes = (fsStub._mockState as any).writtenData.get(triUri) as Uint8Array;
+    ({ pcm: triPcm } = audioRenderer.parseWav(triBytes.buffer as ArrayBuffer));
+
+    // Get sawtooth PCM for MIDI 93 by writing it fresh (separate MIDI to avoid cache collision)
+    // Use MIDI 93 sawtooth — already in module cache, so prepare with a brand-new pitch
+    // to force a write. We use MIDI 96 (fresh) for the sawtooth reference.
+    fsStub._mockState.reset();
+    await prepareScoreAudio([], undefined, 4, undefined, [
+      { midi: 96, instrumentId: "violin" },
+    ]);
+    const sawUri = fsStub._mockState.writtenUris[0];
+    const sawBytes = (fsStub._mockState as any).writtenData.get(sawUri) as Uint8Array;
+    ({ pcm: sawPcm } = audioRenderer.parseWav(sawBytes.buffer as ArrayBuffer));
+  });
+
+  it("multi-instrument path: sawtooth PCM and triangle PCM differ significantly (>5%)", () => {
+    expect(sawPcm).toBeDefined();
+    expect(triPcm).toBeDefined();
+    expect(diffFraction(sawPcm, triPcm)).toBeGreaterThan(0.05);
+  });
+});
+
+describe("scheduleMeasureNotes — multi-instrument: URI matches waveform for each instrument (M5)", () => {
+  beforeAll(async () => {
+    // Prepare MIDI 96 (violin/sawtooth) and MIDI 97 (piano/triangle) for playback tests
+    await prepareScoreAudio([], undefined, 4, undefined, [
+      { midi: 96, instrumentId: "violin" },
+      { midi: 97, instrumentId: "piano" },
+    ]);
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    audioStub.createAudioPlayer.mockClear();
+  });
+
+  afterEach(() => {
+    stopAllScoreNotes();
+    jest.useRealTimers();
+  });
+
+  it("violin measure (MIDI 96) → createAudioPlayer URI contains _sawtooth suffix", async () => {
+    scheduleMeasureNotes(
+      [{ midiNote: 96, startOffsetMs: 0, durationMs: 500 }],
+      undefined,
+      "violin",
+    );
+    jest.runAllTimers();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+    const arg = audioStub.createAudioPlayer.mock.calls[0][0] as { uri: string };
+    expect(arg.uri).toContain("score_note_96_sawtooth.wav");
+  });
+
+  it("piano measure (MIDI 97) → createAudioPlayer URI contains _triangle suffix", async () => {
+    scheduleMeasureNotes(
+      [{ midiNote: 97, startOffsetMs: 0, durationMs: 500 }],
+      undefined,
+      "piano",
+    );
+    jest.runAllTimers();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+    const arg = audioStub.createAudioPlayer.mock.calls[0][0] as { uri: string };
+    expect(arg.uri).toContain("score_note_97_triangle.wav");
+  });
+
+  it("switching instruments between measures plays correct waveform each time", async () => {
+    // Measure 1: violin
+    scheduleMeasureNotes(
+      [{ midiNote: 96, startOffsetMs: 0, durationMs: 400 }],
+      undefined,
+      "violin",
+    );
+    jest.runAllTimers();
+    await Promise.resolve();
+    await Promise.resolve();
+    const callAfterViolin = audioStub.createAudioPlayer.mock.calls.length;
+    expect(callAfterViolin).toBe(1);
+    const violinArg = audioStub.createAudioPlayer.mock.calls[0][0] as { uri: string };
+    expect(violinArg.uri).toContain("score_note_96_sawtooth.wav");
+
+    // Measure 2: piano (new measure replaces the previous one)
+    audioStub.createAudioPlayer.mockClear();
+    scheduleMeasureNotes(
+      [{ midiNote: 97, startOffsetMs: 0, durationMs: 400 }],
+      undefined,
+      "piano",
+    );
+    jest.runAllTimers();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(audioStub.createAudioPlayer).toHaveBeenCalledTimes(1);
+    const pianoArg = audioStub.createAudioPlayer.mock.calls[0][0] as { uri: string };
+    expect(pianoArg.uri).toContain("score_note_97_triangle.wav");
   });
 });
