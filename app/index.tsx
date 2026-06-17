@@ -155,6 +155,7 @@ export default function MetronomeScreen() {
 
   const [bpm, setBpm] = useState(120);
   const [easterEggActive, setEasterEggActive] = useState(false);
+
   const [easterEggShakeCount, setEasterEggShakeCount] = useState(0);
   const [easterEggSuccessCount, setEasterEggSuccessCount] = useState(0);
   const [easterEggRevealBpm, setEasterEggRevealBpm] = useState<number | null>(null);
