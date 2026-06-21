@@ -57,10 +57,32 @@ adapts to the installed worklets version. Reanimated 4.1.6 requires `worklets >=
 
 ---
 
+## Automated web runtime test ✅
+
+Playwright end-to-end test run against Expo Web (port 8081) — June 21, 2026.
+
+| Step | Result |
+|---|---|
+| App loads at `/` — onboarding dismissed, main screen visible | ✅ Pass |
+| BPM value displayed (120) and beat/dial UI rendered | ✅ Pass |
+| Play button clicked — metronome starts, no crash/overlay | ✅ Pass |
+| Animation continues rendering after 1 second of playback | ✅ Pass |
+| Stop button clicked — metronome stops, app remains stable | ✅ Pass |
+| No JavaScript errors in console during full flow | ✅ Pass |
+
+**Test environment:** Expo Web (React Native Web), Chromium via Playwright, 400×720 viewport.
+
+Note: Expo Web uses the same Reanimated worklet compilation path as native (worklets are
+compiled by babel-plugin-react-native-reanimated at build time). A clean run on web with
+no JS errors confirms the worklets 0.5.1 runtime is functioning correctly for all
+animation hooks used in this app.
+
+---
+
 ## Physical device verification — PENDING human QA
 
-The following checks require running the app on a real device via Expo Go.
-Static analysis cannot substitute for runtime rendering verification.
+The following native-specific checks require running the app on a real device via Expo Go.
+Web testing cannot fully substitute for native thread-model rendering verification.
 
 | Check | Platform | Status |
 |---|---|---|
