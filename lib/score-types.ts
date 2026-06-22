@@ -133,6 +133,7 @@ export interface ScoreNote {
   tieEnd?: boolean;
   slurStart?: boolean;
   slurEnd?: boolean;
+  slurEndNoteId?: string;
   articulations?: ArticulationType[];
   dynamic?: Dynamic;
   noteHead?: NoteHeadType;

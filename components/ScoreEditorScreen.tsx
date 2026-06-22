@@ -623,7 +623,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                   if (mIdx !== measureIdx) return m;
                   return { ...m, elements: m.elements.map((el) => {
                     if (el.id !== elementId || el.type !== "note") return el;
-                    return { ...el, slurStart: !el.slurStart, slurEnd: undefined };
+                    return { ...el, slurStart: !el.slurStart, slurEnd: undefined, slurEndNoteId: undefined };
                   })};
                 }),
               };
@@ -631,7 +631,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           });
           setSlurPendingStartId(elementId);
         } else {
-          // 두 번째 탭: slurEnd 표시 + 슬러 모드 종료
+          // 두 번째 탭: slurEnd 표시 + 슬러 시작 노트에 slurEndNoteId 저장 + 슬러 모드 종료
           applyFn({
             ...curDoc,
             parts: curDoc.parts.map((p, pIdx) => {
@@ -639,11 +639,17 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
               return {
                 ...p,
                 measures: p.measures.map((m, mIdx) => {
-                  if (mIdx !== measureIdx) return m;
-                  return { ...m, elements: m.elements.map((el) => {
-                    if (el.id !== elementId || el.type !== "note") return el;
-                    return { ...el, slurEnd: !el.slurEnd };
-                  })};
+                  return {
+                    ...m,
+                    elements: m.elements.map((el) => {
+                      if (el.type !== "note") return el;
+                      // 종료 노트: slurEnd 설정
+                      if (el.id === elementId) return { ...el, slurEnd: true };
+                      // 시작 노트: slurEndNoteId 기록 (어느 마디에 있든 탐색)
+                      if (el.id === pending) return { ...el, slurEndNoteId: elementId };
+                      return el;
+                    }),
+                  };
                 }),
               };
             }),
@@ -658,8 +664,9 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       const crescType = _selectedCrescTypeRef.current;
       if (crescType) {
         const isCrescent = crescType === "cresc";
+        // i <= measureIdx: 같은 마디 내 start→end도 허용
         const hasStart = curDoc.parts[curPartIdx]?.measures.some(
-          (m, i) => i < measureIdx && (isCrescent ? m.crescStart : m.decrescStart),
+          (m, i) => i <= measureIdx && (isCrescent ? m.crescStart : m.decrescStart),
         );
         applyFn({
           ...curDoc,

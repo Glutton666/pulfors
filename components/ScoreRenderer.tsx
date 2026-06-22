@@ -620,6 +620,11 @@ interface MeasureRenderProps {
   // 크레셴도/데크레셴도 span 상태 (PartRender에서 계산)
   crescState?: "start" | "middle" | "end" | "full";
   decrescState?: "start" | "middle" | "end" | "full";
+  // 헤어핀 노트 앵커 IDs (note-level 정밀 위치)
+  crescNoteStartId?: string;
+  crescNoteEndId?: string;
+  decrescNoteStartId?: string;
+  decrescNoteEndId?: string;
   // 마디별 유효 음자리표/조표 (PartRender에서 계산, 없으면 part.clef 사용)
   effectiveClef?: ClefType;
   // 이 마디에서 음자리표가 바뀌면 true (mid-staff 표시)
@@ -650,6 +655,10 @@ function MeasureRender({
   showPlayhead = true,
   crescState,
   decrescState,
+  crescNoteStartId,
+  crescNoteEndId,
+  decrescNoteStartId,
+  decrescNoteEndId,
   effectiveClef,
   clefChanged,
   isFinalMeasure,
@@ -781,18 +790,23 @@ function MeasureRender({
         );
       })}
 
-      {/* 슬러 아크 — slurStart → slurEnd 음표 연결 */}
-      {positions.map((pos, pi) => {
+      {/* 슬러 아크 — slurStart → slurEndNoteId (명시적 관계) 또는 마디 끝 폴백 */}
+      {positions.map((pos) => {
         const el = measure.elements.find((e) => e.id === pos.elementId);
         if (!el || el.type !== "note" || !el.slurStart) return null;
         const x1 = contentX + pos.x;
         const noteY1 = staffY + pitchToY(el.pitch, clef);
-        // 같은 마디에서 slurEnd 음표 찾기
-        const endIdx = measure.elements.findIndex(
-          (e, ei) => ei > measure.elements.indexOf(el) && e.type === "note" && (e as typeof el).slurEnd,
-        );
-        if (endIdx < 0) {
-          // 마디 끝까지 열린 슬러 (다음 마디에서 끝남)
+        // slurEndNoteId로 정밀 탐색 (같은 마디 내)
+        const endNoteId = el.slurEndNoteId;
+        const endElPos = endNoteId ? positions.find((p2) => p2.elementId === endNoteId) : undefined;
+        const endEl = endNoteId
+          ? measure.elements.find((e) => e.id === endNoteId)
+          : measure.elements.find(
+              (e, ei) =>
+                ei > measure.elements.indexOf(el) && e.type === "note" && (e as typeof el).slurEnd,
+            );
+        if (!endElPos || !endEl) {
+          // 마디 끝까지 열린 슬러 (cross-measure: 다음 마디에서 끝남)
           return (
             <TieArc
               key={`slur-eom-${el.id}`}
@@ -804,15 +818,13 @@ function MeasureRender({
             />
           );
         }
-        const endElPos = positions.find((p2) => p2.elementId === measure.elements[endIdx].id);
-        const endEl = measure.elements[endIdx];
         const noteY2 = endEl.type === "note" ? staffY + pitchToY(endEl.pitch, clef) : noteY1;
         return (
           <TieArc
             key={`slur-${el.id}`}
             x1={x1}
             y1={noteY1 - 2}
-            x2={endElPos ? contentX + endElPos.x : x + width - 4}
+            x2={contentX + endElPos.x}
             y2={noteY2 - 2}
             color={color}
           />
@@ -914,11 +926,18 @@ function MeasureRender({
         </SvgText>
       )}
 
-      {/* 크레셴도 헤어핀 (< 모양) — span 기반 */}
+      {/* 크레셴도 헤어핀 (< 모양) — 노트 앵커 기반 (있을 때) 또는 span 기반 */}
       {crescState && (() => {
         const hairY = staffY + STAFF_HEIGHT + 16;
-        const x0 = x + 4;
-        const x1 = x + width - 4;
+        // 노트 앵커 ID가 있으면 해당 노트 x로 정밀 위치 결정
+        const startAnchorPos = crescNoteStartId
+          ? positions.find((p) => p.elementId === crescNoteStartId)
+          : undefined;
+        const endAnchorPos = crescNoteEndId
+          ? positions.find((p) => p.elementId === crescNoteEndId)
+          : undefined;
+        const x0 = startAnchorPos ? contentX + startAnchorPos.x : x + 4;
+        const x1 = endAnchorPos ? contentX + endAnchorPos.x : x + width - 4;
         // "start": 왼쪽 꼭짓점 → 오른쪽 열린 끝
         if (crescState === "start") return (
           <G>
@@ -940,7 +959,7 @@ function MeasureRender({
             <Line x1={x0} y1={hairY + 6} x2={x1} y2={hairY} stroke={color} strokeWidth={1} strokeLinecap="round" />
           </G>
         );
-        // "full": 단일 마디 전체
+        // "full": 단일 마디 전체 (같은 마디 내 start→end)
         return (
           <G>
             <Line x1={x0} y1={hairY} x2={x1} y2={hairY - 6} stroke={color} strokeWidth={1} strokeLinecap="round" />
@@ -949,11 +968,17 @@ function MeasureRender({
         );
       })()}
 
-      {/* 데크레셴도 헤어핀 (> 모양) — span 기반 */}
+      {/* 데크레셴도 헤어핀 (> 모양) — 노트 앵커 기반 (있을 때) 또는 span 기반 */}
       {decrescState && (() => {
         const hairY = staffY + STAFF_HEIGHT + 16;
-        const x0 = x + 4;
-        const x1 = x + width - 4;
+        const startAnchorPos = decrescNoteStartId
+          ? positions.find((p) => p.elementId === decrescNoteStartId)
+          : undefined;
+        const endAnchorPos = decrescNoteEndId
+          ? positions.find((p) => p.elementId === decrescNoteEndId)
+          : undefined;
+        const x0 = startAnchorPos ? contentX + startAnchorPos.x : x + 4;
+        const x1 = endAnchorPos ? contentX + endAnchorPos.x : x + width - 4;
         // "start": 왼쪽 열린 끝 → 오른쪽 진행
         if (decrescState === "start") return (
           <G>
@@ -975,7 +1000,7 @@ function MeasureRender({
             <Line x1={x0} y1={hairY} x2={x1} y2={hairY - 6} stroke={color} strokeWidth={1} strokeLinecap="round" />
           </G>
         );
-        // "full": 단일 마디 전체
+        // "full": 단일 마디 전체 (같은 마디 내 start→end)
         return (
           <G>
             <Line x1={x0} y1={hairY - 6} x2={x1} y2={hairY} stroke={color} strokeWidth={1} strokeLinecap="round" />
@@ -1165,6 +1190,10 @@ function PartRender({
               showPlayhead={showPlayhead}
               crescState={meta.crescState}
               decrescState={meta.decrescState}
+              crescNoteStartId={measures[mIdx]?.crescNoteStartId}
+              crescNoteEndId={measures[mIdx]?.crescNoteEndId}
+              decrescNoteStartId={measures[mIdx]?.decrescNoteStartId}
+              decrescNoteEndId={measures[mIdx]?.decrescNoteEndId}
               effectiveClef={meta.effClef}
               clefChanged={clefChangedAt.has(mIdx)}
               isFinalMeasure={isFinalMeasure}
