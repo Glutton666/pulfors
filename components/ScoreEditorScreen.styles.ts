@@ -146,6 +146,15 @@ export const makeStyles = (_C: any, _S: any) =>
       height: 5,
       borderRadius: 2.5,
     },
+    trashZone: {
+      width: 36,
+      height: 44,
+      borderWidth: 1,
+      borderRadius: Radius.sm,
+      alignItems: "center",
+      justifyContent: "center",
+      marginLeft: 4,
+    },
     addMeasureBtn: {
       borderWidth: 1,
       borderStyle: "dashed",

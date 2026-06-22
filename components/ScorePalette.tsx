@@ -230,6 +230,8 @@ export interface ScorePaletteProps {
   selectedInstrumentSymbol?: string | null;
   onInstrumentSymbolSelect?: (id: string | null) => void;
   selectedCrescType?: CrescType;
+  selectedSlur?: boolean;
+  onSlurToggle?: (v: boolean) => void;
   instrumentCategory?: InstrumentCategory;
   enabledSymbols?: Record<string, boolean>;
   onToolChange: (tool: EditorTool) => void;
@@ -263,6 +265,8 @@ export function ScorePalette({
   selectedOrnament,
   selectedRepeatSign,
   selectedCrescType,
+  selectedSlur = false,
+  onSlurToggle,
   selectedInstrumentSymbol = null,
   onInstrumentSymbolSelect,
   instrumentCategory,
@@ -547,6 +551,27 @@ export function ScorePalette({
             </Text>
             <Text style={[styles.durLabel, { color: isTieActive ? C.accent : C.textSecondary }]}>
               {t("scoreMode", "tieLabel" as any)}
+            </Text>
+          </Pressable>
+
+          {/* 슬러 버튼 */}
+          <Pressable
+            style={[
+              styles.signBtn,
+              {
+                backgroundColor: selectedSlur ? C.accent + "33" : "transparent",
+                borderColor: selectedSlur ? C.accent : C.border,
+                minWidth: 44,
+              },
+            ]}
+            onPress={() => onSlurToggle?.(!selectedSlur)}
+            testID="score-palette-slur"
+          >
+            <Text style={[styles.artSymbol, { color: selectedSlur ? C.accent : C.text, fontSize: 18 }]}>
+              ⌢
+            </Text>
+            <Text style={[styles.durLabel, { color: selectedSlur ? C.accent : C.textSecondary }]}>
+              {t("scoreMode", "slurLabel")}
             </Text>
           </Pressable>
 

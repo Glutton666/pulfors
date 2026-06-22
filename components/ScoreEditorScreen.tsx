@@ -15,6 +15,7 @@ import {
   ActivityIndicator,
   Animated,
   useWindowDimensions,
+  PanResponder,
 } from "react-native";
 import { captureRef } from "react-native-view-shot";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -171,7 +172,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   const [isDotted, setIsDotted] = useState(false);
   const [isDoubleDotted, setIsDoubleDotted] = useState(false);
   const [selectedInstrumentSymbol, setSelectedInstrumentSymbol] = useState<string | null>(null);
+  const [selectedSlur, setSelectedSlur] = useState(false);
+  const [slurPendingStartId, setSlurPendingStartId] = useState<string | null>(null);
   const [accidental, setAccidental] = useState<Accidental | null>(null);
+  // 드래그-to-trash 상태
+  const [draggingMeasureIdx, setDraggingMeasureIdx] = useState<number | null>(null);
+  const [trashHovered, setTrashHovered] = useState(false);
   // 마디 범위 선택 (linkedPracticeEntryId 일괄 설정용)
   const [overviewRangeMode, setOverviewRangeMode] = useState(false);
   const [overviewRangeStart, setOverviewRangeStart] = useState<number | null>(null);
@@ -584,6 +590,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   _selectedDynamicRef.current = selectedDynamic;
   const _selectedInstrumentSymbolRef = useRef<string | null>(null);
   _selectedInstrumentSymbolRef.current = selectedInstrumentSymbol;
+  const _selectedSlurRef = useRef(false);
+  _selectedSlurRef.current = selectedSlur;
+  const _slurPendingStartIdRef = useRef<string | null>(null);
+  _slurPendingStartIdRef.current = slurPendingStartId;
+  const _selectedCrescTypeRef = useRef<CrescType>(null);
+  _selectedCrescTypeRef.current = selectedCrescType;
   const _applyDocRef = useRef(applyDoc);
   _applyDocRef.current = applyDoc;
 
@@ -591,14 +603,93 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
     (elementId: string, measureIdx: number) => {
       setSelectedElementId((prev) => (prev === elementId ? null : elementId));
       setSelectedMeasureIdx(measureIdx);
-      // 활성 sticky 기호가 있으면 탭한 노트에 즉시 적용/해제 (sticky removal)
+
+      const curDoc = _docRef.current;
+      const curPartIdx = _selectedPartIdxRef.current;
+      const applyFn = _applyDocRef.current;
+
+      // ── 슬러 두 번 탭 흐름 ──────────────────────────────────
+      if (_selectedSlurRef.current) {
+        const pending = _slurPendingStartIdRef.current;
+        if (pending === null) {
+          // 첫 번째 탭: slurStart 표시
+          applyFn({
+            ...curDoc,
+            parts: curDoc.parts.map((p, pIdx) => {
+              if (pIdx !== curPartIdx) return p;
+              return {
+                ...p,
+                measures: p.measures.map((m, mIdx) => {
+                  if (mIdx !== measureIdx) return m;
+                  return { ...m, elements: m.elements.map((el) => {
+                    if (el.id !== elementId || el.type !== "note") return el;
+                    return { ...el, slurStart: !el.slurStart, slurEnd: undefined };
+                  })};
+                }),
+              };
+            }),
+          });
+          setSlurPendingStartId(elementId);
+        } else {
+          // 두 번째 탭: slurEnd 표시 + 슬러 모드 종료
+          applyFn({
+            ...curDoc,
+            parts: curDoc.parts.map((p, pIdx) => {
+              if (pIdx !== curPartIdx) return p;
+              return {
+                ...p,
+                measures: p.measures.map((m, mIdx) => {
+                  if (mIdx !== measureIdx) return m;
+                  return { ...m, elements: m.elements.map((el) => {
+                    if (el.id !== elementId || el.type !== "note") return el;
+                    return { ...el, slurEnd: !el.slurEnd };
+                  })};
+                }),
+              };
+            }),
+          });
+          setSlurPendingStartId(null);
+          setSelectedSlur(false);
+        }
+        return;
+      }
+
+      // ── 크레셴도/데크레셴도 노트 앵커 탭 ────────────────────
+      const crescType = _selectedCrescTypeRef.current;
+      if (crescType) {
+        const isCrescent = crescType === "cresc";
+        const hasStart = curDoc.parts[curPartIdx]?.measures.some(
+          (m, i) => i < measureIdx && (isCrescent ? m.crescStart : m.decrescStart),
+        );
+        applyFn({
+          ...curDoc,
+          parts: curDoc.parts.map((p, pIdx) => {
+            if (pIdx !== curPartIdx) return p;
+            return {
+              ...p,
+              measures: p.measures.map((m, mIdx) => {
+                if (mIdx !== measureIdx) return m;
+                if (isCrescent) {
+                  if (hasStart) return { ...m, crescEnd: true, crescNoteEndId: elementId };
+                  return { ...m, crescStart: true, crescNoteStartId: elementId, decrescStart: undefined };
+                } else {
+                  if (hasStart) return { ...m, decrescEnd: true, decrescNoteEndId: elementId };
+                  return { ...m, decrescStart: true, decrescNoteStartId: elementId, crescStart: undefined };
+                }
+              }),
+            };
+          }),
+        });
+        if (hasStart) setSelectedCrescType(null);
+        return;
+      }
+
+      // ── 활성 sticky 기호가 있으면 탭한 노트에 즉시 적용/해제 ─
       const art = _selectedArticulationRef.current;
       const orn = _selectedOrnamentRef.current;
       const dyn = _selectedDynamicRef.current;
       const instrSym = _selectedInstrumentSymbolRef.current;
       if (!art && !orn && !dyn && !instrSym) return;
-      const curDoc = _docRef.current;
-      const curPartIdx = _selectedPartIdxRef.current;
       const newDoc: ScoreDocument = {
         ...curDoc,
         parts: curDoc.parts.map((p, pIdx) => {
@@ -644,7 +735,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           };
         }),
       };
-      _applyDocRef.current(newDoc);
+      applyFn(newDoc);
     },
     [],
   );
@@ -1572,41 +1663,63 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                       mIdx <= Math.max(overviewRangeStart, overviewRangeEnd)
                     : mIdx === overviewRangeStart
                   : false;
+              const isDragging = draggingMeasureIdx === mIdx;
+              // PanResponder for drag-to-trash (created inline — not a hook)
+              const dragPR = PanResponder.create({
+                onStartShouldSetPanResponder: () => true,
+                onMoveShouldSetPanResponder: (_, gs) => Math.abs(gs.dx) > 6 || Math.abs(gs.dy) > 6,
+                onPanResponderGrant: () => {
+                  setDraggingMeasureIdx(mIdx);
+                  setTrashHovered(false);
+                },
+                onPanResponderMove: (_, gs) => {
+                  // 오른쪽으로 충분히 드래그 시 trash zone 활성화
+                  setTrashHovered(gs.dx > 80);
+                },
+                onPanResponderRelease: (_, gs) => {
+                  if (gs.dx > 80) {
+                    // 트래시로 드래그 완료 → 마디 삭제
+                    handleDeleteMeasure(mIdx);
+                  } else if (Math.abs(gs.dx) < 6 && Math.abs(gs.dy) < 6) {
+                    // 탭으로 판정 (이동 없음)
+                    if (overviewRangeMode) {
+                      if (overviewRangeStart === null || overviewRangeEnd !== null) {
+                        setOverviewRangeStart(mIdx);
+                        setOverviewRangeEnd(null);
+                      } else {
+                        setOverviewRangeEnd(mIdx);
+                      }
+                    } else {
+                      setSelectedMeasureIdx(mIdx);
+                      setSelectedElementId(null);
+                    }
+                  }
+                  setDraggingMeasureIdx(null);
+                  setTrashHovered(false);
+                },
+                onPanResponderTerminate: () => {
+                  setDraggingMeasureIdx(null);
+                  setTrashHovered(false);
+                },
+              });
               return (
-              <Pressable
+              <View
                 key={m.id}
-                style={({ pressed }) => [
+                {...dragPR.panHandlers}
+                style={[
                   styles.measureTab,
                   {
-                    borderColor: inRange ? C.accent : selectedMeasureIdx === mIdx ? C.accent : C.border,
-                    backgroundColor: inRange
-                      ? C.accent + "33"
-                      : selectedMeasureIdx === mIdx ? C.accent + "22" : C.surface,
+                    borderColor: isDragging && trashHovered ? "#ef4444"
+                      : inRange ? C.accent
+                      : selectedMeasureIdx === mIdx ? C.accent
+                      : C.border,
+                    backgroundColor: isDragging && trashHovered ? "#ef444422"
+                      : inRange ? C.accent + "33"
+                      : selectedMeasureIdx === mIdx ? C.accent + "22"
+                      : C.surface,
+                    opacity: isDragging ? 0.7 : 1,
                   },
-                  pressed && { opacity: 0.7 },
                 ]}
-                onPress={() => {
-                  if (overviewRangeMode) {
-                    if (overviewRangeStart === null || overviewRangeEnd !== null) {
-                      setOverviewRangeStart(mIdx);
-                      setOverviewRangeEnd(null);
-                    } else {
-                      setOverviewRangeEnd(mIdx);
-                    }
-                  } else {
-                    setSelectedMeasureIdx(mIdx);
-                    setSelectedElementId(null);
-                  }
-                }}
-                onLongPress={() => {
-                  if (!overviewRangeMode) {
-                    confirmDestructive(t("scoreMode", "deleteMeasure"), {
-                      confirmText: t("scoreMode", "deleteMeasure"),
-                      cancelText: t("scoreMode", "cancel"),
-                      onConfirm: () => handleDeleteMeasure(mIdx),
-                    });
-                  }
-                }}
                 testID={`score-editor-measure-${mIdx}`}
               >
                 {(() => {
@@ -1639,9 +1752,26 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                     </>
                   );
                 })()}
-              </Pressable>
+              </View>
               );
             })}
+
+            {/* 드래그-to-trash 표시기 (드래그 중일 때 glows) */}
+            <View
+              style={[
+                styles.trashZone,
+                {
+                  borderColor: trashHovered ? "#ef4444" : C.border,
+                  backgroundColor: trashHovered ? "#ef444433" : "transparent",
+                },
+              ]}
+            >
+              <Ionicons
+                name="trash-outline"
+                size={16}
+                color={trashHovered ? "#ef4444" : C.textSecondary}
+              />
+            </View>
 
             {/* 범위 선택 토글 버튼 */}
             <Pressable
@@ -1998,6 +2128,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           selectedCrescType={selectedCrescType}
           onRepeatSignSelect={setSelectedRepeatSign}
           onCrescTypeSelect={setSelectedCrescType}
+          selectedSlur={selectedSlur}
+          onSlurToggle={(v) => { setSelectedSlur(v); if (!v) setSlurPendingStartId(null); }}
           onTempoSelect={handleTempoSelect}
           selectedInstrumentSymbol={selectedInstrumentSymbol}
           onInstrumentSymbolSelect={setSelectedInstrumentSymbol}

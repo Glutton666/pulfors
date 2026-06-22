@@ -781,6 +781,44 @@ function MeasureRender({
         );
       })}
 
+      {/* 슬러 아크 — slurStart → slurEnd 음표 연결 */}
+      {positions.map((pos, pi) => {
+        const el = measure.elements.find((e) => e.id === pos.elementId);
+        if (!el || el.type !== "note" || !el.slurStart) return null;
+        const x1 = contentX + pos.x;
+        const noteY1 = staffY + pitchToY(el.pitch, clef);
+        // 같은 마디에서 slurEnd 음표 찾기
+        const endIdx = measure.elements.findIndex(
+          (e, ei) => ei > measure.elements.indexOf(el) && e.type === "note" && (e as typeof el).slurEnd,
+        );
+        if (endIdx < 0) {
+          // 마디 끝까지 열린 슬러 (다음 마디에서 끝남)
+          return (
+            <TieArc
+              key={`slur-eom-${el.id}`}
+              x1={x1}
+              y1={noteY1 - 2}
+              x2={x + width - 4}
+              y2={noteY1 - 2}
+              color={color}
+            />
+          );
+        }
+        const endElPos = positions.find((p2) => p2.elementId === measure.elements[endIdx].id);
+        const endEl = measure.elements[endIdx];
+        const noteY2 = endEl.type === "note" ? staffY + pitchToY(endEl.pitch, clef) : noteY1;
+        return (
+          <TieArc
+            key={`slur-${el.id}`}
+            x1={x1}
+            y1={noteY1 - 2}
+            x2={endElPos ? contentX + endElPos.x : x + width - 4}
+            y2={noteY2 - 2}
+            color={color}
+          />
+        );
+      })}
+
       {/* 리허설 마크 (A, B, 1 등) */}
       {measure.rehearsalMark && (
         <G>

@@ -990,6 +990,7 @@ export const translations = {
     articulFermata:         { ko: "페르마타", en: "Fermata" },
     articulMarcato:         { ko: "마르카토", en: "Marcato" },
     tieLabel:               { ko: "타이", en: "Tie" },
+    slurLabel:              { ko: "슬러", en: "Slur" },
     zoomViewLabel:          { ko: "현재 마디 확대", en: "Current Measure" },
     instrumentSymbolsLabel: { ko: "악기별 기호", en: "Instrument Symbols" },
     deleteSelected:         { ko: "선택 삭제", en: "Delete Selected" },

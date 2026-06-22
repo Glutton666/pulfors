@@ -198,6 +198,11 @@ export interface ScoreMeasure {
   crescEnd?: boolean;
   decrescStart?: boolean;
   decrescEnd?: boolean;
+  // 헤어핀 노트 앵커 — 두 노트 사이 정밀 위치 지정
+  crescNoteStartId?: string;
+  crescNoteEndId?: string;
+  decrescNoteStartId?: string;
+  decrescNoteEndId?: string;
 
   // 반복/이동 부호
   repeatStart?: boolean;
