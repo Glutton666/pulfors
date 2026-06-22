@@ -170,7 +170,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   const [activeDuration, setActiveDuration] = useState<NoteDuration>("quarter");
   const [isDotted, setIsDotted] = useState(false);
   const [isDoubleDotted, setIsDoubleDotted] = useState(false);
+  const [selectedInstrumentSymbol, setSelectedInstrumentSymbol] = useState<string | null>(null);
   const [accidental, setAccidental] = useState<Accidental | null>(null);
+  // 마디 범위 선택 (linkedPracticeEntryId 일괄 설정용)
+  const [overviewRangeMode, setOverviewRangeMode] = useState(false);
+  const [overviewRangeStart, setOverviewRangeStart] = useState<number | null>(null);
+  const [overviewRangeEnd, setOverviewRangeEnd] = useState<number | null>(null);
   const [selectedArticulation, setSelectedArticulation] = useState<ArticulationType | null>(null);
   const [selectedDynamic, setSelectedDynamic] = useState<Dynamic | null>(null);
   const [selectedRepeatSign, setSelectedRepeatSign] = useState<RepeatSignId | null>(null);
@@ -186,7 +191,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   const [showMeasureEditModal, setShowMeasureEditModal] = useState(false);
   const [measureEditTarget, setMeasureEditTarget] = useState<{
     measureIdx: number;
-    field: "bpm" | "timeSig";
+    field: "bpm" | "timeSig" | "linkedEntry";
     value: string;
     label: string;
     hint: string;
@@ -518,6 +523,35 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
     [doc, selectedPartIdx, selectedElementId],
   );
 
+  // ── 지우개 드래그 범위 일괄 삭제 ─────────────────────────────
+  const handleEraseMultiple = useCallback(
+    (elements: Array<{elementId: string; measureIdx: number}>) => {
+      const byMeasure = new Map<number, Set<string>>();
+      for (const { elementId, measureIdx } of elements) {
+        if (!byMeasure.has(measureIdx)) byMeasure.set(measureIdx, new Set());
+        byMeasure.get(measureIdx)!.add(elementId);
+      }
+      const newDoc: ScoreDocument = {
+        ...doc,
+        parts: doc.parts.map((p, pIdx) => {
+          if (pIdx !== selectedPartIdx) return p;
+          return {
+            ...p,
+            measures: p.measures.map((m, mi) => {
+              const toDelete = byMeasure.get(mi);
+              if (!toDelete) return m;
+              return { ...m, elements: m.elements.filter((el) => !toDelete.has(el.id)) };
+            }),
+          };
+        }),
+      };
+      applyDoc(newDoc);
+      const deletedIds = new Set(elements.map((e) => e.elementId));
+      if (selectedElementId && deletedIds.has(selectedElementId)) setSelectedElementId(null);
+    },
+    [doc, selectedPartIdx, selectedElementId],
+  );
+
   // ── 음표 탭 선택 ──────────────────────────────────────────────
   // refs for sticky-removal in handleElementTap (no dep, always current)
   const _docRef = useRef(doc);
@@ -530,6 +564,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   _selectedOrnamentRef.current = selectedOrnament;
   const _selectedDynamicRef = useRef(selectedDynamic);
   _selectedDynamicRef.current = selectedDynamic;
+  const _selectedInstrumentSymbolRef = useRef<string | null>(null);
+  _selectedInstrumentSymbolRef.current = selectedInstrumentSymbol;
   const _applyDocRef = useRef(applyDoc);
   _applyDocRef.current = applyDoc;
 
@@ -541,7 +577,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       const art = _selectedArticulationRef.current;
       const orn = _selectedOrnamentRef.current;
       const dyn = _selectedDynamicRef.current;
-      if (!art && !orn && !dyn) return;
+      const instrSym = _selectedInstrumentSymbolRef.current;
+      if (!art && !orn && !dyn && !instrSym) return;
       const curDoc = _docRef.current;
       const curPartIdx = _selectedPartIdxRef.current;
       const newDoc: ScoreDocument = {
@@ -569,6 +606,18 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                   // dynamic은 노트 레벨로 적용/해제 (note.dynamic)
                   if (dyn) {
                     updated = { ...updated, dynamic: updated.dynamic === dyn ? undefined : dyn };
+                  }
+                  // 악기 특수 기호 토글 (note 레벨)
+                  if (instrSym) {
+                    if (instrSym === "bowUp")     updated = { ...updated, bowUp:     updated.bowUp     ? undefined : true };
+                    else if (instrSym === "bowDown")   updated = { ...updated, bowDown:   updated.bowDown   ? undefined : true };
+                    else if (instrSym === "harmonic")  updated = { ...updated, harmonic:  updated.harmonic  ? undefined : true };
+                    else if (instrSym === "pizzicato") updated = { ...updated, pizzicato: updated.pizzicato ? undefined : true };
+                    else if (instrSym === "arco")      updated = { ...updated, arco:      updated.arco      ? undefined : true };
+                    else if (instrSym === "pedal")     updated = { ...updated, pedal:     updated.pedal     ? undefined : true };
+                    else if (instrSym === "pedalEnd")  updated = { ...updated, pedalEnd:  updated.pedalEnd  ? undefined : true };
+                    else if (instrSym === "ottava1")   updated = { ...updated, ottava:    updated.ottava === 1 ? undefined : 1 };
+                    else if (instrSym === "arpeggio")  updated = { ...updated, arpeggio:  updated.arpeggio  ? undefined : true };
                   }
                   return updated;
                 }),
@@ -760,6 +809,34 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
         };
         applyDoc(newDoc);
       }
+    } else if (field === "linkedEntry") {
+      // 범위 내 모든 마디에 linkedPracticeEntryId 일괄 적용
+      const rangeMin = Math.min(
+        overviewRangeStart ?? measureIdx,
+        overviewRangeEnd ?? measureIdx,
+      );
+      const rangeMax = Math.max(
+        overviewRangeStart ?? measureIdx,
+        overviewRangeEnd ?? measureIdx,
+      );
+      const newDoc: ScoreDocument = {
+        ...doc,
+        parts: doc.parts.map((p, pIdx) => {
+          if (pIdx !== selectedPartIdx) return p;
+          return {
+            ...p,
+            measures: p.measures.map((m, mIdx) =>
+              mIdx >= rangeMin && mIdx <= rangeMax
+                ? { ...m, linkedPracticeEntryId: value.trim() || undefined }
+                : m,
+            ),
+          };
+        }),
+      };
+      applyDoc(newDoc);
+      setOverviewRangeMode(false);
+      setOverviewRangeStart(null);
+      setOverviewRangeEnd(null);
     }
     setShowMeasureEditModal(false);
     setMeasureEditTarget(null);
@@ -1412,6 +1489,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
               onMeasureTap={handleMeasureTap}
               onMeasureLongPress={handleMeasureLongPress}
               onEraseElement={handleEraseElement}
+              onEraseMultiple={handleEraseMultiple}
               onNoteMoved={handleNoteMoved}
               cursorMeasureIdx={null}
               isPlaying={playback.isPlaying}
@@ -1468,28 +1546,48 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
         {currentPart && (
           <>
           <View style={[styles.measureTabsRow, { marginTop: 16 }]}>
-            {currentPart.measures.map((m, mIdx) => (
+            {currentPart.measures.map((m, mIdx) => {
+              const inRange =
+                overviewRangeMode && overviewRangeStart !== null
+                  ? overviewRangeEnd !== null
+                    ? mIdx >= Math.min(overviewRangeStart, overviewRangeEnd) &&
+                      mIdx <= Math.max(overviewRangeStart, overviewRangeEnd)
+                    : mIdx === overviewRangeStart
+                  : false;
+              return (
               <Pressable
                 key={m.id}
                 style={({ pressed }) => [
                   styles.measureTab,
                   {
-                    borderColor: selectedMeasureIdx === mIdx ? C.accent : C.border,
-                    backgroundColor:
-                      selectedMeasureIdx === mIdx ? C.accent + "22" : C.surface,
+                    borderColor: inRange ? C.accent : selectedMeasureIdx === mIdx ? C.accent : C.border,
+                    backgroundColor: inRange
+                      ? C.accent + "33"
+                      : selectedMeasureIdx === mIdx ? C.accent + "22" : C.surface,
                   },
                   pressed && { opacity: 0.7 },
                 ]}
                 onPress={() => {
-                  setSelectedMeasureIdx(mIdx);
-                  setSelectedElementId(null);
+                  if (overviewRangeMode) {
+                    if (overviewRangeStart === null || overviewRangeEnd !== null) {
+                      setOverviewRangeStart(mIdx);
+                      setOverviewRangeEnd(null);
+                    } else {
+                      setOverviewRangeEnd(mIdx);
+                    }
+                  } else {
+                    setSelectedMeasureIdx(mIdx);
+                    setSelectedElementId(null);
+                  }
                 }}
                 onLongPress={() => {
-                  confirmDestructive(t("scoreMode", "deleteMeasure"), {
-                    confirmText: t("scoreMode", "deleteMeasure"),
-                    cancelText: t("scoreMode", "cancel"),
-                    onConfirm: () => handleDeleteMeasure(mIdx),
-                  });
+                  if (!overviewRangeMode) {
+                    confirmDestructive(t("scoreMode", "deleteMeasure"), {
+                      confirmText: t("scoreMode", "deleteMeasure"),
+                      cancelText: t("scoreMode", "cancel"),
+                      onConfirm: () => handleDeleteMeasure(mIdx),
+                    });
+                  }
                 }}
                 testID={`score-editor-measure-${mIdx}`}
               >
@@ -1507,7 +1605,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                       <Text
                         style={[
                           styles.measureTabNum,
-                          { color: selectedMeasureIdx === mIdx ? C.accent : C.textSecondary },
+                          { color: inRange ? C.accent : selectedMeasureIdx === mIdx ? C.accent : C.textSecondary },
                         ]}
                       >
                         {mIdx + 1}
@@ -1517,11 +1615,59 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                           ? t("scoreMode", "measureEmpty")
                           : `${beatsUsed}/${beatsTotal}`}
                       </Text>
+                      {m.linkedPracticeEntryId && (
+                        <View style={[styles.measureTabLinked, { backgroundColor: C.accent }]} />
+                      )}
                     </>
                   );
                 })()}
               </Pressable>
-            ))}
+              );
+            })}
+
+            {/* 범위 선택 토글 버튼 */}
+            <Pressable
+              style={[
+                styles.addMeasureBtn,
+                {
+                  borderColor: overviewRangeMode ? C.accent : C.border,
+                  backgroundColor: overviewRangeMode ? C.accent + "22" : "transparent",
+                },
+              ]}
+              onPress={() => {
+                setOverviewRangeMode((v) => !v);
+                setOverviewRangeStart(null);
+                setOverviewRangeEnd(null);
+              }}
+              testID="score-editor-range-toggle"
+            >
+              <Text style={[styles.addMeasureText, { color: overviewRangeMode ? C.accent : C.textSecondary }]}>
+                {t("scoreMode", "rangeSelect")}
+              </Text>
+            </Pressable>
+
+            {/* 범위가 선택된 경우 연습 항목 링크 버튼 */}
+            {overviewRangeMode && overviewRangeStart !== null && overviewRangeEnd !== null && (
+              <Pressable
+                style={[styles.addMeasureBtn, { borderColor: C.accent, backgroundColor: C.accent + "22" }]}
+                onPress={() => {
+                  const minIdx = Math.min(overviewRangeStart!, overviewRangeEnd!);
+                  setMeasureEditTarget({
+                    measureIdx: minIdx,
+                    field: "linkedEntry",
+                    value: currentPart.measures[minIdx]?.linkedPracticeEntryId ?? "",
+                    label: t("scoreMode", "drawerLinkEntry"),
+                    hint: "entry ID",
+                  });
+                  setShowMeasureEditModal(true);
+                }}
+                testID="score-editor-link-entry"
+              >
+                <Text style={[styles.addMeasureText, { color: C.accent }]}>
+                  {t("scoreMode", "linkToEntry")}
+                </Text>
+              </Pressable>
+            )}
 
             {/* 마디 추가 버튼 */}
             <Pressable
@@ -1835,6 +1981,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           onRepeatSignSelect={setSelectedRepeatSign}
           onCrescTypeSelect={setSelectedCrescType}
           onTempoSelect={handleTempoSelect}
+          selectedInstrumentSymbol={selectedInstrumentSymbol}
+          onInstrumentSymbolSelect={setSelectedInstrumentSymbol}
           onSymbolToggle={handleSymbolToggle}
           isTieActive={selectedTieActive}
           onTieToggle={handleToggleTieOnSelected}

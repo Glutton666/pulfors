@@ -215,6 +215,9 @@ export interface ScoreMeasure {
 
   // 악보 위쪽 텍스트
   rehearsalMark?: string;       // "A", "B", "1" 등 리허설 마크
+
+  // 연결된 연주 항목 ID (연주 노트·Practice Entry 연동)
+  linkedPracticeEntryId?: string;
 }
 
 // 성부(파트)

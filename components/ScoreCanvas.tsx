@@ -79,6 +79,7 @@ export interface ScoreCanvasProps {
   onMeasureTap: (measureIdx: number) => void;
   onMeasureLongPress?: (measureIdx: number) => void;
   onEraseElement: (elementId: string, measureIdx: number) => void;
+  onEraseMultiple?: (elements: Array<{elementId: string; measureIdx: number}>) => void;
   onNoteMoved?: (elementId: string, measureIdx: number, newPitch: Pitch) => void;
   // 재생 연동
   playheadMeasureIdx?: number;
@@ -116,6 +117,7 @@ export function ScoreCanvas({
   onMeasureTap,
   onMeasureLongPress,
   onEraseElement,
+  onEraseMultiple,
   onNoteMoved,
   playheadMeasureIdx,
   playheadFraction = 0,
@@ -146,6 +148,7 @@ export function ScoreCanvas({
   const selectedElementIdRef = useRef(selectedElementId);
   const onNoteMoveRef = useRef(onNoteMoved);
   const onMeasureLongPressRef = useRef(onMeasureLongPress);
+  const onEraseMultipleRef = useRef(onEraseMultiple);
   const docRef = useRef(doc);
   const selectedPartIdxRef = useRef(selectedPartIdx);
   activeToolRef.current = activeTool;
@@ -155,6 +158,7 @@ export function ScoreCanvas({
   selectedElementIdRef.current = selectedElementId;
   onNoteMoveRef.current = onNoteMoved;
   onMeasureLongPressRef.current = onMeasureLongPress;
+  onEraseMultipleRef.current = onEraseMultiple;
   docRef.current = doc;
   selectedPartIdxRef.current = selectedPartIdx;
 
@@ -442,6 +446,10 @@ export function ScoreCanvas({
       if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
     };
 
+    // 지우개 드래그 범위 삭제용 누적 목록
+    let eraseHitsList: Array<{elementId: string; measureIdx: number}> = [];
+    const eraseHitIds = new Set<string>();
+
     return PanResponder.create({
       // 모든 도구에서 터치 시작 시 캡처 — 단일 PanResponder 레이어로 탭/드래그 통합 처리
       onStartShouldSetPanResponder: () => true,
@@ -461,6 +469,8 @@ export function ScoreCanvas({
         didLongPress = false;
         dragElementIdRef.current = null;
         dragMeasureIdxRef.current = -1;
+        eraseHitsList = [];
+        eraseHitIds.clear();
 
         // 롱프레스 타이머 시작 (500ms)
         clearLongPress();
@@ -512,6 +522,13 @@ export function ScoreCanvas({
         ) {
           // 선택된 음표 드래그: 고스트로 새 음높이 미리 보기
           setGhost(touchToGhost(slx, sly));
+        } else if (activeToolRef.current === "erase" && isMoving) {
+          // 지우개 드래그: 이동 경로의 모든 요소 누적
+          const eraseHit = hitTestElement(slx, sly);
+          if (eraseHit && !eraseHitIds.has(eraseHit.elementId)) {
+            eraseHitIds.add(eraseHit.elementId);
+            eraseHitsList.push(eraseHit);
+          }
         }
       },
 
@@ -549,8 +566,16 @@ export function ScoreCanvas({
           const info = touchToGhost(slx, sly);
           if (info) onRestPlaced(info.measureIdx, dur, info.insertIdx, info.measureRelX);
         } else if (tool === "erase") {
-          const hit = hitTestElement(slx, sly);
-          if (hit) onEraseElement(hit.elementId, hit.measureIdx);
+          if (eraseHitsList.length > 0) {
+            // 드래그 범위 일괄 삭제
+            onEraseMultipleRef.current?.(eraseHitsList);
+          } else {
+            // 탭 단일 삭제
+            const hit = hitTestElement(slx, sly);
+            if (hit) onEraseElement(hit.elementId, hit.measureIdx);
+          }
+          eraseHitsList = [];
+          eraseHitIds.clear();
         } else if (tool === "select") {
           if (isMoving && dragElementIdRef.current && dragMeasureIdxRef.current >= 0) {
             const info = touchToGhost(slx, sly);
@@ -581,6 +606,8 @@ export function ScoreCanvas({
         setGhost(null);
         dragElementIdRef.current = null;
         dragMeasureIdxRef.current = -1;
+        eraseHitsList = [];
+        eraseHitIds.clear();
       },
     });
   }, [touchToGhost, hitTestElement, hitTestMeasure, onNotePlaced, onRestPlaced, onEraseElement, onElementTap]);

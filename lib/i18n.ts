@@ -919,6 +919,10 @@ export const translations = {
     durationSixteenth:  { ko: "16분음표", en: "16th" },
     durationDot:        { ko: "점", en: "Dot" },
     durationDoubleDot:  { ko: "겹점", en: "Dbl Dot" },
+    rangeSelect:        { ko: "범위", en: "Range" },
+    linkToEntry:        { ko: "연결", en: "Link" },
+    drawerLinkEntry:    { ko: "항목 ID", en: "Entry ID" },
+    clearLink:          { ko: "연결 해제", en: "Unlink" },
     noPartsHint:        { ko: "성부가 없습니다", en: "No parts" },
     measureEmpty:       { ko: "(빈 마디)", en: "(empty measure)" },
     // 악기 이름

@@ -227,6 +227,8 @@ export interface ScorePaletteProps {
   selectedDynamic: Dynamic | null;
   selectedOrnament?: OrnamentType | null;
   selectedRepeatSign?: RepeatSignId | null;
+  selectedInstrumentSymbol?: string | null;
+  onInstrumentSymbolSelect?: (id: string | null) => void;
   selectedCrescType?: CrescType;
   instrumentCategory?: InstrumentCategory;
   enabledSymbols?: Record<string, boolean>;
@@ -261,6 +263,8 @@ export function ScorePalette({
   selectedOrnament,
   selectedRepeatSign,
   selectedCrescType,
+  selectedInstrumentSymbol = null,
+  onInstrumentSymbolSelect,
   instrumentCategory,
   enabledSymbols = {},
   onToolChange,
@@ -758,24 +762,28 @@ export function ScorePalette({
           >
             {instrSymbols.map((sym) => {
               const isEnabled = enabledSymbols[sym.id] !== false;
+              const isActive = selectedInstrumentSymbol === sym.id;
               return (
                 <Pressable
                   key={sym.id}
                   style={[
                     styles.instrBtn,
                     {
-                      backgroundColor: isEnabled ? C.accent + "22" : "transparent",
-                      borderColor: isEnabled ? C.accent : C.border,
+                      backgroundColor: isActive ? C.accent + "44" : isEnabled ? C.accent + "22" : "transparent",
+                      borderColor: isActive ? C.accent : isEnabled ? C.accent + "88" : C.border,
                       opacity: isEnabled ? 1 : 0.5,
                     },
                   ]}
-                  onPress={() => onSymbolToggle?.(sym.id, !isEnabled)}
+                  onPress={() => {
+                    if (isEnabled) onInstrumentSymbolSelect?.(isActive ? null : sym.id);
+                  }}
+                  onLongPress={() => onSymbolToggle?.(sym.id, !isEnabled)}
                   testID={`score-palette-sym-${sym.id}`}
                 >
-                  <Text style={[styles.instrSymbol, { color: isEnabled ? C.accent : C.text }]}>
+                  <Text style={[styles.instrSymbol, { color: isActive ? C.accent : isEnabled ? C.accent : C.text }]}>
                     {sym.symbol}
                   </Text>
-                  <Text style={[styles.durLabel, { color: isEnabled ? C.accent : C.textSecondary }]}>
+                  <Text style={[styles.durLabel, { color: isActive ? C.accent : isEnabled ? C.accent : C.textSecondary }]}>
                     {t("scoreMode", sym.labelKey as any)}
                   </Text>
                 </Pressable>

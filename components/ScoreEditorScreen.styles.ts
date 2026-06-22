@@ -138,6 +138,14 @@ export const makeStyles = (_C: any, _S: any) =>
       fontFamily: "SpaceGrotesk_400Regular",
       fontSize: 10,
     },
+    measureTabLinked: {
+      position: "absolute",
+      top: 3,
+      right: 3,
+      width: 5,
+      height: 5,
+      borderRadius: 2.5,
+    },
     addMeasureBtn: {
       borderWidth: 1,
       borderStyle: "dashed",
