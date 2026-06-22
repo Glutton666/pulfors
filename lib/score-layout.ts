@@ -260,13 +260,48 @@ export function layoutMeasure(
   const elementCount = measure.elements.length;
   if (elementCount === 0) return positions;
 
-  // 각 음표의 기본 폭 계산
+  // 자유 배치 여부: 하나라도 placedX가 있으면 자유 배치 모드
+  const hasPlacedX = measure.elements.some((el) => el.placedX != null);
+
+  if (hasPlacedX) {
+    // ── 자유 배치 모드: placedX 기준 배치 + 50% 겹침 제한 ──
+    const leftPad = 8;
+    const sortedByX = [...measure.elements].sort((a, b) => {
+      const ax = a.placedX ?? (startX + leftPad);
+      const bx = b.placedX ?? (startX + leftPad);
+      return ax - bx;
+    });
+
+    // 50% 겹침 제한: 앞 음표 끝부분과 50% 이상 겹치면 뒤로 밀기
+    let lastEnd = startX + leftPad;
+    for (const el of sortedByX) {
+      const w = NOTE_WIDTH[el.duration] ?? 24;
+      let rawX = (el.placedX ?? lastEnd) + startX;
+      // 앞 음표 너비의 50% 이상 겹치면 앞 음표 끝부터 배치
+      if (rawX < lastEnd - w * 0.5) {
+        rawX = lastEnd;
+      }
+      let y = STAFF_HEIGHT / 2;
+      if (el.type === "note") {
+        y = pitchToY(el.pitch, clef);
+      }
+      positions.push({
+        elementId: el.id,
+        x: rawX + w / 2,
+        y,
+        width: w,
+      });
+      lastEnd = rawX + w;
+    }
+    return positions;
+  }
+
+  // ── 순차 레이아웃 모드 (기존 동작) ──
   const widths = measure.elements.map((el) =>
     NOTE_WIDTH[el.duration] ?? 24
   );
   const totalNoteWidth = widths.reduce((a, b) => a + b, 0);
 
-  // 남은 공간을 음표 개수로 균등 배분
   const leftPad = 8;
   const extraPerNote = Math.max(
     0,
@@ -277,7 +312,7 @@ export function layoutMeasure(
   for (let i = 0; i < measure.elements.length; i++) {
     const el = measure.elements[i];
     const w = widths[i];
-    let y = STAFF_HEIGHT / 2; // 기본값 (쉼표용)
+    let y = STAFF_HEIGHT / 2;
 
     if (el.type === "note") {
       y = pitchToY(el.pitch, clef);
@@ -285,7 +320,7 @@ export function layoutMeasure(
 
     positions.push({
       elementId: el.id,
-      x: x + w / 2, // 음표 중심 X
+      x: x + w / 2,
       y,
       width: w,
     });

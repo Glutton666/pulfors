@@ -138,6 +138,8 @@ export interface ScoreNote {
   noteHead?: NoteHeadType;
   ornament?: OrnamentType;
   lyric?: string; // 성악 가사
+  /** 자유 배치 X 좌표 (마디 content 영역 시작 기준, 논리 px). 렌더링 위치로 직접 사용. */
+  placedX?: number;
   // 현악기 특수
   bowUp?: boolean;    // 활 방향 위
   bowDown?: boolean;  // 활 방향 아래
@@ -157,6 +159,8 @@ export interface ScoreRest {
   type: "rest";
   duration: RestDuration;
   dotted?: boolean;
+  /** 자유 배치 X 좌표 (마디 content 영역 시작 기준, 논리 px). */
+  placedX?: number;
 }
 
 export type ScoreElement = ScoreNote | ScoreRest;

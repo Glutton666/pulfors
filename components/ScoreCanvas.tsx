@@ -60,6 +60,8 @@ export interface GhostState {
   pitch: Pitch;
   measureIdx: number;
   insertIdx: number;
+  /** 마디 content 영역 시작 기준 X (논리 px) — 자유 배치 placedX 저장용 */
+  measureRelX: number;
 }
 
 export interface ScoreCanvasProps {
@@ -71,8 +73,8 @@ export interface ScoreCanvasProps {
   activeDuration: NoteDuration;
   isDotted: boolean;
   accidental: Accidental | null;
-  onNotePlaced: (measureIdx: number, pitch: Pitch, duration: NoteDuration, insertIdx: number) => void;
-  onRestPlaced: (measureIdx: number, duration: NoteDuration, insertIdx: number) => void;
+  onNotePlaced: (measureIdx: number, pitch: Pitch, duration: NoteDuration, insertIdx: number, placedX: number) => void;
+  onRestPlaced: (measureIdx: number, duration: NoteDuration, insertIdx: number, placedX: number) => void;
   onElementTap: (elementId: string, measureIdx: number) => void;
   onMeasureTap: (measureIdx: number) => void;
   onMeasureLongPress?: (measureIdx: number) => void;
@@ -303,7 +305,8 @@ export function ScoreCanvas({
               }
             }
 
-            return { x: lx, y: ly, staffY, noteY, pitch: finalPitch, measureIdx: mIdx, insertIdx };
+            const measureRelX = Math.max(0, lx - contentX);
+            return { x: lx, y: ly, staffY, noteY, pitch: finalPitch, measureIdx: mIdx, insertIdx, measureRelX };
           }
           accX += mWidth;
         }
@@ -497,11 +500,11 @@ export function ScoreCanvas({
             if (notePreviewEnabledRef.current) {
               applyNotePreviewOnRelease(isPlayingRef.current, pitchToMidi(info.pitch), previewScoreNote, instrumentIdRef.current);
             }
-            onNotePlaced(info.measureIdx, info.pitch, dur, info.insertIdx);
+            onNotePlaced(info.measureIdx, info.pitch, dur, info.insertIdx, info.measureRelX);
           }
         } else if (tool === "rest") {
           const info = touchToGhost(slx, sly);
-          if (info) onRestPlaced(info.measureIdx, dur, info.insertIdx);
+          if (info) onRestPlaced(info.measureIdx, dur, info.insertIdx, info.measureRelX);
         } else if (tool === "erase") {
           const hit = hitTestElement(slx, sly);
           if (hit) onEraseElement(hit.elementId, hit.measureIdx);

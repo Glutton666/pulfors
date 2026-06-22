@@ -70,6 +70,8 @@ function makeNote(
   accidental?: Accidental | null,
   articulations?: ArticulationType[],
   dynamic?: Dynamic,
+  ornament?: import("@/lib/score-types").OrnamentType | null,
+  placedX?: number,
 ): ScoreNote {
   const finalPitch: Pitch = accidental
     ? { ...pitch, accidental }
@@ -81,14 +83,17 @@ function makeNote(
     duration,
     articulations: articulations?.length ? articulations : undefined,
     dynamic: dynamic ?? undefined,
+    ornament: ornament ?? undefined,
+    placedX,
   };
 }
 
-function makeRest(duration: NoteDuration): ScoreRest {
+function makeRest(duration: NoteDuration, placedX?: number): ScoreRest {
   return {
     id: Crypto.randomUUID(),
     type: "rest",
     duration,
+    placedX,
   };
 }
 
@@ -427,28 +432,16 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
 
   // ── 음표 추가 (터치 확정) ─────────────────────────────────────
   const handleNotePlaced = useCallback(
-    (measureIdx: number, pitch: Pitch, duration: NoteDuration, insertIdx: number) => {
+    (measureIdx: number, pitch: Pitch, duration: NoteDuration, insertIdx: number, placedX: number) => {
       const newElement = makeNote(
         pitch,
         duration,
         accidental,
         selectedArticulation ? [selectedArticulation] : [],
         selectedDynamic ?? undefined,
+        selectedOrnament ?? undefined,
+        placedX,
       );
-
-      const currentMeasures = doc.parts[selectedPartIdx]?.measures ?? [];
-      const curMeasure = currentMeasures[measureIdx];
-      const nextIdx = insertIdx + 1;
-      const isLastMeasure = measureIdx >= currentMeasures.length - 1;
-
-      // 박자 기반 마디 꽉 참 판정 (element 수가 아닌 beats 기준)
-      const timeSig = curMeasure?.timeSignature ?? doc.timeSignature;
-      const beatsTotal = timeSig.numerator * (4 / timeSig.denominator);
-      const oldBeats = (curMeasure?.elements ?? []).reduce(
-        (sum, el) => sum + noteDurationToBeats(el.duration as NoteDuration), 0,
-      );
-      const newBeats = oldBeats + noteDurationToBeats(duration);
-      const isMeasureFull = newBeats >= beatsTotal;
 
       const newDoc: ScoreDocument = {
         ...doc,
@@ -460,43 +453,20 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
             next.splice(insertIdx, 0, newElement);
             return { ...m, elements: next };
           });
-          // 마지막 마디가 꽉 찼으면 새 마디 자동 추가
-          if (isMeasureFull && isLastMeasure) {
-            newMeasures.push(createEmptyMeasure());
-          }
           return { ...p, measures: newMeasures };
         }),
       };
       applyDoc(newDoc);
       setSelectedElementId(newElement.id);
-
-      // 마디가 꽉 차면 다음 마디로 선택 이동
-      if (isMeasureFull) {
-        setSelectedMeasureIdx(measureIdx + 1);
-      } else {
-        setSelectedMeasureIdx(measureIdx);
-      }
+      setSelectedMeasureIdx(measureIdx);
     },
-    [doc, selectedPartIdx, accidental, selectedArticulation, selectedDynamic],
+    [doc, selectedPartIdx, accidental, selectedArticulation, selectedDynamic, selectedOrnament],
   );
 
   // ── 쉼표 추가 ─────────────────────────────────────────────────
   const handleRestPlaced = useCallback(
-    (measureIdx: number, duration: NoteDuration, insertIdx: number) => {
-      const newElement = makeRest(duration);
-
-      const currentMeasures = doc.parts[selectedPartIdx]?.measures ?? [];
-      const curMeasure = currentMeasures[measureIdx];
-      const nextIdx = insertIdx + 1;
-      const isLastMeasure = measureIdx >= currentMeasures.length - 1;
-
-      const timeSig = curMeasure?.timeSignature ?? doc.timeSignature;
-      const beatsTotal = timeSig.numerator * (4 / timeSig.denominator);
-      const oldBeats = (curMeasure?.elements ?? []).reduce(
-        (sum, el) => sum + noteDurationToBeats(el.duration as NoteDuration), 0,
-      );
-      const newBeats = oldBeats + noteDurationToBeats(duration);
-      const isMeasureFull = newBeats >= beatsTotal;
+    (measureIdx: number, duration: NoteDuration, insertIdx: number, placedX: number) => {
+      const newElement = makeRest(duration, placedX);
 
       const newDoc: ScoreDocument = {
         ...doc,
@@ -508,22 +478,14 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
             next.splice(insertIdx, 0, newElement);
             return { ...m, elements: next };
           });
-          if (isMeasureFull && isLastMeasure) {
-            newMeasures.push(createEmptyMeasure());
-          }
           return { ...p, measures: newMeasures };
         }),
       };
       applyDoc(newDoc);
       setSelectedElementId(newElement.id);
-
-      if (isMeasureFull) {
-        setSelectedMeasureIdx(measureIdx + 1);
-      } else {
-        setSelectedMeasureIdx(measureIdx);
-      }
+      setSelectedMeasureIdx(measureIdx);
     },
-    [doc, selectedPartIdx, selectedDynamic],
+    [doc, selectedPartIdx],
   );
 
   // ── 지우기 — hitTest로 찾은 정확한 요소 제거 ─────────────────
@@ -1500,7 +1462,20 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                 const total = currentPart?.measures.length ?? 0;
                 const current = selectedMeasureIdx ?? -1;
                 if (current < total - 1) {
+                  // 다음 기존 마디로 이동
                   setSelectedMeasureIdx(current + 1);
+                  setSelectedElementId(null);
+                } else {
+                  // 마지막 마디 → 새 마디 추가 후 이동 (자동 전진 없음)
+                  const newDoc: ScoreDocument = {
+                    ...doc,
+                    parts: doc.parts.map((part) => ({
+                      ...part,
+                      measures: [...part.measures, createEmptyMeasure()],
+                    })),
+                  };
+                  applyDoc(newDoc);
+                  setSelectedMeasureIdx(total);
                   setSelectedElementId(null);
                 }
               }}
