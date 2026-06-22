@@ -1116,6 +1116,7 @@ export const translations = {
     drawerKeyLabel:         { ko: "조표", en: "Key Sig." },
     drawerMeasuresPerLine:  { ko: "줄당 마디 수", en: "Meas/Line" },
     drawerMeasuresPerLineAuto: { ko: "자동", en: "Auto" },
+    newScoreHint:           { ko: "박자표·조표·악기는 편집 화면에서 설정할 수 있어요.", en: "Time sig, key & instruments can be set inside the editor." },
   },
 } as const satisfies TranslationsShape;
 

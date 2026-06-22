@@ -209,6 +209,10 @@ export interface ScoreMeasure {
   jumpTo?: "start" | "segno" | "coda" | "fine";
   jumpText?: string;            // "D.C.", "D.S.", "Fine" 등
 
+  // 이 마디부터 음자리표/조표 변경 (없으면 파트/문서 기본값 유지)
+  clef?: ClefType;
+  keySignature?: { sharps: number };
+
   // 악보 위쪽 텍스트
   rehearsalMark?: string;       // "A", "B", "1" 등 리허설 마크
 }

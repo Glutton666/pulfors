@@ -1576,25 +1576,35 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                     </Pressable>
                   </View>
 
-                  {/* 음자리표 변경 */}
+                  {/* 음자리표 변경 (이 마디부터 적용) */}
                   <View style={styles.drawerRow}>
                     <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
                       {t("scoreMode", "drawerClefLabel")}
                     </Text>
                     <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
-                      {currentPart?.clef ?? "treble"}
+                      {(() => {
+                        const m = currentPart?.measures[selectedMeasureIdx];
+                        return m?.clef ?? currentPart?.clef ?? "treble";
+                      })()}
                     </Text>
                     <Pressable
                       style={[styles.drawerApplyBtn, { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }]}
                       onPress={() => {
                         const cycle: ClefType[] = ["treble", "bass", "alto", "tenor", "percussion"];
-                        const cur = currentPart?.clef ?? "treble";
+                        const m = currentPart?.measures[selectedMeasureIdx];
+                        const cur = m?.clef ?? currentPart?.clef ?? "treble";
                         const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
                         applyDoc({
                           ...doc,
-                          parts: doc.parts.map((p, i) =>
-                            i === selectedPartIdx ? { ...p, clef: next } : p
-                          ),
+                          parts: doc.parts.map((p, pIdx) => {
+                            if (pIdx !== selectedPartIdx) return p;
+                            return {
+                              ...p,
+                              measures: p.measures.map((mm, mIdx) =>
+                                mIdx === selectedMeasureIdx ? { ...mm, clef: next } : mm
+                              ),
+                            };
+                          }),
                         });
                       }}
                       testID="score-drawer-clef-cycle"
@@ -1605,17 +1615,17 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                     </Pressable>
                   </View>
 
-                  {/* 조표 변경 */}
+                  {/* 조표 변경 (이 마디부터 적용) */}
                   <View style={styles.drawerRow}>
                     <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
                       {t("scoreMode", "drawerKeyLabel")}
                     </Text>
                     <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
-                      {doc.keySignature.sharps === 0
-                        ? "C"
-                        : doc.keySignature.sharps > 0
-                        ? `${doc.keySignature.sharps}#`
-                        : `${Math.abs(doc.keySignature.sharps)}♭`}
+                      {(() => {
+                        const m = currentPart?.measures[selectedMeasureIdx];
+                        const sharps = m?.keySignature?.sharps ?? doc.keySignature.sharps;
+                        return sharps === 0 ? "C" : sharps > 0 ? `${sharps}#` : `${Math.abs(sharps)}♭`;
+                      })()}
                     </Text>
                     <View style={{ flexDirection: "row", gap: 4 }}>
                       {([-1, 1] as const).map((delta) => (
@@ -1623,8 +1633,23 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                           key={delta}
                           style={[styles.drawerApplyBtn, { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }]}
                           onPress={() => {
-                            const next = Math.max(-7, Math.min(7, (doc.keySignature.sharps ?? 0) + delta));
-                            applyDoc({ ...doc, keySignature: { ...doc.keySignature, sharps: next } });
+                            const m = currentPart?.measures[selectedMeasureIdx];
+                            const cur = m?.keySignature?.sharps ?? doc.keySignature.sharps ?? 0;
+                            const next = Math.max(-7, Math.min(7, cur + delta));
+                            applyDoc({
+                              ...doc,
+                              parts: doc.parts.map((p, pIdx) => {
+                                if (pIdx !== selectedPartIdx) return p;
+                                return {
+                                  ...p,
+                                  measures: p.measures.map((mm, mIdx) =>
+                                    mIdx === selectedMeasureIdx
+                                      ? { ...mm, keySignature: { sharps: next } }
+                                      : mm
+                                  ),
+                                };
+                              }),
+                            });
                           }}
                           testID={`score-drawer-key-${delta > 0 ? "plus" : "minus"}`}
                         >

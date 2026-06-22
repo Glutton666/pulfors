@@ -59,8 +59,9 @@ export function noteDurationToBeats(dur: NoteDuration): number {
     case "eighth_dot":    return 0.75;
     case "sixteenth":     return 0.25;
     case "sixteenth_dot": return 0.375;
-    case "thirty_second": return 0.125;
-    default:              return 1;
+    case "thirty_second":     return 0.125;
+    case "thirty_second_dot": return 0.1875;
+    default:                  return 1;
   }
 }
 
