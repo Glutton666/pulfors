@@ -212,17 +212,58 @@ export function ScoreCanvas({
   const timeSigChangedAtRef = useRef(timeSigChangedAt);
   timeSigChangedAtRef.current = timeSigChangedAt;
 
+  // ScoreRenderer.PartRender와 동일한 음자리표/조표 변경 감지
+  const effectiveClefAtMeasure = useMemo(() => {
+    const map = new Map<number, ClefType>();
+    let eff: ClefType = clef;
+    const allMeasureIndices = rows.flatMap((r) => r.measureIndices);
+    for (const mIdx of allMeasureIndices) {
+      const m = doc.parts[selectedPartIdx]?.measures[mIdx];
+      if (m?.clef) eff = m.clef;
+      map.set(mIdx, eff);
+    }
+    return map;
+  }, [doc, rows, selectedPartIdx, clef]);
+  const effectiveClefAtMeasureRef = useRef(effectiveClefAtMeasure);
+  effectiveClefAtMeasureRef.current = effectiveClefAtMeasure;
+
+  const effectiveSharpsAtMeasure = useMemo(() => {
+    const map = new Map<number, number>();
+    let eff = doc.keySignature?.sharps ?? 0;
+    const allMeasureIndices = rows.flatMap((r) => r.measureIndices);
+    for (const mIdx of allMeasureIndices) {
+      const m = doc.parts[selectedPartIdx]?.measures[mIdx];
+      if (m?.keySignature) eff = m.keySignature.sharps;
+      map.set(mIdx, eff);
+    }
+    return map;
+  }, [doc, rows, selectedPartIdx]);
+  const effectiveSharpsAtMeasureRef = useRef(effectiveSharpsAtMeasure);
+  effectiveSharpsAtMeasureRef.current = effectiveSharpsAtMeasure;
+
+  const clefChangedAtCanvas = useMemo(() => {
+    const changed = new Set<number>();
+    let prev: ClefType = clef;
+    for (const [mIdx, eff] of effectiveClefAtMeasure) {
+      if (eff !== prev) { changed.add(mIdx); prev = eff; }
+    }
+    return changed;
+  }, [effectiveClefAtMeasure, clef]);
+  const clefChangedAtCanvasRef = useRef(clefChangedAtCanvas);
+  clefChangedAtCanvasRef.current = clefChangedAtCanvas;
+
   // 헤더 폭 계산 — ScoreRenderer의 MeasureRender/PartRender와 완전히 동일한 로직
   const measureContentX = useCallback(
     (measureX: number, posInRow: number, mIdx?: number): number => {
-      const showClef = posInRow === 0;
+      // 행 첫 마디이거나 이 마디에서 음자리표가 바뀐 경우 음자리표 표시
+      const showClef = posInRow === 0 || (mIdx !== undefined && clefChangedAtCanvasRef.current.has(mIdx));
       // ScoreRenderer.PartRender와 동일: posInRow===0이거나 박자표 변경 마디
       const showTimeSig = posInRow === 0 || (mIdx !== undefined && timeSigChangedAtRef.current.has(mIdx));
-      const sharps = docRef.current.keySignature?.sharps ?? 0;
-      const clef = clefRef.current;
+      const effClef = (mIdx !== undefined ? effectiveClefAtMeasureRef.current.get(mIdx) : undefined) ?? clefRef.current;
+      const effSharps = (mIdx !== undefined ? effectiveSharpsAtMeasureRef.current.get(mIdx) : undefined) ?? (docRef.current.keySignature?.sharps ?? 0);
       let cx = measureX + 4;
-      if (showClef) cx += CLEF_WIDTH[clef] + 4;
-      if (Math.abs(sharps) > 0) cx += Math.abs(sharps) * KEY_SIG_ACCIDENTAL_WIDTH + 4;
+      if (showClef) cx += CLEF_WIDTH[effClef] + 4;
+      if (Math.abs(effSharps) > 0) cx += Math.abs(effSharps) * KEY_SIG_ACCIDENTAL_WIDTH + 4;
       if (showTimeSig) cx += TIME_SIG_WIDTH + 4;
       return cx;
     },
@@ -278,19 +319,20 @@ export function ScoreCanvas({
           if (lx >= accX && lx <= accX + mWidth) {
             const staffY = row.y + SCORE_STAFF_PADDING_TOP;
             const staffRelY = ly - staffY;
-            const pitch = yToPitch(staffRelY, clefRef.current);
+            const effClefGhost = effectiveClefAtMeasureRef.current.get(mIdx) ?? clefRef.current;
+            const pitch = yToPitch(staffRelY, effClefGhost);
             const acc = accidentalRef.current;
             const finalPitch: Pitch =
               acc != null && acc !== "natural"
                 ? { ...pitch, accidental: acc }
                 : pitch;
-            const noteY = staffY + pitchToY(finalPitch, clefRef.current);
+            const noteY = staffY + pitchToY(finalPitch, effClefGhost);
 
             const measure = docRef.current.parts[selectedPartIdxRef.current]?.measures[mIdx];
             const contentX = measureContentX(accX, i, mIdx);
             const contentWidth = Math.max(mWidth - (contentX - accX), 1);
             const positions = measure
-              ? layoutMeasure(measure, 0, clefRef.current, contentWidth)
+              ? layoutMeasure(measure, 0, effClefGhost, contentWidth)
               : [];
             const nElements = measure?.elements.length ?? 0;
 
@@ -339,7 +381,8 @@ export function ScoreCanvas({
             const contentX = measureContentX(accX, i, mIdx);
             const contentWidth = Math.max(mWidth - (contentX - accX), 1);
             // ScoreRenderer와 동일한 layoutMeasure 결과로 실제 음표 x 위치 계산
-            const positions = layoutMeasure(measure, 0, clefRef.current, contentWidth);
+            const effClefHit = effectiveClefAtMeasureRef.current.get(mIdx) ?? clefRef.current;
+            const positions = layoutMeasure(measure, 0, effClefHit, contentWidth);
 
             let bestDist = HIT_RADIUS;
             let bestId: string | null = null;
@@ -349,7 +392,7 @@ export function ScoreCanvas({
               const absX = contentX + pos.x;
               const noteY =
                 el.type === "note"
-                  ? staffY + pitchToY(el.pitch, clefRef.current)
+                  ? staffY + pitchToY(el.pitch, effClefHit)
                   : staffY + STAFF_HEIGHT / 2;
               const dist = Math.sqrt((lx - absX) ** 2 + (ly - noteY) ** 2);
               if (dist < bestDist) {

@@ -73,6 +73,7 @@ function makeNote(
   dynamic?: Dynamic,
   ornament?: import("@/lib/score-types").OrnamentType | null,
   placedX?: number,
+  doubleDotted?: boolean,
 ): ScoreNote {
   const finalPitch: Pitch = accidental
     ? { ...pitch, accidental }
@@ -82,6 +83,7 @@ function makeNote(
     type: "note",
     pitch: finalPitch,
     duration,
+    doubleDotted: doubleDotted || undefined,
     articulations: articulations?.length ? articulations : undefined,
     dynamic: dynamic ?? undefined,
     ornament: ornament ?? undefined,
@@ -167,6 +169,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   const [activeTool, setActiveTool] = useState<EditorTool>("note");
   const [activeDuration, setActiveDuration] = useState<NoteDuration>("quarter");
   const [isDotted, setIsDotted] = useState(false);
+  const [isDoubleDotted, setIsDoubleDotted] = useState(false);
   const [accidental, setAccidental] = useState<Accidental | null>(null);
   const [selectedArticulation, setSelectedArticulation] = useState<ArticulationType | null>(null);
   const [selectedDynamic, setSelectedDynamic] = useState<Dynamic | null>(null);
@@ -442,6 +445,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
         selectedDynamic ?? undefined,
         selectedOrnament ?? undefined,
         placedX,
+        isDoubleDotted,
       );
 
       const newDoc: ScoreDocument = {
@@ -461,7 +465,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       setSelectedElementId(newElement.id);
       setSelectedMeasureIdx(measureIdx);
     },
-    [doc, selectedPartIdx, accidental, selectedArticulation, selectedDynamic, selectedOrnament],
+    [doc, selectedPartIdx, accidental, selectedArticulation, selectedDynamic, selectedOrnament, isDoubleDotted],
   );
 
   // ── 쉼표 추가 ─────────────────────────────────────────────────
@@ -547,14 +551,10 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           return {
             ...p,
             measures: p.measures.map((m, mIdx) => {
-              // dynamic은 노트가 아닌 마디에 적용 — 해당 마디에만 처리
-              const dynPatch = dyn && mIdx === measureIdx
-                ? { dynamic: m.dynamic === dyn ? undefined : dyn }
-                : {};
+              if (mIdx !== measureIdx) return m;
               return {
                 ...m,
-                ...dynPatch,
-                elements: (art || orn) ? m.elements.map((el) => {
+                elements: m.elements.map((el) => {
                   if (el.id !== elementId || el.type !== "note") return el;
                   let updated: typeof el = { ...el };
                   if (art) {
@@ -566,8 +566,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                   if (orn) {
                     updated = { ...updated, ornament: updated.ornament === orn ? undefined : orn };
                   }
+                  // dynamic은 노트 레벨로 적용/해제 (note.dynamic)
+                  if (dyn) {
+                    updated = { ...updated, dynamic: updated.dynamic === dyn ? undefined : dyn };
+                  }
                   return updated;
-                }) : m.elements,
+                }),
               };
             }),
           };
@@ -1798,6 +1802,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           activeTool={activeTool}
           activeDuration={activeDuration}
           isDotted={isDotted}
+          isDoubleDotted={isDoubleDotted}
           accidental={accidental}
           selectedArticulation={selectedArticulation}
           selectedDynamic={selectedDynamic}
@@ -1809,7 +1814,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           enabledSymbols={currentPart?.enabledSymbols ?? {}}
           onToolChange={setActiveTool}
           onDurationChange={setActiveDuration}
-          onDottedChange={setIsDotted}
+          onDottedChange={(v) => { setIsDotted(v); if (v) setIsDoubleDotted(false); }}
+          onDoubleDottedChange={(v) => { setIsDoubleDotted(v); if (v) setIsDotted(false); }}
           onAccidentalChange={(acc) => {
             setAccidental(acc);
             if (selectedElementId) handleApplyAccidentalToSelected(acc);

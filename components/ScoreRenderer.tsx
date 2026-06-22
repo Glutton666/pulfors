@@ -503,6 +503,24 @@ function NoteElement({ note, x, staffY, clef, color, isSelected }: {
       {articulations.map((art, i) => (
         <ArticulationMark key={art} art={art} noteX={x} noteY={noteY} direction={direction} color={highlightColor} idx={i} />
       ))}
+      {/* 겹점 (doubleDotted) — 두 개의 점 */}
+      {note.doubleDotted && <DotSymbol x={x} y={noteY} color={highlightColor} />}
+      {note.doubleDotted && <DotSymbol x={x + 6} y={noteY} color={highlightColor} />}
+      {/* 노트 레벨 강약 기호 */}
+      {note.dynamic && (
+        <SvgText
+          x={x}
+          y={staffY + STAFF_HEIGHT + 14}
+          fontSize={9}
+          fill={highlightColor}
+          fontFamily="serif"
+          fontStyle="italic"
+          fontWeight="bold"
+          textAnchor="middle"
+        >
+          {note.dynamic}
+        </SvgText>
+      )}
       {note.ornament && (
         <OrnamentMark
           ornament={note.ornament}

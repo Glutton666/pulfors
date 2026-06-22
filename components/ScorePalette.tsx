@@ -221,6 +221,7 @@ export interface ScorePaletteProps {
   activeTool: EditorTool;
   activeDuration: NoteDuration;
   isDotted: boolean;
+  isDoubleDotted?: boolean;
   accidental: Accidental | null;
   selectedArticulation: ArticulationType | null;
   selectedDynamic: Dynamic | null;
@@ -232,6 +233,7 @@ export interface ScorePaletteProps {
   onToolChange: (tool: EditorTool) => void;
   onDurationChange: (dur: NoteDuration) => void;
   onDottedChange: (dotted: boolean) => void;
+  onDoubleDottedChange?: (doubleDotted: boolean) => void;
   onAccidentalChange: (acc: Accidental | null) => void;
   onArticulationSelect: (id: ArticulationType | null) => void;
   onDynamicSelect: (id: Dynamic | null) => void;
@@ -252,6 +254,7 @@ export function ScorePalette({
   activeTool,
   activeDuration,
   isDotted,
+  isDoubleDotted = false,
   accidental,
   selectedArticulation,
   selectedDynamic,
@@ -263,6 +266,7 @@ export function ScorePalette({
   onToolChange,
   onDurationChange,
   onDottedChange,
+  onDoubleDottedChange,
   onAccidentalChange,
   onArticulationSelect,
   onDynamicSelect,
@@ -413,6 +417,22 @@ export function ScorePalette({
             <Text style={[styles.durSymbol, { color: isDotted ? C.accent : C.text }]}>•</Text>
             <Text style={[styles.durLabel, { color: isDotted ? C.accent : C.textSecondary }]}>
               {t("scoreMode", "durationDot")}
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[
+              styles.durBtn,
+              {
+                backgroundColor: isDoubleDotted ? C.accent + "33" : "transparent",
+                borderColor: isDoubleDotted ? C.accent : C.border,
+              },
+            ]}
+            onPress={() => onDoubleDottedChange?.(!isDoubleDotted)}
+            testID="score-palette-double-dot"
+          >
+            <Text style={[styles.durSymbol, { color: isDoubleDotted ? C.accent : C.text }]}>••</Text>
+            <Text style={[styles.durLabel, { color: isDoubleDotted ? C.accent : C.textSecondary }]}>
+              {t("scoreMode", "durationDoubleDot")}
             </Text>
           </Pressable>
         </ScrollView>
