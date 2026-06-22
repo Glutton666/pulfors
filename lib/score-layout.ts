@@ -272,14 +272,14 @@ export function layoutMeasure(
       return ax - bx;
     });
 
-    // 50% 겹침 제한: 앞 음표 끝부분과 50% 이상 겹치면 뒤로 밀기
+    // 50% 겹침 제한: 50% 이상 겹치면 절반 겹친 위치에서 멈춤
     let lastEnd = startX + leftPad;
     for (const el of sortedByX) {
       const w = NOTE_WIDTH[el.duration] ?? 24;
       let rawX = (el.placedX ?? lastEnd) + startX;
-      // 앞 음표 너비의 50% 이상 겹치면 앞 음표 끝부터 배치
+      // 앞 음표 너비의 50% 이상 겹치면 정확히 절반만 겹친 위치로 클램프
       if (rawX < lastEnd - w * 0.5) {
-        rawX = lastEnd;
+        rawX = lastEnd - w * 0.5;
       }
       let y = STAFF_HEIGHT / 2;
       if (el.type === "note") {
@@ -403,6 +403,31 @@ export function computeScoreLayout(
   const measureCount = measures.length;
 
   const minWidths = measures.map((m) => measureMinWidth(m));
+  const rowHeight = SCORE_PART_HEIGHT * partCount + SCORE_ROW_MARGIN_BOTTOM;
+
+  // ── 줄당 마디 수 고정 모드 ─────────────────────────────────────
+  const measuresPerLine = doc.measuresPerLine;
+  if (measuresPerLine && measuresPerLine >= 1) {
+    const rows: ScoreRowLayout[] = [];
+    let y = SCORE_ROW_MARGIN_TOP;
+    for (let start = 0; start < measureCount; start += measuresPerLine) {
+      const chunk = Array.from(
+        { length: Math.min(measuresPerLine, measureCount - start) },
+        (_, k) => start + k,
+      );
+      const measureWidth = containerWidth / measuresPerLine;
+      rows.push({
+        measureIndices: chunk,
+        y,
+        measureWidths: chunk.map(() => measureWidth),
+        rowWidth: containerWidth,
+      });
+      y += rowHeight;
+    }
+    return { rows, totalHeight: (rows.length > 0 ? rows[rows.length - 1].y + rowHeight : SCORE_ROW_MARGIN_TOP) + SCORE_ROW_MARGIN_BOTTOM };
+  }
+
+  // ── 너비 기반 자동 줄 배치 (기존 동작) ────────────────────────
   const firstMeasureHeader =
     headerWidth(doc.parts[0]?.clef ?? "treble", true, doc.keySignature.sharps) + SCORE_FIRST_MEASURE_EXTRA;
 
@@ -419,7 +444,6 @@ export function computeScoreLayout(
         : 0;
 
     if (currentRow.length > 0 && currentRowWidth + mw + extraHeader > containerWidth) {
-      const rowHeight = SCORE_PART_HEIGHT * partCount + SCORE_ROW_MARGIN_BOTTOM;
       const equalWidth = containerWidth / currentRow.length;
       rows.push({
         measureIndices: [...currentRow],
@@ -437,7 +461,6 @@ export function computeScoreLayout(
   }
 
   if (currentRow.length > 0) {
-    const rowHeight = SCORE_PART_HEIGHT * partCount + SCORE_ROW_MARGIN_BOTTOM;
     const totalMin = currentRow.reduce(
       (sum, mi) => sum + Math.max(minWidths[mi], SCORE_DEFAULT_MEASURE_WIDTH),
       0,

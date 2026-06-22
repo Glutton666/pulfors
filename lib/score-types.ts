@@ -22,7 +22,7 @@ export type RestDuration = NoteDuration;
 
 export type Accidental = "sharp" | "flat" | "natural" | "double_sharp" | "double_flat";
 
-export type Dynamic = "pppp" | "ppp" | "pp" | "p" | "mp" | "mf" | "f" | "ff" | "fff" | "ffff" | "sfz" | "fp";
+export type Dynamic = "pppp" | "ppp" | "pp" | "p" | "mp" | "mf" | "f" | "ff" | "fff" | "ffff" | "sfz" | "fp" | "mute";
 
 export type ArticulationType =
   | "staccato"
@@ -258,6 +258,8 @@ export interface ScoreDocument {
   // 참조 이미지 (편집 불가, 투명도 조절 가능)
   referenceImageUri?: string;
   referenceImageOpacity?: number;
+  /** 한 줄에 표시할 마디 수. undefined이면 컨테이너 너비 기반 자동 배치 */
+  measuresPerLine?: number;
 }
 
 // 악보 목록 아이템 (썸네일용 경량 정보)

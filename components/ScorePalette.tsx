@@ -96,6 +96,7 @@ const DYNAMICS: Array<{ id: Dynamic; symbol: string }> = [
   { id: "fff",  symbol: "fff" },
   { id: "sfz",  symbol: "sfz" },
   { id: "fp",   symbol: "fp" },
+  { id: "mute", symbol: "𝄽" },
 ];
 
 // ── 꾸밈음 ────────────────────────────────────────────────────

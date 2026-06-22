@@ -1112,6 +1112,10 @@ export const translations = {
     drawerClear:            { ko: "초기화", en: "Reset" },
     drawerExpand:           { ko: "마디 설정 열기", en: "Open Measure Settings" },
     drawerCollapse:         { ko: "마디 설정 닫기", en: "Close Measure Settings" },
+    drawerClefLabel:        { ko: "음자리표", en: "Clef" },
+    drawerKeyLabel:         { ko: "조표", en: "Key Sig." },
+    drawerMeasuresPerLine:  { ko: "줄당 마디 수", en: "Meas/Line" },
+    drawerMeasuresPerLineAuto: { ko: "자동", en: "Auto" },
   },
 } as const satisfies TranslationsShape;
 

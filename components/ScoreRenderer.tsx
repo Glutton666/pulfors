@@ -37,7 +37,7 @@ import {
 } from "@/lib/score-layout";
 import { BASE_LINE_SPACING, scoreScaleFactor } from "@/lib/score-scale";
 import type { ScoreRowLayout } from "@/lib/score-layout";
-import type { ScoreDocument, ScorePart, ScoreMeasure, ScoreNote, ScoreRest, ClefType, NoteDuration, ArticulationType } from "@/lib/score-types";
+import type { ScoreDocument, ScorePart, ScoreMeasure, ScoreNote, ScoreRest, ClefType, NoteDuration, ArticulationType, OrnamentType } from "@/lib/score-types";
 
 // ── 상수 ─────────────────────────────────────────────────────
 const PART_GAP = 32;            // 성부 간 간격
@@ -379,6 +379,71 @@ function ArticulationMark({ art, noteX, noteY, direction, color, idx }: {
   }
 }
 
+// ── 꾸밈음 기호 렌더링 ────────────────────────────────────────
+
+function OrnamentMark({ ornament, noteX, noteY, direction, color }: {
+  ornament: OrnamentType;
+  noteX: number;
+  noteY: number;
+  direction: "up" | "down";
+  color: string;
+}) {
+  const baseY = direction === "up" ? noteY - STEM_HEIGHT - 10 : noteY - 14;
+  switch (ornament) {
+    case "trill":
+      return (
+        <G>
+          <SvgText x={noteX} y={baseY} fontSize={10} fontStyle="italic" fill={color} textAnchor="middle">tr</SvgText>
+          <Path
+            d={`M${noteX - 4},${baseY + 4} Q${noteX - 1},${baseY + 1} ${noteX + 2},${baseY + 4} Q${noteX + 5},${baseY + 7} ${noteX + 8},${baseY + 4}`}
+            stroke={color} strokeWidth={1} fill="none"
+          />
+        </G>
+      );
+    case "mordent":
+      return (
+        <G>
+          <Line x1={noteX} y1={baseY - 3} x2={noteX} y2={baseY + 6} stroke={color} strokeWidth={1} />
+          <Path
+            d={`M${noteX - 5},${baseY + 1} Q${noteX - 2},${baseY - 3} ${noteX + 1},${baseY + 1} Q${noteX + 4},${baseY + 5} ${noteX + 7},${baseY + 1}`}
+            stroke={color} strokeWidth={1} fill="none"
+          />
+        </G>
+      );
+    case "turn":
+      return (
+        <Path
+          d={`M${noteX - 6},${baseY - 1} Q${noteX},${baseY - 8} ${noteX + 6},${baseY - 1} Q${noteX},${baseY + 6} ${noteX - 6},${baseY - 1}`}
+          stroke={color} strokeWidth={1} fill="none"
+        />
+      );
+    case "tremolo":
+      return (
+        <G>
+          <Line x1={noteX - 5} y1={baseY + 3} x2={noteX + 5} y2={baseY - 1} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+          <Line x1={noteX - 5} y1={baseY + 7} x2={noteX + 5} y2={baseY + 3} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+          <Line x1={noteX - 5} y1={baseY + 11} x2={noteX + 5} y2={baseY + 7} stroke={color} strokeWidth={1.5} strokeLinecap="round" />
+        </G>
+      );
+    case "grace_note":
+      return (
+        <G>
+          <Ellipse cx={noteX - 7} cy={baseY + 3} rx={3.5} ry={2.5} fill={color} />
+          <Line x1={noteX - 4} y1={baseY + 3} x2={noteX - 4} y2={baseY - 5} stroke={color} strokeWidth={1} />
+          <Line x1={noteX - 10} y1={baseY + 3} x2={noteX - 2} y2={baseY - 1} stroke={color} strokeWidth={1} />
+        </G>
+      );
+    case "glissando":
+      return (
+        <SvgText x={noteX + 3} y={baseY + 5} fontSize={8} fill={color} textAnchor="start" fontStyle="italic">
+          gliss.
+        </SvgText>
+      );
+    default:
+      return null;
+  }
+}
+
 // ── 타이/슬러 아크 ────────────────────────────────────────────
 
 function TieArc({ x1, y1, x2, y2, color }: {
@@ -438,6 +503,15 @@ function NoteElement({ note, x, staffY, clef, color, isSelected }: {
       {articulations.map((art, i) => (
         <ArticulationMark key={art} art={art} noteX={x} noteY={noteY} direction={direction} color={highlightColor} idx={i} />
       ))}
+      {note.ornament && (
+        <OrnamentMark
+          ornament={note.ornament}
+          noteX={x}
+          noteY={noteY}
+          direction={direction}
+          color={highlightColor}
+        />
+      )}
     </G>
   );
 }

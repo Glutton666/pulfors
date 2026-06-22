@@ -40,6 +40,7 @@ import type {
   Accidental,
   ArticulationType,
   Dynamic,
+  ClefType,
 } from "@/lib/score-types";
 import { INSTRUMENTS } from "@/lib/score-types";
 import { ScoreCanvas } from "@/components/ScoreCanvas";
@@ -894,6 +895,29 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
     applyDoc(newDoc);
   }
 
+  // ── 꾸밈음 선택 노트에 적용/해제 ─────────────────────────────
+  function handleApplyOrnamentToSelected(orn: import("@/lib/score-types").OrnamentType | null) {
+    if (!selectedElementId) return;
+    const newDoc: ScoreDocument = {
+      ...doc,
+      parts: doc.parts.map((p, pIdx) => {
+        if (pIdx !== selectedPartIdx) return p;
+        return {
+          ...p,
+          measures: p.measures.map((m) => ({
+            ...m,
+            elements: m.elements.map((el) => {
+              if (el.id !== selectedElementId || el.type !== "note") return el;
+              const nextOrnament = el.ornament === orn ? undefined : (orn ?? undefined);
+              return { ...el, ornament: nextOrnament };
+            }),
+          })),
+        };
+      }),
+    };
+    applyDoc(newDoc);
+  }
+
   // ── 악보 메타데이터 저장 ──────────────────────────────────────
   function handleMetaSave() {
     if (!metaDraft) return;
@@ -1551,6 +1575,96 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                       <Text style={styles.drawerApplyBtnText}>{t("scoreMode", "drawerApply")}</Text>
                     </Pressable>
                   </View>
+
+                  {/* 음자리표 변경 */}
+                  <View style={styles.drawerRow}>
+                    <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
+                      {t("scoreMode", "drawerClefLabel")}
+                    </Text>
+                    <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
+                      {currentPart?.clef ?? "treble"}
+                    </Text>
+                    <Pressable
+                      style={[styles.drawerApplyBtn, { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }]}
+                      onPress={() => {
+                        const cycle: ClefType[] = ["treble", "bass", "alto", "tenor", "percussion"];
+                        const cur = currentPart?.clef ?? "treble";
+                        const next = cycle[(cycle.indexOf(cur) + 1) % cycle.length];
+                        applyDoc({
+                          ...doc,
+                          parts: doc.parts.map((p, i) =>
+                            i === selectedPartIdx ? { ...p, clef: next } : p
+                          ),
+                        });
+                      }}
+                      testID="score-drawer-clef-cycle"
+                    >
+                      <Text style={[styles.drawerApplyBtnText, { color: C.text }]}>
+                        {t("scoreMode", "drawerApply")}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {/* 조표 변경 */}
+                  <View style={styles.drawerRow}>
+                    <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
+                      {t("scoreMode", "drawerKeyLabel")}
+                    </Text>
+                    <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
+                      {doc.keySignature.sharps === 0
+                        ? "C"
+                        : doc.keySignature.sharps > 0
+                        ? `${doc.keySignature.sharps}#`
+                        : `${Math.abs(doc.keySignature.sharps)}♭`}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {([-1, 1] as const).map((delta) => (
+                        <Pressable
+                          key={delta}
+                          style={[styles.drawerApplyBtn, { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }]}
+                          onPress={() => {
+                            const next = Math.max(-7, Math.min(7, (doc.keySignature.sharps ?? 0) + delta));
+                            applyDoc({ ...doc, keySignature: { ...doc.keySignature, sharps: next } });
+                          }}
+                          testID={`score-drawer-key-${delta > 0 ? "plus" : "minus"}`}
+                        >
+                          <Text style={[styles.drawerApplyBtnText, { color: C.text }]}>
+                            {delta > 0 ? "+1#" : "-1♭"}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
+
+                  {/* 줄당 마디 수 */}
+                  <View style={styles.drawerRow}>
+                    <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
+                      {t("scoreMode", "drawerMeasuresPerLine")}
+                    </Text>
+                    <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
+                      {doc.measuresPerLine
+                        ? String(doc.measuresPerLine)
+                        : t("scoreMode", "drawerMeasuresPerLineAuto")}
+                    </Text>
+                    <View style={{ flexDirection: "row", gap: 4 }}>
+                      {([-1, 1] as const).map((delta) => (
+                        <Pressable
+                          key={delta}
+                          style={[styles.drawerApplyBtn, { backgroundColor: C.surface, borderWidth: 1, borderColor: C.border }]}
+                          onPress={() => {
+                            const cur = doc.measuresPerLine ?? 0;
+                            const next = Math.max(0, Math.min(8, cur + delta));
+                            applyDoc({ ...doc, measuresPerLine: next === 0 ? undefined : next });
+                          }}
+                          testID={`score-drawer-mpl-${delta > 0 ? "plus" : "minus"}`}
+                        >
+                          <Text style={[styles.drawerApplyBtnText, { color: C.text }]}>
+                            {delta > 0 ? "+1" : "-1"}
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </View>
                 </View>
               )}
             </View>
@@ -1626,7 +1740,10 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           }}
           onDynamicSelect={setSelectedDynamic}
           selectedOrnament={selectedOrnament}
-          onOrnamentSelect={setSelectedOrnament}
+          onOrnamentSelect={(orn) => {
+            setSelectedOrnament((prev) => (prev === orn ? null : orn));
+            if (selectedElementId) handleApplyOrnamentToSelected(orn);
+          }}
           selectedRepeatSign={selectedRepeatSign}
           selectedCrescType={selectedCrescType}
           onRepeatSignSelect={setSelectedRepeatSign}
