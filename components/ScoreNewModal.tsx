@@ -11,6 +11,7 @@ import {
   Pressable,
   Platform,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -19,6 +20,8 @@ import { useScale } from "@/lib/scale";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { createScoreDocument } from "@/lib/score-storage";
 import type { ScoreDocument } from "@/lib/score-types";
+
+const SETTINGS_KEY = "metronome_settings";
 
 export interface ScoreNewModalProps {
   visible: boolean;
@@ -35,9 +38,18 @@ export function ScoreNewModal({ visible, defaultBpm, onClose, onCreate }: ScoreN
   const webTopInset = Platform.OS === "web" ? 67 : 0;
 
   const [title, setTitle] = useState("");
+  const [creator, setCreator] = useState("");
 
   useEffect(() => {
-    if (visible) setTitle("");
+    if (!visible) return;
+    setTitle("");
+    AsyncStorage.getItem(SETTINGS_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (data?.username) setCreator(data.username);
+      })
+      .catch(() => {});
   }, [visible]);
 
   const styles = makeStyles(C, S);
@@ -50,6 +62,9 @@ export function ScoreNewModal({ visible, defaultBpm, onClose, onCreate }: ScoreN
       bpm: defaultBpm,
       keySharps: 0,
     });
+    if (creator.trim()) {
+      doc.metadata.composer = creator.trim();
+    }
     onCreate(doc);
   }
 

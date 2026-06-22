@@ -515,10 +515,55 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   );
 
   // ── 음표 탭 선택 ──────────────────────────────────────────────
+  // refs for sticky-removal in handleElementTap (no dep, always current)
+  const _docRef = useRef(doc);
+  _docRef.current = doc;
+  const _selectedPartIdxRef = useRef(selectedPartIdx);
+  _selectedPartIdxRef.current = selectedPartIdx;
+  const _selectedArticulationRef = useRef(selectedArticulation);
+  _selectedArticulationRef.current = selectedArticulation;
+  const _selectedOrnamentRef = useRef(selectedOrnament);
+  _selectedOrnamentRef.current = selectedOrnament;
+  const _applyDocRef = useRef(applyDoc);
+  _applyDocRef.current = applyDoc;
+
   const handleElementTap = useCallback(
     (elementId: string, measureIdx: number) => {
       setSelectedElementId((prev) => (prev === elementId ? null : elementId));
       setSelectedMeasureIdx(measureIdx);
+      // 활성 sticky 기호가 있으면 탭한 노트에 즉시 적용/해제 (sticky removal)
+      const art = _selectedArticulationRef.current;
+      const orn = _selectedOrnamentRef.current;
+      if (!art && !orn) return;
+      const curDoc = _docRef.current;
+      const curPartIdx = _selectedPartIdxRef.current;
+      const newDoc: ScoreDocument = {
+        ...curDoc,
+        parts: curDoc.parts.map((p, pIdx) => {
+          if (pIdx !== curPartIdx) return p;
+          return {
+            ...p,
+            measures: p.measures.map((m) => ({
+              ...m,
+              elements: m.elements.map((el) => {
+                if (el.id !== elementId || el.type !== "note") return el;
+                let updated: typeof el = { ...el };
+                if (art) {
+                  const existing = updated.articulations ?? [];
+                  const hasArt = existing.includes(art);
+                  const next = hasArt ? existing.filter((a) => a !== art) : [...existing, art];
+                  updated = { ...updated, articulations: next.length ? next : undefined };
+                }
+                if (orn) {
+                  updated = { ...updated, ornament: updated.ornament === orn ? undefined : orn };
+                }
+                return updated;
+              }),
+            })),
+          };
+        }),
+      };
+      _applyDocRef.current(newDoc);
     },
     [],
   );

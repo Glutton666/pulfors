@@ -538,13 +538,22 @@ function RestElement({ rest, x, staffY, color }: {
 
 // ── 마디선 ────────────────────────────────────────────────────
 
-function Barline({ x, y, height, color, isDouble }: {
+function Barline({ x, y, height, color, isDouble, isFinal }: {
   x: number;
   y: number;
   height: number;
   color: string;
   isDouble?: boolean;
+  isFinal?: boolean;
 }) {
+  if (isFinal) {
+    return (
+      <G>
+        <Line x1={x - 5} y1={y} x2={x - 5} y2={y + height} stroke={color} strokeWidth={1} />
+        <Line x1={x} y1={y} x2={x} y2={y + height} stroke={color} strokeWidth={4} />
+      </G>
+    );
+  }
   if (isDouble) {
     return (
       <G>
@@ -593,6 +602,14 @@ interface MeasureRenderProps {
   // 크레셴도/데크레셴도 span 상태 (PartRender에서 계산)
   crescState?: "start" | "middle" | "end" | "full";
   decrescState?: "start" | "middle" | "end" | "full";
+  // 마디별 유효 음자리표/조표 (PartRender에서 계산, 없으면 part.clef 사용)
+  effectiveClef?: ClefType;
+  // 이 마디에서 음자리표가 바뀌면 true (mid-staff 표시)
+  clefChanged?: boolean;
+  // 최종 마디 → 끝 마디선
+  isFinalMeasure?: boolean;
+  // 다음 마디에서 박자표/조표/음자리표가 바뀌면 true → 이중 마디선
+  isChangeBarline?: boolean;
 }
 
 function MeasureRender({
@@ -615,8 +632,12 @@ function MeasureRender({
   showPlayhead = true,
   crescState,
   decrescState,
+  effectiveClef,
+  clefChanged,
+  isFinalMeasure,
+  isChangeBarline,
 }: MeasureRenderProps) {
-  const clef = part.clef;
+  const clef = effectiveClef ?? part.clef;
 
   // 헤더 폭 계산
   let headerX = x + 4;
@@ -910,8 +931,15 @@ function MeasureRender({
       {/* 반복 끝 */}
       {measure.repeatEnd && <RepeatDots x={x + width - 6} y={staffY} isStart={false} color={color} />}
 
-      {/* 마디선 */}
-      <Barline x={x + width} y={staffY} height={STAFF_HEIGHT} color={color} />
+      {/* 마디선 — 최종 마디: 끝 마디선, 변경점: 이중 마디선, 그 외: 단일 마디선 */}
+      <Barline
+        x={x + width}
+        y={staffY}
+        height={STAFF_HEIGHT}
+        color={color}
+        isFinal={isFinalMeasure}
+        isDouble={!isFinalMeasure && isChangeBarline}
+      />
 
       {/* Playhead 세로선 */}
       {isPlayheadMeasure && showPlayhead && (
@@ -959,6 +987,8 @@ function PartRender({
   // 마디별 유효 박자표/BPM + cresc span 사전 계산
   let effNum = doc.timeSignature.numerator;
   let effDen = doc.timeSignature.denominator;
+  let effClef: ClefType = part.clef;
+  let effSharps = doc.keySignature.sharps;
   let crescActive = false;
   let decrescActive = false;
 
@@ -966,17 +996,20 @@ function PartRender({
   const allMeasureIndices = rowLayout.flatMap((r) => r.measureIndices);
   const measureMeta: {
     timeNum: number; timeDen: number;
+    effClef: ClefType; effSharps: number;
     crescState?: "start" | "middle" | "end" | "full";
     decrescState?: "start" | "middle" | "end" | "full";
   }[] = allMeasureIndices.map((mIdx) => {
     const m = measures[mIdx];
-    if (!m) return { timeNum: effNum, timeDen: effDen };
+    if (!m) return { timeNum: effNum, timeDen: effDen, effClef, effSharps };
 
-    // 마디별 박자표 갱신
+    // 마디별 박자표/음자리표/조표 갱신
     if (m.timeSignature) {
       effNum = m.timeSignature.numerator;
       effDen = m.timeSignature.denominator;
     }
+    if (m.clef) effClef = m.clef;
+    if (m.keySignature) effSharps = m.keySignature.sharps;
 
     // cresc span 계산
     let cState: "start" | "middle" | "end" | "full" | undefined;
@@ -991,16 +1024,20 @@ function PartRender({
     else if (decrescActive && m.decrescEnd) { dState = "end"; decrescActive = false; }
     else if (decrescActive)             { dState = "middle"; }
 
-    return { timeNum: effNum, timeDen: effDen, crescState: cState, decrescState: dState };
+    return { timeNum: effNum, timeDen: effDen, effClef, effSharps, crescState: cState, decrescState: dState };
   });
   // mIdx → 위 배열 인덱스 매핑
   const mIdxToMetaIdx: Record<number, number> = {};
   allMeasureIndices.forEach((mIdx, i) => { mIdxToMetaIdx[mIdx] = i; });
 
-  // 박자표 표시 변경 감지 (이전 마디와 다를 때만 표시)
+  // 박자표/음자리표/조표 표시 변경 감지 (이전 마디와 다를 때만 표시)
   const timeSigChangedAt: Set<number> = new Set();
+  const clefChangedAt: Set<number> = new Set();
+  const keySigChangedAt: Set<number> = new Set();
   let prevNum = doc.timeSignature.numerator;
   let prevDen = doc.timeSignature.denominator;
+  let prevClef: ClefType = part.clef;
+  let prevSharps = doc.keySignature.sharps;
   allMeasureIndices.forEach((mIdx) => {
     const meta = measureMeta[mIdxToMetaIdx[mIdx]];
     if (!meta) return;
@@ -1008,6 +1045,14 @@ function PartRender({
       timeSigChangedAt.add(mIdx);
       prevNum = meta.timeNum;
       prevDen = meta.timeDen;
+    }
+    if (meta.effClef !== prevClef) {
+      clefChangedAt.add(mIdx);
+      prevClef = meta.effClef;
+    }
+    if (meta.effSharps !== prevSharps) {
+      keySigChangedAt.add(mIdx);
+      prevSharps = meta.effSharps;
     }
   });
 
@@ -1018,14 +1063,29 @@ function PartRender({
           const measure = measures[mIdx];
           if (!measure) return null;
           const metaIdx = mIdxToMetaIdx[mIdx] ?? 0;
-          const meta = measureMeta[metaIdx] ?? { timeNum: doc.timeSignature.numerator, timeDen: doc.timeSignature.denominator };
+          const meta = measureMeta[metaIdx] ?? {
+            timeNum: doc.timeSignature.numerator,
+            timeDen: doc.timeSignature.denominator,
+            effClef: part.clef,
+            effSharps: doc.keySignature.sharps,
+          };
           const isFirst = mIdx === 0;
-          const showClef = posInRow === 0;
+          // 행의 첫 마디이거나 이 마디에서 음자리표가 바뀐 경우 음자리표 표시
+          const showClef = posInRow === 0 || clefChangedAt.has(mIdx);
           // 박자표 표시: 첫 마디이거나 박자표가 변경된 마디
           const showTimeSig = posInRow === 0 || timeSigChangedAt.has(mIdx);
           const x = row.measureWidths.slice(0, posInRow).reduce((a, b) => a + b, 0);
           const staffY = row.y + STAFF_PADDING_TOP;
           const isPlayheadMeasure = playheadMeasureIdx === mIdx;
+          // 최종 마디 판정 (전체 measures 배열 기준)
+          const isFinalMeasure = mIdx === measures.length - 1;
+          // 다음 마디에서 박자표/조표/음자리표가 바뀌면 이중 마디선
+          const nextMIdx = allMeasureIndices[allMeasureIndices.indexOf(mIdx) + 1];
+          const isChangeBarline = nextMIdx !== undefined && (
+            timeSigChangedAt.has(nextMIdx) ||
+            clefChangedAt.has(nextMIdx) ||
+            keySigChangedAt.has(nextMIdx)
+          );
 
           return (
             <MeasureRender
@@ -1038,7 +1098,7 @@ function PartRender({
               isFirst={isFirst}
               showClef={showClef}
               showTimeSig={showTimeSig}
-              sharps={doc.keySignature.sharps}
+              sharps={meta.effSharps ?? doc.keySignature.sharps}
               color={color}
               timeNumerator={meta.timeNum}
               timeDenominator={meta.timeDen}
@@ -1049,6 +1109,10 @@ function PartRender({
               showPlayhead={showPlayhead}
               crescState={meta.crescState}
               decrescState={meta.decrescState}
+              effectiveClef={meta.effClef}
+              clefChanged={clefChangedAt.has(mIdx)}
+              isFinalMeasure={isFinalMeasure}
+              isChangeBarline={isChangeBarline}
             />
           );
         })
