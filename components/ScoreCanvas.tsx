@@ -258,59 +258,13 @@ export function ScoreCanvas({
   }, [cursorMeasureIdx, cursorInsertIdx, rows, doc, selectedPartIdx, clef, measureContentX]);
 
   // 터치 좌표 → 마디 인덱스 + 음높이 + 삽입 위치(insertIdx)
+  // 자유 배치 입력: 손가락 위치(X,Y) 그대로 마디·음높이·삽입위치 결정
   const touchToGhost = useCallback(
     (lx: number, ly: number): GhostState | null => {
       // 덧줄 영역까지 터치 인식하도록 행 경계를 확장 (위아래로 4줄 추가)
       const LEDGER_EXTRA = LINE_SPACING * 4;
-      const activeCursorMeasure = cursorMeasureIdxRef.current;
-      const activeCursorInsert = cursorInsertIdxRef.current;
 
-      // ── 스텝 입력 모드: 커서가 활성화된 경우 커서 마디로 전역 스냅 ──
-      // 음표/쉼표 입력 시 어느 곳을 탭해도 커서 마디 위치에 삽입됨.
-      // 음높이(pitch)는 탭한 Y 좌표를 커서 마디의 staffY 기준으로 계산.
-      if (activeCursorMeasure != null && activeCursorInsert != null) {
-        for (const row of rowsRef.current) {
-          let accX = 0;
-          for (let i = 0; i < row.measureIndices.length; i++) {
-            const mIdx = row.measureIndices[i];
-            const mWidth = row.measureWidths[i] ?? 0;
-            if (mIdx === activeCursorMeasure) {
-              const staffY = row.y + SCORE_STAFF_PADDING_TOP;
-              // 탭한 Y를 커서 마디의 staffY 기준으로 pitch 계산
-              const staffRelY = ly - staffY;
-              const pitch = yToPitch(staffRelY, clefRef.current);
-              const acc = accidentalRef.current;
-              const finalPitch: Pitch =
-                acc != null && acc !== "natural"
-                  ? { ...pitch, accidental: acc }
-                  : pitch;
-              const noteY = staffY + pitchToY(finalPitch, clefRef.current);
-
-              const contentX = measureContentX(accX, i, mIdx);
-              const contentWidth = Math.max(mWidth - (contentX - accX), 1);
-              const measure = docRef.current.parts[selectedPartIdxRef.current]?.measures[mIdx];
-              const positions = measure
-                ? layoutMeasure(measure, 0, clefRef.current, contentWidth)
-                : [];
-
-              let ghostX: number;
-              if (positions[activeCursorInsert]) {
-                ghostX = contentX + positions[activeCursorInsert].x;
-              } else if (positions.length > 0) {
-                const last = positions[positions.length - 1];
-                ghostX = contentX + last.x + (last.width ?? 24) + 4;
-              } else {
-                ghostX = contentX + 4;
-              }
-
-              return { x: ghostX, y: ly, staffY, noteY, pitch: finalPitch, measureIdx: mIdx, insertIdx: activeCursorInsert };
-            }
-            accX += mWidth;
-          }
-        }
-      }
-
-      // ── 커서 없음(select/erase 모드 등): 탭 위치 그대로 사용 ──
+      // ── 자유 배치: 탭 위치 그대로 사용 ──
       for (const row of rowsRef.current) {
         const rowBottom = row.y + SCORE_PART_HEIGHT;
         if (ly < row.y - LEDGER_EXTRA || ly > rowBottom + LEDGER_EXTRA) continue;

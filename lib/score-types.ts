@@ -15,7 +15,8 @@ export type NoteDuration =
   | "half_dot"
   | "quarter_dot"
   | "eighth_dot"
-  | "sixteenth_dot";
+  | "sixteenth_dot"
+  | "thirty_second_dot";
 
 export type RestDuration = NoteDuration;
 
@@ -30,7 +31,19 @@ export type ArticulationType =
   | "marcato"
   | "fermata"
   | "staccatissimo"
-  | "portato";
+  | "portato"
+  | "snap_pizzicato"
+  | "left_hand_pizzicato";
+
+export type OrnamentType =
+  | "trill"
+  | "mordent"
+  | "turn"
+  | "tremolo"
+  | "grace_note"
+  | "glissando"
+  | "arpeggio_up"
+  | "arpeggio_down";
 
 export type NoteHeadType = "normal" | "cross" | "diamond" | "triangle" | "slash";
 
@@ -115,6 +128,7 @@ export interface ScoreNote {
   pitch: Pitch;
   duration: NoteDuration;
   dotted?: boolean;
+  doubleDotted?: boolean;
   tieStart?: boolean;
   tieEnd?: boolean;
   slurStart?: boolean;
@@ -122,6 +136,7 @@ export interface ScoreNote {
   articulations?: ArticulationType[];
   dynamic?: Dynamic;
   noteHead?: NoteHeadType;
+  ornament?: OrnamentType;
   lyric?: string; // 성악 가사
   // 현악기 특수
   bowUp?: boolean;    // 활 방향 위

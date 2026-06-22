@@ -1091,6 +1091,27 @@ export const translations = {
     measureAddRehearsal:    { ko: "리허설 마크", en: "Rehearsal Mark" },
     rehearsalMarkLabel:     { ko: "리허설 마크 (A, B, 1 …)", en: "Rehearsal Mark (A, B, 1 …)" },
     hintInputNote:          { ko: "음표를 선택 후 악보를 탭하여 입력하세요. 길게 누르면 삭제됩니다", en: "Select a note then tap the score to insert. Long-press to delete" },
+    // 자유 배치 입력
+    nextMeasure:            { ko: "다음 마디 ▶", en: "Next Measure ▶" },
+    durationThirtySecond:   { ko: "32분음표", en: "32nd" },
+    durationThirtySecondDot: { ko: "점32분음표", en: "32nd." },
+    articulStaccatissimo:   { ko: "스타카티시모", en: "Staccatissimo" },
+    // 꾸밈음
+    paletteOrnaments:       { ko: "꾸밈음", en: "Ornaments" },
+    ornTrill:               { ko: "트릴", en: "Trill" },
+    ornMordent:             { ko: "모르덴트", en: "Mordent" },
+    ornTurn:                { ko: "턴", en: "Turn" },
+    ornTremolo:             { ko: "트레몰로", en: "Tremolo" },
+    ornGraceNote:           { ko: "꾸밈음표", en: "Grace Note" },
+    ornGlissando:           { ko: "글리산도", en: "Glissando" },
+    // 마디 설정 드로어
+    drawerMeasureSettings:  { ko: "마디 설정", en: "Measure Settings" },
+    drawerBpmLabel:         { ko: "BPM 변경", en: "Change BPM" },
+    drawerTimeSigLabel:     { ko: "박자표 변경", en: "Change Time Sig" },
+    drawerApply:            { ko: "적용", en: "Apply" },
+    drawerClear:            { ko: "초기화", en: "Reset" },
+    drawerExpand:           { ko: "마디 설정 열기", en: "Open Measure Settings" },
+    drawerCollapse:         { ko: "마디 설정 닫기", en: "Close Measure Settings" },
   },
 } as const satisfies TranslationsShape;
 

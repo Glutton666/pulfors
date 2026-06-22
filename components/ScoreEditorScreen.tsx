@@ -201,11 +201,11 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   const [selectedMeasureIdx, setSelectedMeasureIdx] = useState<number | null>(null);
   const [selectedElementId, setSelectedElementId] = useState<string | null>(null);
 
-  // ── 스텝 입력 커서 ────────────────────────────────────────────
-  // 음표/쉼표 입력 후 다음 삽입 위치를 가리키는 커서
-  // 에디터 열릴 때 첫 번째 마디로 초기화
-  const [cursorMeasureIdx, setCursorMeasureIdx] = useState<number | null>(0);
-  const [cursorInsertIdx, setCursorInsertIdx] = useState<number>(0);
+  // ── 꾸밈음 선택 ──────────────────────────────────────────────
+  const [selectedOrnament, setSelectedOrnament] = useState<import("@/lib/score-types").OrnamentType | null>(null);
+
+  // ── 마디 설정 드로어 ──────────────────────────────────────────
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   // ── 재생 연동 ─────────────────────────────────────────────────
   const playback = useScorePlayback(doc);
@@ -470,16 +470,11 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       applyDoc(newDoc);
       setSelectedElementId(newElement.id);
 
-      // 스텝 입력 커서: 마디가 꽉 차면 다음 마디로 이동
+      // 마디가 꽉 차면 다음 마디로 선택 이동
       if (isMeasureFull) {
-        const nextMeasureIdx = measureIdx + 1;
-        setSelectedMeasureIdx(nextMeasureIdx);
-        setCursorMeasureIdx(nextMeasureIdx);
-        setCursorInsertIdx(0);
+        setSelectedMeasureIdx(measureIdx + 1);
       } else {
         setSelectedMeasureIdx(measureIdx);
-        setCursorMeasureIdx(measureIdx);
-        setCursorInsertIdx(nextIdx);
       }
     },
     [doc, selectedPartIdx, accidental, selectedArticulation, selectedDynamic],
@@ -523,14 +518,9 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       setSelectedElementId(newElement.id);
 
       if (isMeasureFull) {
-        const nextMeasureIdx = measureIdx + 1;
-        setSelectedMeasureIdx(nextMeasureIdx);
-        setCursorMeasureIdx(nextMeasureIdx);
-        setCursorInsertIdx(0);
+        setSelectedMeasureIdx(measureIdx + 1);
       } else {
         setSelectedMeasureIdx(measureIdx);
-        setCursorMeasureIdx(measureIdx);
-        setCursorInsertIdx(nextIdx);
       }
     },
     [doc, selectedPartIdx, selectedDynamic],
@@ -1378,8 +1368,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
               onMeasureLongPress={handleMeasureLongPress}
               onEraseElement={handleEraseElement}
               onNoteMoved={handleNoteMoved}
-              cursorMeasureIdx={cursorMeasureIdx}
-              cursorInsertIdx={cursorInsertIdx}
+              cursorMeasureIdx={null}
               isPlaying={playback.isPlaying}
               notePreviewEnabled={notePreviewEnabled}
               instrumentId={doc.parts[selectedPartIdx]?.instrumentId}
@@ -1432,6 +1421,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
 
         {/* ── 마디 관리 탭 ─────────────────────────────────────── */}
         {currentPart && (
+          <>
           <View style={[styles.measureTabsRow, { marginTop: 16 }]}>
             {currentPart.measures.map((m, mIdx) => (
               <Pressable
@@ -1448,10 +1438,6 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                 onPress={() => {
                   setSelectedMeasureIdx(mIdx);
                   setSelectedElementId(null);
-                  // 커서를 탭한 마디의 끝으로 이동
-                  const measureElements = currentPart.measures[mIdx]?.elements ?? [];
-                  setCursorMeasureIdx(mIdx);
-                  setCursorInsertIdx(measureElements.length);
                 }}
                 onLongPress={() => {
                   confirmDestructive(t("scoreMode", "deleteMeasure"), {
@@ -1476,7 +1462,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                       <Text
                         style={[
                           styles.measureTabNum,
-                          { color: cursorMeasureIdx === mIdx ? C.accent : selectedMeasureIdx === mIdx ? C.accent : C.textSecondary },
+                          { color: selectedMeasureIdx === mIdx ? C.accent : C.textSecondary },
                         ]}
                       >
                         {mIdx + 1}
@@ -1503,7 +1489,98 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
                 {t("scoreMode", "addMeasure")}
               </Text>
             </Pressable>
+
+            {/* 다음 마디 ▶ 버튼 */}
+            <Pressable
+              style={({ pressed }) => [
+                styles.nextMeasureBtn,
+                { backgroundColor: C.accent, opacity: pressed ? 0.75 : 1 },
+              ]}
+              onPress={() => {
+                const total = currentPart?.measures.length ?? 0;
+                const current = selectedMeasureIdx ?? -1;
+                if (current < total - 1) {
+                  setSelectedMeasureIdx(current + 1);
+                  setSelectedElementId(null);
+                }
+              }}
+              testID="score-editor-next-measure"
+            >
+              <Text style={styles.nextMeasureBtnText}>
+                {t("scoreMode", "nextMeasure")}
+              </Text>
+            </Pressable>
           </View>
+
+          {/* ── 마디 설정 드로어 ──────────────────────────── */}
+          {selectedMeasureIdx !== null && (
+            <View style={[styles.drawerContainer, { borderColor: C.border, backgroundColor: C.surface }]}>
+              <Pressable
+                style={[styles.drawerHeader, { borderBottomColor: drawerOpen ? C.border : "transparent" }]}
+                onPress={() => setDrawerOpen((v) => !v)}
+                testID="score-editor-drawer-toggle"
+              >
+                <Text style={[styles.drawerHeaderText, { color: C.text }]}>
+                  {t("scoreMode", "drawerMeasureSettings")} — {t("scoreMode", "addMeasure").replace("추가", "").replace("Add", "")} {selectedMeasureIdx + 1}
+                </Text>
+                <Ionicons
+                  name={drawerOpen ? "chevron-up" : "chevron-down"}
+                  size={14}
+                  color={C.textSecondary}
+                />
+              </Pressable>
+
+              {drawerOpen && (
+                <View style={styles.drawerContent}>
+                  {/* BPM 변경 */}
+                  <View style={styles.drawerRow}>
+                    <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
+                      {t("scoreMode", "drawerBpmLabel")}
+                    </Text>
+                    <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
+                      {currentPart?.measures[selectedMeasureIdx]?.bpm
+                        ? String(currentPart.measures[selectedMeasureIdx].bpm)
+                        : `${doc.bpm} (${t("scoreMode", "drawerClear")})`}
+                    </Text>
+                    <Pressable
+                      style={[styles.drawerApplyBtn, { backgroundColor: C.accent }]}
+                      onPress={() => {
+                        setDrawerOpen(false);
+                        handleMeasureBpmChange(selectedMeasureIdx);
+                      }}
+                      testID="score-drawer-bpm-apply"
+                    >
+                      <Text style={styles.drawerApplyBtnText}>{t("scoreMode", "drawerApply")}</Text>
+                    </Pressable>
+                  </View>
+
+                  {/* 박자표 변경 */}
+                  <View style={styles.drawerRow}>
+                    <Text style={[styles.drawerFieldLabel, { color: C.textSecondary }]}>
+                      {t("scoreMode", "drawerTimeSigLabel")}
+                    </Text>
+                    <Text style={[styles.drawerFieldLabel, { color: C.text, minWidth: 0 }]}>
+                      {(() => {
+                        const sig = currentPart?.measures[selectedMeasureIdx]?.timeSignature ?? doc.timeSignature;
+                        return `${sig.numerator}/${sig.denominator}`;
+                      })()}
+                    </Text>
+                    <Pressable
+                      style={[styles.drawerApplyBtn, { backgroundColor: C.accent }]}
+                      onPress={() => {
+                        setDrawerOpen(false);
+                        handleMeasureTimeSigChange(selectedMeasureIdx);
+                      }}
+                      testID="score-drawer-timesig-apply"
+                    >
+                      <Text style={styles.drawerApplyBtnText}>{t("scoreMode", "drawerApply")}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            </View>
+          )}
+          </>
         )}
       </ScrollView>
 
@@ -1573,6 +1650,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
             if (selectedElementId) handleApplyArticulationToSelected(art);
           }}
           onDynamicSelect={setSelectedDynamic}
+          selectedOrnament={selectedOrnament}
+          onOrnamentSelect={setSelectedOrnament}
           selectedRepeatSign={selectedRepeatSign}
           selectedCrescType={selectedCrescType}
           onRepeatSignSelect={setSelectedRepeatSign}

@@ -419,11 +419,11 @@ function NoteElement({ note, x, staffY, clef, color, isSelected }: {
   const flagCount =
     dur === "eighth" || dur === "eighth_dot" ? 1 :
     dur === "sixteenth" || dur === "sixteenth_dot" ? 2 :
-    dur === "thirty_second" ? 3 : 0;
+    dur === "thirty_second" || dur === "thirty_second_dot" ? 3 : 0;
 
   const dotted =
     dur === "whole_dot" || dur === "half_dot" || dur === "quarter_dot" ||
-    dur === "eighth_dot" || dur === "sixteenth_dot";
+    dur === "eighth_dot" || dur === "sixteenth_dot" || dur === "thirty_second_dot";
 
   const highlightColor = isSelected ? "#4A9EFF" : color;
   const articulations = note.articulations ?? [];
@@ -452,7 +452,7 @@ function RestElement({ rest, x, staffY, color }: {
 }) {
   const dotted =
     rest.duration === "whole_dot" || rest.duration === "half_dot" || rest.duration === "quarter_dot" ||
-    rest.duration === "eighth_dot" || rest.duration === "sixteenth_dot";
+    rest.duration === "eighth_dot" || rest.duration === "sixteenth_dot" || rest.duration === "thirty_second_dot";
 
   return (
     <G>

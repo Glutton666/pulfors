@@ -14,27 +14,30 @@ import type {
   ArticulationType,
   Dynamic,
   InstrumentCategory,
+  OrnamentType,
 } from "@/lib/score-types";
 import type { EditorTool } from "@/components/ScoreCanvas";
 
 // ── 음표 길이 ─────────────────────────────────────────────────
 
 const DURATIONS: Array<{ value: NoteDuration; symbol: string; labelKey: string }> = [
-  { value: "whole",     symbol: "𝅝",  labelKey: "durationWhole" },
-  { value: "half",      symbol: "𝅗𝅥", labelKey: "durationHalf" },
-  { value: "quarter",   symbol: "♩",  labelKey: "durationQuarter" },
-  { value: "eighth",    symbol: "♪",  labelKey: "durationEighth" },
-  { value: "sixteenth", symbol: "𝅘𝅥𝅯", labelKey: "durationSixteenth" },
+  { value: "whole",          symbol: "𝅝",  labelKey: "durationWhole" },
+  { value: "half",           symbol: "𝅗𝅥", labelKey: "durationHalf" },
+  { value: "quarter",        symbol: "♩",  labelKey: "durationQuarter" },
+  { value: "eighth",         symbol: "♪",  labelKey: "durationEighth" },
+  { value: "sixteenth",      symbol: "𝅘𝅥𝅯", labelKey: "durationSixteenth" },
+  { value: "thirty_second",  symbol: "𝅘𝅥𝅰", labelKey: "durationThirtySecond" },
 ];
 
 // ── 아티큘레이션 ──────────────────────────────────────────────
 
 const ARTICULATIONS: Array<{ id: ArticulationType; symbol: string; labelKey: string }> = [
-  { id: "staccato", symbol: "·",  labelKey: "articulStaccato" },
-  { id: "tenuto",   symbol: "—",  labelKey: "articulTenuto" },
-  { id: "accent",   symbol: ">",  labelKey: "articulAccent" },
-  { id: "fermata",  symbol: "𝄐",  labelKey: "articulFermata" },
-  { id: "marcato",  symbol: "^",  labelKey: "articulMarcato" },
+  { id: "staccato",      symbol: "·",  labelKey: "articulStaccato" },
+  { id: "tenuto",        symbol: "—",  labelKey: "articulTenuto" },
+  { id: "accent",        symbol: ">",  labelKey: "articulAccent" },
+  { id: "fermata",       symbol: "𝄐",  labelKey: "articulFermata" },
+  { id: "marcato",       symbol: "^",  labelKey: "articulMarcato" },
+  { id: "staccatissimo", symbol: "▼",  labelKey: "articulStaccatissimo" },
 ];
 
 // ── 임시표 ────────────────────────────────────────────────────
@@ -83,14 +86,27 @@ const REPEAT_SIGNS: RepeatSignItem[] = [
 // ── 강약 ──────────────────────────────────────────────────────
 
 const DYNAMICS: Array<{ id: Dynamic; symbol: string }> = [
+  { id: "ppp",  symbol: "ppp" },
   { id: "pp",   symbol: "pp" },
   { id: "p",    symbol: "p" },
   { id: "mp",   symbol: "mp" },
   { id: "mf",   symbol: "mf" },
   { id: "f",    symbol: "f" },
   { id: "ff",   symbol: "ff" },
+  { id: "fff",  symbol: "fff" },
   { id: "sfz",  symbol: "sfz" },
   { id: "fp",   symbol: "fp" },
+];
+
+// ── 꾸밈음 ────────────────────────────────────────────────────
+
+const ORNAMENTS: Array<{ id: OrnamentType; symbol: string; labelKey: string }> = [
+  { id: "trill",        symbol: "tr~",  labelKey: "ornTrill" },
+  { id: "mordent",      symbol: "𝒎",   labelKey: "ornMordent" },
+  { id: "turn",         symbol: "𝒔",   labelKey: "ornTurn" },
+  { id: "tremolo",      symbol: "///",  labelKey: "ornTremolo" },
+  { id: "grace_note",   symbol: "𝅘♪",  labelKey: "ornGraceNote" },
+  { id: "glissando",    symbol: "gliss.", labelKey: "ornGlissando" },
 ];
 
 export type CrescType = "cresc" | "decresc" | null;
@@ -207,6 +223,7 @@ export interface ScorePaletteProps {
   accidental: Accidental | null;
   selectedArticulation: ArticulationType | null;
   selectedDynamic: Dynamic | null;
+  selectedOrnament?: OrnamentType | null;
   selectedRepeatSign?: RepeatSignId | null;
   selectedCrescType?: CrescType;
   instrumentCategory?: InstrumentCategory;
@@ -217,6 +234,7 @@ export interface ScorePaletteProps {
   onAccidentalChange: (acc: Accidental | null) => void;
   onArticulationSelect: (id: ArticulationType | null) => void;
   onDynamicSelect: (id: Dynamic | null) => void;
+  onOrnamentSelect?: (id: OrnamentType | null) => void;
   onRepeatSignSelect?: (id: RepeatSignId | null) => void;
   onCrescTypeSelect?: (type: CrescType) => void;
   onTempoSelect?: (text: string, bpm: number) => void;
@@ -236,6 +254,7 @@ export function ScorePalette({
   accidental,
   selectedArticulation,
   selectedDynamic,
+  selectedOrnament,
   selectedRepeatSign,
   selectedCrescType,
   instrumentCategory,
@@ -246,6 +265,7 @@ export function ScorePalette({
   onAccidentalChange,
   onArticulationSelect,
   onDynamicSelect,
+  onOrnamentSelect,
   onRepeatSignSelect,
   onCrescTypeSelect,
   onTempoSelect,
@@ -504,6 +524,35 @@ export function ScorePalette({
               {t("scoreMode", "tieLabel" as any)}
             </Text>
           </Pressable>
+
+          <View style={[styles.divider, { backgroundColor: C.border }]} />
+
+          {/* 꾸밈음 */}
+          {ORNAMENTS.map((orn) => {
+            const isActive = selectedOrnament === orn.id;
+            return (
+              <Pressable
+                key={orn.id}
+                style={[
+                  styles.signBtn,
+                  {
+                    backgroundColor: isActive ? C.accent + "33" : "transparent",
+                    borderColor: isActive ? C.accent : C.border,
+                    minWidth: 44,
+                  },
+                ]}
+                onPress={() => onOrnamentSelect?.(isActive ? null : orn.id)}
+                testID={`score-palette-orn-${orn.id}`}
+              >
+                <Text style={[styles.artSymbol, { color: isActive ? C.accent : C.text, fontSize: 12 }]}>
+                  {orn.symbol}
+                </Text>
+                <Text style={[styles.durLabel, { color: isActive ? C.accent : C.textSecondary }]}>
+                  {t("scoreMode", orn.labelKey as any)}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
       )}
 

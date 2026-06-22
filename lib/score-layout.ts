@@ -35,7 +35,8 @@ export const NOTE_WIDTH: Record<NoteDuration, number> = {
   quarter:        Math.round(LINE_SPACING * 2.4), // 24
   eighth:         Math.round(LINE_SPACING * 1.8), // 18
   sixteenth:      Math.round(LINE_SPACING * 1.4), // 14
-  thirty_second:  Math.round(LINE_SPACING * 1.2), // 12
+  thirty_second:      Math.round(LINE_SPACING * 1.2), // 12
+  thirty_second_dot:  Math.round(LINE_SPACING * 1.5), // 15
   whole_dot:      Math.round(LINE_SPACING * 5.6), // 56
   half_dot:       Math.round(LINE_SPACING * 3.8), // 38
   quarter_dot:    Math.round(LINE_SPACING * 2.8), // 28
@@ -318,6 +319,7 @@ export function calcBeamGroups(
       dur === "eighth" ||
       dur === "sixteenth" ||
       dur === "thirty_second" ||
+      dur === "thirty_second_dot" ||
       dur === "eighth_dot" ||
       dur === "sixteenth_dot";
 
