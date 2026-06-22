@@ -524,6 +524,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   _selectedArticulationRef.current = selectedArticulation;
   const _selectedOrnamentRef = useRef(selectedOrnament);
   _selectedOrnamentRef.current = selectedOrnament;
+  const _selectedDynamicRef = useRef(selectedDynamic);
+  _selectedDynamicRef.current = selectedDynamic;
   const _applyDocRef = useRef(applyDoc);
   _applyDocRef.current = applyDoc;
 
@@ -534,7 +536,8 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       // 활성 sticky 기호가 있으면 탭한 노트에 즉시 적용/해제 (sticky removal)
       const art = _selectedArticulationRef.current;
       const orn = _selectedOrnamentRef.current;
-      if (!art && !orn) return;
+      const dyn = _selectedDynamicRef.current;
+      if (!art && !orn && !dyn) return;
       const curDoc = _docRef.current;
       const curPartIdx = _selectedPartIdxRef.current;
       const newDoc: ScoreDocument = {
@@ -543,23 +546,30 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           if (pIdx !== curPartIdx) return p;
           return {
             ...p,
-            measures: p.measures.map((m) => ({
-              ...m,
-              elements: m.elements.map((el) => {
-                if (el.id !== elementId || el.type !== "note") return el;
-                let updated: typeof el = { ...el };
-                if (art) {
-                  const existing = updated.articulations ?? [];
-                  const hasArt = existing.includes(art);
-                  const next = hasArt ? existing.filter((a) => a !== art) : [...existing, art];
-                  updated = { ...updated, articulations: next.length ? next : undefined };
-                }
-                if (orn) {
-                  updated = { ...updated, ornament: updated.ornament === orn ? undefined : orn };
-                }
-                return updated;
-              }),
-            })),
+            measures: p.measures.map((m, mIdx) => {
+              // dynamic은 노트가 아닌 마디에 적용 — 해당 마디에만 처리
+              const dynPatch = dyn && mIdx === measureIdx
+                ? { dynamic: m.dynamic === dyn ? undefined : dyn }
+                : {};
+              return {
+                ...m,
+                ...dynPatch,
+                elements: (art || orn) ? m.elements.map((el) => {
+                  if (el.id !== elementId || el.type !== "note") return el;
+                  let updated: typeof el = { ...el };
+                  if (art) {
+                    const existing = updated.articulations ?? [];
+                    const hasArt = existing.includes(art);
+                    const next = hasArt ? existing.filter((a) => a !== art) : [...existing, art];
+                    updated = { ...updated, articulations: next.length ? next : undefined };
+                  }
+                  if (orn) {
+                    updated = { ...updated, ornament: updated.ornament === orn ? undefined : orn };
+                  }
+                  return updated;
+                }) : m.elements,
+              };
+            }),
           };
         }),
       };

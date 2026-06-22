@@ -265,18 +265,35 @@ export function layoutMeasure(
 
   if (hasPlacedX) {
     // ── 자유 배치 모드: placedX 기준 배치 + 50% 겹침 제한 ──
+    // placedX가 없는 기존 요소는 순차 레이아웃 위치를 fallback으로 사용
+    // (자유 배치 이전에 추가된 음표들이 왼쪽으로 몰리는 regression 방지)
+    const widthsSeq = measure.elements.map((el) => NOTE_WIDTH[el.duration] ?? 24);
+    const totalNoteWidthSeq = widthsSeq.reduce((a, b) => a + b, 0);
+    const leftPadSeq = 8;
+    const extraPerNoteSeq = Math.max(
+      0,
+      (totalWidth - totalNoteWidthSeq - leftPadSeq * 2) / elementCount,
+    );
+    const seqLeftX = new Map<string, number>();
+    let seqX = startX + leftPadSeq;
+    for (let i = 0; i < measure.elements.length; i++) {
+      seqLeftX.set(measure.elements[i].id, seqX);
+      seqX += widthsSeq[i] + extraPerNoteSeq;
+    }
+
     const leftPad = 8;
-    const sortedByX = [...measure.elements].sort((a, b) => {
-      const ax = a.placedX ?? (startX + leftPad);
-      const bx = b.placedX ?? (startX + leftPad);
-      return ax - bx;
-    });
+    const getX = (el: (typeof measure.elements)[number]) => {
+      if (el.placedX != null) return el.placedX + startX;
+      return seqLeftX.get(el.id) ?? startX + leftPad;
+    };
+
+    const sortedByX = [...measure.elements].sort((a, b) => getX(a) - getX(b));
 
     // 50% 겹침 제한: 50% 이상 겹치면 절반 겹친 위치에서 멈춤
     let lastEnd = startX + leftPad;
     for (const el of sortedByX) {
       const w = NOTE_WIDTH[el.duration] ?? 24;
-      let rawX = (el.placedX ?? lastEnd) + startX;
+      let rawX = getX(el);
       // 앞 음표 너비의 50% 이상 겹치면 정확히 절반만 겹친 위치로 클램프
       if (rawX < lastEnd - w * 0.5) {
         rawX = lastEnd - w * 0.5;
