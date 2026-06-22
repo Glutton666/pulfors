@@ -431,7 +431,10 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       const timeSig = m.timeSignature ?? doc.timeSignature;
       const beatsTotal = timeSig.numerator * (4 / timeSig.denominator);
       const beatsUsed = m.elements.reduce(
-        (sum, el) => sum + noteDurationToBeats(el.duration as NoteDuration),
+        (sum, el) => sum + noteDurationToBeats(
+          el.duration as NoteDuration,
+          el.type === "note" ? (el as { doubleDotted?: boolean }).doubleDotted : undefined,
+        ),
         0,
       );
       return { beatsUsed: Math.round(beatsUsed * 100) / 100, beatsTotal };
@@ -442,7 +445,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   // ── 음표 추가 (터치 확정) ─────────────────────────────────────
   const handleNotePlaced = useCallback(
     (measureIdx: number, pitch: Pitch, duration: NoteDuration, insertIdx: number, placedX: number) => {
-      const newElement = makeNote(
+      let newElement = makeNote(
         pitch,
         duration,
         accidental,
@@ -452,6 +455,21 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
         placedX,
         isDoubleDotted,
       );
+      // sticky 악기 기호를 새로 놓인 음표에 자동 적용
+      const instrSym = _selectedInstrumentSymbolRef.current;
+      if (instrSym) {
+        const patch: Partial<ScoreNote> = {};
+        if (instrSym === "bowUp")          patch.bowUp = true;
+        else if (instrSym === "bowDown")   patch.bowDown = true;
+        else if (instrSym === "harmonic")  patch.harmonic = true;
+        else if (instrSym === "pizzicato") patch.pizzicato = true;
+        else if (instrSym === "arco")      patch.arco = true;
+        else if (instrSym === "pedal")     patch.pedal = true;
+        else if (instrSym === "pedalEnd")  patch.pedalEnd = true;
+        else if (instrSym === "ottava1")   patch.ottava = 1;
+        else if (instrSym === "arpeggio")  patch.arpeggio = true;
+        newElement = { ...newElement, ...patch };
+      }
 
       const newDoc: ScoreDocument = {
         ...doc,
