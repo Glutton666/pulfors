@@ -29,7 +29,7 @@ import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { saveScore, createEmptyMeasure } from "@/lib/score-storage";
 import { stopAllScoreNotes, stopPreviewNote } from "@/lib/score-audio";
 import { noteDurationToBeats } from "@/lib/score-playback";
-import { exportScoreAsJson, exportScoreAsJpg, importScoreFromJson, importReferenceImage, extractParts } from "@/lib/score-io";
+import { exportScoreAsJson, exportScoreAsJpg, exportScoreAsPng, shareScoreAsScoreJson, importScoreFromJson, importReferenceImage, extractParts } from "@/lib/score-io";
 import { loadPracticeBook, savePracticeBook, createPracticeEntry } from "@/lib/storage";
 import type {
   ScoreDocument,
@@ -107,11 +107,12 @@ export interface ScoreEditorScreenProps {
   doc: ScoreDocument;
   onBack: () => void;
   onSaved: (doc: ScoreDocument) => void;
+  onLinkedEntryChange?: (entryId: string | undefined) => void;
 }
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
 
-export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEditorScreenProps) {
+export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved, onLinkedEntryChange }: ScoreEditorScreenProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -248,6 +249,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
       progressAnimRef.current.setValue(0);
     }
   }, [playback.isPreparing]);
+  // 마디 연결 프리셋 전환 콜백
+  useEffect(() => {
+    if (onLinkedEntryChange) {
+      onLinkedEntryChange(playback.currentLinkedEntryId);
+    }
+  }, [playback.currentLinkedEntryId, onLinkedEntryChange]);
   // 에디터 언마운트 시 미리 듣기 사운드를 즉시 중지
   useEffect(() => {
     return () => { stopPreviewNote(); };
@@ -307,6 +314,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
     if (!ok) Alert.alert(t("scoreMode", "exportJpg"), t("scoreMode", "exportJpgFail"));
   }
 
+  async function handleExportPng() {
+    setShowMoreMenu(false);
+    const ok = await exportScoreAsPng(exportViewRef as React.RefObject<unknown>, doc);
+    if (!ok) Alert.alert(t("scoreMode", "exportPng"), t("scoreMode", "exportJpgFail"));
+  }
+
   async function handleExportJson() {
     setShowMoreMenu(false);
     await exportScoreAsJson(doc);
@@ -314,7 +327,7 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
 
   async function handleShareScore() {
     setShowMoreMenu(false);
-    await exportScoreAsJson(doc);
+    await shareScoreAsScoreJson(doc);
   }
 
   async function handleImportReferenceImageAction() {
@@ -2273,12 +2286,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
               ]}
               onPress={async () => {
                 setShowShareModal(false);
-                await handleExportJpg();
+                await handleExportPng();
               }}
-              testID="score-share-jpg"
+              testID="score-share-png"
             >
               <Ionicons name="image-outline" size={S.ms(20, 0.4)} color={C.text} />
-              <Text style={{ fontSize: S.ms(14, 0.3), color: C.text }}>{t("scoreMode", "exportJpg")}</Text>
+              <Text style={{ fontSize: S.ms(14, 0.3), color: C.text }}>{t("scoreMode", "exportPng")}</Text>
             </Pressable>
             <Pressable
               style={({ pressed }) => [

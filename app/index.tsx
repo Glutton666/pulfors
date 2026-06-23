@@ -242,6 +242,9 @@ export default function MetronomeScreen() {
   const [noteIsPlaying, setNoteIsPlaying] = useState(false);
   const noteIsPlayingRef = useRef(false);
   useEffect(() => { noteIsPlayingRef.current = noteIsPlaying; }, [noteIsPlaying]);
+  const [noteMeasureCount, setNoteMeasureCount] = useState(0);
+  const noteMeasureCountRef = useRef(0);
+  const noteFirstBeatFiredRef = useRef(false);
   const [noteBarEntries, setNoteBarEntries] = useState<PracticeEntry[]>([]);
   const [controlPadMapping, setControlPadMapping] = useState<ControlPadMapping>(createEmptyControlPadMapping);
   const controlPadDirtyRef = useRef(false);
@@ -1620,6 +1623,15 @@ export default function MetronomeScreen() {
       pendingAccent = isAccent;
       hasBeatUpdate = true;
       batcher.schedule();
+      // 노트모드 재생 중 마디 카운트 추적
+      if (noteModeRef.current && noteIsPlayingRef.current) {
+        const wasFirst = !noteFirstBeatFiredRef.current;
+        noteFirstBeatFiredRef.current = true;
+        if (beat === 0 && !wasFirst) {
+          noteMeasureCountRef.current += 1;
+          setNoteMeasureCount(noteMeasureCountRef.current);
+        }
+      }
     });
 
     engine.setOnSubBeat((_beat: number, subBeat: number) => {
@@ -3838,6 +3850,15 @@ export default function MetronomeScreen() {
     }
   }, [barMode, beatsPerMeasure, beatTypes, beatSubdivisions, noteSamples, noteSampleNames, noteSampleSources, noteSampleChannels, preloadNoteSampleSounds]);
 
+  const handleLinkedEntryChange = useCallback(async (entryId: string | undefined) => {
+    if (!entryId) return;
+    const book = await loadPracticeBook();
+    const entry = book.find((e) => e.id === entryId);
+    if (entry) {
+      applyEntryToEngine(entry);
+    }
+  }, [applyEntryToEngine]);
+
   const noteStartPlayingEntry = useCallback(async (index: number) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
@@ -3853,6 +3874,9 @@ export default function MetronomeScreen() {
 
     setNoteCurrentIndex(index);
     noteCurrentIndexRef.current = index;
+    noteMeasureCountRef.current = 0;
+    noteFirstBeatFiredRef.current = false;
+    setNoteMeasureCount(0);
 
     const entrySamples = entry.noteSamples || {};
     const entryNames = entry.noteSampleNames || {};
@@ -4661,6 +4685,7 @@ export default function MetronomeScreen() {
             onSaved={(updatedDoc) => {
               setScoreEditorDoc(updatedDoc);
             }}
+            onLinkedEntryChange={handleLinkedEntryChange}
           />
         </View>
       )}
@@ -5314,6 +5339,7 @@ export default function MetronomeScreen() {
             playMode={notePlayMode}
             currentIndex={noteCurrentIndex}
             isPlaying={noteIsPlaying}
+            playingBarIdx={noteMeasureCount}
             onAddToQueue={handleNoteAddToQueue}
             onRemoveFromQueue={handleNoteRemoveFromQueue}
             onReorderQueue={handleNoteReorderQueue}
