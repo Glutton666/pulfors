@@ -245,6 +245,9 @@ export default function MetronomeScreen() {
   const [noteMeasureCount, setNoteMeasureCount] = useState(0);
   const noteMeasureCountRef = useRef(0);
   const noteFirstBeatFiredRef = useRef(false);
+  // 악보-마디 프리셋 전환: 연습장 캐시 + 버전 카운터(race 방지)
+  const scorePracticeBookRef = useRef<PracticeEntry[]>([]);
+  const linkedEntryVersionRef = useRef(0);
   const [noteBarEntries, setNoteBarEntries] = useState<PracticeEntry[]>([]);
   const [controlPadMapping, setControlPadMapping] = useState<ControlPadMapping>(createEmptyControlPadMapping);
   const controlPadDirtyRef = useRef(false);
@@ -3850,9 +3853,30 @@ export default function MetronomeScreen() {
     }
   }, [barMode, beatsPerMeasure, beatTypes, beatSubdivisions, noteSamples, noteSampleNames, noteSampleSources, noteSampleChannels, preloadNoteSampleSounds]);
 
-  const handleLinkedEntryChange = useCallback(async (entryId: string | undefined) => {
-    if (!entryId) return;
-    const book = await loadPracticeBook();
+  const handleLinkedEntryChange = useCallback(async (
+    entryId: string | undefined,
+    scoreDefaults: { bpm: number; beatsPerMeasure: number },
+  ) => {
+    const version = ++linkedEntryVersionRef.current;
+    if (!entryId) {
+      // 연결 없는 마디: 악보 기본 설정 복원
+      const engine = engineRef.current;
+      if (engine) {
+        const clampedBpm = Math.max(20, Math.min(300, scoreDefaults.bpm));
+        setBpm(clampedBpm);
+        engine.setBpm(clampedBpm);
+        setBeatsPerMeasure(scoreDefaults.beatsPerMeasure);
+        engine.setBeatsPerMeasure(scoreDefaults.beatsPerMeasure);
+      }
+      return;
+    }
+    // 캐시된 연습장 우선 사용; 미스 시 로드 후 캐시 갱신
+    let book = scorePracticeBookRef.current;
+    if (book.length === 0) {
+      book = await loadPracticeBook();
+      scorePracticeBookRef.current = book;
+    }
+    if (version !== linkedEntryVersionRef.current) return; // stale
     const entry = book.find((e) => e.id === entryId);
     if (entry) {
       applyEntryToEngine(entry);
@@ -4684,6 +4708,8 @@ export default function MetronomeScreen() {
             onBack={() => setScoreMode("list")}
             onSaved={(updatedDoc) => {
               setScoreEditorDoc(updatedDoc);
+              // 연습장 캐시 무효화 (저장된 연결 항목 반영)
+              scorePracticeBookRef.current = [];
             }}
             onLinkedEntryChange={handleLinkedEntryChange}
           />

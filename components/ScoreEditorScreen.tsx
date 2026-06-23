@@ -107,7 +107,7 @@ export interface ScoreEditorScreenProps {
   doc: ScoreDocument;
   onBack: () => void;
   onSaved: (doc: ScoreDocument) => void;
-  onLinkedEntryChange?: (entryId: string | undefined) => void;
+  onLinkedEntryChange?: (entryId: string | undefined, scoreDefaults: { bpm: number; beatsPerMeasure: number }) => void;
 }
 
 // ── 메인 컴포넌트 ─────────────────────────────────────────────
@@ -249,12 +249,15 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved, onLinkedEn
       progressAnimRef.current.setValue(0);
     }
   }, [playback.isPreparing]);
-  // 마디 연결 프리셋 전환 콜백
+  // 마디 연결 프리셋 전환 콜백 (연결 없는 마디는 악보 기본 BPM/박자 전달)
   useEffect(() => {
     if (onLinkedEntryChange) {
-      onLinkedEntryChange(playback.currentLinkedEntryId);
+      onLinkedEntryChange(
+        playback.currentLinkedEntryId,
+        { bpm: doc.bpm, beatsPerMeasure: doc.timeSignature.numerator },
+      );
     }
-  }, [playback.currentLinkedEntryId, onLinkedEntryChange]);
+  }, [playback.currentLinkedEntryId, onLinkedEntryChange, doc.bpm, doc.timeSignature.numerator]);
   // 에디터 언마운트 시 미리 듣기 사운드를 즉시 중지
   useEffect(() => {
     return () => { stopPreviewNote(); };
@@ -382,8 +385,14 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved, onLinkedEn
   async function handleImportJson() {
     setShowMoreMenu(false);
     const result = await importScoreFromJson();
-    if (result.success) {
-      onBack();
+    if (result.success && result.doc) {
+      // 가져온 악보를 에디터에 바로 열기 (이력 초기화)
+      applyDoc(result.doc, false);
+      historyRef.current = [result.doc];
+      histIdxRef.current = 0;
+      setCanUndo(false);
+      setCanRedo(false);
+      onSaved(result.doc);
     } else if (result.errorCode && result.errorCode !== "cancelled") {
       Alert.alert(t("scoreMode", "importJson"), t("scoreMode", "importFail"));
     }
