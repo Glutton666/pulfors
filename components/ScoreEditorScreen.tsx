@@ -285,6 +285,9 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
   // ── ⋯ 메뉴 ──────────────────────────────────────────────────
   const [showMoreMenu, setShowMoreMenu] = useState(false);
 
+  // ── 공유 단축 모달 ────────────────────────────────────────────
+  const [showShareModal, setShowShareModal] = useState(false);
+
   // ── 성부 분리 모달 ─────────────────────────────────────────────
   const [showExtractPartModal, setShowExtractPartModal] = useState(false);
   const [extractPartIndices, setExtractPartIndices] = useState<number[]>([]);
@@ -1448,6 +1451,16 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           <Ionicons name="information-circle-outline" size={S.ms(20, 0.4)} color={C.text} />
         </Pressable>
 
+        {/* 공유 버튼 */}
+        <Pressable
+          style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
+          onPress={() => setShowShareModal(true)}
+          hitSlop={8}
+          testID="score-editor-share"
+        >
+          <Ionicons name="share-social-outline" size={S.ms(20, 0.4)} color={C.text} />
+        </Pressable>
+
         {/* ⋯ 더 보기 메뉴 */}
         <Pressable
           style={({ pressed }) => [styles.iconBtn, pressed && { opacity: 0.6 }]}
@@ -2058,6 +2071,16 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
         )}
       </ScrollView>
 
+      {/* ── 연결된 연습 항목 배지 (재생 중 linkedPracticeEntryId가 있을 때) */}
+      {playback.isPlaying && !!playback.currentLinkedEntryId && (
+        <View style={[styles.linkedEntryBadge, { backgroundColor: C.accent + "22", borderColor: C.accent }]}>
+          <Ionicons name="link" size={S.ms(11, 0.3)} color={C.accent} />
+          <Text style={[styles.linkedEntryBadgeText, { color: C.accent }]} numberOfLines={1}>
+            {t("scoreMode", "linkedPresetActive")} {playback.currentLinkedEntryId}
+          </Text>
+        </View>
+      )}
+
       {/* ── 확대 뷰 (재생 중 현재 마디) ────────────────────────── */}
       {playback.isPlaying && showZoomView && currentPart && (
         <View style={[styles.zoomViewWrapper, { backgroundColor: C.surface, borderTopColor: C.border }]}>
@@ -2186,6 +2209,94 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved }: ScoreEdi
           showPartNames
         />
       </View>
+
+      {/* ── 공유 단축 모달 ───────────────────────────────────────── */}
+      {showShareModal && (
+        <Pressable
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(0,0,0,0.45)" }}
+          onPress={() => setShowShareModal(false)}
+        >
+          <Pressable
+            style={[
+              {
+                position: "absolute",
+                bottom: 32,
+                left: 16,
+                right: 16,
+                backgroundColor: C.surface,
+                borderRadius: Radius.lg,
+                padding: Spacing.md,
+                borderWidth: 1,
+                borderColor: C.border,
+                gap: 8,
+              },
+            ]}
+            onPress={() => {}}
+          >
+            <Text style={{ fontSize: S.ms(14, 0.3), fontWeight: "600", color: C.text, marginBottom: 4 }}>
+              {t("scoreMode", "shareScoreTitle")}
+            </Text>
+            <Pressable
+              style={({ pressed }) => [
+                {
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: Spacing.sm,
+                  borderRadius: Radius.md,
+                  borderWidth: 1,
+                  borderColor: C.border,
+                  backgroundColor: pressed ? C.surfaceLight : "transparent",
+                },
+              ]}
+              onPress={async () => {
+                setShowShareModal(false);
+                await handleShareScore();
+              }}
+              testID="score-share-json"
+            >
+              <Ionicons name="document-text-outline" size={S.ms(20, 0.4)} color={C.text} />
+              <Text style={{ fontSize: S.ms(14, 0.3), color: C.text }}>{t("scoreMode", "exportJson")}</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [
+                {
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: Spacing.sm,
+                  borderRadius: Radius.md,
+                  borderWidth: 1,
+                  borderColor: C.border,
+                  backgroundColor: pressed ? C.surfaceLight : "transparent",
+                },
+              ]}
+              onPress={async () => {
+                setShowShareModal(false);
+                await handleExportJpg();
+              }}
+              testID="score-share-jpg"
+            >
+              <Ionicons name="image-outline" size={S.ms(20, 0.4)} color={C.text} />
+              <Text style={{ fontSize: S.ms(14, 0.3), color: C.text }}>{t("scoreMode", "exportJpg")}</Text>
+            </Pressable>
+            <Pressable
+              style={({ pressed }) => [
+                {
+                  marginTop: 4,
+                  padding: Spacing.sm,
+                  borderRadius: Radius.md,
+                  alignItems: "center",
+                  backgroundColor: pressed ? C.surfaceLight : "transparent",
+                },
+              ]}
+              onPress={() => setShowShareModal(false)}
+            >
+              <Text style={{ fontSize: S.ms(13, 0.3), color: C.textSecondary }}>{t("scoreMode", "cancel")}</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      )}
 
       {/* ── 모달 영역 (ScoreEditorModals.tsx로 분리) ──────────── */}
       <ScoreMoreMenuModal

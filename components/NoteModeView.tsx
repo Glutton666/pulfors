@@ -26,6 +26,9 @@ import type { BeatType } from "@/lib/metronome-engine";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { HintBanner } from "@/components/HintTooltip";
+import { loadScore } from "@/lib/score-storage";
+import type { ScoreDocument } from "@/lib/score-types";
+import { ScoreRenderer } from "@/components/ScoreRenderer";
 
 interface NoteModeViewProps {
   queue: PracticeEntry[];
@@ -82,6 +85,79 @@ function BeatDots({ beatTypes, size = 6 }: { beatTypes: BeatType[]; size?: numbe
   );
 }
 
+function MiniScorePreview({
+  scoreId,
+  currentMeasureIdx,
+  width = 52,
+  height = 40,
+}: {
+  scoreId: string;
+  currentMeasureIdx?: number;
+  width?: number;
+  height?: number;
+}) {
+  const { colors: C } = useTheme();
+  const [scoreDoc, setScoreDoc] = useState<ScoreDocument | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    loadScore(scoreId).then((doc) => {
+      if (!cancelled) {
+        setScoreDoc(doc);
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [scoreId]);
+
+  if (loading) {
+    return (
+      <View style={{ width, height, justifyContent: "center", alignItems: "center" }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: C.textTertiary }} />
+      </View>
+    );
+  }
+
+  if (!scoreDoc) {
+    return (
+      <View style={{ width, height, justifyContent: "center", alignItems: "center" }}>
+        <Ionicons name="document-outline" size={14} color={C.textTertiary} />
+      </View>
+    );
+  }
+
+  const renderWidth = width * 3;
+  const scale = width / renderWidth;
+  const shiftX = -(renderWidth * (1 - scale)) / 2;
+  const shiftY = -(height * 3 * (1 - scale)) / 2;
+  return (
+    <View style={{ width, height, overflow: "hidden", borderRadius: 2 }}>
+      <View
+        style={{
+          width: renderWidth,
+          transform: [
+            { translateX: shiftX },
+            { translateY: shiftY },
+            { scale },
+          ],
+        }}
+      >
+        <ScoreRenderer
+          doc={scoreDoc}
+          containerWidth={renderWidth}
+          playheadMeasureIdx={currentMeasureIdx}
+          showPlayhead={false}
+          showPartNames={false}
+        />
+      </View>
+    </View>
+  );
+}
+
 function QueueItem({
   entry,
   index,
@@ -93,6 +169,7 @@ function QueueItem({
   onMoveUp,
   onMoveDown,
   onImageChange,
+  currentMeasureIdx,
 }: {
   entry: PracticeEntry;
   index: number;
@@ -104,6 +181,7 @@ function QueueItem({
   onMoveUp: () => void;
   onMoveDown: () => void;
   onImageChange?: (imageUri: string | undefined) => void;
+  currentMeasureIdx?: number;
 }) {
   const { colors: C } = useTheme();
   const S = useScale();
@@ -138,8 +216,15 @@ function QueueItem({
           <Text style={[styles.queueIndexText, isCurrent && { color: accentColor }]}>{index + 1}</Text>
         )}
       </View>
-      <Pressable onPress={handlePickImage} style={styles.queueThumb}>
-        {entry.imageUri ? (
+      <Pressable onPress={entry.scoreId ? undefined : handlePickImage} style={styles.queueThumb}>
+        {entry.scoreId ? (
+          <MiniScorePreview
+            scoreId={entry.scoreId}
+            currentMeasureIdx={isCurrent ? currentMeasureIdx : undefined}
+            width={48}
+            height={38}
+          />
+        ) : entry.imageUri ? (
           <Image source={{ uri: entry.imageUri }} style={styles.queueThumbImg} />
         ) : (
           <Ionicons name="image-outline" size={S.ms(16, 0.4)} color={C.textTertiary} />
@@ -1008,6 +1093,7 @@ export function NoteModeView({
                 onMoveUp={() => onReorderQueue(index, index - 1)}
                 onMoveDown={() => onReorderQueue(index, index + 1)}
                 onImageChange={(uri) => onQueueItemImageChange?.(index, uri)}
+                currentMeasureIdx={isPlaying && index === currentIndex ? undefined : undefined}
               />
             )}
             showsVerticalScrollIndicator={false}
