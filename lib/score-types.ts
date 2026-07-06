@@ -188,6 +188,39 @@ export type ScoreLayoutOverrides = Record<string, Record<string, number>>;
 
 export type ScoreElement = ScoreNote | ScoreRest;
 
+/**
+ * 레거시 마이그레이션: 예전 버전에서 ScoreNote/ScoreRest에 직접 저장되던
+ * `placedX` 필드를 새로운 `ScoreDocument.layoutOverrides`로 이동시킨다.
+ * 이미 마이그레이션된(또는 애초에 placedX가 없는) 문서는 원본을 그대로 반환한다.
+ * 저장(loadScore)·가져오기(parsePulforsJson) 등 외부/영속 데이터를 읽는 모든
+ * 경로에서 호출되어야 한다.
+ */
+export function migrateLegacyLayoutOverrides(doc: ScoreDocument): ScoreDocument {
+  let overrides: ScoreLayoutOverrides | undefined = doc.layoutOverrides;
+  let changed = false;
+
+  const parts = doc.parts.map((part) => {
+    const measures = part.measures.map((measure) => {
+      const elements = measure.elements.map((el) => {
+        const legacyX = (el as ScoreElement & { placedX?: number }).placedX;
+        if (typeof legacyX !== "number") return el;
+        changed = true;
+        overrides = {
+          ...overrides,
+          [measure.id]: { ...overrides?.[measure.id], [el.id]: legacyX },
+        };
+        const { placedX: _placedX, ...rest } = el as ScoreElement & { placedX?: number };
+        return rest as ScoreElement;
+      });
+      return elements === measure.elements ? measure : { ...measure, elements };
+    });
+    return measures === part.measures ? part : { ...part, measures };
+  });
+
+  if (!changed) return doc;
+  return { ...doc, parts, layoutOverrides: overrides };
+}
+
 // 반복/이동 부호
 export type RepeatSign =
   | "repeat_start"     // ||:

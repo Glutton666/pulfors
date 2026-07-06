@@ -121,7 +121,7 @@ function withoutLayoutOverride(
   measureId: string,
   elementId: string,
 ): ScoreLayoutOverrides | undefined {
-  if (!overrides?.[measureId]?.[elementId]) return overrides;
+  if (overrides?.[measureId]?.[elementId] === undefined) return overrides;
   const { [elementId]: _removed, ...restForMeasure } = overrides[measureId];
   return { ...overrides, [measureId]: restForMeasure };
 }
