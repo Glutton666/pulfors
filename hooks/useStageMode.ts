@@ -113,5 +113,20 @@ export function useStageMode(
     return () => { subscription?.remove?.(); };
   }, [stageModeActive, bpmRef]);
 
+  // 언마운트 안전 정리: 무대 모드가 활성 상태에서 컴포넌트가 해제될 경우
+  // keep-awake 및 밝기를 복원해 시스템 상태가 남지 않도록 한다.
+  useEffect(() => {
+    return () => {
+      if (!stageModeActiveRef.current) return;
+      if (Platform.OS === "web") return;
+      import("expo-keep-awake").then((m) => m.deactivateKeepAwake("stage-mode")).catch(() => {});
+      if (savedBrightnessRef.current !== null) {
+        const saved = savedBrightnessRef.current;
+        savedBrightnessRef.current = null;
+        import("expo-brightness").then((m) => m.setBrightnessAsync(saved)).catch(() => {});
+      }
+    };
+  }, []);
+
   return { stageModeActive, enterStageMode, exitStageMode };
 }
