@@ -1268,6 +1268,8 @@ export const translations = {
     deleteConfirm:    { ko: "이 분리 결과를 삭제하시겠습니까? 스템 파일도 함께 삭제됩니다.", en: "Delete this separation result? Stem files will also be removed." },
     deleteBtn:        { ko: "삭제", en: "Delete" },
     nativeRequired:   { ko: "이 기능은 커스텀 네이티브 빌드가 필요합니다", en: "This feature requires a custom native build" },
+    errorModelNotFound: { ko: "모델 파일을 찾을 수 없습니다. models/ 폴더에 .ort 파일을 추가하세요.", en: "Model file not found. Add the .ort file to the models/ folder or configure a download URL." },
+    denoiserUnavailable: { ko: "노이즈 제거 모델 없음 (denoiser.ort 필요)", en: "Noise removal unavailable (denoiser.ort not found)" },
     nativeRequiredDesc: { ko: "onnxruntime-react-native 모듈이 포함된 개발 클라이언트를 빌드하면 이 기능을 사용할 수 있습니다", en: "Build a development client with the onnxruntime-react-native module to use this feature" },
     errorUnsupportedFormat: { ko: "지원하지 않는 파일 형식입니다", en: "Unsupported file format" },
     errorMemory:      { ko: "메모리가 부족합니다. 다른 앱을 닫고 다시 시도하세요", en: "Not enough memory. Close other apps and try again" },

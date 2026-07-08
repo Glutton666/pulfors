@@ -263,8 +263,9 @@ export function StemSeparationModal({
     if (!outcome.ok) {
       let msg = t("stemSep", "errorInference");
       if (outcome.error === "unsupported_format") msg = t("stemSep", "errorUnsupportedFormat");
-      else if (outcome.error === "memory_pressure") msg = t("stemSep", "errorMemory");
-      else if (outcome.error === "model_unavailable") msg = t("stemSep", "nativeRequired");
+      else if (outcome.error === "memory_pressure")    msg = t("stemSep", "errorMemory");
+      else if (outcome.error === "model_unavailable")  msg = t("stemSep", "nativeRequired");
+      else if (outcome.error === "model_not_found")    msg = t("stemSep", "errorModelNotFound");
       Alert.alert(msg);
       setPhase("options");
       return;
@@ -346,12 +347,14 @@ export function StemSeparationModal({
   }, []);
 
   const handleClose = useCallback(() => {
+    // Always tear down transport first so metronome stays in sync
+    stopAllPlayback();
     abortRef.current?.abort();
     setIsPlaying(false);
     stemPlayers.forEach((p) => { try { p.pause(); } catch {} });
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose]);
+  }, [onClose, stopAllPlayback]);
 
   const styles = makeStyles(C, S.ms);
 
@@ -592,6 +595,9 @@ function OptionsPhase({
           <View style={{ flex: 1 }}>
             <Text style={[styles.toggleTitle, { color: C.text }]}>{t("stemSep", "noiseRemoval")}</Text>
             <Text style={[styles.toggleDesc, { color: C.textSecondary }]}>{t("stemSep", "noiseRemovalDesc")}</Text>
+            <Text style={[styles.toggleDesc, { color: C.textTertiary ?? C.textSecondary, marginTop: 2 }]}>
+              {t("stemSep", "denoiserUnavailable")}
+            </Text>
           </View>
           <View style={[
             styles.toggleKnob,

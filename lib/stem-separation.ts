@@ -71,7 +71,10 @@ export type SeparationProgress =
 export type SeparationError =
   | "unsupported_format"
   | "memory_pressure"
+  /** Native ORT runtime module is missing (requires a custom build) */
   | "model_unavailable"
+  /** ORT runtime is present but model .ort file was not found on device */
+  | "model_not_found"
   | "inference_failed"
   | "file_read_error";
 
@@ -923,8 +926,8 @@ export async function runStemSeparation(
     if (!demucsSession) {
       return {
         ok: false,
-        error: "model_unavailable",
-        message: `Model "${config.model}" not found. Place ${config.model}.ort in the app's models/ directory or bundle it via Expo Asset.`,
+        error: "model_not_found",
+        message: `Model "${config.model}.ort" not found. Add it to models/ or configure MODEL_DOWNLOAD_URLS in lib/stem-separation.ts.`,
       };
     }
 
