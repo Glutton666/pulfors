@@ -496,109 +496,131 @@ function resampleToDemucsStereo(wav: WavData): Float32Array {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Model provisioning: static require map + first-run download fallback
+// Model provisioning: document-directory cache + configurable CDN download
 // ---------------------------------------------------------------------------
 
 /**
- * Static require map for models bundled via Expo Asset at build time.
- * Each key is the filename (e.g. "htdemucs.ort"). The require() call is
- * resolved by Metro at bundle time, so the asset ID is always available,
- * even when the .ort file isn't present yet (Metro returns undefined for
- * unresolvable dynamic requires, caught below).
+ * CDN download URLs for on-device model provisioning.
  *
- * To bundle a model: drop the .ort file into models/ and rebuild the app.
- * Until then, the download fallback handles provisioning at first run.
+ * HOW TO CONFIGURE FOR PRODUCTION:
+ *   1. Convert the Demucs PyTorch checkpoints to ORT format (see models/README.md).
+ *   2. Host the .ort files on a CDN / object storage.
+ *   3. Replace the empty strings below with the real HTTPS URLs.
+ *
+ * Models are downloaded once to `FileSystem.documentDirectory/models/` and
+ * reused on subsequent runs.  The denoiser URL is optional — if empty, the
+ * noise-removal pass is skipped (user is informed via UI).
+ *
+ * BUNDLED MODELS (alternative to download):
+ *   If you want to ship models inside the app bundle (requires a custom build):
+ *   1. Place the .ort files into the `models/` project directory.
+ *   2. Add the filename to the `require` switch inside `_bundledAssetModule`.
+ *   3. Rebuild — Metro will bundle them as binary assets (assetExts includes "ort").
  */
-function _staticRequireModel(filename: string): number | null {
-  try {
-    switch (filename) {
-      case "htdemucs.ort":
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        return require("../models/htdemucs.ort") as number;
-      case "htdemucs_6s.ort":
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        return require("../models/htdemucs_6s.ort") as number;
-      case "denoiser.ort":
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        return require("../models/denoiser.ort") as number;
-      default:
-        return null;
-    }
-  } catch {
-    return null;
-  }
-}
-
-/**
- * CDN URLs for first-run model download.
- * Replace with actual hosted URLs in production.
- * Models are downloaded once to documentDirectory/models/ and reused.
- */
-const MODEL_DOWNLOAD_URLS: Record<string, string> = {
-  "htdemucs.ort":    "https://YOUR_CDN/models/htdemucs.ort",
-  "htdemucs_6s.ort": "https://YOUR_CDN/models/htdemucs_6s.ort",
-  // denoiser.ort is optional; no entry means noise removal is silently skipped
+export const MODEL_DOWNLOAD_URLS: Record<string, string> = {
+  "htdemucs.ort":    "", // set to HTTPS URL to enable first-run download
+  "htdemucs_6s.ort": "", // set to HTTPS URL to enable first-run download
+  "denoiser.ort":    "", // optional — leave empty to silently skip denoising
 };
 
 /**
- * Resolves a model file path using three strategies, in priority order:
- *   1. Expo Asset system via static require — fastest, works offline
- *   2. Documents directory — previously downloaded models
- *   3. First-run download from CDN (if a URL is configured)
+ * Attempt to get a bundled asset module ID for models that are intentionally
+ * included in the app bundle via `require(...)`.
  *
- * Returns null if the model cannot be located or downloaded.
+ * IMPORTANT: the switch cases below only return a value when the corresponding
+ * .ort file physically exists in `models/` at Metro bundle time.  If the file
+ * is absent, the `require` throws a module-not-found error at bundle time.
+ * **Only add a case when you have the actual file in place.**
  *
- * Why we avoid bare bundleDirectory strings: in Expo/Metro the bundle
- * directory layout is platform-specific and not guaranteed at runtime
- * without Expo's Asset system resolving the final path.
+ * Developers who have not yet added model files should leave this function as-is;
+ * `resolveModelPath` will fall through to the download strategy automatically.
+ */
+function _bundledAssetModule(_filename: string): number | null {
+  // Add require() cases here when you physically place model files in models/:
+  //
+  // switch (_filename) {
+  //   case "htdemucs.ort":    return require("../models/htdemucs.ort") as number;
+  //   case "htdemucs_6s.ort": return require("../models/htdemucs_6s.ort") as number;
+  //   case "denoiser.ort":    return require("../models/denoiser.ort") as number;
+  // }
+  //
+  // Until then, return null so the document-directory path is used instead.
+  return null;
+}
+
+/**
+ * Resolves a model file to a local filesystem path using two strategies:
+ *
+ *   1. Expo Asset — for models bundled with the app (see `_bundledAssetModule`).
+ *   2. Documents cache + CDN download — for models provisioned at first run.
+ *
+ * Returns null when the model is unavailable; callers should return
+ * `SeparationError.model_not_found` in that case.
  */
 async function resolveModelPath(modelFilename: string): Promise<string | null> {
-  // Strategy 1: Expo Asset system (static require at build time)
-  const assetModule = _staticRequireModel(modelFilename);
-  if (assetModule != null) {
+  // Strategy 1: bundled Expo Asset (requires physical file in models/)
+  const assetId = _bundledAssetModule(modelFilename);
+  if (assetId != null) {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const { Asset } = require("expo-asset") as typeof import("expo-asset");
-      const asset = Asset.fromModule(assetModule);
+      const asset = Asset.fromModule(assetId);
       await asset.downloadAsync();
       if (asset.localUri) {
-        logger.info(`[stemSep] model via Expo Asset: ${asset.localUri}`);
+        logger.info(`[stemSep] model via bundle asset: ${asset.localUri}`);
         return asset.localUri;
       }
     } catch {
-      // Asset resolution failed — fall through
+      // Asset extraction failed — fall through
     }
   }
 
-  // Strategy 2: previously downloaded model in documents directory
+  // Strategy 2a: previously cached in documents directory
   const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
   const docPath = `${modelsDir}${modelFilename}`;
   try {
     const info = await FileSystem.getInfoAsync(docPath);
-    if (info.exists) {
-      logger.info(`[stemSep] model from documents: ${docPath}`);
+    if (info.exists && (info as { size?: number }).size && ((info as { size?: number }).size ?? 0) > 1024) {
+      logger.info(`[stemSep] model from cache: ${docPath}`);
       return docPath;
     }
   } catch {}
 
-  // Strategy 3: first-run download from CDN
+  // Strategy 2b: first-run download from configured CDN URL
   const downloadUrl = MODEL_DOWNLOAD_URLS[modelFilename];
-  if (downloadUrl && !downloadUrl.startsWith("https://YOUR_CDN")) {
+  if (downloadUrl) {
     try {
-      logger.info(`[stemSep] downloading model: ${modelFilename}`);
+      logger.info(`[stemSep] downloading model ${modelFilename} from CDN…`);
       await FileSystem.makeDirectoryAsync(modelsDir, { intermediates: true });
       const result = await FileSystem.downloadAsync(downloadUrl, docPath);
       if (result.status === 200) {
-        logger.info(`[stemSep] model downloaded: ${docPath}`);
+        logger.info(`[stemSep] model cached: ${docPath}`);
         return docPath;
       }
+      logger.warn(`[stemSep] CDN returned ${result.status} for ${modelFilename}`);
     } catch (e) {
       logger.warn(`[stemSep] model download failed for ${modelFilename}:`, e);
     }
   }
 
-  logger.warn(`[stemSep] model not available: ${modelFilename}`);
+  logger.warn(`[stemSep] model unavailable: ${modelFilename} (set MODEL_DOWNLOAD_URLS or bundle the .ort file)`);
   return null;
+}
+
+/**
+ * Returns true if a Demucs model is resolvable (cached on device or a CDN
+ * URL is configured).  UI can use this to show a pre-flight warning before
+ * the user starts separation.
+ */
+export async function isModelAvailable(model: StemModel): Promise<boolean> {
+  const filename = model === "htdemucs_6s" ? "htdemucs_6s.ort" : "htdemucs.ort";
+  const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
+  const docPath = `${modelsDir}${filename}`;
+  try {
+    const info = await FileSystem.getInfoAsync(docPath);
+    if (info.exists && ((info as { size?: number }).size ?? 0) > 1024) return true;
+  } catch {}
+  return !!MODEL_DOWNLOAD_URLS[filename];
 }
 
 // ---------------------------------------------------------------------------
