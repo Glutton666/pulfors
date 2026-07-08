@@ -337,8 +337,10 @@ for (let i = 0; i < B64_CHARS.length; i++) B64_LOOKUP[B64_CHARS.charCodeAt(i)] =
 /**
  * WAV Uint8Array → Base64 string without relying on btoa().
  * FileSystem.writeAsStringAsync(uri, base64, { encoding: Base64 }) 용.
+ * Exported so tests can produce base64 that is guaranteed compatible with
+ * base64ToArrayBuffer (same alphabet, no newlines).
  */
-function uint8ToBase64(bytes: Uint8Array): string {
+export function uint8ToBase64(bytes: Uint8Array): string {
   let out = "";
   const len = bytes.length;
   for (let i = 0; i < len; i += 3) {
@@ -357,7 +359,7 @@ function uint8ToBase64(bytes: Uint8Array): string {
  * Base64 string → ArrayBuffer without relying on atob().
  * FileSystem.readAsStringAsync(..., { encoding: Base64 }) 결과 디코딩 용.
  */
-function base64ToArrayBuffer(b64: string): ArrayBuffer {
+export function base64ToArrayBuffer(b64: string): ArrayBuffer {
   // Strip whitespace and padding
   const clean = b64.replace(/[^A-Za-z0-9+/]/g, "");
   const outputLen = Math.floor((clean.length * 3) / 4);

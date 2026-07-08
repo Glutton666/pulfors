@@ -42,6 +42,7 @@ import {
   isOnnxRuntimeAvailable,
   loadStemResults,
   deleteStemResult,
+  isModelAvailable,
   runStemSeparation,
 } from "@/lib/stem-separation";
 
@@ -551,6 +552,15 @@ function OptionsPhase({
   onStart: () => void;
   onBack: () => void;
 }) {
+  const [modelReady, setModelReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    setModelReady(null);
+    isModelAvailable(selectedModel)
+      .then(setModelReady)
+      .catch(() => setModelReady(false));
+  }, [selectedModel]);
+
   return (
     <>
       <View style={styles.header}>
@@ -611,6 +621,16 @@ function OptionsPhase({
           </View>
         </Pressable>
       </ScrollView>
+
+      {/* Preflight: warn (but don't block) when model not yet provisioned */}
+      {modelReady === false && (
+        <View style={[styles.warnBanner, { backgroundColor: C.overlay08, borderColor: C.accent }]}>
+          <Ionicons name="warning-outline" size={S.ms(16, 0.4)} color={C.accent} style={{ marginRight: 6 }} />
+          <Text style={[styles.toggleDesc, { color: C.textSecondary, flex: 1 }]}>
+            {t("stemSep", "errorModelNotFound")}
+          </Text>
+        </View>
+      )}
 
       <Pressable
         style={[styles.primaryBtn, { backgroundColor: C.accent }]}
@@ -1007,6 +1027,15 @@ const makeStyles = (C: ReturnType<typeof useTheme>["colors"], ms: (base: number,
       borderRadius: 14,
       alignItems: "center" as const,
       justifyContent: "center" as const,
+    },
+    warnBanner: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      padding: Spacing.sm,
+      borderRadius: Radius.sm,
+      borderWidth: 1,
+      marginTop: Spacing.sm,
+      marginHorizontal: Spacing.md,
     },
     primaryBtn: {
       flexDirection: "row" as const,
