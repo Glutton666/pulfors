@@ -2892,7 +2892,10 @@ export default function MetronomeScreen() {
         webClickReadyRef.current = true;
 
         if (ctx && ctx.state === "suspended") {
-          await ctx.resume();
+          await Promise.race([
+            ctx.resume(),
+            new Promise<void>((resolve) => setTimeout(resolve, 800)),
+          ]);
         }
 
         if (preparingCancelledRef.current) {
@@ -2970,14 +2973,25 @@ export default function MetronomeScreen() {
     easterEggPrevBpmRef.current = bpmRef.current;
     const randomBpm = Math.floor(Math.random() * (220 - 40 + 1)) + 40;
     easterEggActualBpmRef.current = randomBpm;
+    const eggBeatTypes = defaultBeatTypes(1);
     engineRef.current?.setBpm(randomBpm);
     setBeatsPerMeasure(1);
-    setBeatTypes(defaultBeatTypes(1));
+    setBeatTypes(eggBeatTypes);
     engineRef.current?.setBeatsPerMeasure(1);
-    engineRef.current?.setBeatTypes(defaultBeatTypes(1));
+    engineRef.current?.setBeatTypes(eggBeatTypes);
+    // Update dialConfigRef so startMetronome builds the schedule with the
+    // 1-beat override instead of re-applying the previous beat configuration.
+    dialConfigRef.current = {
+      ...dialConfigRef.current,
+      beatTypes: eggBeatTypes,
+      beatSubdivisions: {},
+    };
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     setEasterEggActive(true);
     if (!engineRef.current?.getIsRunning()) {
+      preparingCancelledRef.current = true;
+      setIsPreparing(false);
+      preparingCancelledRef.current = false;
       try { await startMetronome(); } catch (_) {}
     }
   }, [startMetronome]);
