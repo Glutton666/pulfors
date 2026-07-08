@@ -226,12 +226,27 @@ export function StemSeparationModal({
 
   const handleImport = useCallback(async () => {
     try {
+      // Stem separation decodes audio entirely on-device using a pure-JS WAV
+      // parser — only WAV files are accepted. The MIME type filter below
+      // restricts the system picker on most platforms; the extension check
+      // below provides a second layer of defense.
       const res = await DocumentPicker.getDocumentAsync({
-        type: ["audio/*"],
+        type: ["audio/wav", "audio/x-wav", "audio/wave"],
         copyToCacheDirectory: true,
       });
       if (res.canceled || !res.assets?.length) return;
       const asset = res.assets[0];
+
+      // Second-layer guard: reject any non-WAV that slipped through
+      const ext = (asset.name || "").split(".").pop()?.toLowerCase() ?? "";
+      if (ext && ext !== "wav") {
+        Alert.alert(
+          t("stemSep", "formatErrorTitle"),
+          t("stemSep", "formatErrorBody"),
+        );
+        return;
+      }
+
       setPendingUri(asset.uri);
       setPendingName(asset.name || "audio");
       setPhase("options");

@@ -53,10 +53,6 @@ function setupCors(app: express.Application) {
 }
 
 function setupBodyParsing(app: express.Application) {
-  // Stem-separation audio conversion needs larger bodies (up to 70 MB base64 ≈ 50 MB binary).
-  // Register BEFORE the global 5 MB parser so body-parser's req._body flag prevents re-parsing.
-  app.use("/api/stem-sep", express.json({ limit: "70mb" }));
-
   app.use(
     express.json({
       limit: "5mb",
