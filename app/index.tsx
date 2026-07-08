@@ -97,6 +97,7 @@ import { ScoreListScreen } from "@/components/ScoreListScreen";
 import { ScoreEditorScreen } from "@/components/ScoreEditorScreen";
 import type { ScoreDocument } from "@/lib/score-types";
 import { BpmDetectModal } from "@/components/BpmDetectModal";
+import { StemSeparationModal } from "@/components/StemSeparationModal";
 import { DrumKitModal } from "@/components/DrumKitModal";
 import { ScheduledStartModal } from "@/components/ScheduledStartModal";
 import { FadeOutModal } from "@/components/FadeOutModal";
@@ -291,6 +292,7 @@ export default function MetronomeScreen() {
     showFadeOut,
     showTempoQuiz,
     showBpmDetect,
+    showStemSep,
   } = deriveModalFlags(activeModal);
   const [backgroundPlay, setBackgroundPlay] = useState(false);
   const [autoResumeAfterInterruption, setAutoResumeAfterInterruption] = useState(true);
@@ -411,6 +413,7 @@ export default function MetronomeScreen() {
       if (showFadeOut) { setActiveModal(null); return true; }
       if (showScheduledStart) { setActiveModal(null); return true; }
       if (showDrumKit) { setActiveModal(null); return true; }
+      if (showStemSep) { setActiveModal(null); return true; }
       if (showMoreMenu) { setActiveModal(null); return true; }
       if (showMenu) { setActiveModal(null); return true; }
       if (showOnboarding) { setActiveModal(null); return true; }
@@ -5164,6 +5167,7 @@ export default function MetronomeScreen() {
           openExclusive("drumKit");
         }}
         onBpmDetect={() => openExclusive("bpmDetect")}
+        onStemSep={() => openExclusive("stemSep")}
         onScoreMode={() => {
           setActiveModal(null);
           setScoreMode("list");
@@ -5211,6 +5215,11 @@ export default function MetronomeScreen() {
           updateBpm(bpm);
           setActiveModal(null);
         }}
+      />
+
+      <StemSeparationModal
+        visible={showStemSep}
+        onClose={() => setActiveModal(null)}
       />
 
       <TempoQuizModal
