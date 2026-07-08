@@ -493,61 +493,108 @@ function resampleToDemucsStereo(wav: WavData): Float32Array {
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// Model path resolution (Expo asset system → bundle dir fallback → documents)
+// Model provisioning: static require map + first-run download fallback
 // ---------------------------------------------------------------------------
 
 /**
- * Resolves a model file path using multiple strategies:
- *   1. Expo Asset system (require'd .ort at build time) — preferred
- *   2. Bundle directory side-load (models/ folder in app bundle)
- *   3. Documents directory (user-downloaded models)
+ * Static require map for models bundled via Expo Asset at build time.
+ * Each key is the filename (e.g. "htdemucs.ort"). The require() call is
+ * resolved by Metro at bundle time, so the asset ID is always available,
+ * even when the .ort file isn't present yet (Metro returns undefined for
+ * unresolvable dynamic requires, caught below).
  *
- * Returns null if the model file cannot be located.
+ * To bundle a model: drop the .ort file into models/ and rebuild the app.
+ * Until then, the download fallback handles provisioning at first run.
+ */
+function _staticRequireModel(filename: string): number | null {
+  try {
+    switch (filename) {
+      case "htdemucs.ort":
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        return require("../models/htdemucs.ort") as number;
+      case "htdemucs_6s.ort":
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        return require("../models/htdemucs_6s.ort") as number;
+      case "denoiser.ort":
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        return require("../models/denoiser.ort") as number;
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * CDN URLs for first-run model download.
+ * Replace with actual hosted URLs in production.
+ * Models are downloaded once to documentDirectory/models/ and reused.
+ */
+const MODEL_DOWNLOAD_URLS: Record<string, string> = {
+  "htdemucs.ort":    "https://YOUR_CDN/models/htdemucs.ort",
+  "htdemucs_6s.ort": "https://YOUR_CDN/models/htdemucs_6s.ort",
+  // denoiser.ort is optional; no entry means noise removal is silently skipped
+};
+
+/**
+ * Resolves a model file path using three strategies, in priority order:
+ *   1. Expo Asset system via static require — fastest, works offline
+ *   2. Documents directory — previously downloaded models
+ *   3. First-run download from CDN (if a URL is configured)
+ *
+ * Returns null if the model cannot be located or downloaded.
  *
  * Why we avoid bare bundleDirectory strings: in Expo/Metro the bundle
  * directory layout is platform-specific and not guaranteed at runtime
  * without Expo's Asset system resolving the final path.
  */
 async function resolveModelPath(modelFilename: string): Promise<string | null> {
-  // Strategy 1: try Expo Asset system (works when the .ort is declared in
-  // metro.config.js assetExts AND is require()'d at build time).
-  try {
-    // Dynamic require — model file may not exist in all builds.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { Asset } = require("expo-asset") as typeof import("expo-asset");
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const module_ = require(`../models/${modelFilename}`) as number;
-    const asset = Asset.fromModule(module_);
-    await asset.downloadAsync();
-    if (asset.localUri) {
-      logger.info(`[stemSep] model loaded via Expo Asset: ${asset.localUri}`);
-      return asset.localUri;
+  // Strategy 1: Expo Asset system (static require at build time)
+  const assetModule = _staticRequireModel(modelFilename);
+  if (assetModule != null) {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { Asset } = require("expo-asset") as typeof import("expo-asset");
+      const asset = Asset.fromModule(assetModule);
+      await asset.downloadAsync();
+      if (asset.localUri) {
+        logger.info(`[stemSep] model via Expo Asset: ${asset.localUri}`);
+        return asset.localUri;
+      }
+    } catch {
+      // Asset resolution failed — fall through
     }
-  } catch {
-    // Asset not bundled — fall through to next strategy
   }
 
-  // Strategy 2: explicit bundle directory path (side-loaded models)
-  const bundlePath = `${FileSystem.bundleDirectory ?? ""}models/${modelFilename}`;
-  try {
-    const info = await FileSystem.getInfoAsync(bundlePath);
-    if (info.exists) {
-      logger.info(`[stemSep] model found in bundle dir: ${bundlePath}`);
-      return bundlePath;
-    }
-  } catch {}
-
-  // Strategy 3: documents directory (user-placed or downloaded models)
-  const docPath = `${FileSystem.documentDirectory ?? ""}models/${modelFilename}`;
+  // Strategy 2: previously downloaded model in documents directory
+  const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
+  const docPath = `${modelsDir}${modelFilename}`;
   try {
     const info = await FileSystem.getInfoAsync(docPath);
     if (info.exists) {
-      logger.info(`[stemSep] model found in documents: ${docPath}`);
+      logger.info(`[stemSep] model from documents: ${docPath}`);
       return docPath;
     }
   } catch {}
 
-  logger.warn(`[stemSep] model not found: ${modelFilename}`);
+  // Strategy 3: first-run download from CDN
+  const downloadUrl = MODEL_DOWNLOAD_URLS[modelFilename];
+  if (downloadUrl && !downloadUrl.startsWith("https://YOUR_CDN")) {
+    try {
+      logger.info(`[stemSep] downloading model: ${modelFilename}`);
+      await FileSystem.makeDirectoryAsync(modelsDir, { intermediates: true });
+      const result = await FileSystem.downloadAsync(downloadUrl, docPath);
+      if (result.status === 200) {
+        logger.info(`[stemSep] model downloaded: ${docPath}`);
+        return docPath;
+      }
+    } catch (e) {
+      logger.warn(`[stemSep] model download failed for ${modelFilename}:`, e);
+    }
+  }
+
+  logger.warn(`[stemSep] model not available: ${modelFilename}`);
   return null;
 }
 

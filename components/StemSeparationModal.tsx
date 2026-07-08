@@ -164,7 +164,7 @@ export function StemSeparationModal({
       const p = stemPlayers[idx];
       if (!p) return;
       if (isPlaying) {
-        p.seekTo(0).catch(() => {});
+        try { p.seekTo(0); } catch {}
         p.play();
       } else {
         p.pause();
@@ -172,6 +172,21 @@ export function StemSeparationModal({
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying]);
+
+  /**
+   * Centralized transport teardown — stops all stem players and notifies the
+   * metronome host. Must be called on every mixer exit path (Back, Delete,
+   * modal hide) to avoid invisible playback continuing after leaving the mixer.
+   */
+  const stopAllPlayback = useCallback(() => {
+    if (isPlaying) {
+      setIsPlaying(false);
+      stemPlayers.forEach((p) => { try { p.pause(); } catch {} });
+      onStopMetronome?.();
+    }
+  // isPlaying is read inside the callback; intentional dep inclusion
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying, onStopMetronome]);
 
   // Sync volume/muted to players whenever tracks change
   useEffect(() => {
@@ -188,12 +203,15 @@ export function StemSeparationModal({
 
   useEffect(() => {
     if (!visible) {
+      // Ensure transport is fully torn down when modal is hidden
+      stopAllPlayback();
       setPhase("landing");
       abortRef.current?.abort();
       setIsPlaying(false);
       stemPlayers.forEach((p) => { try { p.pause(); } catch {} });
       return;
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     loadStemResults().then(setResults).catch(() => {});
     // If an audio file was pre-loaded from an external source (e.g. DrumKit pad),
     // jump directly to options so the user doesn't have to re-import.
@@ -291,6 +309,8 @@ export function StemSeparationModal({
           text: t("stemSep", "deleteBtn"),
           style: "destructive",
           onPress: async () => {
+            // Stop transport before removing the active result
+            stopAllPlayback();
             await deleteStemResult(id);
             const updated = await loadStemResults();
             setResults(updated);
@@ -402,7 +422,11 @@ export function StemSeparationModal({
                 }
               }}
               onDelete={() => handleDeleteResult(activeStem.id)}
-              onBack={() => setPhase("landing")}
+              onBack={() => {
+                // Stop transport before leaving mixer so nothing plays invisibly
+                stopAllPlayback();
+                setPhase("landing");
+              }}
               onClose={handleClose}
               onSetBpm={onSetBpm}
               t={t}
