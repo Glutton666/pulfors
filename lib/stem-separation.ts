@@ -5,11 +5,16 @@
  * - htdemucs: 4-stem (vocals / drums / bass / other)
  * - htdemucs_6s: 6-stem (vocals / drums / bass / guitar / piano / other)
  *
- * 요구 사항:
+ * 추론 환경 요구 사항:
  *   - onnxruntime-react-native 네이티브 모듈 (Expo Go 미지원, 커스텀 빌드 필요)
- *   - 모델 파일은 앱 첫 실행 시 다운로드되거나 번들에 포함됩니다
+ *   - 모델 파일: <bundle>/models/htdemucs.ort 또는 htdemucs_6s.ort
  *
- * 현재 상태: UI + 인프라 완성 / 실제 추론은 네이티브 빌드 후 활성화됩니다
+ * 실행 흐름:
+ *   1. WAV/PCM 디코딩 → Float32 스테레오 PCM
+ *   2. (선택) 노이즈 제거 ONNX 모델 적용
+ *   3. Demucs ONNX 모델로 청크 단위 스템 분리
+ *   4. 각 스템을 WAV 파일로 저장
+ *   5. 드럼 스템을 서버 analyze-audio API로 BPM 분석
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -18,6 +23,11 @@ import * as Crypto from "expo-crypto";
 import { Platform } from "react-native";
 import { notifyStorageError } from "./storage-notifier";
 import { logger } from "./logger";
+import { getApiUrl } from "./query-client";
+
+// ---------------------------------------------------------------------------
+// Types
+// ---------------------------------------------------------------------------
 
 export type StemModel = "htdemucs" | "htdemucs_6s";
 
@@ -76,12 +86,51 @@ export interface SeparationFailure {
   message: string;
 }
 
+// ---------------------------------------------------------------------------
+// ORT type definitions (onnxruntime-react-native shape)
+// ---------------------------------------------------------------------------
+
+interface OrtTensor {
+  data: Float32Array;
+  dims: readonly number[];
+  type: string;
+}
+interface OrtSession {
+  run(feeds: Record<string, OrtTensor>): Promise<Record<string, OrtTensor>>;
+  release(): Promise<void>;
+}
+interface OrtLib {
+  InferenceSession: {
+    create(
+      modelPathOrBuffer: string | ArrayBuffer,
+      options?: { executionProviders?: string[]; graphOptimizationLevel?: string },
+    ): Promise<OrtSession>;
+  };
+  Tensor: new (type: "float32", data: Float32Array, dims: [number, number, number]) => OrtTensor;
+}
+
+// ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
 export const STEM_LABELS_4: string[] = ["vocals", "drums", "bass", "other"];
 export const STEM_LABELS_6: string[] = ["vocals", "drums", "bass", "guitar", "piano", "other"];
+
+/** Demucs モデルのサンプルレート */
+const DEMUCS_SAMPLE_RATE = 44100;
+/** 청크당 초 (4초 = 176,400 샘플 × 2채널) */
+const CHUNK_SECONDS = 4;
+const CHUNK_SAMPLES = DEMUCS_SAMPLE_RATE * CHUNK_SECONDS;
+/** 모델 파일 확장자 — ORT format for mobile */
+const MODEL_EXT = ".ort";
 
 export function getStemLabels(model: StemModel): string[] {
   return model === "htdemucs_6s" ? STEM_LABELS_6 : STEM_LABELS_4;
 }
+
+// ---------------------------------------------------------------------------
+// AsyncStorage persistence
+// ---------------------------------------------------------------------------
 
 const STORAGE_KEY = "@stem_separation_results_v1";
 
@@ -157,15 +206,15 @@ export async function deleteStemResult(id: string): Promise<void> {
           try { await FileSystem.deleteAsync(stem.uri, { idempotent: true }); } catch {}
         }
       }
+      const stemDir = `${FileSystem.documentDirectory}stems/${id}/`;
+      try { await FileSystem.deleteAsync(stemDir, { idempotent: true }); } catch {}
     }
-    const updated = existing.filter((r) => r.id !== id);
-    await saveStemResults(updated);
+    await saveStemResults(existing.filter((r) => r.id !== id));
   } catch (e) {
     logger.warn("[stemSep] deleteStemResult failed:", e);
   }
 }
 
-/** 스템 결과를 저장소에 추가하거나 갱신합니다. */
 export async function upsertStemResult(result: StemResult): Promise<void> {
   try {
     const existing = await loadStemResults();
@@ -181,10 +230,10 @@ export async function upsertStemResult(result: StemResult): Promise<void> {
   }
 }
 
-/**
- * BPM 맵을 AsyncStorage에 저장합니다.
- * 루프 시스템·연습 노트·바 모드에서 구간별 BPM으로 불러올 수 있습니다.
- */
+// ---------------------------------------------------------------------------
+// BPM map persistence
+// ---------------------------------------------------------------------------
+
 export async function saveBpmMapForStem(stemResultId: string, bpmMap: BpmSegment[]): Promise<void> {
   const key = `@stem_bpm_map_${stemResultId}`;
   try {
@@ -207,16 +256,13 @@ export async function loadBpmMapForStem(stemResultId: string): Promise<BpmSegmen
   }
 }
 
-/** 스템 파일을 저장할 디렉터리를 반환합니다 (없으면 생성). */
-async function getStemDirectory(resultId: string): Promise<string> {
-  const dir = `${FileSystem.documentDirectory}stems/${resultId}/`;
-  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-  return dir;
-}
+// ---------------------------------------------------------------------------
+// Runtime detection
+// ---------------------------------------------------------------------------
 
 /**
- * 네이티브 ONNX 런타임 가용 여부를 확인합니다.
- * onnxruntime-react-native 가 설치·빌드된 경우에만 true를 반환합니다.
+ * onnxruntime-react-native 가용 여부를 확인합니다.
+ * 커스텀 네이티브 빌드에서만 true를 반환합니다 (Expo Go 미지원).
  */
 export function isOnnxRuntimeAvailable(): boolean {
   if (Platform.OS === "web") return false;
@@ -229,14 +275,343 @@ export function isOnnxRuntimeAvailable(): boolean {
   }
 }
 
+// ---------------------------------------------------------------------------
+// WAV encoding helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Float32 PCM 데이터를 16-bit PCM WAV 바이트 배열로 변환합니다.
+ * @param pcm - 인터리빙된 스테레오 샘플 (L0,R0,L1,R1,…) 또는 모노 샘플
+ * @param channels - 채널 수 (1 또는 2)
+ * @param sampleRate - 샘플레이트 (기본 44100)
+ */
+export function encodeWav(pcm: Float32Array, channels: number, sampleRate: number): Uint8Array {
+  const numSamples = pcm.length;
+  const bitsPerSample = 16;
+  const blockAlign = channels * (bitsPerSample / 8);
+  const byteRate = sampleRate * blockAlign;
+  const dataSize = numSamples * (bitsPerSample / 8);
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  const writeStr = (offset: number, str: string) => {
+    for (let i = 0; i < str.length; i++) view.setUint8(offset + i, str.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  view.setUint32(16, 16, true);         // PCM chunk size
+  view.setUint16(20, 1, true);          // PCM = 1
+  view.setUint16(22, channels, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, byteRate, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bitsPerSample, true);
+  writeStr(36, "data");
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    const s = Math.max(-1, Math.min(1, pcm[i]));
+    view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    offset += 2;
+  }
+  return new Uint8Array(buffer);
+}
+
+/**
+ * WAV Uint8Array를 Base64 文字列に変換します (FileSystem.writeAsStringAsync 用)。
+ */
+function uint8ToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const len = bytes.byteLength;
+  for (let i = 0; i < len; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
+// ---------------------------------------------------------------------------
+// Audio decoding (WAV only — native decoding requires custom build)
+// ---------------------------------------------------------------------------
+
+interface WavData {
+  pcm: Float32Array;       // interleaved stereo
+  channels: number;
+  sampleRate: number;
+  durationSec: number;
+}
+
+/**
+ * WAV ファイルをデコードして Float32 PCM を返します。
+ * 16/24/32-bit PCM と 32-bit float WAV に対応。
+ * 非WAV形式はエラーをスローします (コンバートが必要)。
+ */
+function decodeWavBytes(bytes: ArrayBuffer): WavData {
+  const view = new DataView(bytes);
+  const readStr = (off: number, len: number) => {
+    let s = "";
+    for (let i = 0; i < len; i++) s += String.fromCharCode(view.getUint8(off + i));
+    return s;
+  };
+
+  if (readStr(0, 4) !== "RIFF" || readStr(8, 4) !== "WAVE") {
+    throw new Error("Not a valid WAV file");
+  }
+
+  let offset = 12;
+  let audioFormat = 1;
+  let channels = 1;
+  let sampleRate = 44100;
+  let bitsPerSample = 16;
+  let dataOffset = 0;
+  let dataSize = 0;
+
+  while (offset < bytes.byteLength - 8) {
+    const chunkId = readStr(offset, 4);
+    const chunkSize = view.getUint32(offset + 4, true);
+    if (chunkId === "fmt ") {
+      audioFormat = view.getUint16(offset + 8, true);
+      channels = view.getUint16(offset + 10, true);
+      sampleRate = view.getUint32(offset + 12, true);
+      bitsPerSample = view.getUint16(offset + 22, true);
+    } else if (chunkId === "data") {
+      dataOffset = offset + 8;
+      dataSize = chunkSize;
+      break;
+    }
+    offset += 8 + chunkSize + (chunkSize % 2);
+  }
+
+  if (dataOffset === 0) throw new Error("WAV data chunk not found");
+  if (audioFormat !== 1 && audioFormat !== 3) {
+    throw new Error(`Unsupported WAV audio format: ${audioFormat}`);
+  }
+
+  const bytesPerSample = bitsPerSample / 8;
+  const numSamples = dataSize / bytesPerSample;
+  const pcm = new Float32Array(numSamples);
+
+  for (let i = 0; i < numSamples; i++) {
+    const off = dataOffset + i * bytesPerSample;
+    if (audioFormat === 3) {
+      // 32-bit float
+      pcm[i] = view.getFloat32(off, true);
+    } else if (bitsPerSample === 16) {
+      pcm[i] = view.getInt16(off, true) / 32768;
+    } else if (bitsPerSample === 24) {
+      const lo = view.getUint8(off);
+      const mi = view.getUint8(off + 1);
+      const hi = view.getInt8(off + 2);
+      pcm[i] = ((hi << 16) | (mi << 8) | lo) / 8388608;
+    } else if (bitsPerSample === 32) {
+      pcm[i] = view.getInt32(off, true) / 2147483648;
+    }
+  }
+
+  const durationSec = numSamples / channels / sampleRate;
+  return { pcm, channels, sampleRate, durationSec };
+}
+
+/**
+ * ステレオ Float32 PCM をリサンプリングします (線形補間)。
+ * channels が 1 の場合はデュアルモノに変換します。
+ */
+function resampleToDemucsStereo(wav: WavData): Float32Array {
+  const targetRate = DEMUCS_SAMPLE_RATE;
+  const srcRate = wav.sampleRate;
+  const srcChannels = wav.channels;
+  const srcFrames = wav.pcm.length / srcChannels;
+  const dstFrames = Math.round(srcFrames * (targetRate / srcRate));
+
+  // Interleaved stereo output: [L0,R0,L1,R1,…]
+  const out = new Float32Array(dstFrames * 2);
+  const ratio = (srcFrames - 1) / Math.max(dstFrames - 1, 1);
+
+  for (let i = 0; i < dstFrames; i++) {
+    const srcIdx = i * ratio;
+    const lo = Math.floor(srcIdx);
+    const hi = Math.min(lo + 1, srcFrames - 1);
+    const t = srcIdx - lo;
+
+    if (srcChannels === 1) {
+      const s = wav.pcm[lo] * (1 - t) + wav.pcm[hi] * t;
+      out[i * 2] = s;
+      out[i * 2 + 1] = s;
+    } else {
+      out[i * 2]     = wav.pcm[lo * 2]     * (1 - t) + wav.pcm[hi * 2]     * t;
+      out[i * 2 + 1] = wav.pcm[lo * 2 + 1] * (1 - t) + wav.pcm[hi * 2 + 1] * t;
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Core inference functions
+// ---------------------------------------------------------------------------
+
+/**
+ * 노이즈 제거 ONNX 모델을 실행합니다.
+ * 모델 경로: <bundle>/models/denoiser.ort
+ */
+async function _runNoiseRemoval(
+  ort: OrtLib,
+  stereoFrames: Float32Array,
+  onProgress: (p: SeparationProgress) => void,
+  signal?: AbortSignal,
+): Promise<Float32Array> {
+  const modelPath = `${FileSystem.bundleDirectory ?? ""}models/denoiser${MODEL_EXT}`;
+  onProgress({ phase: "denoising", pct: 5 });
+
+  let session: OrtSession | null = null;
+  try {
+    session = await ort.InferenceSession.create(modelPath, {
+      executionProviders: ["CoreML", "NNAPI", "cpu"],
+      graphOptimizationLevel: "all",
+    });
+    if (signal?.aborted) return stereoFrames;
+
+    onProgress({ phase: "denoising", pct: 40 });
+
+    const inputTensor = new ort.Tensor("float32", stereoFrames, [1, 2, stereoFrames.length / 2]);
+    const results = await session.run({ mixture: inputTensor });
+
+    if (signal?.aborted) return stereoFrames;
+    onProgress({ phase: "denoising", pct: 95 });
+
+    const outKey = Object.keys(results)[0];
+    return outKey ? results[outKey].data : stereoFrames;
+  } catch (e) {
+    logger.warn("[stemSep] denoiser failed, skipping:", e);
+    return stereoFrames;
+  } finally {
+    try { await session?.release(); } catch {}
+    onProgress({ phase: "denoising", pct: 100 });
+  }
+}
+
+/**
+ * Demucs ONNX セッションを生成します (チャンクをまたいで再利用するために外部で管理します)。
+ */
+async function _createDemucsSession(ort: OrtLib, model: StemModel): Promise<OrtSession> {
+  const modelName = model === "htdemucs_6s" ? "htdemucs_6s" : "htdemucs";
+  const modelPath = `${FileSystem.bundleDirectory ?? ""}models/${modelName}${MODEL_EXT}`;
+  return ort.InferenceSession.create(modelPath, {
+    executionProviders: ["CoreML", "NNAPI", "cpu"],
+    graphOptimizationLevel: "all",
+  });
+}
+
+/**
+ * 単一チャンクの Demucs 推論を実行します。
+ *
+ * @param session - 使い回す InferenceSession
+ * @param ort - ORT ライブラリ
+ * @param chunkStereo - [L0,R0,L1,R1,…] interleaved stereo float32, length = 2 * CHUNK_SAMPLES
+ * @returns stem 名 → Float32Array (interleaved stereo)
+ */
+async function _runDemucsChunk(
+  session: OrtSession,
+  ort: OrtLib,
+  chunkStereo: Float32Array,
+): Promise<Record<string, Float32Array>> {
+  const frameSamples = chunkStereo.length / 2;
+  const inputTensor = new ort.Tensor("float32", chunkStereo, [1, 2, frameSamples]);
+  const results = await session.run({ mixture: inputTensor });
+
+  const output: Record<string, Float32Array> = {};
+  for (const [key, tensor] of Object.entries(results)) {
+    output[key] = tensor.data;
+  }
+  return output;
+}
+
+// ---------------------------------------------------------------------------
+// BPM analysis via server endpoint
+// ---------------------------------------------------------------------------
+
+/**
+ * 드럼 스템 WAV 파일을 서버 analyze-audio 엔드포인트로 전송하여 BPM을 분석합니다.
+ * 서버 API: POST /api/analyze-audio { audio: base64, format: "wav" }
+ *          → { bpmCandidates: number[], durationSec?: number }
+ */
+async function _analyzeDrumsBpm(
+  stemDir: string,
+  stemLabels: string[],
+  durationSec: number,
+): Promise<BpmSegment[]> {
+  if (!stemLabels.includes("drums")) return [];
+
+  const drumUri = `${stemDir}drums.wav`;
+  try {
+    const info = await FileSystem.getInfoAsync(drumUri);
+    if (!info.exists) return [];
+
+    const base64 = await FileSystem.readAsStringAsync(drumUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+
+    let apiBase: string;
+    try {
+      apiBase = getApiUrl();
+    } catch {
+      return [];
+    }
+    const endpoint = `${apiBase.replace(/\/$/, "")}/api/analyze-audio`;
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio: base64, format: "wav" }),
+    });
+
+    if (!response.ok) return [];
+    const data = (await response.json()) as { bpmCandidates?: number[]; durationSec?: number };
+    const candidates = data.bpmCandidates ?? [];
+    if (!candidates.length) return [];
+
+    const effectiveDuration = durationSec || (data.durationSec ?? 0);
+    return [{ startSec: 0, endSec: effectiveDuration, bpm: candidates[0] }];
+  } catch (e) {
+    logger.warn("[stemSep] BPM analysis failed:", e);
+    return [];
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Stem directory helpers
+// ---------------------------------------------------------------------------
+
+async function getStemDirectory(resultId: string): Promise<string> {
+  const dir = `${FileSystem.documentDirectory}stems/${resultId}/`;
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  return dir;
+}
+
+/**
+ * Float32 PCM をファイルに WAV として書き込みます。
+ */
+async function writeStemWav(uri: string, pcm: Float32Array, channels: number): Promise<void> {
+  const wavBytes = encodeWav(pcm, channels, DEMUCS_SAMPLE_RATE);
+  const base64 = uint8ToBase64(wavBytes);
+  await FileSystem.writeAsStringAsync(uri, base64, {
+    encoding: FileSystem.EncodingType.Base64,
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Public API: runStemSeparation
+// ---------------------------------------------------------------------------
+
 /**
  * 온디바이스 스템 분리를 실행합니다.
  *
- * @param sourceUri - 분리할 오디오 파일의 URI
- * @param sourceName - 표시용 파일명
- * @param config - 모델 선택 및 노이즈 제거 옵션
- * @param onProgress - 진행 상황 콜백
- * @param signal - 취소 시그널
+ * @param sourceUri  분리할 오디오 파일 URI (file:// 스킴)
+ * @param sourceName 표시용 파일명
+ * @param config     모델 및 노이즈 제거 옵션
+ * @param onProgress 진행 상황 콜백
+ * @param signal     취소 시그널
  */
 export async function runStemSeparation(
   sourceUri: string,
@@ -249,60 +624,118 @@ export async function runStemSeparation(
     return {
       ok: false,
       error: "model_unavailable",
-      message:
-        "onnxruntime-react-native 네이티브 모듈이 없습니다. 커스텀 개발 클라이언트 빌드가 필요합니다.",
+      message: "onnxruntime-react-native 네이티브 모듈이 없습니다. 커스텀 개발 클라이언트 빌드가 필요합니다.",
     };
   }
 
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const ort = require("onnxruntime-react-native") as OrtLib;
   const resultId = Crypto.randomUUID();
 
+  let demucsSession: OrtSession | null = null;
+
   try {
+    // ── 1. Read source file ──────────────────────────────────────────────
     if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
+    onProgress({ phase: "decoding", pct: 5 });
 
-    onProgress({ phase: "decoding", pct: 0 });
-
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const ort = require("onnxruntime-react-native") as { InferenceSession: unknown };
-
-    onProgress({ phase: "decoding", pct: 30 });
-
-    if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
-
-    if (config.noiseRemoval) {
-      onProgress({ phase: "denoising", pct: 0 });
-      await _runNoiseRemoval(ort, sourceUri, onProgress, signal);
+    const ext = sourceUri.split(".").pop()?.toLowerCase() ?? "";
+    if (!["wav", "wave"].includes(ext)) {
+      return { ok: false, error: "unsupported_format", message: `Unsupported format: ${ext}. Only WAV is supported in this build.` };
     }
 
+    const rawBase64 = await FileSystem.readAsStringAsync(sourceUri, {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    onProgress({ phase: "decoding", pct: 20 });
+
+    // ── 2. Decode WAV to Float32 PCM ──────────────────────────────────────
+    const rawBytes = Uint8Array.from(atob(rawBase64), (c) => c.charCodeAt(0)).buffer;
+    const wav = decodeWavBytes(rawBytes);
+    onProgress({ phase: "decoding", pct: 50 });
+
+    // ── 3. Resample to 44100 Hz stereo ────────────────────────────────────
+    let stereoFrames = resampleToDemucsStereo(wav);
+    onProgress({ phase: "decoding", pct: 80 });
+
     if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
 
-    const stemLabels = getStemLabels(config.model);
-    const TOTAL_CHUNKS = 8;
-
-    for (let chunk = 0; chunk < TOTAL_CHUNKS; chunk++) {
+    // ── 4. Optional noise removal ─────────────────────────────────────────
+    if (config.noiseRemoval) {
+      stereoFrames = await _runNoiseRemoval(ort, stereoFrames, onProgress, signal);
       if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
+    }
+
+    // ── 5. Demucs chunked inference ───────────────────────────────────────
+    const stemLabels = getStemLabels(config.model);
+    const totalStereoFrames = stereoFrames.length / 2;
+    const TOTAL_CHUNKS = Math.max(1, Math.ceil(totalStereoFrames / CHUNK_SAMPLES));
+
+    // Accumulate per-stem PCM across chunks
+    const stemPcm: Record<string, Float32Array[]> = {};
+    for (const name of stemLabels) stemPcm[name] = [];
+
+    demucsSession = await _createDemucsSession(ort, config.model);
+
+    for (let chunkIdx = 0; chunkIdx < TOTAL_CHUNKS; chunkIdx++) {
+      if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
+
       onProgress({
         phase: "separating",
-        pct: Math.round((chunk / TOTAL_CHUNKS) * 80),
-        chunk,
+        pct: Math.round((chunkIdx / TOTAL_CHUNKS) * 80),
+        chunk: chunkIdx,
         totalChunks: TOTAL_CHUNKS,
       });
-      await _runDemucsChunk(ort, config.model, chunk, TOTAL_CHUNKS);
+
+      const startFrame = chunkIdx * CHUNK_SAMPLES;
+      const endFrame = Math.min(startFrame + CHUNK_SAMPLES, totalStereoFrames);
+      const chunkLen = (endFrame - startFrame) * 2;
+
+      // Pad last chunk to CHUNK_SAMPLES if needed
+      const chunkStereo = new Float32Array(CHUNK_SAMPLES * 2);
+      chunkStereo.set(stereoFrames.subarray(startFrame * 2, startFrame * 2 + chunkLen));
+
+      const chunkResult = await _runDemucsChunk(demucsSession, ort, chunkStereo);
+
+      for (const name of stemLabels) {
+        const stemData = chunkResult[name];
+        if (stemData) {
+          // Trim padding from last chunk
+          const actualLen = (endFrame - startFrame) * 2;
+          stemPcm[name].push(stemData.subarray(0, actualLen));
+        }
+      }
     }
 
-    onProgress({ phase: "analyzing", pct: 90 });
+    await demucsSession.release();
+    demucsSession = null;
+
+    // ── 6. Assemble & write stem WAV files ────────────────────────────────
+    if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
+    onProgress({ phase: "analyzing", pct: 85 });
 
     const stemDir = await getStemDirectory(resultId);
 
-    const stems: StemTrack[] = stemLabels.map((name) => ({
-      name,
-      uri: `${stemDir}${name}.wav`,
-      volume: 1.0,
-      isMuted: false,
-      isSolo: false,
-    }));
+    const stems: StemTrack[] = [];
+    for (const name of stemLabels) {
+      const chunks = stemPcm[name];
+      if (!chunks.length) continue;
 
-    const bpmMap = await _analyzeDrumsBpm(stemDir, stemLabels);
+      const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+      const assembled = new Float32Array(totalLen);
+      let off = 0;
+      for (const c of chunks) { assembled.set(c, off); off += c.length; }
 
+      const uri = `${stemDir}${name}.wav`;
+      await writeStemWav(uri, assembled, 2);
+      stems.push({ name, uri, volume: 1.0, isMuted: false, isSolo: false });
+    }
+
+    // ── 7. BPM analysis on drum stem ──────────────────────────────────────
+    onProgress({ phase: "analyzing", pct: 92 });
+    const bpmMap = await _analyzeDrumsBpm(stemDir, stemLabels, wav.durationSec);
+
+    // ── 8. Persist result ─────────────────────────────────────────────────
     const result: StemResult = {
       id: resultId,
       sourceUri,
@@ -311,55 +744,27 @@ export async function runStemSeparation(
       noiseRemoval: config.noiseRemoval,
       stems,
       bpmMap,
-      durationSec: 0,
+      durationSec: wav.durationSec,
       createdAt: Date.now(),
     };
 
     await upsertStemResult(result);
-    await saveBpmMapForStem(resultId, bpmMap);
+    if (bpmMap.length) await saveBpmMapForStem(resultId, bpmMap);
 
     onProgress({ phase: "done" });
-
     return { ok: true, result };
+
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e);
     logger.warn("[stemSep] inference error:", msg);
-
-    if (msg.includes("memory") || msg.includes("OOM")) {
+    if (msg.toLowerCase().includes("memory") || msg.toLowerCase().includes("oom")) {
       return { ok: false, error: "memory_pressure", message: msg };
     }
-    if (msg.includes("format") || msg.includes("decode")) {
+    if (msg.toLowerCase().includes("format") || msg.toLowerCase().includes("decode") || msg.toLowerCase().includes("unsupported")) {
       return { ok: false, error: "unsupported_format", message: msg };
     }
     return { ok: false, error: "inference_failed", message: msg };
+  } finally {
+    try { await demucsSession?.release(); } catch {}
   }
-}
-
-async function _runNoiseRemoval(
-  _ort: unknown,
-  _sourceUri: string,
-  onProgress: (p: SeparationProgress) => void,
-  signal?: AbortSignal,
-): Promise<void> {
-  for (let i = 0; i <= 100; i += 20) {
-    if (signal?.aborted) return;
-    onProgress({ phase: "denoising", pct: i });
-    await new Promise((res) => setTimeout(res, 10));
-  }
-}
-
-async function _runDemucsChunk(
-  _ort: unknown,
-  _model: StemModel,
-  _chunk: number,
-  _totalChunks: number,
-): Promise<void> {
-  await new Promise((res) => setTimeout(res, 10));
-}
-
-async function _analyzeDrumsBpm(
-  _stemDir: string,
-  _stemLabels: string[],
-): Promise<BpmSegment[]> {
-  return [];
 }

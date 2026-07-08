@@ -25,6 +25,8 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
+import { useAudioPlayer } from "expo-audio";
+import type { AudioPlayer } from "expo-audio";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -128,14 +130,55 @@ export function StemSeparationModal({ visible, onClose }: StemSeparationModalPro
 
   const onnxAvailable = isOnnxRuntimeAvailable();
 
+  // Pre-create 6 players (max stems). useAudioPlayer hooks must be
+  // called unconditionally at the top level — one slot per stem track.
+  const player0 = useAudioPlayer(null);
+  const player1 = useAudioPlayer(null);
+  const player2 = useAudioPlayer(null);
+  const player3 = useAudioPlayer(null);
+  const player4 = useAudioPlayer(null);
+  const player5 = useAudioPlayer(null);
+  const stemPlayers: AudioPlayer[] = [player0, player1, player2, player3, player4, player5];
+
+  // Sync play/pause state to all loaded players
+  useEffect(() => {
+    if (stemTracks.length === 0) return;
+    stemTracks.forEach((_, idx) => {
+      const p = stemPlayers[idx];
+      if (!p) return;
+      if (isPlaying) {
+        p.seekTo(0).catch(() => {});
+        p.play();
+      } else {
+        p.pause();
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPlaying]);
+
+  // Sync volume/muted to players whenever tracks change
+  useEffect(() => {
+    const hasSolo = stemTracks.some((s) => s.isSolo);
+    stemTracks.forEach((stem, idx) => {
+      const p = stemPlayers[idx];
+      if (!p) return;
+      const silent = stem.isMuted || (hasSolo && !stem.isSolo);
+      p.volume = silent ? 0 : stem.volume;
+      p.muted = silent;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stemTracks]);
+
   useEffect(() => {
     if (!visible) {
       setPhase("landing");
       abortRef.current?.abort();
       setIsPlaying(false);
+      stemPlayers.forEach((p) => { try { p.pause(); } catch {} });
       return;
     }
     loadStemResults().then(setResults).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const handleImport = useCallback(async () => {
@@ -197,9 +240,21 @@ export function StemSeparationModal({ visible, onClose }: StemSeparationModalPro
 
   const openMixer = useCallback((result: StemResult) => {
     setActiveStem(result);
-    setStemTracks(result.stems.map((s) => ({ ...s })));
+    const tracks = result.stems.map((s) => ({ ...s }));
+    setStemTracks(tracks);
     setIsPlaying(false);
+    // Load each stem file into its pre-created player slot
+    tracks.forEach((stem, idx) => {
+      const p = stemPlayers[idx];
+      if (!p) return;
+      try {
+        p.replace({ uri: stem.uri });
+        p.volume = stem.volume;
+        p.muted = stem.isMuted;
+      } catch {}
+    });
     setPhase("mixer");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleDeleteResult = useCallback((id: string) => {
@@ -249,7 +304,9 @@ export function StemSeparationModal({ visible, onClose }: StemSeparationModalPro
   const handleClose = useCallback(() => {
     abortRef.current?.abort();
     setIsPlaying(false);
+    stemPlayers.forEach((p) => { try { p.pause(); } catch {} });
     onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose]);
 
   const styles = makeStyles(C, S.ms);
