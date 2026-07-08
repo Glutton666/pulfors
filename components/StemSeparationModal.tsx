@@ -25,7 +25,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system";
+import * as FileSystem from "expo-file-system/legacy";
 import { useAudioPlayer } from "expo-audio";
 import type { AudioPlayer } from "expo-audio";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -45,6 +45,7 @@ import {
   loadStemResults,
   deleteStemResult,
   isModelAvailable,
+  isDenoiserProvisioned,
   downloadModels,
   runStemSeparation,
 } from "@/lib/stem-separation";
@@ -614,6 +615,7 @@ function OptionsPhase({
   onBack: () => void;
 }) {
   const [modelReady, setModelReady] = useState<boolean | null>(null);
+  const [denoiserReady, setDenoiserReady] = useState<boolean>(false);
 
   useEffect(() => {
     setModelReady(null);
@@ -621,6 +623,17 @@ function OptionsPhase({
       .then(setModelReady)
       .catch(() => setModelReady(false));
   }, [selectedModel]);
+
+  useEffect(() => {
+    isDenoiserProvisioned()
+      .then(setDenoiserReady)
+      .catch(() => setDenoiserReady(false));
+  }, []);
+
+  // Auto-disable noise removal when denoiser is not provisioned
+  useEffect(() => {
+    if (!denoiserReady && noiseRemoval) setNoiseRemoval(false);
+  }, [denoiserReady]);  // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -656,28 +669,35 @@ function OptionsPhase({
           style={[
             styles.toggleRow,
             {
-              backgroundColor: noiseRemoval ? C.accentDim : C.overlay08,
-              borderColor: noiseRemoval ? C.accent : C.border,
+              backgroundColor: !denoiserReady
+                ? C.overlay08
+                : noiseRemoval ? C.accentDim : C.overlay08,
+              borderColor: !denoiserReady
+                ? C.border
+                : noiseRemoval ? C.accent : C.border,
+              opacity: denoiserReady ? 1 : 0.5,
             },
           ]}
-          onPress={() => setNoiseRemoval(!noiseRemoval)}
+          onPress={denoiserReady ? () => setNoiseRemoval(!noiseRemoval) : undefined}
           testID="stem-sep-noise-removal"
         >
           <View style={{ flex: 1 }}>
             <Text style={[styles.toggleTitle, { color: C.text }]}>{t("stemSep", "noiseRemoval")}</Text>
             <Text style={[styles.toggleDesc, { color: C.textSecondary }]}>{t("stemSep", "noiseRemovalDesc")}</Text>
-            <Text style={[styles.toggleDesc, { color: C.textTertiary ?? C.textSecondary, marginTop: 2 }]}>
-              {t("stemSep", "denoiserUnavailable")}
-            </Text>
+            {!denoiserReady && (
+              <Text style={[styles.toggleDesc, { color: C.textTertiary ?? C.textSecondary, marginTop: 2 }]}>
+                {t("stemSep", "denoiserUnavailable")}
+              </Text>
+            )}
           </View>
           <View style={[
             styles.toggleKnob,
-            { backgroundColor: noiseRemoval ? C.accent : C.border },
+            { backgroundColor: denoiserReady && noiseRemoval ? C.accent : C.border },
           ]}>
             <Ionicons
-              name={noiseRemoval ? "checkmark" : "close"}
+              name={denoiserReady && noiseRemoval ? "checkmark" : "close"}
               size={S.ms(14, 0.4)}
-              color={noiseRemoval ? C.background : C.textSecondary}
+              color={denoiserReady && noiseRemoval ? C.background : C.textSecondary}
             />
           </View>
         </Pressable>
@@ -694,12 +714,30 @@ function OptionsPhase({
       )}
 
       <Pressable
-        style={[styles.primaryBtn, { backgroundColor: C.accent }]}
-        onPress={onStart}
+        style={[
+          styles.primaryBtn,
+          {
+            backgroundColor: modelReady === false ? C.overlay08 : C.accent,
+            opacity: modelReady === null ? 0.6 : 1,
+          },
+        ]}
+        onPress={modelReady !== false ? onStart : undefined}
+        disabled={modelReady === false}
         testID="stem-sep-start"
       >
-        <MaterialCommunityIcons name="layers-triple-outline" size={S.ms(20, 0.4)} color={C.background} />
-        <Text style={[styles.primaryBtnText, { color: C.background }]}>{t("stemSep", "startBtn")}</Text>
+        <MaterialCommunityIcons
+          name="layers-triple-outline"
+          size={S.ms(20, 0.4)}
+          color={modelReady === false ? C.textSecondary : C.background}
+        />
+        <Text style={[
+          styles.primaryBtnText,
+          { color: modelReady === false ? C.textSecondary : C.background },
+        ]}>
+          {modelReady === false
+            ? t("stemSep", "modelNotConfigured")
+            : t("stemSep", "startBtn")}
+        </Text>
       </Pressable>
     </>
   );

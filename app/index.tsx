@@ -5460,6 +5460,12 @@ export default function MetronomeScreen() {
             });
           });
         }}
+        onStemSep={(uri, name) => {
+          setActiveModal(null);
+          setStemSepInitUri(uri);
+          setStemSepInitName(name);
+          setTimeout(() => openExclusive("stemSep"), 50);
+        }}
       />
       )}
 

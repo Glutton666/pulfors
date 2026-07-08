@@ -639,6 +639,21 @@ export async function isModelAvailable(model: StemModel): Promise<boolean> {
   return !!MODEL_DOWNLOAD_URLS[filename];
 }
 
+/**
+ * Returns true when the denoiser model is usable — either cached on device
+ * or a CDN URL is configured in `EXPO_PUBLIC_STEM_MODEL_URL_DENOISER`.
+ * Used by the UI to decide whether to enable the noise-removal toggle.
+ */
+export async function isDenoiserProvisioned(): Promise<boolean> {
+  const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
+  const docPath = `${modelsDir}denoiser.ort`;
+  try {
+    const info = await FileSystem.getInfoAsync(docPath);
+    if (info.exists && ((info as { size?: number }).size ?? 0) > 1024) return true;
+  } catch {}
+  return !!MODEL_DOWNLOAD_URLS["denoiser.ort"];
+}
+
 // ---------------------------------------------------------------------------
 // First-run model download
 // ---------------------------------------------------------------------------
