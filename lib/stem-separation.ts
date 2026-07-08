@@ -95,6 +95,10 @@ interface OrtTensor {
   type: string;
 }
 interface OrtSession {
+  /** Input tensor names as exported from the model graph */
+  inputNames: string[];
+  /** Output tensor names as exported from the model graph */
+  outputNames: string[];
   run(feeds: Record<string, OrtTensor>): Promise<Record<string, OrtTensor>>;
   release(): Promise<void>;
 }
@@ -319,16 +323,54 @@ export function encodeWav(pcm: Float32Array, channels: number, sampleRate: numbe
   return new Uint8Array(buffer);
 }
 
+// ---------------------------------------------------------------------------
+// Pure-JS base64 helpers (avoids atob/btoa RN runtime inconsistencies)
+// ---------------------------------------------------------------------------
+
+const B64_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const B64_LOOKUP = new Uint8Array(256);
+for (let i = 0; i < B64_CHARS.length; i++) B64_LOOKUP[B64_CHARS.charCodeAt(i)] = i;
+
 /**
- * WAV Uint8Array를 Base64 文字列に変換します (FileSystem.writeAsStringAsync 用)。
+ * WAV Uint8Array → Base64 string without relying on btoa().
+ * FileSystem.writeAsStringAsync(uri, base64, { encoding: Base64 }) 용.
  */
 function uint8ToBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const len = bytes.byteLength;
-  for (let i = 0; i < len; i++) {
-    binary += String.fromCharCode(bytes[i]);
+  let out = "";
+  const len = bytes.length;
+  for (let i = 0; i < len; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < len ? bytes[i + 1] : 0;
+    const b2 = i + 2 < len ? bytes[i + 2] : 0;
+    out += B64_CHARS[b0 >> 2];
+    out += B64_CHARS[((b0 & 3) << 4) | (b1 >> 4)];
+    out += i + 1 < len ? B64_CHARS[((b1 & 15) << 2) | (b2 >> 6)] : "=";
+    out += i + 2 < len ? B64_CHARS[b2 & 63] : "=";
   }
-  return btoa(binary);
+  return out;
+}
+
+/**
+ * Base64 string → ArrayBuffer without relying on atob().
+ * FileSystem.readAsStringAsync(..., { encoding: Base64 }) 결과 디코딩 용.
+ */
+function base64ToArrayBuffer(b64: string): ArrayBuffer {
+  // Strip whitespace and padding
+  const clean = b64.replace(/[^A-Za-z0-9+/]/g, "");
+  const outputLen = Math.floor((clean.length * 3) / 4);
+  const buf = new ArrayBuffer(outputLen);
+  const view = new Uint8Array(buf);
+  let outIdx = 0;
+  for (let i = 0; i < clean.length; i += 4) {
+    const c0 = B64_LOOKUP[clean.charCodeAt(i)];
+    const c1 = B64_LOOKUP[clean.charCodeAt(i + 1)];
+    const c2 = B64_LOOKUP[clean.charCodeAt(i + 2)];
+    const c3 = B64_LOOKUP[clean.charCodeAt(i + 3)];
+    view[outIdx++] = (c0 << 2) | (c1 >> 4);
+    if (i + 2 < clean.length) view[outIdx++] = ((c1 & 15) << 4) | (c2 >> 2);
+    if (i + 3 < clean.length) view[outIdx++] = ((c2 & 3) << 6) | c3;
+  }
+  return buf;
 }
 
 // ---------------------------------------------------------------------------
@@ -450,9 +492,72 @@ function resampleToDemucsStereo(wav: WavData): Float32Array {
 // Core inference functions
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Model path resolution (Expo asset system → bundle dir fallback → documents)
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolves a model file path using multiple strategies:
+ *   1. Expo Asset system (require'd .ort at build time) — preferred
+ *   2. Bundle directory side-load (models/ folder in app bundle)
+ *   3. Documents directory (user-downloaded models)
+ *
+ * Returns null if the model file cannot be located.
+ *
+ * Why we avoid bare bundleDirectory strings: in Expo/Metro the bundle
+ * directory layout is platform-specific and not guaranteed at runtime
+ * without Expo's Asset system resolving the final path.
+ */
+async function resolveModelPath(modelFilename: string): Promise<string | null> {
+  // Strategy 1: try Expo Asset system (works when the .ort is declared in
+  // metro.config.js assetExts AND is require()'d at build time).
+  try {
+    // Dynamic require — model file may not exist in all builds.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Asset } = require("expo-asset") as typeof import("expo-asset");
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const module_ = require(`../models/${modelFilename}`) as number;
+    const asset = Asset.fromModule(module_);
+    await asset.downloadAsync();
+    if (asset.localUri) {
+      logger.info(`[stemSep] model loaded via Expo Asset: ${asset.localUri}`);
+      return asset.localUri;
+    }
+  } catch {
+    // Asset not bundled — fall through to next strategy
+  }
+
+  // Strategy 2: explicit bundle directory path (side-loaded models)
+  const bundlePath = `${FileSystem.bundleDirectory ?? ""}models/${modelFilename}`;
+  try {
+    const info = await FileSystem.getInfoAsync(bundlePath);
+    if (info.exists) {
+      logger.info(`[stemSep] model found in bundle dir: ${bundlePath}`);
+      return bundlePath;
+    }
+  } catch {}
+
+  // Strategy 3: documents directory (user-placed or downloaded models)
+  const docPath = `${FileSystem.documentDirectory ?? ""}models/${modelFilename}`;
+  try {
+    const info = await FileSystem.getInfoAsync(docPath);
+    if (info.exists) {
+      logger.info(`[stemSep] model found in documents: ${docPath}`);
+      return docPath;
+    }
+  } catch {}
+
+  logger.warn(`[stemSep] model not found: ${modelFilename}`);
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Core inference functions
+// ---------------------------------------------------------------------------
+
 /**
  * 노이즈 제거 ONNX 모델을 실행합니다.
- * 모델 경로: <bundle>/models/denoiser.ort
+ * 모델 경로: models/denoiser.ort (Expo Asset 또는 bundle/documents 디렉터리)
  */
 async function _runNoiseRemoval(
   ort: OrtLib,
@@ -460,8 +565,14 @@ async function _runNoiseRemoval(
   onProgress: (p: SeparationProgress) => void,
   signal?: AbortSignal,
 ): Promise<Float32Array> {
-  const modelPath = `${FileSystem.bundleDirectory ?? ""}models/denoiser${MODEL_EXT}`;
   onProgress({ phase: "denoising", pct: 5 });
+
+  const modelPath = await resolveModelPath(`denoiser${MODEL_EXT}`);
+  if (!modelPath) {
+    logger.warn("[stemSep] denoiser model not found, skipping noise removal");
+    onProgress({ phase: "denoising", pct: 100 });
+    return stereoFrames;
+  }
 
   let session: OrtSession | null = null;
   try {
@@ -473,8 +584,10 @@ async function _runNoiseRemoval(
 
     onProgress({ phase: "denoising", pct: 40 });
 
+    // Use the first declared input name (avoids hardcoding "mixture")
+    const inputName = session.inputNames[0] ?? "mixture";
     const inputTensor = new ort.Tensor("float32", stereoFrames, [1, 2, stereoFrames.length / 2]);
-    const results = await session.run({ mixture: inputTensor });
+    const results = await session.run({ [inputName]: inputTensor });
 
     if (signal?.aborted) return stereoFrames;
     onProgress({ phase: "denoising", pct: 95 });
@@ -492,10 +605,12 @@ async function _runNoiseRemoval(
 
 /**
  * Demucs ONNX セッションを生成します (チャンクをまたいで再利用するために外部で管理します)。
+ * Returns null when the model file cannot be located.
  */
-async function _createDemucsSession(ort: OrtLib, model: StemModel): Promise<OrtSession> {
+async function _createDemucsSession(ort: OrtLib, model: StemModel): Promise<OrtSession | null> {
   const modelName = model === "htdemucs_6s" ? "htdemucs_6s" : "htdemucs";
-  const modelPath = `${FileSystem.bundleDirectory ?? ""}models/${modelName}${MODEL_EXT}`;
+  const modelPath = await resolveModelPath(`${modelName}${MODEL_EXT}`);
+  if (!modelPath) return null;
   return ort.InferenceSession.create(modelPath, {
     executionProviders: ["CoreML", "NNAPI", "cpu"],
     graphOptimizationLevel: "all",
@@ -503,26 +618,65 @@ async function _createDemucsSession(ort: OrtLib, model: StemModel): Promise<OrtS
 }
 
 /**
- * 単一チャンクの Demucs 推論を実行します。
+ * 단일 청크의 Demucs 추론을 실행합니다.
  *
- * @param session - 使い回す InferenceSession
- * @param ort - ORT ライブラリ
- * @param chunkStereo - [L0,R0,L1,R1,…] interleaved stereo float32, length = 2 * CHUNK_SAMPLES
- * @returns stem 名 → Float32Array (interleaved stereo)
+ * Output mapping strategy:
+ *   - If the session's outputNames match STEM_LABELS exactly → use name-based lookup.
+ *   - Otherwise map by positional index (outputNames[i] → stemLabels[i]).
+ *   This handles models that export a single multi-stem tensor named "output" as well
+ *   as models that export per-stem tensors with canonical names.
+ *
+ * @param session    - Reusable InferenceSession
+ * @param ort        - ORT library
+ * @param chunkStereo - [L0,R0,L1,R1,…] interleaved stereo float32
+ * @param stemLabels  - Ordered list of expected stem names for this model
+ * @returns stem label → Float32Array (interleaved stereo)
  */
 async function _runDemucsChunk(
   session: OrtSession,
   ort: OrtLib,
   chunkStereo: Float32Array,
+  stemLabels: string[],
 ): Promise<Record<string, Float32Array>> {
   const frameSamples = chunkStereo.length / 2;
+
+  // Use the model's first declared input name instead of hardcoding "mixture"
+  const inputName = session.inputNames[0] ?? "mixture";
   const inputTensor = new ort.Tensor("float32", chunkStereo, [1, 2, frameSamples]);
-  const results = await session.run({ mixture: inputTensor });
+  const rawResults = await session.run({ [inputName]: inputTensor });
 
   const output: Record<string, Float32Array> = {};
-  for (const [key, tensor] of Object.entries(results)) {
-    output[key] = tensor.data;
+
+  // Check if output names match stem labels (ideal case)
+  const outputNames = session.outputNames ?? Object.keys(rawResults);
+  const nameLookupPossible = stemLabels.every((label) => label in rawResults);
+
+  if (nameLookupPossible) {
+    // Model exports per-stem outputs with canonical names
+    for (const label of stemLabels) {
+      output[label] = rawResults[label].data;
+    }
+  } else {
+    // Map positionally: outputNames[i] → stemLabels[i]
+    // Handles single-output models (shape [1, nStems, 2, frames]) by splitting along stem dim,
+    // and multi-output models with non-canonical names.
+    const resultValues = outputNames.map((n) => rawResults[n]).filter(Boolean);
+    if (resultValues.length === 1 && resultValues[0].dims.length === 4) {
+      // Shape: [batch=1, nStems, channels=2, frames] — split along stem dim
+      const tensor = resultValues[0];
+      const [, nStems, channels, frames] = tensor.dims as [number, number, number, number];
+      const stemFrames = channels * frames;
+      for (let s = 0; s < Math.min(nStems, stemLabels.length); s++) {
+        output[stemLabels[s]] = tensor.data.subarray(s * stemFrames, (s + 1) * stemFrames);
+      }
+    } else {
+      // Positional mapping
+      for (let i = 0; i < Math.min(resultValues.length, stemLabels.length); i++) {
+        output[stemLabels[i]] = resultValues[i].data;
+      }
+    }
   }
+
   return output;
 }
 
@@ -671,19 +825,30 @@ export async function runStemSeparation(
     if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
     onProgress({ phase: "decoding", pct: 5 });
 
-    const ext = sourceUri.split(".").pop()?.toLowerCase() ?? "";
-    if (!["wav", "wave"].includes(ext)) {
-      return { ok: false, error: "unsupported_format", message: `Unsupported format: ${ext}. Only WAV is supported in this build.` };
-    }
-
     const rawBase64 = await FileSystem.readAsStringAsync(sourceUri, {
       encoding: FileSystem.EncodingType.Base64,
     });
     onProgress({ phase: "decoding", pct: 20 });
 
-    // ── 2. Decode WAV to Float32 PCM ──────────────────────────────────────
-    const rawBytes = Uint8Array.from(atob(rawBase64), (c) => c.charCodeAt(0)).buffer;
-    const wav = decodeWavBytes(rawBytes);
+    // ── 2. Decode audio to Float32 PCM ────────────────────────────────────
+    // Pure-JS base64 decode (avoids atob() RN inconsistencies)
+    const rawBytes = base64ToArrayBuffer(rawBase64);
+
+    // Attempt WAV parse first. Non-WAV formats (mp3/m4a) require native codec
+    // support that only a custom build with ffmpeg can provide. We try anyway
+    // and surface a clear error if the header doesn't match rather than
+    // rejecting by file extension (allows .m4a files that contain PCM WAV).
+    let wav: WavData;
+    try {
+      wav = decodeWavBytes(rawBytes);
+    } catch (decodeErr) {
+      const ext = sourceUri.split(".").pop()?.toLowerCase() ?? "unknown";
+      return {
+        ok: false,
+        error: "unsupported_format",
+        message: `Cannot decode "${ext}" format — a custom build with audio codec support is required for MP3/M4A/AAC. Please import a WAV file.`,
+      };
+    }
     onProgress({ phase: "decoding", pct: 50 });
 
     // ── 3. Resample to 44100 Hz stereo ────────────────────────────────────
@@ -708,6 +873,13 @@ export async function runStemSeparation(
     for (const name of stemLabels) stemPcm[name] = [];
 
     demucsSession = await _createDemucsSession(ort, config.model);
+    if (!demucsSession) {
+      return {
+        ok: false,
+        error: "model_unavailable",
+        message: `Model "${config.model}" not found. Place ${config.model}.ort in the app's models/ directory or bundle it via Expo Asset.`,
+      };
+    }
 
     for (let chunkIdx = 0; chunkIdx < TOTAL_CHUNKS; chunkIdx++) {
       if (signal?.aborted) return { ok: false, error: "inference_failed", message: "Cancelled" };
@@ -727,7 +899,8 @@ export async function runStemSeparation(
       const chunkStereo = new Float32Array(CHUNK_SAMPLES * 2);
       chunkStereo.set(stereoFrames.subarray(startFrame * 2, startFrame * 2 + chunkLen));
 
-      const chunkResult = await _runDemucsChunk(demucsSession, ort, chunkStereo);
+      // Pass stemLabels so the chunk runner can map outputs correctly
+      const chunkResult = await _runDemucsChunk(demucsSession, ort, chunkStereo, stemLabels);
 
       for (const name of stemLabels) {
         const stemData = chunkResult[name];
