@@ -5220,6 +5220,7 @@ export default function MetronomeScreen() {
       <StemSeparationModal
         visible={showStemSep}
         onClose={() => setActiveModal(null)}
+        onSetBpm={updateBpm}
       />
 
       <TempoQuizModal

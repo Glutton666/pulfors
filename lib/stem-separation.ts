@@ -14,7 +14,7 @@
  *   2. (선택) 노이즈 제거 ONNX 모델 적용
  *   3. Demucs ONNX 모델로 청크 단위 스템 분리
  *   4. 각 스템을 WAV 파일로 저장
- *   5. 드럼 스템을 서버 analyze-audio API로 BPM 분석
+ *   5. 드럼 스템 PCM에서 온디바이스 자기상관(autocorrelation)으로 BPM 분석
  */
 
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -23,7 +23,6 @@ import * as Crypto from "expo-crypto";
 import { Platform } from "react-native";
 import { notifyStorageError } from "./storage-notifier";
 import { logger } from "./logger";
-import { getApiUrl } from "./query-client";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -528,55 +527,88 @@ async function _runDemucsChunk(
 }
 
 // ---------------------------------------------------------------------------
-// BPM analysis via server endpoint
+// On-device BPM analysis (onset-energy autocorrelation)
 // ---------------------------------------------------------------------------
 
 /**
- * 드럼 스템 WAV 파일을 서버 analyze-audio 엔드포인트로 전송하여 BPM을 분석합니다.
- * 서버 API: POST /api/analyze-audio { audio: base64, format: "wav" }
- *          → { bpmCandidates: number[], durationSec?: number }
+ * 드럼 스템 PCM에서 온디바이스 BPM을 분석합니다.
+ *
+ * 알고리즘:
+ *   1. 512-샘플 프레임별 RMS 에너지 계산
+ *   2. 1차 미분(onset strength) 계산
+ *   3. 8초 윈도우 단위로 자기상관(autocorrelation)으로 지배 lag 검출
+ *   4. lag → BPM 변환 후 BpmSegment 배열 반환
+ *
+ * 서버 전송 없음 — 전적으로 온디바이스에서 실행됩니다.
  */
-async function _analyzeDrumsBpm(
-  stemDir: string,
-  stemLabels: string[],
+function _analyzeOnDeviceBpm(
+  drumPcm: Float32Array,
+  sampleRate: number,
   durationSec: number,
-): Promise<BpmSegment[]> {
-  if (!stemLabels.includes("drums")) return [];
+): BpmSegment[] {
+  const FRAME = 512;
+  const WIN_SEC = 8;
+  const WIN_FRAMES = Math.ceil(WIN_SEC * sampleRate / FRAME);
 
-  const drumUri = `${stemDir}drums.wav`;
-  try {
-    const info = await FileSystem.getInfoAsync(drumUri);
-    if (!info.exists) return [];
+  // 1. Per-frame RMS energy
+  const numFrames = Math.floor(drumPcm.length / FRAME);
+  if (numFrames < 4) return [];
 
-    const base64 = await FileSystem.readAsStringAsync(drumUri, {
-      encoding: FileSystem.EncodingType.Base64,
-    });
-
-    let apiBase: string;
-    try {
-      apiBase = getApiUrl();
-    } catch {
-      return [];
+  const energy = new Float32Array(numFrames);
+  for (let i = 0; i < numFrames; i++) {
+    let sum = 0;
+    const off = i * FRAME;
+    for (let j = 0; j < FRAME; j++) {
+      const v = drumPcm[off + j];
+      sum += v * v;
     }
-    const endpoint = `${apiBase.replace(/\/$/, "")}/api/analyze-audio`;
-
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ audio: base64, format: "wav" }),
-    });
-
-    if (!response.ok) return [];
-    const data = (await response.json()) as { bpmCandidates?: number[]; durationSec?: number };
-    const candidates = data.bpmCandidates ?? [];
-    if (!candidates.length) return [];
-
-    const effectiveDuration = durationSec || (data.durationSec ?? 0);
-    return [{ startSec: 0, endSec: effectiveDuration, bpm: candidates[0] }];
-  } catch (e) {
-    logger.warn("[stemSep] BPM analysis failed:", e);
-    return [];
+    energy[i] = Math.sqrt(sum / FRAME);
   }
+
+  // 2. Half-wave rectified first-order difference (onset strength)
+  const onset = new Float32Array(numFrames);
+  for (let i = 1; i < numFrames; i++) {
+    onset[i] = Math.max(0, energy[i] - energy[i - 1]);
+  }
+
+  // 3. BPM range 40–240 → lag bounds in frames
+  const minBpm = 40, maxBpm = 240;
+  const minLag = Math.max(1, Math.floor((60 * sampleRate) / (maxBpm * FRAME)));
+  const maxLag = Math.ceil((60 * sampleRate) / (minBpm * FRAME));
+
+  const segments: BpmSegment[] = [];
+  let winStart = 0;
+
+  while (winStart < numFrames) {
+    const winEnd = Math.min(winStart + WIN_FRAMES, numFrames);
+    const winLen = winEnd - winStart;
+    if (winLen < minLag * 2) break;
+
+    const effectiveMaxLag = Math.min(maxLag, winLen - 1);
+    let bestLag = minLag;
+    let bestCorr = -Infinity;
+
+    for (let lag = minLag; lag <= effectiveMaxLag; lag++) {
+      let corr = 0;
+      for (let i = winStart; i < winEnd - lag; i++) {
+        corr += onset[i] * onset[i + lag];
+      }
+      if (corr > bestCorr) {
+        bestCorr = corr;
+        bestLag = lag;
+      }
+    }
+
+    const bpm = Math.round((60 * sampleRate) / (bestLag * FRAME));
+    const clampedBpm = Math.max(20, Math.min(300, bpm));
+    const startSec = (winStart * FRAME) / sampleRate;
+    const endSec = Math.min((winEnd * FRAME) / sampleRate, durationSec);
+
+    segments.push({ startSec, endSec, bpm: clampedBpm });
+    winStart += WIN_FRAMES;
+  }
+
+  return segments;
 }
 
 // ---------------------------------------------------------------------------
@@ -717,6 +749,8 @@ export async function runStemSeparation(
     const stemDir = await getStemDirectory(resultId);
 
     const stems: StemTrack[] = [];
+    let drumPcm: Float32Array | null = null;
+
     for (const name of stemLabels) {
       const chunks = stemPcm[name];
       if (!chunks.length) continue;
@@ -726,14 +760,18 @@ export async function runStemSeparation(
       let off = 0;
       for (const c of chunks) { assembled.set(c, off); off += c.length; }
 
+      if (name === "drums") drumPcm = assembled;
+
       const uri = `${stemDir}${name}.wav`;
       await writeStemWav(uri, assembled, 2);
       stems.push({ name, uri, volume: 1.0, isMuted: false, isSolo: false });
     }
 
-    // ── 7. BPM analysis on drum stem ──────────────────────────────────────
+    // ── 7. On-device BPM analysis on drum stem (no server upload) ─────────
     onProgress({ phase: "analyzing", pct: 92 });
-    const bpmMap = await _analyzeDrumsBpm(stemDir, stemLabels, wav.durationSec);
+    const bpmMap: BpmSegment[] = drumPcm
+      ? _analyzeOnDeviceBpm(drumPcm, DEMUCS_SAMPLE_RATE, wav.durationSec)
+      : [];
 
     // ── 8. Persist result ─────────────────────────────────────────────────
     const result: StemResult = {

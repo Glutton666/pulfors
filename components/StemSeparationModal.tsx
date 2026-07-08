@@ -48,6 +48,7 @@ import {
 export interface StemSeparationModalProps {
   visible: boolean;
   onClose: () => void;
+  onSetBpm?: (bpm: number) => void;
 }
 
 type Phase = "landing" | "options" | "progress" | "mixer";
@@ -102,7 +103,7 @@ function progressPct(p: SeparationProgress): number {
   }
 }
 
-export function StemSeparationModal({ visible, onClose }: StemSeparationModalProps) {
+export function StemSeparationModal({ visible, onClose, onSetBpm }: StemSeparationModalProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -370,6 +371,7 @@ export function StemSeparationModal({ visible, onClose }: StemSeparationModalPro
               onDelete={() => handleDeleteResult(activeStem.id)}
               onBack={() => setPhase("landing")}
               onClose={handleClose}
+              onSetBpm={onSetBpm}
               t={t}
               C={C}
               S={S}
@@ -647,6 +649,7 @@ function MixerPhase({
   onDelete,
   onBack,
   onClose,
+  onSetBpm,
   t, C, S, styles,
 }: PhaseProps & {
   result: StemResult;
@@ -658,6 +661,7 @@ function MixerPhase({
   onPlayToggle: () => void;
   onDelete: () => void;
   onBack: () => void;
+  onSetBpm?: (bpm: number) => void;
   onClose: () => void;
 }) {
   const hasSolo = tracks.some((t) => t.isSolo);
@@ -759,6 +763,22 @@ function MixerPhase({
           );
         })}
       </ScrollView>
+
+      {onSetBpm && result.bpmMap.length > 0 && (
+        <Pressable
+          style={[styles.syncBpmBtn, { backgroundColor: C.surface, borderColor: C.accent }]}
+          onPress={() => onSetBpm(result.bpmMap[0].bpm)}
+          testID="stem-mixer-sync-bpm"
+        >
+          <Ionicons name="sync-outline" size={S.ms(16, 0.3)} color={C.accent} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.syncBpmText, { color: C.accent }]}>{t("stemSep", "syncBpm")}</Text>
+            <Text style={[styles.syncBpmHint, { color: C.textSecondary }]}>
+              {t("stemSep", "syncBpmHint").replace("{{bpm}}", String(result.bpmMap[0].bpm))}
+            </Text>
+          </View>
+        </Pressable>
+      )}
 
       <View style={styles.mixerFooter}>
         <Pressable
@@ -1049,5 +1069,24 @@ const makeStyles = (C: ReturnType<typeof useTheme>["colors"], ms: (base: number,
       paddingHorizontal: Spacing.md,
       alignItems: "center" as const,
       justifyContent: "center" as const,
+    },
+    syncBpmBtn: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: Spacing.sm,
+      borderWidth: 1,
+      borderRadius: Radius.md,
+      paddingVertical: Spacing.sm,
+      paddingHorizontal: Spacing.md,
+      marginBottom: Spacing.sm,
+    },
+    syncBpmText: {
+      fontFamily: "SpaceGrotesk_600SemiBold",
+      fontSize: FontSize.body,
+    },
+    syncBpmHint: {
+      fontFamily: "SpaceGrotesk_400Regular",
+      fontSize: FontSize.small,
+      marginTop: 2,
     },
   });

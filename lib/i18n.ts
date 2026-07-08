@@ -1280,6 +1280,8 @@ export const translations = {
     source:           { ko: "원본", en: "Source" },
     model:            { ko: "모델", en: "Model" },
     createdAt:        { ko: "생성일", en: "Created" },
+    syncBpm:          { ko: "메트로놈에 BPM 적용", en: "Apply BPM to Metronome" },
+    syncBpmHint:      { ko: "검출된 BPM: {{bpm}}", en: "Detected BPM: {{bpm}}" },
   },
 } as const satisfies TranslationsShape;
 
