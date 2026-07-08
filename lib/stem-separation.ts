@@ -629,6 +629,43 @@ export async function isModelAvailable(model: StemModel): Promise<boolean> {
 // Core inference functions
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Stereo layout helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Interleaved [L0,R0,L1,R1,…] → planar [L0,L1,…,L_{n-1}, R0,R1,…,R_{n-1}]
+ *
+ * Demucs ORT models declare their tensor shape as [batch, channels, frames],
+ * which is channel-first (planar) layout. resampleToDemucsStereo() produces
+ * interleaved PCM, so we must convert before feeding the tensor.
+ */
+export function interleavedToPlanar(interleaved: Float32Array): Float32Array {
+  const frames = interleaved.length >>> 1;
+  const out = new Float32Array(interleaved.length);
+  for (let i = 0; i < frames; i++) {
+    out[i]          = interleaved[i * 2];       // L channel
+    out[frames + i] = interleaved[i * 2 + 1];   // R channel
+  }
+  return out;
+}
+
+/**
+ * Planar [L0,L1,…,L_{n-1}, R0,R1,…,R_{n-1}] → interleaved [L0,R0,L1,R1,…]
+ *
+ * ORT output tensors use the same channel-first planar layout. Convert back to
+ * interleaved before writing WAV or passing to downstream consumers.
+ */
+export function planarToInterleaved(planar: Float32Array): Float32Array {
+  const frames = planar.length >>> 1;
+  const out = new Float32Array(planar.length);
+  for (let i = 0; i < frames; i++) {
+    out[i * 2]     = planar[i];           // L channel
+    out[i * 2 + 1] = planar[frames + i];  // R channel
+  }
+  return out;
+}
+
 /**
  * 노이즈 제거 ONNX 모델을 실행합니다.
  * 모델 경로: models/denoiser.ort (Expo Asset 또는 bundle/documents 디렉터리)
@@ -660,14 +697,17 @@ async function _runNoiseRemoval(
 
     // Use the first declared input name (avoids hardcoding "mixture")
     const inputName = session.inputNames[0] ?? "mixture";
-    const inputTensor = new ort.Tensor("float32", stereoFrames, [1, 2, stereoFrames.length / 2]);
+    // ORT shape [1, 2, frames] is channel-first (planar); convert from interleaved
+    const planarInput = interleavedToPlanar(stereoFrames);
+    const inputTensor = new ort.Tensor("float32", planarInput, [1, 2, stereoFrames.length / 2]);
     const results = await session.run({ [inputName]: inputTensor });
 
     if (signal?.aborted) return stereoFrames;
     onProgress({ phase: "denoising", pct: 95 });
 
     const outKey = Object.keys(results)[0];
-    return outKey ? results[outKey].data : stereoFrames;
+    // Output is planar [1, 2, frames] → convert back to interleaved for downstream
+    return outKey ? planarToInterleaved(results[outKey].data) : stereoFrames;
   } catch (e) {
     logger.warn("[stemSep] denoiser failed, skipping:", e);
     return stereoFrames;
@@ -714,9 +754,13 @@ async function _runDemucsChunk(
 ): Promise<Record<string, Float32Array>> {
   const frameSamples = chunkStereo.length / 2;
 
+  // ORT tensor shape [1, 2, frames] is channel-first (planar).
+  // chunkStereo is interleaved [L0,R0,L1,R1,…] → must convert to planar before inference.
+  const planarInput = interleavedToPlanar(chunkStereo);
+
   // Use the model's first declared input name instead of hardcoding "mixture"
   const inputName = session.inputNames[0] ?? "mixture";
-  const inputTensor = new ort.Tensor("float32", chunkStereo, [1, 2, frameSamples]);
+  const inputTensor = new ort.Tensor("float32", planarInput, [1, 2, frameSamples]);
   const rawResults = await session.run({ [inputName]: inputTensor });
 
   const output: Record<string, Float32Array> = {};
@@ -726,9 +770,10 @@ async function _runDemucsChunk(
   const nameLookupPossible = stemLabels.every((label) => label in rawResults);
 
   if (nameLookupPossible) {
-    // Model exports per-stem outputs with canonical names
+    // Model exports per-stem outputs with canonical names (shape [1, 2, frames] each — planar).
+    // Convert each stem's planar output to interleaved for WAV writing.
     for (const label of stemLabels) {
-      output[label] = rawResults[label].data;
+      output[label] = planarToInterleaved(rawResults[label].data);
     }
   } else {
     // Map positionally: outputNames[i] → stemLabels[i]
@@ -736,17 +781,19 @@ async function _runDemucsChunk(
     // and multi-output models with non-canonical names.
     const resultValues = outputNames.map((n) => rawResults[n]).filter(Boolean);
     if (resultValues.length === 1 && resultValues[0].dims.length === 4) {
-      // Shape: [batch=1, nStems, channels=2, frames] — split along stem dim
+      // Shape: [batch=1, nStems, channels=2, frames] — data is planar per stem.
+      // Each stem slice is [L0,L1,…,R0,R1,…] → convert to interleaved.
       const tensor = resultValues[0];
       const [, nStems, channels, frames] = tensor.dims as [number, number, number, number];
       const stemFrames = channels * frames;
       for (let s = 0; s < Math.min(nStems, stemLabels.length); s++) {
-        output[stemLabels[s]] = tensor.data.subarray(s * stemFrames, (s + 1) * stemFrames);
+        const planarSlice = tensor.data.subarray(s * stemFrames, (s + 1) * stemFrames);
+        output[stemLabels[s]] = planarToInterleaved(new Float32Array(planarSlice));
       }
     } else {
-      // Positional mapping
+      // Positional mapping — per-stem tensors (shape [1, 2, frames] each, planar).
       for (let i = 0; i < Math.min(resultValues.length, stemLabels.length); i++) {
-        output[stemLabels[i]] = resultValues[i].data;
+        output[stemLabels[i]] = planarToInterleaved(resultValues[i].data);
       }
     }
   }

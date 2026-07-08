@@ -324,7 +324,7 @@ export function StemSeparationModal({
         },
       ],
     );
-  }, [activeStem, t]);
+  }, [activeStem, t, stopAllPlayback]);
 
   const handleMuteToggle = useCallback((idx: number) => {
     setStemTracks((prev) => {

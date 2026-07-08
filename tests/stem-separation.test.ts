@@ -20,6 +20,8 @@ import {
   encodeWav,
   uint8ToBase64,
   base64ToArrayBuffer,
+  interleavedToPlanar,
+  planarToInterleaved,
   getStemLabels,
   isOnnxRuntimeAvailable,
   loadStemResults,
@@ -104,7 +106,38 @@ function makeResult(overrides: Partial<StemResult> = {}): StemResult {
   };
 }
 
-// ─── 0. base64 round-trip ─────────────────────────────────────────────────────
+// ─── 0a. tensor channel layout helpers ───────────────────────────────────────
+
+describe("interleavedToPlanar / planarToInterleaved", () => {
+  // Known signal: L=[1,2,3], R=[4,5,6]
+  // Interleaved:  [1,4, 2,5, 3,6]
+  // Planar:       [1,2,3, 4,5,6]
+
+  const interleaved = new Float32Array([1, 4, 2, 5, 3, 6]);
+  const planar      = new Float32Array([1, 2, 3, 4, 5, 6]);
+
+  test("interleavedToPlanar separates L and R channels", () => {
+    const result = interleavedToPlanar(interleaved);
+    assert.deepEqual(Array.from(result), [1, 2, 3, 4, 5, 6]);
+  });
+
+  test("planarToInterleaved interleaves L and R channels", () => {
+    const result = planarToInterleaved(planar);
+    assert.deepEqual(Array.from(result), [1, 4, 2, 5, 3, 6]);
+  });
+
+  test("round-trip: interleaved → planar → interleaved is identity", () => {
+    const rt = planarToInterleaved(interleavedToPlanar(interleaved));
+    assert.deepEqual(Array.from(rt), Array.from(interleaved));
+  });
+
+  test("round-trip: planar → interleaved → planar is identity", () => {
+    const rt = interleavedToPlanar(planarToInterleaved(planar));
+    assert.deepEqual(Array.from(rt), Array.from(planar));
+  });
+});
+
+// ─── 0b. base64 round-trip ─────────────────────────────────────────────────────
 
 describe("uint8ToBase64 + base64ToArrayBuffer round-trip", () => {
   test("RIFF bytes survive encode→decode unchanged", () => {
