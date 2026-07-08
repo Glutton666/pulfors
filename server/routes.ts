@@ -549,8 +549,104 @@ export async function analyzeAudioHandler(req: Request, res: Response) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Stem-separation: server-side audio → WAV conversion
+// ---------------------------------------------------------------------------
+
+/**
+ * Converts any ffmpeg-supported audio format to 44100 Hz stereo 16-bit WAV.
+ * Used by the on-device stem-separation pipeline when the source file is not
+ * already a WAV (e.g. M4A from the iOS photo library, MP3 imports, etc.).
+ *
+ * Unlike ffmpegConvertToPcm (which outputs raw PCM for frequency analysis),
+ * this function writes a proper WAV container so the client can decode it with
+ * the same pure-JS parser used for user-supplied WAV files.
+ */
+function ffmpegConvertToWav(inputPath: string, outputPath: string): Promise<void> {
+  if (activeFfmpegCount >= MAX_CONCURRENT_FFMPEG) {
+    return Promise.reject(new Error("Server busy: too many concurrent audio conversions"));
+  }
+  activeFfmpegCount++;
+
+  const args = [
+    "-y",
+    "-i", inputPath,
+    "-f", "wav",
+    "-acodec", "pcm_s16le",
+    "-ar", "44100",
+    "-ac", "2",
+    outputPath,
+  ];
+
+  return new Promise((resolve, reject) => {
+    execFile("ffmpeg", args, { timeout: 120_000 }, (err, _stdout, stderr) => {
+      activeFfmpegCount--;
+      if (err) {
+        reject(new Error(`FFmpeg error: ${stderr || err.message}`));
+      } else {
+        resolve();
+      }
+    });
+  });
+}
+
+// Max 50 MB binary → ~67 MB base64 (full-length songs)
+const MAX_STEM_AUDIO_CHARS = Math.ceil((50 * 1024 * 1024) / 3) * 4;
+
+export async function convertToWavHandler(req: Request, res: Response) {
+  const ip = req.ip ?? "unknown";
+  if (!checkRateLimit(ip)) {
+    return res.status(429).json({ error: "Too many requests. Please try again later." });
+  }
+
+  const { audio, format } = req.body;
+  if (!audio || typeof audio !== "string") {
+    return res.status(400).json({ error: "Missing audio data" });
+  }
+  if (audio.length > MAX_STEM_AUDIO_CHARS) {
+    return res.status(413).json({ error: "Audio exceeds maximum size (50 MB)" });
+  }
+
+  const ALLOWED_EXTS = [".wav", ".mp3", ".m4a", ".3gp", ".mp4", ".aac", ".webm", ".flac", ".ogg"];
+  const rawExt = typeof format === "string" ? format.replace(/[^a-zA-Z0-9.]/g, "") : ".wav";
+  const ext = ALLOWED_EXTS.includes(rawExt) ? rawExt : ".wav";
+
+  const audioBuffer = Buffer.from(audio, "base64");
+  let tmpDir: string | null = null;
+
+  try {
+    tmpDir = await mkdtemp(join(tmpdir(), "stem-wav-"));
+    const inputPath = join(tmpDir, `input${ext}`);
+    const wavPath = join(tmpDir, "output.wav");
+
+    await writeFile(inputPath, audioBuffer);
+    await ffmpegConvertToWav(inputPath, wavPath);
+
+    const { readFile, stat } = await import("node:fs/promises");
+    const wavStat = await stat(wavPath);
+    // Reject oversized outputs (> 200 MB ≈ 60 min stereo 44100 Hz 16-bit)
+    if (wavStat.size > 200 * 1024 * 1024) {
+      return res.status(413).json({ error: "Converted WAV exceeds maximum size (200 MB)" });
+    }
+    const wavData = await readFile(wavPath);
+    return res.json({ wav: wavData.toString("base64") });
+  } catch (e: any) {
+    console.error("[stem-sep/to-wav] Error:", e.message);
+    const status = typeof e.message === "string" && e.message.startsWith("Server busy") ? 503 : 500;
+    return res.status(status).json({ error: e.message });
+  } finally {
+    if (tmpDir) {
+      try {
+        const { rm } = await import("node:fs/promises");
+        await rm(tmpDir, { recursive: true, force: true });
+      } catch {}
+    }
+  }
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/analyze-audio", analyzeAudioHandler);
+  app.post("/api/stem-sep/to-wav", convertToWavHandler);
   app.get("/api/time", (_req, res) => {
     res.set("Cache-Control", "no-store");
     res.json({ now: Date.now() });

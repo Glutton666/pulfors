@@ -379,7 +379,53 @@ export function base64ToArrayBuffer(b64: string): ArrayBuffer {
 }
 
 // ---------------------------------------------------------------------------
-// Audio decoding (WAV only — native decoding requires custom build)
+// Server-side format conversion fallback
+// ---------------------------------------------------------------------------
+
+/**
+ * Sends a non-WAV audio file to the Express server for ffmpeg conversion.
+ * Returns the decoded WAV bytes, or null if the server is unreachable or
+ * conversion fails.
+ *
+ * This makes the stem-separation pipeline compatible with any ffmpeg-supported
+ * format (MP3, M4A/AAC, FLAC, OGG, etc.) without requiring a custom native
+ * build. The inference itself still runs fully on-device.
+ *
+ * Uses globalThis.fetch (available in React Native, web, and Node 18+) so
+ * this module has no dependency on expo/fetch at test time.
+ */
+async function _convertToWavViaServer(
+  rawBase64: string,
+  fileExtension: string,
+): Promise<ArrayBuffer | null> {
+  try {
+    // getApiUrl() throws if EXPO_PUBLIC_DOMAIN env var is not configured.
+    const { getApiUrl } = await import("./query-client") as typeof import("./query-client");
+    const baseUrl = getApiUrl();
+    const url = new URL("/api/stem-sep/to-wav", baseUrl).toString();
+
+    const nativeFetch = (typeof globalThis !== "undefined" ? globalThis.fetch : undefined) as
+      typeof fetch | undefined;
+    if (!nativeFetch) return null;
+
+    const resp = await nativeFetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio: rawBase64, format: `.${fileExtension}` }),
+    });
+    if (!resp.ok) return null;
+
+    const body = await resp.json() as { wav?: string };
+    if (typeof body.wav !== "string") return null;
+    return base64ToArrayBuffer(body.wav);
+  } catch {
+    // Server unreachable, EXPO_PUBLIC_DOMAIN not set, unsupported format, etc.
+    return null;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Audio decoding (WAV + server-side fallback for MP3/M4A/AAC/etc.)
 // ---------------------------------------------------------------------------
 
 interface WavData {
@@ -955,20 +1001,32 @@ export async function runStemSeparation(
     // Pure-JS base64 decode (avoids atob() RN inconsistencies)
     const rawBytes = base64ToArrayBuffer(rawBase64);
 
-    // Attempt WAV parse first. Non-WAV formats (mp3/m4a) require native codec
-    // support that only a custom build with ffmpeg can provide. We try anyway
-    // and surface a clear error if the header doesn't match rather than
-    // rejecting by file extension (allows .m4a files that contain PCM WAV).
+    // Attempt WAV parse first. Non-WAV formats (mp3/m4a) fall back to a
+    // server-side ffmpeg conversion that returns a 44100 Hz stereo WAV.
     let wav: WavData;
     try {
       wav = decodeWavBytes(rawBytes);
-    } catch (decodeErr) {
-      const ext = sourceUri.split(".").pop()?.toLowerCase() ?? "unknown";
-      return {
-        ok: false,
-        error: "unsupported_format",
-        message: `Cannot decode "${ext}" format — a custom build with audio codec support is required for MP3/M4A/AAC. Please import a WAV file.`,
-      };
+    } catch {
+      // Not a WAV — attempt server-side format conversion (ffmpeg: any → 44100 Hz stereo WAV)
+      const ext = sourceUri.split(".").pop()?.toLowerCase() ?? "bin";
+      onProgress({ phase: "decoding", pct: 30 });
+      const convertedBytes = await _convertToWavViaServer(rawBase64, ext);
+      if (!convertedBytes) {
+        return {
+          ok: false,
+          error: "unsupported_format",
+          message: `Cannot decode "${ext}" format — server conversion unavailable or failed. Please ensure the app server is running, or import a WAV file.`,
+        };
+      }
+      try {
+        wav = decodeWavBytes(convertedBytes);
+      } catch {
+        return {
+          ok: false,
+          error: "unsupported_format",
+          message: `Server-converted audio could not be decoded as WAV. File may be corrupt.`,
+        };
+      }
     }
     onProgress({ phase: "decoding", pct: 50 });
 

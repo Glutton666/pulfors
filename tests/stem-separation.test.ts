@@ -434,7 +434,59 @@ describe("runStemSeparation — unsupported_format", () => {
   });
 });
 
-// ─── 9. runStemSeparation — abort signal ─────────────────────────────────────
+// ─── 9. resolveModelPath — CDN download path ────────────────────────────────
+
+describe("resolveModelPath — CDN download path", () => {
+  test("calls FileSystem.downloadAsync when CDN URL is set and no cached file", async () => {
+    asyncStorageStub.__reset();
+
+    // No file cached anywhere
+    const origGetInfo = fsStub.getInfoAsync;
+    fsStub.getInfoAsync = async () => ({ exists: false });
+
+    // Mock downloadAsync to simulate a successful CDN download
+    const origDownload = fsStub.downloadAsync;
+    let downloadCalledWith: string | null = null;
+    fsStub.downloadAsync = async (url: string, dest: string) => {
+      downloadCalledWith = url;
+      return { status: 200, uri: dest };
+    };
+
+    // Configure CDN URL
+    const savedUrls: Record<string, string> = {};
+    for (const k of Object.keys(MODEL_DOWNLOAD_URLS)) {
+      savedUrls[k] = MODEL_DOWNLOAD_URLS[k];
+    }
+    MODEL_DOWNLOAD_URLS["htdemucs.ort"] = "https://cdn.example.com/htdemucs.ort";
+
+    // Seed a valid WAV source so the pipeline advances past audio decoding
+    const origRead = fsStub.readAsStringAsync;
+    fsStub.readAsStringAsync = async (path: string) => {
+      if (path.includes(".ort")) return "AAAA";
+      return wavToBase64(makeSineWav(0.05));
+    };
+
+    const outcome = await runStemSeparation(
+      "file:///audio.wav",
+      "audio.wav",
+      { model: "htdemucs", noiseRemoval: false },
+      () => {},
+    );
+
+    // Restore
+    fsStub.getInfoAsync  = origGetInfo;
+    fsStub.downloadAsync = origDownload;
+    fsStub.readAsStringAsync = origRead;
+    for (const k of Object.keys(savedUrls)) MODEL_DOWNLOAD_URLS[k] = savedUrls[k];
+
+    assert.equal(downloadCalledWith, "https://cdn.example.com/htdemucs.ort",
+      "downloadAsync was called with the configured CDN URL");
+    // Pipeline should succeed: model download succeeded + ORT stub runs inference
+    assert.equal(outcome.ok, true, `Expected ok:true after CDN model download, got ${JSON.stringify(outcome)}`);
+  });
+});
+
+// ─── 10. runStemSeparation — abort signal ────────────────────────────────────
 
 describe("runStemSeparation — abort", () => {
   test("returns cancelled or completes when AbortSignal fires immediately", async () => {
