@@ -49,6 +49,14 @@ export interface StemSeparationModalProps {
   visible: boolean;
   onClose: () => void;
   onSetBpm?: (bpm: number) => void;
+  /** Pre-load an audio file URI directly (e.g. from DrumKit pad selection) */
+  initialUri?: string;
+  /** Display name for the pre-loaded audio file */
+  initialName?: string;
+  /** Start the metronome in sync when playback begins */
+  onStartMetronome?: () => void;
+  /** Stop the metronome when stem playback stops */
+  onStopMetronome?: () => void;
 }
 
 type Phase = "landing" | "options" | "progress" | "mixer";
@@ -103,7 +111,15 @@ function progressPct(p: SeparationProgress): number {
   }
 }
 
-export function StemSeparationModal({ visible, onClose, onSetBpm }: StemSeparationModalProps) {
+export function StemSeparationModal({
+  visible,
+  onClose,
+  onSetBpm,
+  initialUri,
+  initialName,
+  onStartMetronome,
+  onStopMetronome,
+}: StemSeparationModalProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -179,6 +195,13 @@ export function StemSeparationModal({ visible, onClose, onSetBpm }: StemSeparati
       return;
     }
     loadStemResults().then(setResults).catch(() => {});
+    // If an audio file was pre-loaded from an external source (e.g. DrumKit pad),
+    // jump directly to options so the user doesn't have to re-import.
+    if (initialUri) {
+      setPendingUri(initialUri);
+      setPendingName(initialName || initialUri.split("/").pop() || "audio");
+      setPhase("options");
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
@@ -367,7 +390,17 @@ export function StemSeparationModal({ visible, onClose, onSetBpm }: StemSeparati
               onMute={handleMuteToggle}
               onSolo={handleSoloToggle}
               onVolumeChange={handleVolumeChange}
-              onPlayToggle={() => setIsPlaying((p) => !p)}
+              onPlayToggle={() => {
+                const nextPlaying = !isPlaying;
+                setIsPlaying(nextPlaying);
+                if (nextPlaying) {
+                  // Sync: apply detected BPM to metronome + start it together with stems
+                  if (activeStem.bpmMap.length > 0) onSetBpm?.(activeStem.bpmMap[0].bpm);
+                  onStartMetronome?.();
+                } else {
+                  onStopMetronome?.();
+                }
+              }}
               onDelete={() => handleDeleteResult(activeStem.id)}
               onBack={() => setPhase("landing")}
               onClose={handleClose}

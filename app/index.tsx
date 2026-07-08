@@ -177,6 +177,9 @@ export default function MetronomeScreen() {
   const [isPlaying, setIsPlaying] = useState(false);
   const isPlayingRef = useRef(false);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  // State for DrumKit → StemSep handoff (passes selected pad URI directly)
+  const [stemSepInitUri, setStemSepInitUri] = useState<string | undefined>();
+  const [stemSepInitName, setStemSepInitName] = useState<string | undefined>();
   const [currentBeat, setCurrentBeat] = useState(-1);
   const [measureCount, setMeasureCount] = useState(0);
   const [activeSubNote, setActiveSubNote] = useState(-1);
@@ -5206,6 +5209,12 @@ export default function MetronomeScreen() {
       <DrumKitModal
         visible={showDrumKit}
         onClose={() => setActiveModal(null)}
+        onStemSep={(uri, name) => {
+          setStemSepInitUri(uri);
+          setStemSepInitName(name);
+          setActiveModal(null);
+          setTimeout(() => openExclusive("stemSep"), 50);
+        }}
       />
 
       <BpmDetectModal
@@ -5219,8 +5228,24 @@ export default function MetronomeScreen() {
 
       <StemSeparationModal
         visible={showStemSep}
-        onClose={() => setActiveModal(null)}
+        onClose={() => {
+          setActiveModal(null);
+          setStemSepInitUri(undefined);
+          setStemSepInitName(undefined);
+        }}
         onSetBpm={updateBpm}
+        initialUri={stemSepInitUri}
+        initialName={stemSepInitName}
+        onStartMetronome={() => {
+          if (!engineRef.current?.getIsRunning()) {
+            void togglePlayPauseRef.current?.();
+          }
+        }}
+        onStopMetronome={() => {
+          if (engineRef.current?.getIsRunning()) {
+            void togglePlayPauseRef.current?.();
+          }
+        }}
       />
 
       <TempoQuizModal
