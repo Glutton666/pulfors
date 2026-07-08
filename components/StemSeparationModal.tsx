@@ -25,6 +25,7 @@ import {
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system";
 import { useAudioPlayer } from "expo-audio";
 import type { AudioPlayer } from "expo-audio";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,11 +39,13 @@ import {
   type StemResult,
   type StemTrack,
   type SeparationProgress,
+  type ModelDownloadProgress,
   getStemLabels,
   isOnnxRuntimeAvailable,
   loadStemResults,
   deleteStemResult,
   isModelAvailable,
+  downloadModels,
   runStemSeparation,
 } from "@/lib/stem-separation";
 
@@ -60,7 +63,7 @@ export interface StemSeparationModalProps {
   onStopMetronome?: () => void;
 }
 
-type Phase = "landing" | "options" | "progress" | "mixer";
+type Phase = "landing" | "options" | "downloading" | "progress" | "mixer";
 
 function formatDate(ts: number): string {
   try {
@@ -140,6 +143,7 @@ export function StemSeparationModal({
   const [noiseRemoval, setNoiseRemoval] = useState(false);
 
   const [progress, setProgress] = useState<SeparationProgress>({ phase: "decoding", pct: 0 });
+  const [downloadProgress, setDownloadProgress] = useState<ModelDownloadProgress>({ filename: "", overallPct: 0 });
   const abortRef = useRef<AbortController | null>(null);
 
   const [activeStem, setActiveStem] = useState<StemResult | null>(null);
@@ -257,11 +261,42 @@ export function StemSeparationModal({
 
   const handleStartSeparation = useCallback(async () => {
     if (!pendingUri) return;
-    setPhase("progress");
-    setProgress({ phase: "decoding", pct: 0 });
 
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+
+    // ── Pre-flight: ensure the model is downloaded ──────────────────────────
+    const modelAvailable = await isModelAvailable(selectedModel);
+    if (!modelAvailable) {
+      // Model is not cached AND no CDN URL is configured
+      Alert.alert(t("stemSep", "errorModelNotFound"));
+      return;
+    }
+
+    // Check if model is in cache already; if not, show download phase first
+    const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
+    const modelFilename = selectedModel === "htdemucs_6s" ? "htdemucs_6s.ort" : "htdemucs.ort";
+    const docPath = `${modelsDir}${modelFilename}`;
+    let needsDownload = true;
+    try {
+      const info = await FileSystem.getInfoAsync(docPath);
+      needsDownload = !(info.exists && ((info as { size?: number }).size ?? 0) > 1024);
+    } catch {}
+
+    if (needsDownload) {
+      setDownloadProgress({ filename: modelFilename, overallPct: 0 });
+      setPhase("downloading");
+      const ok = await downloadModels(selectedModel, setDownloadProgress, ctrl.signal);
+      if (ctrl.signal.aborted) { setPhase("options"); return; }
+      if (!ok) {
+        Alert.alert(t("stemSep", "errorModelNotFound"));
+        setPhase("options");
+        return;
+      }
+    }
+
+    setPhase("progress");
+    setProgress({ phase: "decoding", pct: 0 });
 
     const outcome = await runStemSeparation(
       pendingUri,
@@ -403,6 +438,17 @@ export function StemSeparationModal({
               setNoiseRemoval={setNoiseRemoval}
               onStart={handleStartSeparation}
               onBack={() => setPhase("landing")}
+              t={t}
+              C={C}
+              S={S}
+              styles={styles}
+            />
+          )}
+
+          {phase === "downloading" && (
+            <DownloadingPhase
+              downloadProgress={downloadProgress}
+              onCancel={() => { abortRef.current?.abort(); setPhase("options"); }}
               t={t}
               C={C}
               S={S}
@@ -687,6 +733,43 @@ function ModelOption({
         <Text style={[styles.modelDesc, { color: C.textSecondary }]}>{desc}</Text>
       </View>
     </Pressable>
+  );
+}
+
+function DownloadingPhase({
+  downloadProgress,
+  onCancel,
+  t, C, S, styles,
+}: PhaseProps & {
+  downloadProgress: ModelDownloadProgress;
+  onCancel: () => void;
+}) {
+  const pct = downloadProgress.overallPct;
+  return (
+    <View style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: Spacing.xl }}>
+      <MaterialCommunityIcons name="cloud-download-outline" size={S.ms(48, 0.3)} color={C.accent} />
+      <Text style={[styles.title, { color: C.text, textAlign: "center" }]}>{t("stemSep", "downloadingTitle")}</Text>
+      <Text style={[styles.phaseLabel, { color: C.textSecondary }]}>{t("stemSep", "downloadingHint")}</Text>
+      {!!downloadProgress.filename && (
+        <Text style={[styles.chunkLabel, { color: C.textTertiary }]}>{downloadProgress.filename}</Text>
+      )}
+      <View style={[styles.progressTrack, { backgroundColor: C.overlay08 }]}>
+        <View
+          style={[
+            styles.progressFill,
+            { backgroundColor: C.accent, width: `${pct}%` as any },
+          ]}
+        />
+      </View>
+      <Text style={[styles.pctLabel, { color: C.textSecondary }]}>{pct}%</Text>
+      <Pressable
+        style={[styles.cancelBtn, { borderColor: C.border }]}
+        onPress={onCancel}
+        testID="stem-sep-download-cancel"
+      >
+        <Text style={[styles.cancelBtnText, { color: C.textSecondary }]}>{t("stemSep", "cancel")}</Text>
+      </Pressable>
+    </View>
   );
 }
 

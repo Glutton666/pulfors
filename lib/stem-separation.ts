@@ -519,10 +519,24 @@ function resampleToDemucsStereo(wav: WavData): Float32Array {
  *   2. Add the filename to the `require` switch inside `_bundledAssetModule`.
  *   3. Rebuild — Metro will bundle them as binary assets (assetExts includes "ort").
  */
+/**
+ * CDN URLs for each model file.
+ *
+ * Values are initialised from `EXPO_PUBLIC_STEM_*` environment variables so
+ * the operator can configure download locations at build time without editing
+ * source code.  The variables are:
+ *
+ *   EXPO_PUBLIC_STEM_MODEL_URL_4S       — htdemucs.ort  (4-stem model, ~83 MB)
+ *   EXPO_PUBLIC_STEM_MODEL_URL_6S       — htdemucs_6s.ort (6-stem model, ~83 MB)
+ *   EXPO_PUBLIC_STEM_MODEL_URL_DENOISER — denoiser.ort  (optional, ~28 MB)
+ *
+ * If an env var is not set the corresponding entry is an empty string and the
+ * model will be treated as unavailable.
+ */
 export const MODEL_DOWNLOAD_URLS: Record<string, string> = {
-  "htdemucs.ort":    "", // set to HTTPS URL to enable first-run download
-  "htdemucs_6s.ort": "", // set to HTTPS URL to enable first-run download
-  "denoiser.ort":    "", // optional — leave empty to silently skip denoising
+  "htdemucs.ort":    (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_STEM_MODEL_URL_4S       : undefined) ?? "",
+  "htdemucs_6s.ort": (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_STEM_MODEL_URL_6S       : undefined) ?? "",
+  "denoiser.ort":    (typeof process !== "undefined" ? process.env?.EXPO_PUBLIC_STEM_MODEL_URL_DENOISER : undefined) ?? "",
 };
 
 /**
@@ -623,6 +637,78 @@ export async function isModelAvailable(model: StemModel): Promise<boolean> {
     if (info.exists && ((info as { size?: number }).size ?? 0) > 1024) return true;
   } catch {}
   return !!MODEL_DOWNLOAD_URLS[filename];
+}
+
+// ---------------------------------------------------------------------------
+// First-run model download
+// ---------------------------------------------------------------------------
+
+export interface ModelDownloadProgress {
+  /** Which model file is currently being fetched */
+  filename: string;
+  /** 0-100 percentage across all required models combined */
+  overallPct: number;
+}
+
+/**
+ * Downloads all required model files that are not yet cached on device.
+ *
+ * This is the first-run provisioning step.  Call it from the UI once the user
+ * has selected an audio file and confirmed they want to start separation.  The
+ * progress callback fires as each model finishes downloading.
+ *
+ * Returns `true` when all required models are available after the call
+ * (either already cached or successfully downloaded), `false` otherwise.
+ *
+ * Model URLs are taken from `MODEL_DOWNLOAD_URLS`, which is populated from
+ * the `EXPO_PUBLIC_STEM_*` environment variables at build time.
+ */
+export async function downloadModels(
+  model: StemModel,
+  onProgress: (p: ModelDownloadProgress) => void,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const modelFilename = model === "htdemucs_6s" ? "htdemucs_6s.ort" : "htdemucs.ort";
+  const required = [modelFilename];
+  let downloaded = 0;
+
+  for (const filename of required) {
+    if (signal?.aborted) return false;
+    onProgress({ filename, overallPct: Math.round((downloaded / required.length) * 100) });
+
+    // Already cached?
+    const modelsDir = `${FileSystem.documentDirectory ?? ""}models/`;
+    const docPath = `${modelsDir}${filename}`;
+    try {
+      const info = await FileSystem.getInfoAsync(docPath);
+      if (info.exists && ((info as { size?: number }).size ?? 0) > 1024) {
+        downloaded++;
+        onProgress({ filename, overallPct: Math.round((downloaded / required.length) * 100) });
+        continue;
+      }
+    } catch {}
+
+    // Download from CDN
+    const url = MODEL_DOWNLOAD_URLS[filename];
+    if (!url) return false;
+
+    try {
+      await FileSystem.makeDirectoryAsync(modelsDir, { intermediates: true });
+      const result = await FileSystem.downloadAsync(url, docPath);
+      if (result.status !== 200) {
+        logger.warn(`[stemSep] downloadModels: CDN ${result.status} for ${filename}`);
+        return false;
+      }
+      logger.info(`[stemSep] downloadModels: cached ${filename}`);
+    } catch (e) {
+      logger.warn(`[stemSep] downloadModels: failed for ${filename}:`, e);
+      return false;
+    }
+    downloaded++;
+  }
+
+  onProgress({ filename: modelFilename, overallPct: 100 });
+  return true;
 }
 
 // ---------------------------------------------------------------------------

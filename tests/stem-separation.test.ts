@@ -30,8 +30,10 @@ import {
   upsertStemResult,
   isModelAvailable,
   MODEL_DOWNLOAD_URLS,
+  downloadModels,
   runStemSeparation,
   type StemResult,
+  type ModelDownloadProgress,
 } from "../lib/stem-separation";
 
 // Resolve the stub so tests can control ORT behaviour at runtime
@@ -486,7 +488,86 @@ describe("resolveModelPath — CDN download path", () => {
   });
 });
 
-// ─── 10. runStemSeparation — abort signal ────────────────────────────────────
+// ─── 10. downloadModels() — first-run provisioning ───────────────────────────
+
+describe("downloadModels — first-run provisioning", () => {
+  test("downloads model file from CDN URL and reports 100% progress on success", async () => {
+    asyncStorageStub.__reset();
+
+    // No cached file
+    const origGetInfo = fsStub.getInfoAsync;
+    fsStub.getInfoAsync = async () => ({ exists: false });
+
+    const origDownload = fsStub.downloadAsync;
+    let downloadCalledWith: string | null = null;
+    fsStub.downloadAsync = async (url: string, dest: string) => {
+      downloadCalledWith = url;
+      return { status: 200, uri: dest };
+    };
+
+    const savedUrls: Record<string, string> = {};
+    for (const k of Object.keys(MODEL_DOWNLOAD_URLS)) {
+      savedUrls[k] = MODEL_DOWNLOAD_URLS[k];
+    }
+    MODEL_DOWNLOAD_URLS["htdemucs.ort"] = "https://cdn.example.com/htdemucs.ort";
+
+    const progressValues: number[] = [];
+    const ok = await downloadModels("htdemucs", (p: ModelDownloadProgress) => progressValues.push(p.overallPct));
+
+    fsStub.getInfoAsync  = origGetInfo;
+    fsStub.downloadAsync = origDownload;
+    for (const k of Object.keys(savedUrls)) MODEL_DOWNLOAD_URLS[k] = savedUrls[k];
+
+    assert.ok(ok, "downloadModels should return true on success");
+    assert.equal(downloadCalledWith, "https://cdn.example.com/htdemucs.ort",
+      "downloadAsync called with CDN URL");
+    assert.ok(progressValues.includes(100), "progress reaches 100%");
+  });
+
+  test("returns false when no CDN URL is configured", async () => {
+    asyncStorageStub.__reset();
+
+    const origGetInfo = fsStub.getInfoAsync;
+    fsStub.getInfoAsync = async () => ({ exists: false });
+
+    const savedUrls: Record<string, string> = {};
+    for (const k of Object.keys(MODEL_DOWNLOAD_URLS)) {
+      savedUrls[k] = MODEL_DOWNLOAD_URLS[k];
+    }
+    MODEL_DOWNLOAD_URLS["htdemucs.ort"] = "";
+
+    const ok = await downloadModels("htdemucs", () => {});
+
+    fsStub.getInfoAsync = origGetInfo;
+    for (const k of Object.keys(savedUrls)) MODEL_DOWNLOAD_URLS[k] = savedUrls[k];
+
+    assert.equal(ok, false, "downloadModels should return false when no URL configured");
+  });
+
+  test("returns true immediately when model is already cached", async () => {
+    asyncStorageStub.__reset();
+
+    const origGetInfo = fsStub.getInfoAsync;
+    fsStub.getInfoAsync = async () => ({ exists: true, size: 1024 * 1024 });
+
+    let downloadCalled = false;
+    const origDownload = fsStub.downloadAsync;
+    fsStub.downloadAsync = async (url: string, dest: string) => {
+      downloadCalled = true;
+      return { status: 200, uri: dest };
+    };
+
+    const ok = await downloadModels("htdemucs", () => {});
+
+    fsStub.getInfoAsync  = origGetInfo;
+    fsStub.downloadAsync = origDownload;
+
+    assert.ok(ok, "downloadModels returns true for cached model");
+    assert.equal(downloadCalled, false, "downloadAsync NOT called when model is already cached");
+  });
+});
+
+// ─── 11. runStemSeparation — abort signal ────────────────────────────────────
 
 describe("runStemSeparation — abort", () => {
   test("returns cancelled or completes when AbortSignal fires immediately", async () => {

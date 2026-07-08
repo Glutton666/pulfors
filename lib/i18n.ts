@@ -1278,6 +1278,8 @@ export const translations = {
     errorFileRead:    { ko: "파일을 읽을 수 없습니다", en: "Could not read the file" },
     formatErrorTitle: { ko: "WAV 파일만 지원", en: "WAV Files Only" },
     formatErrorBody:  { ko: "음원 분리는 WAV 파일만 지원합니다. 오디오 파일을 WAV 형식으로 변환한 후 가져오세요.", en: "Stem separation only supports WAV files. Please convert your audio to WAV format and try again." },
+    downloadingTitle: { ko: "모델 다운로드 중…", en: "Downloading Model…" },
+    downloadingHint:  { ko: "첫 실행 시 AI 모델을 다운로드합니다 (~83 MB). 이후 실행에는 캐시된 모델이 사용됩니다.", en: "Downloading the AI model for the first run (~83 MB). Subsequent runs use the cached model." },
     close:            { ko: "닫기", en: "Close" },
     back:             { ko: "뒤로", en: "Back" },
     bpmMapSaved:      { ko: "BPM 지도가 저장되었습니다", en: "BPM map saved" },
