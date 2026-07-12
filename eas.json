@@ -5,14 +5,24 @@
   },
   "build": {
     "development": {
+      "node": "20.19.4",
       "developmentClient": true,
       "distribution": "internal"
     },
     "preview": {
+      "node": "20.19.4",
       "distribution": "internal"
     },
     "production": {
+      "node": "20.19.4",
       "autoIncrement": true
+    },
+    "production-apk": {
+      "node": "20.19.4",
+      "autoIncrement": true,
+      "android": {
+        "buildType": "apk"
+      }
     }
   },
   "submit": {
