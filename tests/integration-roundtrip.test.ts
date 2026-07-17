@@ -5,6 +5,8 @@
 //   2) 연습 항목: PracticeEntry -> entryToBarConfig -> selectCurrentBarConfig
 //      라운드트립이 동일한 라이브 출력을 만들어내는지
 //   3) 백업: 데이터 sanitize + remap + JSON 직렬화 라운드트립이 손실 없는지
+//   4) 백업 전체 흐름: exportBackup이 만든 JSON을 restoreFromJson이 읽어
+//      schemaVersion=1 경로를 통과하고 데이터를 손실 없이 복원하는지 (Task #46)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -24,6 +26,15 @@ import {
   remapDataUris,
   remapSampleMap,
 } from "../lib/backup/shared";
+import { exportBackup, restoreFromJson } from "../lib/backup/full";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { CURRENT_SCHEMA_VERSION } from "../lib/backup/migrations";
+
+// FileSystem stub을 직접 참조해 writeAsStringAsync를 패치할 수 있도록 가져온다.
+// setup.cjs가 "expo-file-system/legacy"를 이 스텁으로 라우팅하므로
+// exportBackup 내부의 writeStringToFile 호출이 같은 객체를 사용한다.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const FileSystemStub = require("./_stubs/expo-file-system");
 
 function makeDialState(): DialConfig {
   return {
