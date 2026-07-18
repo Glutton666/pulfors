@@ -23,10 +23,10 @@ export type ModeSlot = "beat" | "bar" | "score" | "note" | "stage" | "menu";
 const MODES: ModeSlot[] = ["beat", "bar", "score", "note", "stage", "menu"];
 const POSITION_KEY = "metronome_dial_position_v1";
 
-// zIndex values: above stage mode overlay (99998) so the button is always reachable
-const Z_OVERLAY = 99994;
-const Z_DIAL    = 99996;
-const Z_BUTTON  = 99999;
+// zIndex values: above stage mode overlay (99998) so ALL dial layers are reachable
+const Z_OVERLAY = 100000;
+const Z_DIAL    = 100001;
+const Z_BUTTON  = 100002;
 
 interface ModeSwitcherDialProps {
   currentMode: ModeSlot;
@@ -348,6 +348,10 @@ export function ModeSwitcherDial({
 
       {/* Floating button — always on top */}
       <Animated.View
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={t("switcher", "openDial")}
+        accessibilityState={{ expanded: isOpen }}
         style={{
           position: "absolute",
           zIndex: Z_BUTTON,
