@@ -96,6 +96,7 @@ import { ScoreListScreen } from "@/components/ScoreListScreen";
 import { ScoreEditorScreen } from "@/components/ScoreEditorScreen";
 import { ModeSwitcherDial } from "@/components/ModeSwitcherDial";
 import type { ModeSlot } from "@/components/ModeSwitcherDial";
+import { MenuScreen } from "@/components/MenuScreen";
 import type { ScoreDocument } from "@/lib/score-types";
 import { BpmDetectModal } from "@/components/BpmDetectModal";
 import { StemSeparationModal } from "@/components/StemSeparationModal";
@@ -4262,6 +4263,8 @@ export default function MetronomeScreen() {
 
   const currentMode: ModeSlot = stageModeActive
     ? "stage"
+    : showMenu
+    ? "menu"
     : noteMode
     ? "note"
     : barMode
@@ -4272,10 +4275,12 @@ export default function MetronomeScreen() {
 
   const switchToMode = useCallback(async (mode: ModeSlot) => {
     if (mode !== "menu" && mode === currentMode) return;
+    // Exit whatever is currently active before entering the new mode
     if (noteMode) handleExitNoteMode();
     else if (barMode) handleBarModeChange(false);
     else if (scoreMode !== null) setScoreMode(null);
     else if (stageModeActive) exitStageMode();
+    else if (showMenu) setActiveModal(null);
 
     switch (mode) {
       case "beat":
@@ -4299,7 +4304,7 @@ export default function MetronomeScreen() {
         setActiveModal(activeModal === "menu" ? null : "menu");
         break;
     }
-  }, [currentMode, noteMode, barMode, scoreMode, stageModeActive, handleExitNoteMode, handleBarModeChange, handleEnterNoteMode, enterStageMode, exitStageMode, activeModal]);
+  }, [currentMode, noteMode, barMode, scoreMode, stageModeActive, showMenu, handleExitNoteMode, handleBarModeChange, handleEnterNoteMode, enterStageMode, exitStageMode, activeModal]);
 
   const handleNoteAddToQueue = useCallback((entry: PracticeEntry, insertAt?: number) => {
     setNoteQueue(prev => {
@@ -5036,77 +5041,30 @@ export default function MetronomeScreen() {
         </Text>
       </Animated.View>
 
-      {!scoreMode && !stageModeActive && (
-        <ModeSwitcherDial
-          currentMode={currentMode}
-          onSelectMode={switchToMode}
+      <ModeSwitcherDial
+        currentMode={currentMode}
+        onSelectMode={switchToMode}
+        topInset={insets.top || webTopInset}
+        isLandscape={isLandscape}
+      />
+
+      {showMenu && (
+        <MenuScreen
           topInset={insets.top || webTopInset}
-          isLandscape={isLandscape}
+          onClose={() => setActiveModal(null)}
+          onSettings={() => openExclusive("settings")}
+          onSignalGen={() => {
+            if (loggingEnabled) featureStartRef.current = { name: "signal_generator", start: Date.now() };
+            openExclusive("signalGen");
+          }}
+          onWorkUp={() => openExclusive("workUp")}
+          onPracticeBook={() => {
+            if (loggingEnabled) featureStartRef.current = { name: "practice_note", start: Date.now() };
+            openExclusive("practiceBook");
+          }}
+          onMoreMenu={() => openExclusive("moreMenu")}
         />
       )}
-
-      <AnimatedModal transparent visible={showMenu} onRequestClose={() => setActiveModal(null)}>
-        <Pressable style={styles.menuOverlay} onPress={() => setActiveModal(null)} testID="menu-overlay">
-          <View style={[styles.menuDropdown, { backgroundColor: C.surface, borderColor: C.border }, isLandscape ? { left: S.ms(20, 0.3), right: "auto" as any, top: (insets.top || webTopInset) + S.ms(40, 0.3) } : { top: (insets.top || webTopInset) + 52 }]}>
-            <Pressable
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-              onPress={() => openExclusive("settings")}
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("a11y", "menuSettings")}
-            >
-              <Ionicons name="settings-outline" size={S.ms(18, 0.3)} color={C.textSecondary} />
-              <Text style={[styles.menuItemText, { color: C.text }]}>{t("main", "menuSettings")}</Text>
-            </Pressable>
-            <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
-            <Pressable
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-              onPress={() => {
-                if (loggingEnabled) featureStartRef.current = { name: "signal_generator", start: Date.now() };
-                openExclusive("signalGen");
-              }}
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("a11y", "menuSignalGenerator")}
-            >
-              <MaterialCommunityIcons name="waveform" size={S.ms(18, 0.3)} color={C.accent} />
-              <Text style={[styles.menuItemText, { color: C.text }]}>{t("main", "menuSignalGenerator")}</Text>
-            </Pressable>
-            <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
-            <Pressable
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-              onPress={() => openExclusive("workUp")}
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("a11y", "menuWorkUp")}
-            >
-              <MaterialCommunityIcons name="chart-line" size={S.ms(18, 0.3)} color={C.accent} />
-              <Text style={[styles.menuItemText, { color: C.text }]}>{t("main", "menuWorkUp")}</Text>
-            </Pressable>
-            <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
-            <Pressable
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-              onPress={() => {
-                if (loggingEnabled) featureStartRef.current = { name: "practice_note", start: Date.now() };
-                openExclusive("practiceBook");
-              }}
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("a11y", "menuPracticeBook")}
-            >
-              <MaterialCommunityIcons name="notebook-outline" size={S.ms(18, 0.3)} color={C.accent} />
-              <Text style={[styles.menuItemText, { color: C.text }]}>{t("main", "menuPracticeNote")}</Text>
-            </Pressable>
-            <View style={[styles.menuDivider, { backgroundColor: C.border }]} />
-            <Pressable
-              style={({ pressed }) => [styles.menuItem, pressed && styles.menuItemPressed]}
-              onPress={() => openExclusive("moreMenu")}
-              accessibilityRole="menuitem"
-              accessibilityLabel={t("main", "menuMore")}
-              testID="menu-more"
-            >
-              <Ionicons name="ellipsis-horizontal" size={S.ms(18, 0.3)} color={C.accent} />
-              <Text style={[styles.menuItemText, { color: C.text }]}>{t("main", "menuMore")}</Text>
-            </Pressable>
-          </View>
-        </Pressable>
-      </AnimatedModal>
 
       <MoreMenuModal
         visible={showMoreMenu}

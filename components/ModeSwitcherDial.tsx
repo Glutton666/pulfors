@@ -23,6 +23,11 @@ export type ModeSlot = "beat" | "bar" | "score" | "note" | "stage" | "menu";
 const MODES: ModeSlot[] = ["beat", "bar", "score", "note", "stage", "menu"];
 const POSITION_KEY = "metronome_dial_position_v1";
 
+// zIndex values: above stage mode overlay (99998) so the button is always reachable
+const Z_OVERLAY = 99994;
+const Z_DIAL    = 99996;
+const Z_BUTTON  = 99999;
+
 interface ModeSwitcherDialProps {
   currentMode: ModeSlot;
   onSelectMode: (mode: ModeSlot) => void;
@@ -32,18 +37,12 @@ interface ModeSwitcherDialProps {
 
 function ModeIcon({ mode, size, color }: { mode: ModeSlot; size: number; color: string }) {
   switch (mode) {
-    case "beat":
-      return <Ionicons name="musical-note" size={size} color={color} />;
-    case "bar":
-      return <Ionicons name="reorder-three" size={size} color={color} />;
-    case "score":
-      return <Ionicons name="musical-notes" size={size} color={color} />;
-    case "note":
-      return <Ionicons name="list" size={size} color={color} />;
-    case "stage":
-      return <Ionicons name="mic-outline" size={size} color={color} />;
-    case "menu":
-      return <Ionicons name="menu" size={size} color={color} />;
+    case "beat":  return <Ionicons name="musical-note"   size={size} color={color} />;
+    case "bar":   return <Ionicons name="reorder-three"  size={size} color={color} />;
+    case "score": return <Ionicons name="musical-notes"  size={size} color={color} />;
+    case "note":  return <Ionicons name="list"            size={size} color={color} />;
+    case "stage": return <Ionicons name="mic-outline"    size={size} color={color} />;
+    case "menu":  return <Ionicons name="menu"            size={size} color={color} />;
   }
 }
 
@@ -61,37 +60,40 @@ export function ModeSwitcherDial({
   const BTN_SIZE = S.ms(40, 0.5);
   const DIAL_HEIGHT = S.ms(72, 0.4);
 
-  const defaultBtnRight = S.ms(20, 0.3);
   const defaultBtnTop = topInset + 12;
 
+  // ── open/close state ──
   const [isOpen, setIsOpen] = useState(false);
   const isOpenRef = useRef(false);
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
 
+  // ── landscape drag state ──
   const [isDragging, setIsDragging] = useState(false);
   const isDraggingRef = useRef(false);
-
   const [btnPos, setBtnPos] = useState<{ x: number; y: number } | null>(null);
   const btnPosRef = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => { btnPosRef.current = btnPos; }, [btnPos]);
 
+  // ── highlight index for swipe ──
   const [highlightIndex, setHighlightIndex] = useState(
     Math.max(0, MODES.indexOf(currentMode))
   );
   const highlightIndexRef = useRef(highlightIndex);
   useEffect(() => { highlightIndexRef.current = highlightIndex; }, [highlightIndex]);
 
+  // keep refs in sync so PanResponder handlers always see current values
   const winWRef = useRef(winW);
   const winHRef = useRef(winH);
+  const topInsetRef = useRef(topInset);
+  const isLandscapeRef = useRef(isLandscape);
+  const BTNRef = useRef(BTN_SIZE);
   useEffect(() => { winWRef.current = winW; }, [winW]);
   useEffect(() => { winHRef.current = winH; }, [winH]);
-  const topInsetRef = useRef(topInset);
   useEffect(() => { topInsetRef.current = topInset; }, [topInset]);
-  const isLandscapeRef = useRef(isLandscape);
   useEffect(() => { isLandscapeRef.current = isLandscape; }, [isLandscape]);
-  const BTN_SIZE_REF = useRef(BTN_SIZE);
-  useEffect(() => { BTN_SIZE_REF.current = BTN_SIZE; }, [BTN_SIZE]);
+  useEffect(() => { BTNRef.current = BTN_SIZE; }, [BTN_SIZE]);
 
+  // load persisted button position
   useEffect(() => {
     AsyncStorage.getItem(POSITION_KEY).then((raw) => {
       if (!raw) return;
@@ -104,42 +106,33 @@ export function ModeSwitcherDial({
     });
   }, []);
 
+  // ── animation values ──
   const overlayOpacity = useSharedValue(0);
   const dialTranslateY = useSharedValue(-60);
   const dialOpacity = useSharedValue(0);
 
-  const openDial = useCallback(() => {
+  const doOpen = useCallback(() => {
     setIsOpen(true);
     isOpenRef.current = true;
     overlayOpacity.value = withTiming(1, { duration: 200 });
-    dialTranslateY.value = withTiming(0, {
-      duration: 260,
-      easing: Easing.out(Easing.cubic),
-    });
+    dialTranslateY.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
     dialOpacity.value = withTiming(1, { duration: 200 });
   }, [overlayOpacity, dialTranslateY, dialOpacity]);
 
-  const closeDial = useCallback(() => {
+  const doClose = useCallback(() => {
     overlayOpacity.value = withTiming(0, { duration: 180 });
     dialTranslateY.value = withTiming(-50, { duration: 200 });
     dialOpacity.value = withTiming(0, { duration: 180 });
-    const timer = setTimeout(() => {
-      setIsOpen(false);
-      isOpenRef.current = false;
-    }, 200);
-    return () => clearTimeout(timer);
+    setTimeout(() => { setIsOpen(false); isOpenRef.current = false; }, 200);
   }, [overlayOpacity, dialTranslateY, dialOpacity]);
 
+  // sync highlight when mode changes externally
   useEffect(() => {
-    if (currentMode !== "menu") {
-      const idx = MODES.indexOf(currentMode);
-      if (idx >= 0) {
-        setHighlightIndex(idx);
-        highlightIndexRef.current = idx;
-      }
-    }
+    const idx = MODES.indexOf(currentMode);
+    if (idx >= 0) { setHighlightIndex(idx); highlightIndexRef.current = idx; }
   }, [currentMode]);
 
+  // ── dial swipe PanResponder ──
   const slotWidth = winW / MODES.length;
   const swipeStartIdxRef = useRef(MODES.indexOf(currentMode));
 
@@ -151,36 +144,31 @@ export function ModeSwitcherDial({
         swipeStartIdxRef.current = highlightIndexRef.current;
       },
       onPanResponderMove: (_, gs) => {
-        const slotDelta = -Math.round(gs.dx / slotWidth);
-        const newIdx = Math.max(
-          0,
-          Math.min(MODES.length - 1, swipeStartIdxRef.current + slotDelta)
-        );
-        setHighlightIndex(newIdx);
-        highlightIndexRef.current = newIdx;
+        const delta = -Math.round(gs.dx / slotWidth);
+        const idx = Math.max(0, Math.min(MODES.length - 1, swipeStartIdxRef.current + delta));
+        setHighlightIndex(idx);
+        highlightIndexRef.current = idx;
       },
       onPanResponderRelease: (_, gs) => {
-        const slotDelta = -Math.round(gs.dx / slotWidth);
-        const newIdx = Math.max(
-          0,
-          Math.min(MODES.length - 1, swipeStartIdxRef.current + slotDelta)
-        );
-        setHighlightIndex(newIdx);
-        highlightIndexRef.current = newIdx;
+        const delta = -Math.round(gs.dx / slotWidth);
+        const idx = Math.max(0, Math.min(MODES.length - 1, swipeStartIdxRef.current + delta));
+        setHighlightIndex(idx);
+        highlightIndexRef.current = idx;
+        overlayOpacity.value = withTiming(0, { duration: 160 });
+        dialOpacity.value = withTiming(0, { duration: 160 });
+        dialTranslateY.value = withTiming(-50, { duration: 180 });
         setTimeout(() => {
           setIsOpen(false);
           isOpenRef.current = false;
-          overlayOpacity.value = withTiming(0, { duration: 160 });
-          dialOpacity.value = withTiming(0, { duration: 160 });
-          dialTranslateY.value = withTiming(-50, { duration: 180 });
-          setTimeout(() => onSelectMode(MODES[newIdx]), 160);
-        }, 80);
+          onSelectMode(MODES[idx]);
+        }, 160);
       },
     })
   ).current;
 
+  // ── button PanResponder (tap + landscape drag) ──
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dragBtnStartRef = useRef({ btnX: 0, btnY: 0, gx: 0, gy: 0 });
+  const dragBtnStartRef = useRef({ btnX: 0, btnY: 0 });
   const onSelectModeRef = useRef(onSelectMode);
   useEffect(() => { onSelectModeRef.current = onSelectMode; }, [onSelectMode]);
 
@@ -189,10 +177,10 @@ export function ModeSwitcherDial({
       onStartShouldSetPanResponder: () => true,
       onPanResponderGrant: (_, gs) => {
         isDraggingRef.current = false;
-        const curPos = btnPosRef.current;
-        const curBtnX = curPos ? curPos.x : (winWRef.current - BTN_SIZE_REF.current - 20);
-        const curBtnY = curPos ? curPos.y : (topInsetRef.current + 12);
-        dragBtnStartRef.current = { btnX: curBtnX, btnY: curBtnY, gx: gs.x0, gy: gs.y0 };
+        const cur = btnPosRef.current;
+        const btnX = cur ? cur.x : (winWRef.current - BTNRef.current - 20);
+        const btnY = cur ? cur.y : (topInsetRef.current + 12);
+        dragBtnStartRef.current = { btnX, btnY };
 
         if (isLandscapeRef.current) {
           longPressTimerRef.current = setTimeout(() => {
@@ -205,10 +193,10 @@ export function ModeSwitcherDial({
         isDraggingRef.current && (Math.abs(gs.dx) > 2 || Math.abs(gs.dy) > 2),
       onPanResponderMove: (_, gs) => {
         if (!isDraggingRef.current) return;
-        const newX = dragBtnStartRef.current.btnX + gs.dx;
-        const newY = dragBtnStartRef.current.btnY + gs.dy;
-        setBtnPos({ x: newX, y: newY });
-        btnPosRef.current = { x: newX, y: newY };
+        const rawX = dragBtnStartRef.current.btnX + gs.dx;
+        const rawY = dragBtnStartRef.current.btnY + gs.dy;
+        setBtnPos({ x: rawX, y: rawY });
+        btnPosRef.current = { x: rawX, y: rawY };
       },
       onPanResponderRelease: (_, gs) => {
         if (longPressTimerRef.current) {
@@ -221,89 +209,62 @@ export function ModeSwitcherDial({
           setIsDragging(false);
           const rawX = dragBtnStartRef.current.btnX + gs.dx;
           const rawY = dragBtnStartRef.current.btnY + gs.dy;
-          const btnSz = BTN_SIZE_REF.current;
-          const snapX = rawX + btnSz / 2 < winWRef.current / 2
-            ? 16
-            : winWRef.current - btnSz - 16;
-          const clampedY = Math.max(
-            topInsetRef.current + 4,
-            Math.min(winHRef.current - btnSz - 20, rawY)
-          );
-          const snapped = { x: snapX, y: clampedY };
+          const snapped = snapToNearestEdge(rawX, rawY, BTNRef.current, winWRef.current, winHRef.current, topInsetRef.current);
           setBtnPos(snapped);
           btnPosRef.current = snapped;
           AsyncStorage.setItem(POSITION_KEY, JSON.stringify(snapped));
         } else {
+          // tap
           if (isOpenRef.current) {
-            isOpenRef.current = false;
-            setIsOpen(false);
             overlayOpacity.value = withTiming(0, { duration: 180 });
-            dialOpacity.value = withTiming(0, { duration: 180 });
             dialTranslateY.value = withTiming(-50, { duration: 200 });
+            dialOpacity.value = withTiming(0, { duration: 180 });
+            setTimeout(() => { setIsOpen(false); isOpenRef.current = false; }, 200);
           } else {
             setIsOpen(true);
             isOpenRef.current = true;
             overlayOpacity.value = withTiming(1, { duration: 200 });
-            dialTranslateY.value = withTiming(0, {
-              duration: 260,
-              easing: Easing.out(Easing.cubic),
-            });
+            dialTranslateY.value = withTiming(0, { duration: 260, easing: Easing.out(Easing.cubic) });
             dialOpacity.value = withTiming(1, { duration: 200 });
           }
         }
       },
       onPanResponderTerminate: () => {
-        if (longPressTimerRef.current) {
-          clearTimeout(longPressTimerRef.current);
-          longPressTimerRef.current = null;
-        }
+        if (longPressTimerRef.current) { clearTimeout(longPressTimerRef.current); longPressTimerRef.current = null; }
         isDraggingRef.current = false;
         setIsDragging(false);
       },
     })
   ).current;
 
-  const overlayStyle = useAnimatedStyle(() => ({
-    opacity: overlayOpacity.value,
-  }));
-
+  const overlayStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity.value }));
   const dialAnimStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: dialTranslateY.value }],
     opacity: dialOpacity.value,
   }));
 
+  // button position
   const btnLeft = isLandscape && btnPos ? btnPos.x : undefined;
-  const btnRight = isLandscape && btnPos ? undefined : defaultBtnRight;
+  const btnRight = isLandscape && btnPos ? undefined : S.ms(20, 0.3);
   const btnTop = isLandscape && btnPos ? btnPos.y : defaultBtnTop;
-
   const dialTop = btnTop + BTN_SIZE + 8;
 
   return (
     <>
+      {/* Dark overlay — tap to close */}
       {isOpen && (
         <Animated.View
           pointerEvents="box-none"
           style={[
-            {
-              position: "absolute",
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              zIndex: 200,
-              backgroundColor: "rgba(0,0,0,0.62)",
-            },
+            { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, zIndex: Z_OVERLAY, backgroundColor: "rgba(0,0,0,0.62)" },
             overlayStyle,
           ]}
         >
-          <Pressable
-            style={{ flex: 1 }}
-            onPress={closeDial}
-            testID="mode-dial-overlay"
-          />
+          <Pressable style={{ flex: 1 }} onPress={doClose} testID="mode-dial-overlay" />
         </Animated.View>
       )}
 
+      {/* Mode slots bar */}
       {isOpen && (
         <Animated.View
           style={[
@@ -317,7 +278,7 @@ export function ModeSwitcherDial({
               borderTopWidth: 1,
               borderBottomWidth: 1,
               borderColor: C.border,
-              zIndex: 210,
+              zIndex: Z_DIAL,
               flexDirection: "row",
               shadowColor: "#000",
               shadowOffset: { width: 0, height: 4 },
@@ -332,11 +293,6 @@ export function ModeSwitcherDial({
           {MODES.map((mode, idx) => {
             const isHighlighted = idx === highlightIndex;
             const isCurrent = mode === currentMode;
-            const labelColor =
-              isHighlighted || isCurrent ? C.accent : C.textTertiary;
-            const iconColor =
-              isHighlighted || isCurrent ? C.accent : C.textSecondary;
-
             return (
               <Pressable
                 key={mode}
@@ -345,33 +301,32 @@ export function ModeSwitcherDial({
                   alignItems: "center" as const,
                   justifyContent: "center" as const,
                   gap: 3,
-                  backgroundColor:
-                    isHighlighted
-                      ? C.accent + "1A"
-                      : pressed
-                      ? C.surfaceLight
-                      : "transparent",
+                  backgroundColor: isHighlighted ? C.accent + "1A" : pressed ? C.surfaceLight : "transparent",
                   paddingVertical: 6,
                 })}
                 onPress={() => {
                   setHighlightIndex(idx);
                   highlightIndexRef.current = idx;
-                  closeDial();
+                  doClose();
                   setTimeout(() => onSelectMode(mode), 160);
                 }}
                 testID={`mode-slot-${mode}`}
               >
-                <ModeIcon mode={mode} size={S.ms(20, 0.4)} color={iconColor} />
+                <ModeIcon
+                  mode={mode}
+                  size={S.ms(20, 0.4)}
+                  color={isHighlighted || isCurrent ? C.accent : C.textSecondary}
+                />
                 <Text
                   style={{
                     fontSize: S.ms(10, 0.3),
-                    color: labelColor,
+                    color: isHighlighted || isCurrent ? C.accent : C.textTertiary,
                     fontFamily: "SpaceGrotesk_500Medium",
                     letterSpacing: 0.2,
                   }}
                   numberOfLines={1}
                 >
-                  {t("switcher", mode as any)}
+                  {t("switcher", mode)}
                 </Text>
                 {isCurrent && (
                   <View
@@ -391,10 +346,11 @@ export function ModeSwitcherDial({
         </Animated.View>
       )}
 
+      {/* Floating button — always on top */}
       <Animated.View
         style={{
           position: "absolute",
-          zIndex: 220,
+          zIndex: Z_BUTTON,
           left: btnLeft,
           right: btnRight,
           top: btnTop,
@@ -423,7 +379,7 @@ export function ModeSwitcherDial({
           testID="mode-switcher-button"
         >
           <ModeIcon
-            mode={currentMode === "menu" ? "beat" : currentMode}
+            mode={currentMode}
             size={S.ms(20, 0.5)}
             color={isOpen ? "#fff" : C.textSecondary}
           />
@@ -431,4 +387,32 @@ export function ModeSwitcherDial({
       </Animated.View>
     </>
   );
+}
+
+/** Snap to the nearest of the 4 edges */
+function snapToNearestEdge(
+  rawX: number,
+  rawY: number,
+  btnSize: number,
+  winW: number,
+  winH: number,
+  topInset: number
+): { x: number; y: number } {
+  const cx = rawX + btnSize / 2;
+  const cy = rawY + btnSize / 2;
+
+  const distLeft   = cx;
+  const distRight  = winW - cx;
+  const distTop    = cy;
+  const distBottom = winH - cy;
+
+  const minDist = Math.min(distLeft, distRight, distTop, distBottom);
+
+  const clampX = (x: number) => Math.max(16, Math.min(winW - btnSize - 16, x));
+  const clampY = (y: number) => Math.max(topInset + 4, Math.min(winH - btnSize - 20, y));
+
+  if (minDist === distLeft)   return { x: 16,                  y: clampY(rawY) };
+  if (minDist === distRight)  return { x: winW - btnSize - 16, y: clampY(rawY) };
+  if (minDist === distTop)    return { x: clampX(rawX),        y: topInset + 4 };
+  return                              { x: clampX(rawX),        y: winH - btnSize - 20 };
 }
