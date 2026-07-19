@@ -93,9 +93,10 @@ export function listBuiltinPadOptions(): Array<{ setName: BuiltinSoundSet; role:
 
 const DRUM_PAD_SET_NAMES = new Set<string>(["kick", "snare", "clap", "openhat", "tom", "crash"]);
 const METRONOME_SET_NAMES = new Set<string>(["classic", "woodblock", "cowbell", "digital", "jamblock", "sine", "blip", "clave", "cajon", "marimba", "stick"]);
+const LEGACY_DRUM_SET_NAMES = new Set<string>(["rimshot", "triangle", "hihat"]);
 
 function isBuiltinSetName(v: unknown): v is BuiltinSoundSet {
-  return typeof v === "string" && (DRUM_PAD_SET_NAMES.has(v) || METRONOME_SET_NAMES.has(v));
+  return typeof v === "string" && (DRUM_PAD_SET_NAMES.has(v) || METRONOME_SET_NAMES.has(v) || LEGACY_DRUM_SET_NAMES.has(v));
 }
 function isRole(v: unknown): v is SoundRole {
   return v === "strong" || v === "high" || v === "low";
