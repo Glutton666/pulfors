@@ -2016,7 +2016,12 @@ export function ScoreEditorScreen({ doc: initialDoc, onBack, onSaved, onLinkedEn
             style={[styles.selBarBtn, { borderColor: "#FF4444" }]}
             onPress={() => {
               const sorted = [...measureMultiSelectIndices].sort((a, b) => b - a);
-              sorted.forEach((idx) => handleDeleteMeasure(idx));
+              let working = doc;
+              for (const idx of sorted) {
+                const next = deleteMeasureFromDoc(working, selectedPartIdx, idx);
+                if (next !== working) working = next;
+              }
+              applyDoc(working);
               setMeasureMultiSelectIndices([]);
             }}
             testID="score-editor-measure-delete"
