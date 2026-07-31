@@ -74,6 +74,7 @@ import { useFadeOutSession } from "@/hooks/useFadeOutSession";
 import { useGoalPopups } from "@/hooks/useGoalPopups";
 import { usePracticeRoomTracking } from "@/hooks/usePracticeRoomTracking";
 import { useStageMode } from "@/hooks/useStageMode";
+import { applySwitchToMode, type ModeSwitchState, type ModeSwitchCallbacks } from "@/lib/stage-mode-logic";
 import { createDebouncedPersister, type DebouncedPersister } from "@/lib/persist";
 import { createRafBatcher } from "@/lib/raf-batcher";
 import type { ModeSlot } from "@/components/ModeSwitcherDial";
@@ -3398,39 +3399,31 @@ export function useMetronomeScreen() {
     : "beat";
 
   const switchToMode = useCallback(async (mode: ModeSlot) => {
-    if (mode !== "menu" && mode === currentMode && !showMenu) return;
-    // Exit whatever is currently active before entering the new mode
-    if (noteMode) handleExitNoteMode();
-    else if (barMode) handleBarModeChange(false);
-    else if (scoreMode !== null) setScoreMode(null);
-    else if (stageModeActive) exitStageMode();
-    else if (showPracticeBook) setActiveModal(null);
-    else if (showMenu) setActiveModal(null);
-
-    switch (mode) {
-      case "beat":
-        break;
-      case "bar":
-        handleBarModeChange(true);
-        break;
-      case "score":
-        setScoreMode("list");
-        break;
-      case "note":
-        await handleEnterNoteMode();
-        break;
-      case "practice":
-        openExclusive("practiceBook");
-        break;
-      case "stage":
-        void enterStageMode();
-        loadPracticeBook().then((entries) => {
-          setStagePracticeEntries(entries);
-        }).catch(() => {});
-        break;
-      case "menu":
-        setActiveModal(activeModal === "menu" ? null : "menu");
-        break;
+    const state: ModeSwitchState = {
+      currentMode, noteMode, barMode, scoreMode,
+      stageModeActive, showMenu, showPracticeBook, activeModal,
+    };
+    // 상태 변경 전에 애니메이션 초기값 설정 → 새 뷰가 마운트될 때 이미 opacity=0 상태
+    if (mode !== "menu" && mode !== currentMode) {
+      modeSlideX.value       = windowWidth * 0.25;
+      modeSlideOpacity.value = 0;
+    }
+    const cb: ModeSwitchCallbacks = {
+      handleExitNoteMode,
+      handleBarModeChange,
+      setScoreMode: (m) => setScoreMode(m as "list" | "editor" | null),
+      exitStageMode,
+      setActiveModal: (m) => setActiveModal(m as ActiveModal),
+      handleEnterNoteMode,
+      enterStageMode: () => { void enterStageMode(); },
+      openExclusive: (m) => openExclusive(m as ActiveModal),
+    };
+    await applySwitchToMode(mode, state, cb);
+    // Load practice entries after entering stage mode (side-effect kept in hook)
+    if (mode === "stage") {
+      loadPracticeBook().then((entries) => {
+        setStagePracticeEntries(entries);
+      }).catch(() => {});
     }
   }, [currentMode, noteMode, barMode, scoreMode, stageModeActive, showMenu, showPracticeBook, handleExitNoteMode, handleBarModeChange, handleEnterNoteMode, enterStageMode, exitStageMode, activeModal, openExclusive]);
 
@@ -3442,15 +3435,13 @@ export function useMetronomeScreen() {
     void switchToMode(nextMode);
   }, [currentMode, switchToMode]);
 
-  // 모드가 바뀔 때 슬라이드 인(오른쪽 → 중앙) + 페이드 인 애니메이션
+  // 모드 변경 후 useEffect에서 withTiming 시작 (초기값은 switchToMode에서 사전 설정)
   const prevModeRef = useRef<ModeSlot>(currentMode);
   useEffect(() => {
     if (prevModeRef.current !== currentMode) {
       prevModeRef.current = currentMode;
-      modeSlideX.value       = windowWidth * 0.25;
-      modeSlideOpacity.value = 0;
-      modeSlideX.value       = withTiming(0,   { duration: 270, easing: Easing.out(Easing.cubic) });
-      modeSlideOpacity.value = withTiming(1,   { duration: 220, easing: Easing.out(Easing.cubic) });
+      modeSlideX.value       = withTiming(0, { duration: 270, easing: Easing.out(Easing.cubic) });
+      modeSlideOpacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentMode]);
