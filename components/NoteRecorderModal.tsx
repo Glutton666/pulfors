@@ -65,7 +65,6 @@ interface NoteRecorderModalProps {
   beatsPerMeasure?: number;
   soundSet?: BuiltinSoundSet;
   onSuggestBpm?: (bpm: number) => void;
-  onOpenStemSep?: () => void;
 }
 
 const MAX_RECORD_SECONDS = 10;
@@ -133,7 +132,6 @@ export function NoteRecorderModal({
   beatsPerMeasure = 4,
   soundSet = "classic",
   onSuggestBpm,
-  onOpenStemSep,
 }: NoteRecorderModalProps) {
   const { colors: C } = useTheme();
   const styles = make_styles(C);
@@ -965,15 +963,6 @@ export function NoteRecorderModal({
                   <Text style={[styles.sourceButtonText, { color: C.text }]}>{t("noteRecorder", "import")}</Text>
                 </Pressable>
               </View>
-              {onOpenStemSep && (
-                <Pressable
-                  style={[styles.sourceButton, { backgroundColor: C.surfaceLight, width: "100%", marginTop: 8 }]}
-                  onPress={onOpenStemSep}
-                >
-                  <Ionicons name="git-branch-outline" size={22} color={C.text} />
-                  <Text style={[styles.sourceButtonText, { color: C.text }]}>{t("noteRecorder", "stemSep")}</Text>
-                </Pressable>
-              )}
               {hasExisting && (
                 <Pressable style={styles.deleteButton} onPress={handleDelete}>
                   <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
@@ -1171,12 +1160,12 @@ export function NoteRecorderModal({
               </View>
 
               {pressToast && (
-                <View style={{ alignItems: "center", marginTop: 2 }}>
+                <View style={{ alignItems: "center", marginTop: Spacing.xxs }}>
                   <Text style={{ color: C.accent, fontSize: FontSize.caption }}>{pressToast}</Text>
                 </View>
               )}
               {!pressToast && (
-                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: 2 }}>
+                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: Spacing.xxs }}>
                   {t("noteRecorder", "autoPreviewLongPressHint")}
                 </Text>
               )}
@@ -1209,7 +1198,7 @@ export function NoteRecorderModal({
                   })}
                 </View>
                 {metronomeChannel === "off" && (
-                  <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: 4 }}>
+                  <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: Spacing.xs }}>
                     {t("noteRecorder", "channel_off")}
                   </Text>
                 )}
@@ -1261,7 +1250,7 @@ export function NoteRecorderModal({
                             }}
                             style={{
                               paddingHorizontal: Spacing.sm,
-                              paddingVertical: 4,
+                              paddingVertical: Spacing.xs,
                               borderRadius: Radius.sm,
                               backgroundColor: C.accentDim,
                               borderWidth: 1,

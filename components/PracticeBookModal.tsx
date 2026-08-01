@@ -34,13 +34,12 @@ import { ExportEntryModal } from "@/components/ExportEntryModal";
 interface PracticeBookModalProps {
   visible: boolean;
   onClose: () => void;
+  onOpenDial?: () => void;
   onLoad: (entry: PracticeEntry) => void;
   onSetGoal?: (entry: PracticeEntry, targetMinutes: number) => void;
   currentConfig: Omit<PracticeEntry, "id" | "label" | "createdAt"> | null;
   username?: string;
   onOpenScore?: (scoreId: string) => void;
-  /** Opens the stem-separation modal pre-loaded with a note-sample URI */
-  onStemSep?: (uri: string, name: string) => void;
 }
 
 const BEAT_COLORS: Record<BeatType, string> = {
@@ -97,7 +96,6 @@ function SwipeableEntry({
   onShare,
   onExport,
   onSetGoal,
-  onStemSep,
   accentColor,
   openItemId,
   setOpenItemId,
@@ -115,7 +113,6 @@ function SwipeableEntry({
   onShare: (entry: PracticeEntry) => void;
   onExport: (entry: PracticeEntry) => void;
   onSetGoal?: (entry: PracticeEntry) => void;
-  onStemSep?: (entry: PracticeEntry) => void;
   accentColor: string;
   openItemId: string | null;
   setOpenItemId: (id: string | null) => void;
@@ -250,20 +247,6 @@ function SwipeableEntry({
             <Text style={styles.swipeActionText}>{t("practiceBook", "goalSet")}</Text>
           </Pressable>
         )}
-        {onStemSep && (item.mode === "note") && Object.keys(item.noteSamples ?? {}).length > 0 && (
-          <Pressable
-            style={[styles.swipeAction, { backgroundColor: "#0EA5E9" }]}
-            onPress={() => {
-              Animated.spring(translateX, { toValue: 0, useNativeDriver: true, friction: 8 }).start();
-              isOpenRef.current = false;
-              setOpenItemId(null);
-              onStemSep(item);
-            }}
-          >
-            <MaterialCommunityIcons name="layers-triple-outline" size={S.ms(18, 0.4)} color="#fff" />
-            <Text style={styles.swipeActionText}>{t("stemSep", "title")}</Text>
-          </Pressable>
-        )}
         <Pressable
           style={[styles.swipeAction, { backgroundColor: C.danger }]}
           onPress={() => {
@@ -306,7 +289,7 @@ function SwipeableEntry({
                 selectTextOnFocus
               />
             ) : (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, flex: 1 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.xs, flex: 1 }}>
                 {item.scoreId ? (
                   <Ionicons name="musical-note" size={12} color="#22c55e" />
                 ) : null}
@@ -506,12 +489,12 @@ const VIEW_MODE_KEY = "@practice_book_view_mode";
 export function PracticeBookModal({
   visible,
   onClose,
+  onOpenDial,
   onLoad,
   onSetGoal,
   currentConfig,
   username,
   onOpenScore,
-  onStemSep,
 }: PracticeBookModalProps) {
   const insets = useSafeAreaInsets();
   const { colors: C } = useTheme();
@@ -676,11 +659,6 @@ export function PracticeBookModal({
         setGoalEntry(entry);
         setGoalMinutes("10");
       } : undefined}
-      onStemSep={onStemSep ? (entry) => {
-        const samples = entry.noteSamples ?? {};
-        const firstKey = Object.keys(samples)[0];
-        if (firstKey) onStemSep(samples[firstKey], entry.label || firstKey);
-      } : undefined}
       accentColor={C.accent}
       openItemId={openItemId}
       setOpenItemId={setOpenItemId}
@@ -704,30 +682,31 @@ export function PracticeBookModal({
         ]}
       >
         <View style={styles.header}>
-          <View style={styles.headerLeft}>
+          <Pressable
+            onPress={onOpenDial}
+            style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: S.ms(8, 0.3) }}
+            accessibilityRole="button"
+          >
             <MaterialCommunityIcons
               name="notebook-outline"
               size={S.ms(22, 0.4)}
               color={C.accent}
             />
-            <Text style={[styles.title, { color: C.text }]}>{t("practiceBook", "title")}</Text>
-          </View>
-          <View style={styles.headerRight}>
-            <Pressable
-              onPress={toggleViewMode}
-              hitSlop={8}
-              style={styles.viewToggleBtn}
-            >
-              <Ionicons
-                name={viewMode === "grid" ? "grid" : "list"}
-                size={S.ms(18, 0.4)}
-                color={C.accent}
-              />
-            </Pressable>
-            <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
-              <Ionicons name="close" size={S.ms(24, 0.4)} color={C.textSecondary} />
-            </Pressable>
-          </View>
+            <Text style={[styles.title, { color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }]}>
+              {t("practiceBook", "title")}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={toggleViewMode}
+            hitSlop={8}
+            style={styles.viewToggleBtn}
+          >
+            <Ionicons
+              name={viewMode === "grid" ? "grid" : "list"}
+              size={S.ms(18, 0.4)}
+              color={C.accent}
+            />
+          </Pressable>
         </View>
 
         {currentConfig && (
