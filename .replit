@@ -1,5 +1,5 @@
 entrypoint = "README.md"
-modules = ["nodejs-22", "python-3.11", "java-17"]
+modules = ["nodejs-22", "python-3.11"]
 
 [nix]
 channel = "stable-24_05"
@@ -11,18 +11,14 @@ run = ["npm", "run", "server:prod"]
 
 [[ports]]
 localPort = 5000
-externalPort = 5000
-
-[[ports]]
-localPort = 8081
 externalPort = 80
 
 [[ports]]
-localPort = 8082
-externalPort = 3000
+localPort = 8081
+externalPort = 8081
 
 [[ports]]
-localPort = 8083
+localPort = 8082
 externalPort = 3001
 
 [env]
@@ -47,10 +43,6 @@ args = "Start App"
 [[workflows.workflow.tasks]]
 task = "workflow.run"
 args = "Start Frontend"
-
-[[workflows.workflow.tasks]]
-task = "workflow.run"
-args = "test"
 
 [[workflows.workflow]]
 name = "Start App"
@@ -87,17 +79,6 @@ outputType = "webview"
 task = "shell.exec"
 args = "expo start --web --port 8081"
 waitForPort = 8081
-
-[[workflows.workflow]]
-name = "test"
-author = "agent"
-
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "npx jest --testPathIgnorePatterns='e2e/'"
-
-[workflows.workflow.metadata]
-isValidation = true
 
 [postMerge]
 path = "scripts/post-merge.sh"

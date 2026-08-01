@@ -13,7 +13,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { StemWebView, type StemWebViewHandle } from "@/components/StemWebView";
 import {
   Alert,
   Modal,
@@ -152,12 +151,10 @@ export function StemSeparationModal({
   const [stemTracks, setStemTracks] = useState<StemTrack[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
 
-  const stemWebViewRef = useRef<StemWebViewHandle>(null);
-  // WebView WASM 방식이 있으면 사용, 없으면 네이티브 ORT 시도
   // visible이 아닐 때 onnxruntime-react-native를 미리 require()하면
   // 앱 시작 시(이 모달이 항상 마운트되어 있으므로) native 바인딩 미설치 상태에서
   // 크래시가 나므로, 실제로 모달을 열었을 때만 probe한다.
-  const onnxAvailable = visible ? (Platform.OS === "android" || isOnnxRuntimeAvailable()) : false;
+  const onnxAvailable = visible ? isOnnxRuntimeAvailable() : false;
 
   // Pre-create 6 players (max stems). useAudioPlayer hooks must be
   // called unconditionally at the top level — one slot per stem track.
@@ -235,6 +232,8 @@ export function StemSeparationModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
+  const SUPPORTED_IMPORT_EXTS = ["wav", "mp3", "m4a", "aac"];
+
   const handleImport = useCallback(async () => {
     try {
       // WAV is decoded entirely in pure JS. MP3/M4A/AAC are transcoded to WAV
@@ -244,7 +243,6 @@ export function StemSeparationModal({
       // non-WAV imports still fail with a clear error at separation start.
       // The MIME type filter below restricts the system picker on most
       // platforms; the extension check below provides a second layer of defense.
-      const SUPPORTED_IMPORT_EXTS = ["wav", "mp3", "m4a", "aac"];
       const res = await DocumentPicker.getDocumentAsync({
         type: [
           "audio/wav", "audio/x-wav", "audio/wave",
@@ -314,23 +312,12 @@ export function StemSeparationModal({
     setPhase("progress");
     setProgress({ phase: "decoding", pct: 0 });
 
-    // Android: WebView WASM 브리지 사용; 그 외: 네이티브 ORT (또는 없으면 실패)
-    let ortOverride: Parameters<typeof runStemSeparation>[5] = undefined;
-    if (Platform.OS === "android" && stemWebViewRef.current) {
-      try {
-        ortOverride = await stemWebViewRef.current.waitForOrtLib() as Parameters<typeof runStemSeparation>[5];
-      } catch {
-        // WebView 준비 실패 → 네이티브 ORT 로 폴백
-      }
-    }
-
     const outcome = await runStemSeparation(
       pendingUri,
       pendingName,
       { model: selectedModel, noiseRemoval },
       (p) => { setProgress(p); },
       ctrl.signal,
-      ortOverride,
     );
 
     if (ctrl.signal.aborted) {
@@ -438,8 +425,6 @@ export function StemSeparationModal({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={handleClose}>
-      {/* 숨긴 WebView — Android 에서 onnxruntime-web WASM 실행용 */}
-      <StemWebView ref={stemWebViewRef} />
       <View style={[styles.overlay]}>
         <View style={[styles.sheet, { paddingTop: topPad, paddingBottom: botPad }]}>
 
