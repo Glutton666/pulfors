@@ -530,8 +530,9 @@ export function useMetronomeScreen() {
   const halfTimeFlash = useSharedValue(0);
   /** 비트 진행률: 각 비트 시작 시 0 → 다음 비트까지 1 로 sweep. StageBeatArc 구동. */
   const beatProgress = useSharedValue(0);
-  /** 모드 전환 슬라이드 애니메이션: 새 모드가 오른쪽에서 진입. */
+  /** 모드 전환 슬라이드 애니메이션: 좌우(X) 또는 위→아래(Y) */
   const modeSlideX       = useSharedValue(0);
+  const modeSlideY       = useSharedValue(0);
   const modeSlideOpacity = useSharedValue(1);
 
   const flashStyle = useAnimatedStyle(() => ({
@@ -542,7 +543,7 @@ export function useMetronomeScreen() {
   }));
   const modeSlideStyle = useAnimatedStyle(() => ({
     opacity: modeSlideOpacity.value,
-    transform: [{ translateX: modeSlideX.value }],
+    transform: [{ translateX: modeSlideX.value }, { translateY: modeSlideY.value }],
   }));
 
   useEffect(() => {
@@ -1726,11 +1727,19 @@ export function useMetronomeScreen() {
       try {
         if (Platform.OS === "web") {
           const ctx = getWebAudioContext();
-          if (ctx && ctx.state === "suspended") {
+          // ① 항상 resume 시도 — 이미 running이면 즉시 resolve (no-op)
+          if (ctx) {
             await ctx.resume().catch(() => {});
           }
+          // ② 버퍼 미준비면 엔진 시작 전에 먼저 로드
+          //    (preload effect에서 이미 완료됐으면 즉시 true 반환)
+          if (!webClickReadyRef.current) {
+            const src = soundSets[soundSetRef.current as keyof typeof soundSets] || soundSets.classic;
+            const ready = await ensureWebClickBuffers(src as any).catch(() => false);
+            if (ready) webClickReadyRef.current = true;
+          }
 
-          // 즉시 시작 — per-tick 모드로 바로 재생, pre-render는 백그라운드 처리
+          // context running + buffers ready 상태에서 시작
           setIsPreparing(false);
           setIsPlaying(true);
           notifyVoicePlayState(true);
@@ -1738,7 +1747,7 @@ export function useMetronomeScreen() {
           engine.start(startBeat ?? undefined);
           armAudioWatchdogRef.current();
 
-          // 백그라운드: 버퍼 로딩 후 pre-rendered loop으로 전환
+          // 백그라운드: PCM 렌더 후 pre-rendered loop으로 전환
           ;(async () => {
             try {
               const src = soundSets[soundSetRef.current as keyof typeof soundSets] || soundSets.classic;
@@ -1746,8 +1755,9 @@ export function useMetronomeScreen() {
               if (!ready || !engineRef.current?.getIsRunning()) return;
               webClickReadyRef.current = true;
 
+              // ctx는 이미 위에서 resume됨 — 한 번 더 suspend된 경우만 처리
               if (ctx && ctx.state === "suspended") {
-                await ctx.resume();
+                await ctx.resume().catch(() => {});
               }
 
               if (webRenderedLoopRef.current) {
@@ -3405,13 +3415,20 @@ export function useMetronomeScreen() {
       currentMode, noteMode, barMode, scoreMode,
       stageModeActive, showMenu, showPracticeBook, activeModal,
     };
-    // 실제 콘텐츠가 바뀔 때만 슬라이드+페이드 적용
-    // 메뉴는 오버레이라 콘텐츠 변경 없음 → 애니메이션 제외
-    const isMenuOverlay = mode === "menu" || currentMode === "menu";
-    if (!isMenuOverlay && mode !== currentMode) {
-      // 다이얼 방향에 따라 슬라이드 시작 위치 결정
-      modeSlideX.value       = direction === "right" ? windowWidth * 0.25 : -windowWidth * 0.25;
-      modeSlideOpacity.value = 0;
+    // 콘텐츠가 바뀔 때 슬라이드+페이드 적용
+    // 메뉴 진입·이탈 → 위에서 아래로 슬라이드 (Y축)
+    // 그 외 모드 전환  → 다이얼 방향에 따라 좌우 슬라이드 (X축)
+    if (mode !== currentMode) {
+      const isMenuTransition = mode === "menu" || currentMode === "menu";
+      if (isMenuTransition) {
+        modeSlideX.value       = 0;
+        modeSlideY.value       = -windowHeight * 0.25;
+        modeSlideOpacity.value = 0;
+      } else {
+        modeSlideX.value       = direction === "right" ? windowWidth * 0.25 : -windowWidth * 0.25;
+        modeSlideY.value       = 0;
+        modeSlideOpacity.value = 0;
+      }
     }
     const cb: ModeSwitchCallbacks = {
       handleExitNoteMode,
@@ -3446,6 +3463,7 @@ export function useMetronomeScreen() {
     if (prevModeRef.current !== currentMode) {
       prevModeRef.current = currentMode;
       modeSlideX.value       = withTiming(0, { duration: 270, easing: Easing.out(Easing.cubic) });
+      modeSlideY.value       = withTiming(0, { duration: 270, easing: Easing.out(Easing.cubic) });
       modeSlideOpacity.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic) });
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
