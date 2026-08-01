@@ -382,6 +382,16 @@ export function useMetronomeScreen() {
     recoveryToastTimerRef.current = setTimeout(() => setPermissionRecoveryToast(null), 2500);
   }, []);
 
+  const [beatQuickSaveModalVisible, setBeatQuickSaveModalVisible] = useState(false);
+  const [beatQuickSaveName, setBeatQuickSaveName] = useState("");
+  const [beatQuickSaveToast, setBeatQuickSaveToast] = useState<string | null>(null);
+  const beatQuickSaveToastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showBeatQuickSaveToast = useCallback((msg: string) => {
+    if (beatQuickSaveToastTimerRef.current) clearTimeout(beatQuickSaveToastTimerRef.current);
+    setBeatQuickSaveToast(msg);
+    beatQuickSaveToastTimerRef.current = setTimeout(() => setBeatQuickSaveToast(null), 2500);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     const runRecovery = () => runPermissionRecoveryLoop({
@@ -420,6 +430,12 @@ export function useMetronomeScreen() {
   useEffect(() => {
     return () => {
       if (recoveryToastTimerRef.current) clearTimeout(recoveryToastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (beatQuickSaveToastTimerRef.current) clearTimeout(beatQuickSaveToastTimerRef.current);
     };
   }, []);
 
@@ -1923,7 +1939,13 @@ export function useMetronomeScreen() {
   }, [setCommandHandler]);
   const handleNoteTogglePlayRef = useRef<(() => void) | null>(null);
   const anyModalOpenRef = useRef(false);
-  useEffect(() => { anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts || showNativeKbHint; }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts, showNativeKbHint]);
+  useEffect(() => {
+    // stageModeActive must count as "modal open" here too — otherwise global
+    // shortcuts (Tab → menu, P → practice book, etc.) stay live while Stage
+    // Mode is on screen and a stray key/pedal press silently kicks the user
+    // back out to another mode without going through exitStageMode().
+    anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts || showNativeKbHint || stageModeActive;
+  }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts, showNativeKbHint, stageModeActive]);
 
   const rootViewRef = useRef<View>(null);
 
@@ -2804,6 +2826,40 @@ export function useMetronomeScreen() {
     opacity: fullScreenResetFlash.value * 0.5,
   }));
 
+  const handleBeatQuickSaveOpen = useCallback(() => {
+    const defaultName = `${bpm} BPM`;
+    setBeatQuickSaveName(defaultName);
+    setBeatQuickSaveModalVisible(true);
+  }, [bpm]);
+
+  const handleBeatQuickSaveCancel = useCallback(() => {
+    setBeatQuickSaveModalVisible(false);
+  }, []);
+
+  const handleBeatQuickSaveConfirm = useCallback(async (name: string) => {
+    setBeatQuickSaveModalVisible(false);
+    try {
+      const label = name.trim() || `${bpm} BPM`;
+      const config = {
+        mode: "beat" as const,
+        bpm,
+        beatsPerMeasure,
+        beatTypes: [...beatTypes],
+        beatSubdivisions: { ...beatSubdivisions },
+        barRepeats: {} as Record<number, import("@/lib/storage").BarRepeatEntry>,
+        barLoopMode: "once" as const,
+        subdivisionPattern: [...subdivisionPattern],
+      };
+      const entry = createPracticeEntry(label, config, username);
+      const existing = await loadPracticeBook();
+      await savePracticeBook([entry, ...existing]);
+      if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      showBeatQuickSaveToast(t("main", "quickSavedMsg"));
+    } catch (e) {
+      captureBreadcrumb({ category: "practice-book", message: "Beat quick save error", level: "warning", data: { error: String(e) } });
+    }
+  }, [bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, t, showBeatQuickSaveToast]);
+
   const handleBarQuickSave = useCallback(async (): Promise<boolean> => {
     try {
       const config = {
@@ -3366,6 +3422,13 @@ export function useMetronomeScreen() {
 
   useEffect(() => { noteAdvanceQueueRef.current = noteAdvanceQueue; }, [noteAdvanceQueue]);
 
+  /** Returns true for entries that should appear as note-mode sources:
+   *  bar entries, score entries (new mode:"score"), and legacy beat+scoreId entries. */
+  const isNoteSourceEntry = (e: PracticeEntry) =>
+    (e.mode || "bar") === "bar" ||
+    e.mode === "score" ||
+    (!!(e.scoreId) && (!e.mode || e.mode === "beat"));
+
   const handleEnterNoteMode = useCallback(async () => {
     const engine = engineRef.current;
     if (engine && isPlaying) {
@@ -3377,8 +3440,7 @@ export function useMetronomeScreen() {
       resetPlaybackVisuals();
     }
     const book = await loadPracticeBook();
-    const barItems = book.filter(e => (e.mode || "bar") === "bar");
-    setNoteBarEntries(barItems);
+    setNoteBarEntries(book.filter(isNoteSourceEntry));
     setNoteMode(true);
     noteModeRef.current = true;
     setNoteIsPlaying(false);
@@ -3754,7 +3816,7 @@ export function useMetronomeScreen() {
       noteIsPlayingRef.current = false;
       (async () => {
         const book = await loadPracticeBook();
-        setNoteBarEntries(book.filter(e => (e.mode || "bar") === "bar"));
+        setNoteBarEntries(book.filter(isNoteSourceEntry));
       })();
       return;
     }
@@ -4307,5 +4369,14 @@ export function useMetronomeScreen() {
     languageRef,
     // Window height
     windowHeight,
+    // Beat mode quick save
+    beatQuickSaveModalVisible,
+    setBeatQuickSaveModalVisible,
+    beatQuickSaveName,
+    setBeatQuickSaveName,
+    beatQuickSaveToast,
+    handleBeatQuickSaveOpen,
+    handleBeatQuickSaveCancel,
+    handleBeatQuickSaveConfirm,
   };
 }
