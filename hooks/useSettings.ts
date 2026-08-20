@@ -264,9 +264,11 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
   if (!persistSettingsRef.current) {
     persistSettingsRef.current = createDebouncedPersister<MetronomeSettings>(
       () => persistSnapshotRef.current,
-      // saveSettings rejects on failure; the debouncer auto-retries with backoff
-      // and notifies StorageErrorAlert subscribers on final failure.
-      (merged) => saveSettings(merged),
+      // saveSettings rejects on failure and the debouncer auto-retries with
+      // backoff. The retry banner below owns this error path. Do not emit the global
+      // storage error event here: StorageErrorAlert turns that event into a
+      // blocking native Alert for every failed retry.
+      (merged) => saveSettings(merged, { notifyOnError: false }),
       500,
       { maxAttempts: 3, baseDelayMs: 500 },
     );

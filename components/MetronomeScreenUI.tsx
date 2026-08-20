@@ -57,6 +57,7 @@ import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { showPlayingNotification } from "@/lib/notification-controls";
 import { addActivityLog, saveLoggingEnabled } from "@/lib/activity-log";
 import { hasNoteSample } from "@/lib/note-samples";
+import { getPersistFailureBannerKey } from "@/lib/persist-status";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { useMetronomeScreen } from "@/hooks/useMetronomeScreen";
 import { onAccentColor } from "@/lib/color-contrast";
@@ -171,8 +172,7 @@ export function MetronomeScreenUI(props: Props) {
     volumeRef,
   } = props;
 
-  const saveStatusVisible =
-    persistStatus.cycleFailed || persistStatus.consecutiveFailures > 0;
+  const saveFailureBannerKey = getPersistFailureBannerKey(persistStatus);
 
   const openMenuItem = (open: () => void) => {
     markMenuItemReturn();
@@ -221,7 +221,7 @@ export function MetronomeScreenUI(props: Props) {
     >
       <StatusBar style={themeMode === "day" ? "dark" : "light"} />
 
-      {saveStatusVisible ? (
+      {saveFailureBannerKey ? (
         <View
           pointerEvents="none"
           accessibilityRole="alert"
@@ -243,7 +243,7 @@ export function MetronomeScreenUI(props: Props) {
           }}
         >
           <Text style={{ color: C.text, fontSize: 14, fontWeight: "500" as const, textAlign: "center" }}>
-            {t("storage", "saveRetrying")}
+            {t("storage", saveFailureBannerKey)}
           </Text>
         </View>
       ) : null}
@@ -282,7 +282,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: insets.top + (saveStatusVisible ? 60 : 12),
+            top: insets.top + (saveFailureBannerKey ? 60 : 12),
             left: 16,
             right: 16,
             zIndex: 9999,
