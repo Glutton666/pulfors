@@ -1661,12 +1661,14 @@ export function useMetronomeScreen() {
     if (!session) return;
     if (audioLifecycle.phase === "interrupted" || audioLifecycle.phase === "recovering") {
       session.interrupt();
+    } else if (audioLifecycle.phase === "playing" && session.getState() === "interrupted") {
+      startOrResumePracticeSession();
     } else if (audioLifecycle.phase === "recoveryFailed") {
       completePracticeSessionRef.current("audio_recovery_failed", "abandoned");
     } else if (audioLifecycle.phase === "idle" && session.getState() === "interrupted") {
       completePracticeSessionRef.current("audio_interruption", "abandoned");
     }
-  }, [audioLifecycle]);
+  }, [audioLifecycle, startOrResumePracticeSession]);
 
   useEffect(() => {
     registerMetronomeBridge({

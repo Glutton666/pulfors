@@ -47,6 +47,17 @@ test("PracticeSessionTracker: repeated lifecycle signals are idempotent", () => 
   assert.equal(record.status, "abandoned");
 });
 
+test("PracticeSessionTracker: watchdog recovery resumes the interrupted session as active practice", () => {
+  const session = new PracticeSessionTracker(BASE, 0);
+  session.interrupt(5_000); // watchdog detects audio failure
+  session.resume(15_000);   // watchdog recovery succeeds and playback continues
+  const record = session.complete(120, "manual", "completed", 20_000);
+
+  assert.equal(record.activeDurationSec, 10);
+  assert.equal(record.interruptionDurationSec, 10);
+  assert.equal(record.status, "completed");
+});
+
 test("growth eligibility excludes short, abandoned, and legacy sessions while duration remains compatible", () => {
   const legacy = { bpm: 120, mode: "bar" as const, duration: 60 };
   const short = { ...legacy, schemaVersion: 2 as const, activeDurationSec: 2, status: "completed" as const };
