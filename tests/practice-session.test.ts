@@ -58,6 +58,38 @@ test("PracticeSessionTracker: watchdog recovery resumes the interrupted session 
   assert.equal(record.status, "completed");
 });
 
+test("PracticeSessionTracker: mode exit finalizes the old session before a later session starts", () => {
+  const beforeNoteMode = new PracticeSessionTracker(BASE, 0);
+  const first = beforeNoteMode.complete(120, "manual", "completed", 8_000);
+  const afterNoteMode = new PracticeSessionTracker({ ...BASE, startedAt: 60_000 }, 60_000);
+  const second = afterNoteMode.complete(120, "manual", "completed", 65_000);
+
+  assert.equal(first.activeDurationSec, 8);
+  assert.equal(second.activeDurationSec, 5);
+  assert.equal(first.endedAt, 8_000);
+  assert.equal(second.startedAt, 60_000);
+});
+
+test("PracticeSessionTracker: discarding a reset-time session leaves no resumable elapsed time", () => {
+  let activeSession: PracticeSessionTracker | null = new PracticeSessionTracker(BASE, 0);
+  activeSession = null; // full reset discards the in-memory session
+  const afterReset = new PracticeSessionTracker(BASE, 100_000);
+  const record = afterReset.complete(120, "manual", "completed", 104_000);
+
+  assert.equal(activeSession, null);
+  assert.equal(record.activeDurationSec, 4);
+});
+
+test("PracticeSessionTracker: an Easter-egg stop completes before later ordinary playback", () => {
+  const beforeQuiz = new PracticeSessionTracker(BASE, 0);
+  const quizBoundary = beforeQuiz.complete(120, "manual", "completed", 7_000);
+  const afterQuiz = new PracticeSessionTracker({ ...BASE, startedAt: 50_000 }, 50_000);
+  const resumed = afterQuiz.complete(120, "manual", "completed", 56_000);
+
+  assert.equal(quizBoundary.activeDurationSec, 7);
+  assert.equal(resumed.activeDurationSec, 6);
+});
+
 test("growth eligibility excludes short, abandoned, and legacy sessions while duration remains compatible", () => {
   const legacy = { bpm: 120, mode: "bar" as const, duration: 60 };
   const short = { ...legacy, schemaVersion: 2 as const, activeDurationSec: 2, status: "completed" as const };

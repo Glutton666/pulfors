@@ -1301,6 +1301,10 @@ export function useMetronomeScreen() {
       if (engine?.getIsRunning()) {
         engine.stop();
       }
+      practiceSessionRef.current = null;
+      practiceStartRef.current = null;
+      discardRoomTracking();
+      featureStartRef.current = null;
       await AsyncStorage.clear();
 
       setActiveModal(null);
@@ -1392,7 +1396,7 @@ export function useMetronomeScreen() {
     } catch (e) {
       captureBreadcrumb({ category: "reset", message: "Reset failed", level: "error", data: { error: String(e) } });
     }
-  }, [setThemeColor]);
+  }, [setThemeColor, discardRoomTracking]);
 
   // updateBpm → useSettings 소유
 
@@ -1438,6 +1442,7 @@ export function useMetronomeScreen() {
     setEasterEggHintDirection(null);
     setEasterEggRevealBpm(actual);
     if (stopEngine) {
+      completePracticeSessionRef.current("manual");
       engineRef.current?.stop();
       stopRenderedAudio();
       clearSamplePlayStates();
@@ -1786,6 +1791,7 @@ export function useMetronomeScreen() {
     blockPlayModeRef, barStartBeatRef, bpmRef, beatDenominatorRef, updateBpmRef,
     languageRef, renderedPlayerRef, buildRenderedPlayer, stopRenderedAudio,
     clearSamplePlayStates, resetPlaybackVisuals, setIsPlaying, setIsPreparing,
+    togglePlaybackRef: togglePlayPauseRef,
   });
 
 
@@ -1809,6 +1815,7 @@ export function useMetronomeScreen() {
 
     // ① 기존 재생/준비 중단 — startMetronome 우회하여 직접 제어
     preparingCancelledRef.current = true;
+    completePracticeSessionRef.current("manual");
     if (engine.getIsRunning()) engine.stop();
     stopRenderedAudio();
     setIsPreparing(false);
@@ -2540,6 +2547,7 @@ export function useMetronomeScreen() {
       setIsPlaying(false);
       resetPlaybackVisuals();
     }
+    completePracticeSessionRef.current("manual");
     const book = await loadPracticeBook();
     setNoteBarEntries(book.filter(isNoteSourceEntry));
     setNoteMode(true);
@@ -2556,6 +2564,7 @@ export function useMetronomeScreen() {
       clearSamplePlayStates();
       setIsPlaying(false);
     }
+    completePracticeSessionRef.current("manual");
     resetPlaybackVisuals();
     setNoteMode(false);
     noteModeRef.current = false;
@@ -2594,6 +2603,7 @@ export function useMetronomeScreen() {
     stopRenderedAudio, clearSamplePlayStates, resetPlaybackVisuals,
     preloadNoteSampleSounds,
     handleExitNoteMode,
+    completePracticeSession: () => completePracticeSessionRef.current("manual"),
   });
 
   const currentMode: ModeSlot = showMenu
