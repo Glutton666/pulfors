@@ -1,0 +1,62 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  PracticeSessionTracker,
+  getPracticeSessionDuration,
+  isGrowthEligiblePracticeSession,
+} from "../lib/activity-log";
+
+const BASE = {
+  bpm: 120,
+  mode: "dial" as const,
+  startedAt: 1_000,
+};
+
+test("PracticeSessionTracker: pause와 interruption은 능동 시간에서 제외하고 하나의 세션으로 완료", () => {
+  const session = new PracticeSessionTracker(BASE, 1_000);
+  session.pause(11_000);       // active 10s
+  session.resume(31_000);      // paused 20s
+  session.interrupt(41_000);   // active 10s
+  session.resume(71_000);      // interrupted 30s
+  const record = session.complete(132, "manual", "completed", 76_000); // active 5s
+
+  assert.equal(record.schemaVersion, 2);
+  assert.equal(record.duration, 25);
+  assert.equal(record.activeDurationSec, 25);
+  assert.equal(record.pausedDurationSec, 20);
+  assert.equal(record.interruptionDurationSec, 30);
+  assert.equal(record.pauseCount, 1);
+  assert.equal(record.interruptionCount, 1);
+  assert.equal(record.bpmStart, 120);
+  assert.equal(record.bpmEnd, 132);
+  assert.equal(record.bpmPeak, 132);
+  assert.equal(record.status, "completed");
+});
+
+test("PracticeSessionTracker: repeated lifecycle signals are idempotent", () => {
+  const session = new PracticeSessionTracker(BASE, 0);
+  session.interrupt(5_000);
+  session.interrupt(7_000);
+  session.resume(10_000);
+  session.resume(12_000);
+  const record = session.complete(120, "audio_interruption", "abandoned", 15_000);
+
+  assert.equal(record.activeDurationSec, 10);
+  assert.equal(record.interruptionDurationSec, 5);
+  assert.equal(record.interruptionCount, 1);
+  assert.equal(record.status, "abandoned");
+});
+
+test("growth eligibility excludes short, abandoned, and legacy sessions while duration remains compatible", () => {
+  const legacy = { bpm: 120, mode: "bar" as const, duration: 60 };
+  const short = { ...legacy, schemaVersion: 2 as const, activeDurationSec: 2, status: "completed" as const };
+  const abandoned = { ...legacy, schemaVersion: 2 as const, activeDurationSec: 60, status: "abandoned" as const };
+  const eligible = { ...legacy, schemaVersion: 2 as const, activeDurationSec: 3, status: "completed" as const };
+
+  assert.equal(getPracticeSessionDuration(legacy), 60);
+  assert.equal(getPracticeSessionDuration({ ...eligible, duration: 99 }), 3);
+  assert.equal(isGrowthEligiblePracticeSession(legacy), false);
+  assert.equal(isGrowthEligiblePracticeSession(short), false);
+  assert.equal(isGrowthEligiblePracticeSession(abandoned), false);
+  assert.equal(isGrowthEligiblePracticeSession(eligible), true);
+});
