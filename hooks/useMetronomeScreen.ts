@@ -72,7 +72,12 @@ import { useNoteSamples } from "@/hooks/useNoteSamples";
 import { useNoteSamplePersistenceStatus } from "@/hooks/useNoteSamplePersistenceStatus";
 import { usePlaybackControl } from "@/hooks/usePlaybackControl";
 import { useAudioLifecycle } from "@/hooks/useAudioLifecycle";
-import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
+import {
+  getAudioLifecycleSnapshot,
+  markAudioPlaying,
+  markAudioRecoverySucceeded,
+  markAudioStopped,
+} from "@/lib/audio-lifecycle";
 import { useDialConfig } from "@/hooks/useBarDialConfig";
 import { useBarMode } from "@/hooks/useBarMode";
 import { useMetronomeEngine } from "@/hooks/useMetronomeEngine";
@@ -90,7 +95,7 @@ import { createRafBatcher } from "@/lib/raf-batcher";
 import type { ModeSlot } from "@/components/ModeSwitcherDial";
 import type { ScoreDocument } from "@/lib/score-types";
 import type { OnboardingResult } from "@/components/OnboardingModal";
-import { loadLoggingEnabled, saveLoggingEnabled, addActivityLog, loadActivityLogs, loadGoals, saveGoals } from "@/lib/activity-log";
+import { PracticeSessionTracker, loadLoggingEnabled, saveLoggingEnabled, addActivityLog, loadActivityLogs, loadGoals, saveGoals } from "@/lib/activity-log";
 import { loadNoteSamples, saveNoteSamples, setNoteSample, removeNoteSample, hasNoteSample, loadNoteSampleNames, saveNoteSampleNames, setNoteSampleName, removeNoteSampleName, loadNoteSampleSources, saveNoteSampleSources, setNoteSampleSource, removeNoteSampleSource, loadNoteSampleChannels, saveNoteSampleChannels, setNoteSampleChannel, removeNoteSampleChannel, loadNoteSampleMetroChannels, saveNoteSampleMetroChannels, setNoteSampleMetroChannel, removeNoteSampleMetroChannel } from "@/lib/note-samples";
 import type { NoteSampleMap, NoteSampleNameMap, NoteSampleSourceMap, NoteSampleChannelMap, NoteSampleMetroChannelMap, SampleSource } from "@/lib/note-samples";
 import type { SampleChannel, MetroChannel } from "@/lib/stereo-channel";
@@ -323,14 +328,15 @@ export function useMetronomeScreen() {
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
   const practiceStartRef = useRef<number | null>(null);
+  const practiceSessionRef = useRef<PracticeSessionTracker | null>(null);
   const featureStartRef = useRef<{ name: string; start: number } | null>(null);
   const loadedPracticeNoteRef = useRef<{ id: string; label: string } | null>(null);
   const { completedGoalPopups, checkCompletedGoals, dismissGoalPopup } = useGoalPopups();
   const {
     roomTrackingActive, setRoomTrackingActive,
     trackingRoomName, setTrackingRoomName,
-    startRoomTracking, stopRoomTracking,
-  } = usePracticeRoomTracking(checkCompletedGoals);
+    startRoomTracking, stopRoomTracking, discardRoomTracking,
+  } = usePracticeRoomTracking(checkCompletedGoals, loggingEnabled);
   const [showReboot, setShowReboot] = useState(false);
   const {
     fadeOutSessionRef, fadeOutMutedRef, fadeOutPhase, setFadeOutPhase,
@@ -805,6 +811,16 @@ export function useMetronomeScreen() {
       return pickSlot(players, role, idx);
     };
 
+    // Every audible path must report activity to the watchdog. Layer/block
+    // callbacks were previously omitted, which could label healthy playback as
+    // "recovering" and trigger an unnecessary restart.
+    const recordAudibleTick = () => {
+      lastAudioFireRef.current = Date.now();
+      if (getAudioLifecycleSnapshot().phase === "recovering") {
+        markAudioRecoverySucceeded();
+      }
+    };
+
     engine.setAudioCallbacks(
       () => {
         if (fadeOutMutedRef.current) return;
@@ -812,14 +828,14 @@ export function useMetronomeScreen() {
           const ch = barModeRef.current
             ? (noteSampleMetroChannelsRef.current[String(engine.getCurrentBeat())] ?? barMetronomeChannelRef.current)
             : "both";
-          if (playWebClick("high", ch)) lastAudioFireRef.current = Date.now();
+          if (playWebClick("high", ch)) recordAudibleTick();
           return;
         }
         try {
           const active = getCustomPlayer("high", highToggle.current);
           highToggle.current = (highToggle.current + 1) % BUILTIN_POOL_SIZE;
           restartPlayer(active);
-          lastAudioFireRef.current = Date.now();
+          recordAudibleTick();
         } catch (e) {}
       },
       () => {
@@ -828,14 +844,14 @@ export function useMetronomeScreen() {
           const ch = barModeRef.current
             ? (noteSampleMetroChannelsRef.current[String(engine.getCurrentBeat())] ?? barMetronomeChannelRef.current)
             : "both";
-          if (playWebClick("low", ch)) lastAudioFireRef.current = Date.now();
+          if (playWebClick("low", ch)) recordAudibleTick();
           return;
         }
         try {
           const active = getCustomPlayer("low", lowToggle.current);
           lowToggle.current = (lowToggle.current + 1) % BUILTIN_POOL_SIZE;
           restartPlayer(active);
-          lastAudioFireRef.current = Date.now();
+          recordAudibleTick();
         } catch (e) {}
       },
       () => {
@@ -844,14 +860,14 @@ export function useMetronomeScreen() {
           const ch = barModeRef.current
             ? (noteSampleMetroChannelsRef.current[String(engine.getCurrentBeat())] ?? barMetronomeChannelRef.current)
             : "both";
-          if (playWebClick("strong", ch)) lastAudioFireRef.current = Date.now();
+          if (playWebClick("strong", ch)) recordAudibleTick();
           return;
         }
         try {
           const active = getCustomPlayer("strong", strongToggle.current);
           strongToggle.current = (strongToggle.current + 1) % BUILTIN_POOL_SIZE;
           restartPlayer(active);
-          lastAudioFireRef.current = Date.now();
+          recordAudibleTick();
         } catch (e) {}
       }
     );
@@ -868,7 +884,9 @@ export function useMetronomeScreen() {
         const ch = barModeRef.current
           ? (noteSampleMetroChannelsRef.current[String(engine.getCurrentBeat())] ?? barMetronomeChannelRef.current)
           : "both";
-        playWebClick(role === "strong" ? "strong" : role === "high" ? "high" : "low", ch);
+        if (playWebClick(role === "strong" ? "strong" : role === "high" ? "high" : "low", ch)) {
+          recordAudibleTick();
+        }
         return;
       }
 
@@ -883,6 +901,7 @@ export function useMetronomeScreen() {
             players = allPlayersRef.current[srcSet as keyof BuiltinPlayers] || allPlayersRef.current.classic;
             const r = (mapping.sourceRole || "strong") as "high" | "low" | "strong";
             restartPlayer(pickSlot(players, r, toggle));
+            recordAudibleTick();
             return;
           }
           players = allPlayersRef.current.classic;
@@ -890,6 +909,7 @@ export function useMetronomeScreen() {
           players = allPlayersRef.current[layerSet as keyof typeof allPlayersRef.current] || allPlayersRef.current.classic;
         }
         restartPlayer(pickSlot(players, role, toggle));
+        recordAudibleTick();
       } catch (e) {}
     });
 
@@ -906,7 +926,9 @@ export function useMetronomeScreen() {
         const ch = barModeRef.current
           ? (noteSampleMetroChannelsRef.current[String(engine.getCurrentBeat())] ?? barMetronomeChannelRef.current)
           : "both";
-        playWebClick(role === "strong" ? "strong" : role === "high" ? "high" : "low", ch);
+        if (playWebClick(role === "strong" ? "strong" : role === "high" ? "high" : "low", ch)) {
+          recordAudibleTick();
+        }
         return;
       }
 
@@ -921,6 +943,7 @@ export function useMetronomeScreen() {
             players = allPlayersRef.current[srcSet as keyof BuiltinPlayers] || allPlayersRef.current.classic;
             const r = (mapping.sourceRole || "strong") as "high" | "low" | "strong";
             restartPlayer(pickSlot(players, r, toggle));
+            recordAudibleTick();
             return;
           }
           players = allPlayersRef.current.classic;
@@ -928,6 +951,7 @@ export function useMetronomeScreen() {
           players = allPlayersRef.current[blockSet as keyof typeof allPlayersRef.current] || allPlayersRef.current.classic;
         }
         restartPlayer(pickSlot(players, role, toggle));
+        recordAudibleTick();
       } catch (e) {}
     });
 
@@ -1300,6 +1324,10 @@ export function useMetronomeScreen() {
       if (engine?.getIsRunning()) {
         engine.stop();
       }
+      practiceSessionRef.current = null;
+      practiceStartRef.current = null;
+      discardRoomTracking();
+      featureStartRef.current = null;
       await AsyncStorage.clear();
 
       setActiveModal(null);
@@ -1391,7 +1419,7 @@ export function useMetronomeScreen() {
     } catch (e) {
       captureBreadcrumb({ category: "reset", message: "Reset failed", level: "error", data: { error: String(e) } });
     }
-  }, [setThemeColor]);
+  }, [setThemeColor, discardRoomTracking]);
 
   // updateBpm → useSettings 소유
 
@@ -1437,6 +1465,7 @@ export function useMetronomeScreen() {
     setEasterEggHintDirection(null);
     setEasterEggRevealBpm(actual);
     if (stopEngine) {
+      completePracticeSessionRef.current("manual");
       engineRef.current?.stop();
       stopRenderedAudio();
       clearSamplePlayStates();
@@ -1596,6 +1625,9 @@ export function useMetronomeScreen() {
     startMetronome,
     stopMetronome,
     retryAudioRecovery,
+    completePracticeSession,
+    discardPracticeSession,
+    startOrResumePracticeSession,
     seamlessNextEntryRef,
   } = usePlaybackControl({
     engineRef,
@@ -1641,6 +1673,7 @@ export function useMetronomeScreen() {
     handleEasterEggGiveUpRef,
     loggingEnabled,
     practiceStartRef,
+    practiceSessionRef,
     loadedPracticeNoteRef,
     addPracticeLog: (data) => addActivityLog({ type: "practice_session", data }),
     checkCompletedGoals,
@@ -1648,6 +1681,22 @@ export function useMetronomeScreen() {
       captureBreadcrumb({ category: "metronome", message, level, data: { error: String(error) } }),
   });
   stopIfPlayingRef.current = stopMetronome;
+  const completePracticeSessionRef = useRef(completePracticeSession);
+  useEffect(() => { completePracticeSessionRef.current = completePracticeSession; }, [completePracticeSession]);
+
+  useEffect(() => {
+    const session = practiceSessionRef.current;
+    if (!session) return;
+    if (audioLifecycle.phase === "interrupted" || audioLifecycle.phase === "recovering") {
+      session.interrupt();
+    } else if (audioLifecycle.phase === "playing" && session.getState() === "interrupted") {
+      startOrResumePracticeSession();
+    } else if (audioLifecycle.phase === "recoveryFailed") {
+      completePracticeSessionRef.current("audio_recovery_failed", "abandoned");
+    } else if (audioLifecycle.phase === "idle" && session.getState() === "interrupted") {
+      completePracticeSessionRef.current("audio_interruption", "abandoned");
+    }
+  }, [audioLifecycle, startOrResumePracticeSession]);
 
   useEffect(() => {
     registerMetronomeBridge({
@@ -1765,6 +1814,7 @@ export function useMetronomeScreen() {
     blockPlayModeRef, barStartBeatRef, bpmRef, beatDenominatorRef, updateBpmRef,
     languageRef, renderedPlayerRef, buildRenderedPlayer, stopRenderedAudio,
     clearSamplePlayStates, resetPlaybackVisuals, setIsPlaying, setIsPreparing,
+    togglePlaybackRef: togglePlayPauseRef,
   });
 
 
@@ -1788,6 +1838,7 @@ export function useMetronomeScreen() {
 
     // ① 기존 재생/준비 중단 — startMetronome 우회하여 직접 제어
     preparingCancelledRef.current = true;
+    completePracticeSessionRef.current("manual");
     if (engine.getIsRunning()) engine.stop();
     stopRenderedAudio();
     setIsPreparing(false);
@@ -1874,6 +1925,8 @@ export function useMetronomeScreen() {
             setIsPreparing(false);
             setIsPlaying(false);
             resetPlaybackVisuals();
+             markAudioStopped();
+             completePracticeSessionRef.current("fade_out");
             const modeLabel = barModeRef.current ? "Bar" : "Dial";
             showPausedNotification(bpmRef.current, modeLabel, languageRef.current);
           }, 0);
@@ -1973,6 +2026,8 @@ export function useMetronomeScreen() {
         setIsPreparing(false);
         setIsPlaying(false);
         resetPlaybackVisuals();
+         markAudioStopped();
+         completePracticeSessionRef.current("measure_complete");
         const modeLabel = barModeRef.current ? "Bar" : "Dial";
         showPausedNotification(bpmRef.current, modeLabel, languageRef.current);
       }
@@ -1992,12 +2047,14 @@ export function useMetronomeScreen() {
       setIsPreparing(false);
       setIsPlaying(false);
       resetPlaybackVisuals();
+      markAudioStopped();
+      completePracticeSession("timer");
       const modeLabel = barModeRef.current ? "Bar" : "Dial";
       showPausedNotification(bpmRef.current, modeLabel, languageRef.current);
     } else {
       engine.requestStopAfterMeasure();
     }
-  }, []);
+  }, [completePracticeSession]);
 
   // updateTimerStopMode / updateUsername → useSettings 소유
 
@@ -2513,6 +2570,7 @@ export function useMetronomeScreen() {
       setIsPlaying(false);
       resetPlaybackVisuals();
     }
+    completePracticeSessionRef.current("manual");
     const book = await loadPracticeBook();
     setNoteBarEntries(book.filter(isNoteSourceEntry));
     setNoteMode(true);
@@ -2529,6 +2587,7 @@ export function useMetronomeScreen() {
       clearSamplePlayStates();
       setIsPlaying(false);
     }
+    completePracticeSessionRef.current("manual");
     resetPlaybackVisuals();
     setNoteMode(false);
     noteModeRef.current = false;
@@ -2567,6 +2626,7 @@ export function useMetronomeScreen() {
     stopRenderedAudio, clearSamplePlayStates, resetPlaybackVisuals,
     preloadNoteSampleSounds,
     handleExitNoteMode,
+    completePracticeSession: () => completePracticeSessionRef.current("manual"),
   });
 
   const currentMode: ModeSlot = showMenu
@@ -3032,6 +3092,9 @@ export function useMetronomeScreen() {
     stemSepReturnModalRef,
     featureStartRef,
     practiceStartRef,
+    discardPracticeSession,
+    startOrResumePracticeSession,
+    discardRoomTracking,
     handleNoteTogglePlayRef,
     clickPCMCacheRef,
     allPlayersRef,
