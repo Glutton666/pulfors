@@ -152,6 +152,64 @@ test("fallback reservations are cancelled on schedule replacement and stop", () 
   });
 });
 
+test("look-ahead does not reclaim Polygon-muted base clicks", () => {
+  withFakeNow(3000, () => {
+    const engine = new MetronomeEngine();
+    const internals = engine as unknown as EngineInternals & { isRunning: boolean };
+    engine.setBaseClickMuted(true);
+    engine.buildScheduleOnly();
+    internals.isRunning = true;
+    internals.measureStartTime = 3000;
+    let reservations = 0;
+    let immediateAudio = 0;
+    engine.setRealtimeAudioScheduler(() => { reservations += 1; return true; });
+    engine.setAudioCallbacks(
+      () => { immediateAudio += 1; },
+      () => { immediateAudio += 1; },
+      () => { immediateAudio += 1; },
+    );
+
+    internals.fillRealtimeAudioLookAhead(3000);
+    internals.fireTick(internals.schedule[0]);
+    assert.equal(reservations, 0, "muted base audio remains outside the reservation queue");
+    assert.equal(immediateAudio, 0, "the ordinary path still honors baseClickMuted");
+    engine.stop();
+  });
+});
+
+test("look-ahead leaves layer and block sound-set ticks on their specialized callbacks", () => {
+  withFakeNow(4000, () => {
+    const engine = new MetronomeEngine();
+    const internals = engine as unknown as EngineInternals & { isRunning: boolean };
+    const baseTick = {
+      time: 0, beat: 0, subBeat: 0, type: "accent", isMainBeat: true,
+      layerIndex: 0, layerBeat: 0, blockIndex: 0,
+      blockRepeatTotal: 0, repeatIteration: 0,
+      barRepeatIteration: 0, barRepeatTotal: 0,
+      jumpIteration: 0, jumpTotal: 0, jumpSourceBlockIndex: -1,
+    } as EngineInternals["schedule"][number];
+    const layerTick = { ...baseTick, layerIndex: 1 } as EngineInternals["schedule"][number];
+    engine.setLoopBlocks([{ startBeat: 0, endBeat: 0, type: "count", value: 1, soundSet: "woodblock" }]);
+    internals.schedule = [baseTick, layerTick];
+    internals.measureStartTime = 4000;
+    internals.isRunning = true;
+    let reservations = 0;
+    let blockCalls = 0;
+    let layerCalls = 0;
+    engine.setRealtimeAudioScheduler(() => { reservations += 1; return true; });
+    engine.setBlockAudioCallback(() => { blockCalls += 1; });
+    engine.setLayerAudioCallback(() => { layerCalls += 1; });
+
+    internals.fillRealtimeAudioLookAhead(4000);
+    internals.fireTick(baseTick);
+    internals.fireTick(layerTick);
+    assert.equal(reservations, 0, "specialized timbres are not claimed by the global click queue");
+    assert.equal(blockCalls, 1);
+    assert.equal(layerCalls, 1);
+    engine.stop();
+  });
+});
+
 test("measureStartTime: BPM 변경 후 anchor가 재고정되어 새 길이로 누적", () => {
   withFakeNow(0, (advance) => {
     const e = new MetronomeEngine();

@@ -1248,7 +1248,16 @@ export class MetronomeEngine {
       const tick = this.schedule[i];
       const at = this.measureStartTime + tick.time + Math.max(0, this.audioOffsetMs);
       if (at > horizon) break;
-      if (tick.type === "mute" || this.realtimeScheduledTicks.has(tick)) continue;
+      const hasSpecializedAudio =
+        tick.layerIndex > 0 ||
+        (tick.blockIndex >= 0 && Boolean(this.loopBlocks[tick.blockIndex]?.soundSet));
+      const baseAudioSuppressed = this.baseClickMuted && tick.layerIndex === 0;
+      if (
+        tick.type === "mute" ||
+        hasSpecializedAudio ||
+        baseAudioSuppressed ||
+        this.realtimeScheduledTicks.has(tick)
+      ) continue;
       try {
         if (this.realtimeAudioScheduler(tick, at)) this.realtimeScheduledTicks.add(tick);
       } catch {}
