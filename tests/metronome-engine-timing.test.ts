@@ -14,6 +14,7 @@ type EngineInternals = {
   pendingOffsetTimers: Set<ReturnType<typeof setTimeout>>;
   rolloverToNextMeasure: () => void;
   fireTick: (tick: unknown) => void;
+  fillRealtimeAudioLookAhead: (now: number) => void;
   schedule: { time: number; beat: number; subBeat: number; type: string; isMainBeat: boolean; layerIndex: number; blockIndex: number; barRepeatIteration: number; barRepeatTotal: number; repeatIteration: number; blockRepeatTotal: number; jumpIteration: number; jumpTotal: number; jumpSourceBlockIndex: number; layerBeat: number }[];
 };
 
@@ -99,6 +100,55 @@ test("timeline resync never reanchors real-time fallback output", () => {
     assert.equal(e.syncToMeasureElapsedMs(700, 40), false);
     assert.equal(e.getMeasureStartTime(), start);
     e.stop();
+  });
+});
+
+test("web fallback reserves a 160ms audio-clock window once and survives a JS stall", () => {
+  withFakeNow(1000, (advance) => {
+    const engine = new MetronomeEngine();
+    engine.setBpm(300);
+    engine.setBeatsPerMeasure(4);
+    engine.setBeatTypes(["accent", "normal", "normal", "normal"]);
+    engine.buildScheduleOnly();
+    const scheduled: Array<{ tick: EngineInternals["schedule"][number]; at: number }> = [];
+    let immediateAudio = 0;
+    engine.setAudioCallbacks(
+      () => { immediateAudio += 1; },
+      () => { immediateAudio += 1; },
+      () => { immediateAudio += 1; },
+    );
+    engine.setRealtimeAudioScheduler((tick, at) => {
+      scheduled.push({ tick: tick as EngineInternals["schedule"][number], at });
+      return true;
+    });
+    engine.start({ measureStartAt: 1100 });
+    const internals = engine as unknown as EngineInternals;
+
+    assert.equal(scheduled.length, 1, "first 160ms window only contains the downbeat");
+    assert.equal(scheduled[0].at, 1100, "deadline is the absolute performance timeline");
+    internals.fillRealtimeAudioLookAhead(1000);
+    assert.equal(scheduled.length, 1, "the same tick is never queued twice");
+
+    advance(220);
+    internals.fireTick(scheduled[0].tick);
+    assert.equal(immediateAudio, 0, "a late JS callback does not replay already-reserved audio");
+    assert.equal(scheduled[0].at, 1100, "the reserved audio deadline does not move with the stall");
+    engine.stop();
+  });
+});
+
+test("fallback reservations are cancelled on schedule replacement and stop", () => {
+  withFakeNow(2000, () => {
+    const engine = new MetronomeEngine();
+    let clears = 0;
+    engine.setRealtimeAudioScheduler(() => true, () => { clears += 1; });
+    engine.start();
+    const afterStart = clears;
+    engine.setBpm(180);
+    assert.ok(clears > afterStart, "a settings rebuild clears stale reservations");
+    const afterRebuild = clears;
+    engine.stop();
+    assert.ok(clears > afterRebuild, "stop clears every future source");
   });
 });
 
