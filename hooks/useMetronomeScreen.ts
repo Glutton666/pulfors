@@ -4087,15 +4087,11 @@ export function useMetronomeScreen() {
       modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
     }
-    // Load practice entries after entering stage mode (side-effect kept in hook)
+    // Stage practice entries are loaded by the stageModeActive effect above.
+    // Starting another load here can resolve after a live save event and
+    // overwrite the subscription's newer snapshot.
     if (mode === "stage") {
-      loadPracticeBook().then((entries) => {
-        if (modeTransitionCoordinatorRef.current.isCurrent(transitionGeneration)) {
-          setStagePracticeEntries(entries);
-        }
-      }).catch(() => {}).finally(() => {
-        modeTransitionCoordinatorRef.current.finish(transitionGeneration);
-      });
+      modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
     }
     const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note" || mode === "practice"
