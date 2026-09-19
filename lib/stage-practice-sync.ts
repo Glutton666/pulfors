@@ -18,6 +18,25 @@ export function reconcileStageSetlist(
   });
 }
 
+export async function loadCurrentStageSetlist(
+  loadSaved: () => Promise<PracticeEntry[]>,
+  getCurrent: () => {
+    practiceBook: PracticeEntry[];
+    practiceBookReady: boolean;
+    protectedSlotId?: string;
+  },
+): Promise<PracticeEntry[]> {
+  const saved = await loadSaved();
+  const current = getCurrent();
+  return current.practiceBookReady
+    ? reconcileStageSetlist(
+        saved,
+        current.practiceBook,
+        current.protectedSlotId,
+      )
+    : saved;
+}
+
 export function pruneStageKeyMappings(
   keyMappings: StageSettings["keyMappings"],
   practiceBook: PracticeEntry[],
