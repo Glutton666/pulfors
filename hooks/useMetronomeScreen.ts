@@ -112,6 +112,7 @@ import { useBeatTypeControls } from "@/hooks/useBeatTypeControls";
 import { useRandomBarSession } from "@/hooks/useRandomBarSession";
 import { useNoteSession } from "@/hooks/useNoteSession";
 import { useSubdivisionEditor } from "@/hooks/useSubdivisionEditor";
+import { circularPatternBeatType } from "@/lib/circular-subdivision";
 import { useScreenNavigation } from "@/hooks/useScreenNavigation";
 import { applySwitchToMode, type ModeSwitchState, type ModeSwitchCallbacks } from "@/lib/stage-mode-logic";
 import { findBeatStaffCellTarget, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
@@ -575,6 +576,7 @@ export function useMetronomeScreen() {
     barRowHeight, setBarRowHeight,
     barStaffNotation, setBarStaffNotation,
     beatStaffNotation, setBeatStaffNotation,
+    circularSubdivisionEnabled, setCircularSubdivisionEnabled,
     barRandomStrategy, setBarRandomStrategy,
     stageSettings, updateStageSettings,
     persistSettings,
@@ -1707,6 +1709,7 @@ export function useMetronomeScreen() {
       setBeatsPerMeasure(4);
       setBeatTypes(defaultBeatTypes(4));
       setSubdivisionPattern(["accent"]);
+      setCircularSubdivisionEnabled(false);
       setBeatSubdivisions({});
       setSoundSetTonePositions({});
       tonePositionRef.current = { ...NEUTRAL };
@@ -2787,6 +2790,19 @@ export function useMetronomeScreen() {
     },
     [persistSettings]
   );
+
+  const handleCircularSubdivisionCommit = useCallback((beatIndex: number, pattern: BeatType[]) => {
+    if (activeModeRef.current !== "beat" || isPlayingRef.current || isPreparingRef.current) return;
+    // Keep the existing per-beat commit path, but align its beat override first
+    // so a previous S/M does not promote or silence the newly authored pattern.
+    const nextTypes = [...dialConfigRef.current.beatTypes];
+    nextTypes[beatIndex] = circularPatternBeatType(pattern);
+    dialConfigRef.current.beatTypes = nextTypes;
+    setBeatTypes(nextTypes);
+    engineRef.current?.setBeatTypes(nextTypes);
+    handleBeatSubdivisionChange(beatIndex, pattern);
+    persistSettings({ beatTypes: nextTypes });
+  }, [handleBeatSubdivisionChange, persistSettings]);
 
   applyCurrentBeatSubdivisionRef.current = () => {
     if (isPlayingRef.current || barModeRef.current) return false;
@@ -3938,6 +3954,7 @@ export function useMetronomeScreen() {
     updateTimeSignature,
     handleBeatTypeChange,
     handleBeatSubdivisionChange,
+    handleCircularSubdivisionCommit,
     handleBeatDenominatorCycle,
     handleTapTempo,
     handleReset,
@@ -4103,6 +4120,7 @@ export function useMetronomeScreen() {
     setBarStaffNotation,
     beatStaffNotation,
     setBeatStaffNotation,
+    circularSubdivisionEnabled, setCircularSubdivisionEnabled,
     barMetronomeChannel,
     setBarMetronomeChannel,
     barMetronomeChannelRef,
