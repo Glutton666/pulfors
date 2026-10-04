@@ -112,7 +112,7 @@ import { useBeatTypeControls } from "@/hooks/useBeatTypeControls";
 import { useRandomBarSession } from "@/hooks/useRandomBarSession";
 import { useNoteSession } from "@/hooks/useNoteSession";
 import { useSubdivisionEditor } from "@/hooks/useSubdivisionEditor";
-import { circularPatternBeatType } from "@/lib/circular-subdivision";
+import { useBeatSubdivisionCommit } from "@/hooks/useBeatSubdivisionCommit";
 import { useScreenNavigation } from "@/hooks/useScreenNavigation";
 import { applySwitchToMode, type ModeSwitchState, type ModeSwitchCallbacks } from "@/lib/stage-mode-logic";
 import { findBeatStaffCellTarget, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
@@ -2727,46 +2727,10 @@ export function useMetronomeScreen() {
     tapTimesRef.current = taps;
   }, [handleBarBpmChange, updateBpm]);
 
-  const handleBeatSubdivisionChange = useCallback(
-    (beatIndex: number, pattern: BeatType[] | null) => {
-      const newSubs = { ...beatSubdivisions };
-      if (pattern && pattern.length > 1) {
-        newSubs[String(beatIndex)] = pattern;
-        engineRef.current?.setBeatSubdivision(beatIndex, pattern);
-      } else if (pattern?.length === 1) {
-        // A one-note pattern is the beat itself, not a subdivision. Promote its
-        // note type to the visible beat so UI, engine schedule, and audio agree.
-        delete newSubs[String(beatIndex)];
-        engineRef.current?.setBeatSubdivision(beatIndex, null);
-        const type = pattern[0];
-        const nextTypes = [...beatTypes];
-        nextTypes[beatIndex] = type;
-        setBeatTypes(nextTypes);
-        if (barModeRef.current) barConfigRef.current.beatTypes = nextTypes;
-        else dialConfigRef.current.beatTypes = nextTypes;
-        engineRef.current?.setBeatTypes(nextTypes);
-      } else {
-        delete newSubs[String(beatIndex)];
-        engineRef.current?.setBeatSubdivision(beatIndex, null);
-      }
-      setBeatSubdivisions(newSubs);
-      if (barModeRef.current) {
-        barConfigRef.current.beatSubdivisions = newSubs;
-      } else {
-        dialConfigRef.current.beatSubdivisions = newSubs;
-        persistSettings({
-          beatSubdivisions: newSubs,
-          ...(pattern?.length === 1
-            ? {
-                beatTypes: dialConfigRef.current.beatTypes,
-              }
-            : {}),
-        });
-      }
-      scheduleReRender();
-    },
-    [beatSubdivisions, beatTypes, persistSettings, scheduleReRender]
-  );
+  const { handleBeatSubdivisionChange, handleCircularSubdivisionCommit } = useBeatSubdivisionCommit({
+    beatSubdivisions, beatTypes, barModeRef, barConfigRef, dialConfigRef, engineRef, activeModeRef,
+    isPlayingRef, isPreparingRef, setBeatTypes, setBeatSubdivisions, persistSettings, scheduleReRender,
+  });
 
   const handlePatternChange = useCallback(
     (pattern: BeatType[]) => {
@@ -2790,19 +2754,6 @@ export function useMetronomeScreen() {
     },
     [persistSettings]
   );
-
-  const handleCircularSubdivisionCommit = useCallback((beatIndex: number, pattern: BeatType[]) => {
-    if (activeModeRef.current !== "beat" || isPlayingRef.current || isPreparingRef.current) return;
-    // Keep the existing per-beat commit path, but align its beat override first
-    // so a previous S/M does not promote or silence the newly authored pattern.
-    const nextTypes = [...dialConfigRef.current.beatTypes];
-    nextTypes[beatIndex] = circularPatternBeatType(pattern);
-    dialConfigRef.current.beatTypes = nextTypes;
-    setBeatTypes(nextTypes);
-    engineRef.current?.setBeatTypes(nextTypes);
-    handleBeatSubdivisionChange(beatIndex, pattern);
-    persistSettings({ beatTypes: nextTypes });
-  }, [handleBeatSubdivisionChange, persistSettings]);
 
   applyCurrentBeatSubdivisionRef.current = () => {
     if (isPlayingRef.current || barModeRef.current) return false;
