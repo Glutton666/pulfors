@@ -919,3 +919,17 @@ mtime_ms = 1791824568202
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/381fc439-42e5-43bf-bcba-12c087c47990/d42becf8-dca0-4627-bdab-3fe57a838198"
 storage_version_token = "1791824764916950"
 content_type = "text/html"
+
+[[outputs]]
+id = "I7NWPxqa79vS-zo2BVtZW"
+uri = "file://generated-artifacts/korean-count-supertonic/comparison.html"
+type = "html"
+title = "다른 엔진으로 만든 넷·오 원음 비교"
+description = "이전 원음과 한국어 ko를 명시한 Supertonic 2 남녀 원음 4개를 비교합니다. 앱 반영 전 청취용이며 외부 계정 없이 재생됩니다."
+logical_id = "ee17a5c7-3849-4bc7-9c0d-e09e72b286dc"
+content_hash = "sha256:5ed939091343278bdb436ae406194238dc2b100151092c50ba83ce1e3dcff54e"
+size = 518437
+mtime_ms = 1791846883253
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/ee17a5c7-3849-4bc7-9c0d-e09e72b286dc/25db19e9-0581-4b90-81bc-c7f129684fd2"
+storage_version_token = "1791846917257835"
+content_type = "text/html"

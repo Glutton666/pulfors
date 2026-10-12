@@ -9,6 +9,37 @@ function audio(file) {
   const mime = file.endsWith(".mp3") ? "audio/mpeg" : "audio/wav";
   return `<audio controls preload="none" src="data:${mime};base64,${fs.readFileSync(file).toString("base64")}"></audio>`;
 }
+const candidateIndex = process.argv.indexOf("--candidate-manifest");
+if (candidateIndex >= 0) {
+  const manifest = process.argv[candidateIndex + 1];
+  if (!manifest || manifest.startsWith("--")) throw new Error("Missing candidate manifest");
+  const candidates = JSON.parse(fs.readFileSync(manifest, "utf8"));
+  const rows = candidates.clips.map(clip => {
+    const key = `ko-${clip.speaker}-${clip.number}`;
+    if (clip.language !== "ko" || clip.languageEnforced !== true || clip.word !== words[clip.number]) {
+      throw new Error(`Candidate must explicitly use Korean: ${key}`);
+    }
+    return `<tr><th>${clip.speaker === "male" ? "남성" : "여성"} · ${clip.word}</th>
+      <td>${audio(catalog[key].source)}</td><td>${audio(clip.source)}</td></tr>`;
+  }).join("");
+  const html = `<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>한국어 지정 엔진 원음 비교</title>
+    <style>body{font:16px/1.6 system-ui;background:#101820;color:#edf4f8;margin:24px}
+    main{max-width:1000px;margin:auto}.scroll{overflow:auto}td,th{padding:16px;text-align:left;border-bottom:1px solid #536577}
+    audio{width:300px}p{color:#cedbe7}h1{color:#7ee0c3}</style>
+    <main><h1>다른 엔진 · 한국어 지정 원음 비교</h1>
+    <p>왼쪽은 이전 제안의 Eleven Multilingual v2 원음이고, 오른쪽은 Supertonic 2에서 <strong>한국어 ko를 명시</strong>한 새 합성 원음입니다.
+    모두 가공 전 파일입니다. 남성 M1과 여성 F1은 서로 다른 기본 화자이며, 사람의 목소리를 복제하거나 피치를 바꾸지 않았습니다.</p>
+    <p>넷이 네스처럼, 오가 어처럼 들리는지 비교해 주세요. 새 엔진도 발음 품질이 보장된 것은 아니므로 청취 판정을 기다리고 있습니다.
+    이 후보 음원은 아직 앱에 반영하지 않았습니다.</p>
+    <p>Supertonic 2 모델은 OpenRAIL-M에 따라 제작에만 사용했습니다. 여기에 들리는 소리는 AI 합성 음성입니다.
+    앱에 모델·외부 서비스·계정을 추가하지 않습니다. 이 페이지의 음원은 내장되어 있어 오프라인 재생할 수 있습니다.</p>
+    <div class="scroll"><table><thead><tr><th>화자 · 단어</th><th>이전 제안 원음</th><th>한국어 지정 새 원음</th></tr></thead><tbody>${rows}</tbody></table></div></main></html>`;
+  const file = path.join(path.dirname(manifest), "comparison.html");
+  fs.writeFileSync(file, html);
+  console.log(file);
+  process.exit(0);
+}
 const sections = ["male", "female"].map(speaker => {
   const rows = words.map((word, n) => {
     const key = `ko-${speaker}-${n}`;

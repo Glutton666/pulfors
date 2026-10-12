@@ -40,6 +40,33 @@ are rejected. No implicit fallback to the rejected Korean source is allowed.
 `--language en` rebuilds English without needing a Korean source manifest;
 the default rebuilds both and requires one.
 
+The user has also rejected the latest Eleven Multilingual v2 replacement.
+That model supports Korean but does not support `language_code` enforcement.
+Do not mark this catalog's pronunciation as resolved.
+
+`scripts/generate-korean-count-source.mjs` now creates **candidate source files
+only**, using Supertonic 2's local Chromium/WASM inference with explicit
+`ko` language tokens and distinct built-in M1/F1 voices (no cloning).
+Code is MIT; the model is OpenRAIL-M, which permits the generated output for
+this disclosed synthetic-count use. The archived model is a build-time tool,
+not a new runtime dependency; it is never shipped in the app. Existing
+Playwright is used, and there are no added language/package dependencies.
+Model data initially downloads from the public demo. Candidate raw WAVs
+and source provenance stay under ignored `generated-artifacts/`.
+
+```
+node scripts/generate-korean-count-source.mjs
+node scripts/build-korean-count-listening-report.mjs \
+  --candidate-manifest generated-artifacts/korean-count-supertonic/sources.json
+```
+
+By default this generates only male/female 넷/오 for human listening. It
+does not alter the bundle. `--all` expands to all ten words while preserving
+the existing listening takes; `--force` explicitly regenerates them. Do not
+expand or adopt this candidate until its actual pronunciation is accepted.
+The candidate comparison embeds both the rejected synthesis originals and
+the new originals, rather than claiming a file-duration test proves a fix.
+
 `catalog-durations.json` records source, previous/new duration, processing
 and leading silence removed for every number and speaker. Korean also records
 speaker/model provenance, source SHA-256 and pending human pronunciation review.
