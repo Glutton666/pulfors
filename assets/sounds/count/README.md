@@ -66,6 +66,10 @@ the existing listening takes; `--force` explicitly regenerates them. Do not
 expand or adopt this candidate until its actual pronunciation is accepted.
 The candidate comparison embeds both the rejected synthesis originals and
 the new originals, rather than claiming a file-duration test proves a fix.
+The user has now also rejected the Supertonic 2 M1/F1 넷/오 listening sample.
+Explicit Korean tokens alone did not resolve the reported pronunciation issue.
+These takes are not approved for adoption; first clarify the remaining
+pronunciation/accent/cadence defect before producing another full catalog.
 
 `catalog-durations.json` records source, previous/new duration, processing
 and leading silence removed for every number and speaker. Korean also records

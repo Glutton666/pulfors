@@ -29,3 +29,14 @@ language support from forced-language synthesis and acoustic quality. Try a
 genuinely different language-enforced path with a small 넷/오 listening sample
 before rebuilding the full catalog. Preserve approved takes when expanding
 that batch rather than regenerating them.
+
+Forced Korean language tokens are not proof of a native Korean accent.
+
+**Why:** The user also rejected the Supertonic 2 M1/F1 Korean-enforced
+넷/오 originals. Both changing Korean-labeled catalog speakers and changing
+to a language-enforced engine failed the actual listening gate.
+
+**How to apply:** Do not reuse those candidates as approved voices. Clarify
+whether the remaining defect is word identity, foreign accent, or elongated
+delivery before another synthesis attempt; distinguish an engine's supported
+language from its stock speakers' actual Korean pronunciation.
