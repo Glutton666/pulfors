@@ -112,7 +112,7 @@ export function MetronomeScreenUI(props: Props) {
   const {
     styles, C, S, t, themeMode, language, insets, webTopInset, webBottomInset,
     isLandscape, windowWidth,
-    rootViewRef, barAreaRef, handleBarAreaLayout, dialRef, stopwatchTimerRef, stopwatchTimerLandscapeRef,
+    rootViewRef, barAreaRef, handleBarAreaLayout, dialRef, stopwatchTimerRef, stopwatchTimerLandscapeRef, tempoTrainer,
     barScrollOffsetRef, beatStaffCellRectsRef, engineRef, togglePlayPauseRef, updateBpmRef, beatDenominatorRef,
     seamlessNextEntryRef, tuningGuideOnSelectRef, reopenSignalGenAfterTuningGuideRef,
     settingsReturnModalRef, featureStartRef, practiceStartRef, discardPracticeSession, startOrResumePracticeSession,
@@ -1834,6 +1834,7 @@ export function MetronomeScreenUI(props: Props) {
                 )}
                 <StopwatchTimer
                   ref={stopwatchTimerLandscapeRef}
+                  tempoTrainer={tempoTrainer}
                   onTimerExpired={handleTimerExpired}
                   onStopRequested={handleTimerExpired}
                   onStartMetronome={startMetronome}
@@ -1927,6 +1928,7 @@ export function MetronomeScreenUI(props: Props) {
       {!barMode && !noteMode && !isLandscape && (
         <StopwatchTimer
           ref={stopwatchTimerRef}
+          tempoTrainer={tempoTrainer}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
           onStartMetronome={startMetronome}
