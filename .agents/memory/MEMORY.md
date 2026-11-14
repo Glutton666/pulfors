@@ -108,3 +108,4 @@
 - [Pressable gesture ownership](pressable-gesture-ownership.md) — keep drag responders on a stable View; Pressable's own responder handlers can override them.
 - [Native strong markers](native-strong-marker.md) — Beat/Bar S markers share rendering; preserve vector glyphs and distinguish browser checks from native release verification.
 - [Polygon startup boundary](polygon-startup-boundary.md) — use Polygon’s own audio producer and beat clock, not ordinary rendered output or the underlying Bar transport.
+- [Foreground location permissions](foreground-location-permissions.md) — practice-room GPS stays foreground-only; explicitly disable Expo’s default Always permission descriptions.
