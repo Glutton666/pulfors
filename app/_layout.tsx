@@ -2,7 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect, useState, useCallback } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, ScrollView, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
   configureReanimatedLogger,
@@ -21,6 +21,7 @@ import { initErrorTracking } from "@/lib/error-tracking";
 import { StorageErrorAlert } from "@/components/StorageErrorAlert";
 import { WebAlertHost } from "@/components/WebAlertHost";
 import { rollbackPendingRestoreIfAny } from "@/lib/backup/full";
+import { initializeProfiles } from "@/lib/profiles";
 import {
   notifyInterruptionBegin,
   notifyInterruptionEnd,
@@ -43,6 +44,7 @@ import {
 
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppPreparationScreen, type PreparationStage } from "@/components/AppPreparationScreen";
+import { ProfileRecoveryPanel } from "@/components/ProfileRecoveryPanel";
 import { PlatformKeyboardProvider } from "@/components/PlatformKeyboardProvider";
 
 // Reanimated Logger 설정 (한 번만 실행)
@@ -103,9 +105,6 @@ export default function RootLayout() {
     initErrorTracking();
     // 이전 백업 복원이 강제 종료/오류로 끊긴 경우 자동 롤백.
     // 폰트 로딩과 병렬로 돌아 사용자에게 보이지 않게 동작한다.
-    rollbackPendingRestoreIfAny().catch((e) => {
-      logger.warn("Pending restore rollback failed:", e);
-    });
   }, []);
 
   // ── Android: expo-av 프로브 기반 오디오 포커스 모니터 ────────────────────────
@@ -179,6 +178,9 @@ export default function RootLayout() {
         await loadIconFonts();
         setPreparationStage("audio");
         await configureAudio();
+        setPreparationStage("settings");
+        await rollbackPendingRestoreIfAny();
+        await initializeProfiles();
         setAppIsReady(true);
       } catch (e) {
         logger.warn("App preparation error:", e);
@@ -194,41 +196,43 @@ export default function RootLayout() {
   }, [fontsLoaded, fontError, loadIconFonts, configureAudio]);
 
   if (!appIsReady) {
-    return (
+    const retryPreparation = async () => {
+      preparationRunRef.current = true;
+      setPreparationError(null);
+      try {
+        setPreparationStage("icons");
+        await loadIconFonts();
+        setPreparationStage("audio");
+        await configureAudio();
+        setPreparationStage("settings");
+        await rollbackPendingRestoreIfAny();
+        await initializeProfiles();
+        setAppIsReady(true);
+      } catch (e) {
+        logger.warn("App preparation retry failed:", e);
+        setPreparationError(e instanceof Error ? e.message : String(e));
+        throw e;
+      }
+    };
+    const preparation = (
       <AppPreparationScreen
+        language={typeof navigator !== "undefined" && navigator.language?.startsWith("ko") ? "ko" : "en"}
         stage={preparationError ? "error" : preparationStage}
         error={preparationError}
         onRetry={
           preparationError
-            ? () => {
-                preparationRunRef.current = false;
-                setPreparationError(null);
-                void (async () => {
-                  preparationRunRef.current = true;
-                  try {
-                    setPreparationStage("icons");
-                    await loadIconFonts();
-                    setPreparationStage("audio");
-                    await configureAudio();
-                    setAppIsReady(true);
-                  } catch (e) {
-                    logger.warn("App preparation retry failed:", e);
-                    setPreparationError(e instanceof Error ? e.message : String(e));
-                  }
-                })();
-              }
-            : undefined
-        }
-        onContinue={
-          preparationError
-            ? () => {
-                setPreparationError(null);
-                setAppIsReady(true);
-              }
+            ? () => { void retryPreparation().catch(() => { /* Error is shown above. */ }); }
             : undefined
         }
       />
     );
+    return preparationError && preparationStage === "settings" ? (
+      <ScrollView style={{ flex: 1, backgroundColor: "#0B0F15" }} contentContainerStyle={{ flexGrow: 1 }}>
+        <View style={{ minHeight: 330 }}>{preparation}</View>
+        <ProfileRecoveryPanel onRecovered={retryPreparation}
+          language={typeof navigator !== "undefined" && navigator.language?.startsWith("ko") ? "ko" : "en"} />
+      </ScrollView>
+    ) : preparation;
   }
 
   return (
