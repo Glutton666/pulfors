@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Platform, StyleSheet, View } from "react-native";
-import { readVideoReading, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
+import { isNoteAudioSource, readVideoReading, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import { resolveNoteVideoFile } from "@/lib/note-video-files";
 import { NoteVideoLocal, NoteVideoFrame } from "./NoteVideoPlatform";
 
@@ -29,6 +31,10 @@ function frameHtml(id: string, origin: string) {
   };
   window.noteVideoCommand=(msg)=>{
     if(!ready||!msg)return;
+    if(msg.cmd==='volume' && Number.isFinite(msg.seconds) && msg.seconds>=0 && msg.seconds<=100){
+      p.setVolume(msg.seconds);
+      if(msg.seconds===0)p.mute();else p.unMute();
+    }
     if(msg.cmd==='seek' && Number.isFinite(msg.seconds)){
       seeking=true; send('seeking');
       p.seekTo(msg.seconds,true);
@@ -54,11 +60,13 @@ function frameHtml(id: string, origin: string) {
   </script><script src="https://www.youtube.com/iframe_api" onerror="failed='error';send(failed)"></script></body></html>`;
 }
 
-export function NoteVideoPlayer({ source, onDriver, onReading }: VideoPlayerCallbacks & { source: NoteVideoSource }) {
+export function NoteVideoPlayer({ source, volume, onDriver, onReading }: VideoPlayerCallbacks & { source: NoteVideoSource; volume: number }) {
+  const { colors: C } = useTheme();
   const [resolved, setResolved] = useState<{ id: string; uri: string } | null>(null);
   const callbacks = useRef({ onDriver, onReading });
   callbacks.current = { onDriver, onReading };
   const assetId = source.kind === "file" ? source.assetId : null;
+  const audioOnly = isNoteAudioSource(source);
   useEffect(() => {
     if (!assetId) return;
     let active = true;
@@ -82,14 +90,19 @@ export function NoteVideoPlayer({ source, onDriver, onReading }: VideoPlayerCall
     const reading = readVideoReading(value);
     if (reading) onReading(reading);
   };
-  return <View style={styles.frame} testID="note-video-player">
-    {html && id ? <NoteVideoFrame key={id} html={html} origin={origin} onDriver={onDriver} onMessage={receive} />
+  return <View style={[styles.frame, audioOnly && { backgroundColor: C.surface }]} testID="note-video-player">
+    {html && id ? <NoteVideoFrame key={id} html={html} origin={origin} volume={volume} onDriver={onDriver} onMessage={receive} />
       : resolved && assetId === resolved.id
-        ? <NoteVideoLocal key={assetId} uri={resolved.uri} onDriver={onDriver} onReading={onReading} />
+        ? <NoteVideoLocal key={assetId} uri={resolved.uri} volume={volume} audioOnly={audioOnly} onDriver={onDriver} onReading={onReading} />
         : null}
+    {audioOnly && source.kind === "file" && <View style={styles.audioCard} testID="note-audio-card">
+      <Ionicons name="musical-notes" size={30} color={C.accent} />
+      <Text style={{ color: C.text, fontWeight: "600", textAlign: "center" }} numberOfLines={1}>{source.name}</Text>
+    </View>}
   </View>;
 }
 
 const styles = StyleSheet.create({
   frame: { backgroundColor: "#080a0e", minHeight: 0, borderRadius: 12, overflow: "hidden", width: "100%", flex: 1 },
+  audioCard: { flex: 1, minHeight: 0, justifyContent: "center", alignItems: "center", gap: 6, paddingHorizontal: 12 },
 });

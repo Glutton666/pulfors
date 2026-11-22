@@ -138,3 +138,111 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   await expect(header).toBeVisible();
   await expect(page.getByTestId("note-item-video-0")).toBeVisible();
 });
+
+test("previews a real audio attachment and restores its independent volume for queue playback", async ({ page }, testInfo) => {
+  const wav = Buffer.alloc(44 + 8000 * 8 * 2);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(16000, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(wav.length - 44, 40);
+  for (let i = 0; i < 8000 * 8; i++) wav.writeInt16LE(Math.round(Math.sin(i * 2 * Math.PI * 440 / 8000) * 2000), 44 + i * 2);
+  await page.addInitScript(() => {
+    const probe = window as Window & { clickTimes?: number[] };
+    probe.clickTimes = [];
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      const media = document.querySelector<HTMLAudioElement>('[data-testid="note-video-stage"] audio');
+      if (media) probe.clickTimes?.push(media.currentTime);
+      return start.apply(this, args);
+    };
+    localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_language", "en");
+    if (!localStorage.getItem("note_audio_seed")) {
+      localStorage.setItem("note_audio_seed", "1");
+      localStorage.setItem("practice_book", JSON.stringify([{
+        id: "audio-beat", label: "Audio Beat", createdAt: 1, mode: "beat", bpm: 120,
+        beatsPerMeasure: 2, beatTypes: ["strong", "normal"], beatSubdivisions: {},
+        subdivisionPattern: ["accent"], barRepeats: {}, barLoopMode: "once",
+      }]));
+    }
+  });
+  const selectMode = async (dir: "ArrowLeft" | "ArrowRight") => {
+    await page.getByTestId("mode-cycle-label").click();
+    await page.keyboard.press(dir);
+    await page.keyboard.press(dir);
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("mode-dial-touch-frame")).toHaveCount(0);
+  };
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await selectMode("ArrowRight");
+  await page.getByTestId("load-note-practice-sources").click();
+  await page.getByRole("checkbox", { name: /Audio Beat/ }).click();
+  await page.getByRole("button", { name: "Load selected" }).click();
+  await page.getByTestId("note-queue-source").getByText("Audio Beat", { exact: true }).click();
+  const attachment = page.getByTestId("note-item-video-0");
+  await attachment.click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByTestId("note-audio-pick").click();
+  await (await chooser).setFiles({ name: "audio-practice.wav", mimeType: "audio/wav", buffer: wav });
+  const preview = page.getByTestId("note-media-preview");
+  const gain = page.getByTestId("note-media-volume");
+  const editingAudio = page.getByTestId("note-video-player").locator("audio");
+  await expect(preview).toBeEnabled();
+  await expect(gain).toHaveValue("100");
+  await preview.click();
+  await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).currentTime)).toBeGreaterThan(0.1);
+  await gain.fill("0");
+  await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).muted)).toBe(true);
+  await gain.fill("35");
+  await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).volume)).toBe(0.35);
+  const louder = page.getByRole("button", { name: "Increase attachment volume" });
+  await expect(louder).toBeInViewport({ ratio: 1 });
+  await louder.click();
+  await expect(gain).toHaveValue("45");
+  await page.getByRole("button", { name: "Decrease attachment volume" }).click();
+  await expect(gain).toHaveValue("35");
+  await expect(preview).toHaveText("Pause preview");
+  await preview.click();
+  await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(true);
+  await page.screenshot({ path: testInfo.outputPath("note-audio-preview.png") });
+  await page.getByTestId("note-video-start").fill("0:00.4");
+  await page.getByTestId("note-video-first-beat").fill("0:01.2");
+  await page.getByTestId("note-video-apply").click();
+  await expect(editingAudio).toHaveCount(0);
+  await expect(attachment).toHaveAttribute("aria-label", "Edit attached audio");
+  await page.getByTestId("save-note-mode").click();
+  const findSaved = () => page.evaluate(() => Object.keys(localStorage)
+    .filter((key) => key.endsWith("practice_book"))
+    .flatMap((key) => JSON.parse(localStorage.getItem(key) ?? "[]"))
+    .find((row) => row.mode === "note" && row.noteQueueEntries?.[0]?.noteVideo?.volume === 0.35)?.id ?? null);
+  await expect.poll(findSaved).not.toBeNull();
+  const id = await findSaved();
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await selectMode("ArrowLeft");
+  const saved = page.getByTestId(`practice-grid-${id}`);
+  if (!(await saved.isVisible())) await page.getByTestId("practice-view-toggle").click();
+  await saved.click();
+  await expect(attachment).toHaveAttribute("aria-label", "Edit attached audio");
+  await page.getByTestId("note-play-button").click();
+  const stage = page.getByTestId("note-video-stage");
+  const playback = stage.locator("audio");
+  await expect(stage.getByTestId("note-audio-card")).toContainText("audio-practice.wav");
+  await expect.poll(() => playback.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(false);
+  expect(await playback.evaluate((a) => (a as HTMLAudioElement).volume)).toBe(0.35);
+  const clickTimes = () => page.evaluate(() => (window as Window & { clickTimes?: number[] }).clickTimes ?? []);
+  await expect.poll(async () => (await clickTimes()).length).toBeGreaterThan(0);
+  expect((await clickTimes())[0]).toBeGreaterThan(1.12);
+  await stage.getByTestId("note-video-close").click();
+  await expect(stage).toHaveCount(0);
+});

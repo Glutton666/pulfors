@@ -8,11 +8,15 @@ export interface NoteVideoAttachment {
   firstBeatSeconds: number;
   countInMeasures: 0 | 1 | 2;
   offsetMs: number;
+  /** Per-attachment gain. Older attachments default to full volume. */
+  volume?: number;
 }
 
 export const MAX_NOTE_VIDEO_SECONDS = 24 * 60 * 60;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const ASSET_ID = /^[a-f0-9-]{36}\.(mp4|webm|mov|m4v)$/i;
+const ASSET_ID = /^[a-f0-9-]{36}\.(mp4|webm|mov|m4v|mp3|m4a|wav)$/i;
+const AUDIO_FILE = /\.(mp3|m4a|wav)$/i;
+const VIDEO_FILE = /\.(mp4|webm|mov|m4v)$/i;
 const bounded = (v: unknown, min: number, max: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
 
@@ -35,6 +39,18 @@ export function isNoteVideoAssetId(value: unknown): value is string {
   return typeof value === "string" && ASSET_ID.test(value);
 }
 
+export function isNoteMediaFileName(name: string, kind: "audio" | "video"): boolean {
+  return (kind === "audio" ? AUDIO_FILE : VIDEO_FILE).test(name);
+}
+
+export function isNoteAudioSource(source: NoteVideoSource): boolean {
+  return source.kind === "file" && isNoteMediaFileName(source.assetId, "audio");
+}
+
+export function getNoteMediaVolume(value: unknown): number {
+  return bounded(value, 0, 1) ? value : 1;
+}
+
 export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachment | undefined {
   if (!raw || typeof raw !== "object") return;
   const data = raw as Partial<NoteVideoAttachment>;
@@ -51,7 +67,8 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
       !bounded(data.offsetMs, -500, 500) ||
       !(data.countInMeasures === 0 || data.countInMeasures === 1 || data.countInMeasures === 2)) return;
   return { source, startSeconds: data.startSeconds, firstBeatSeconds: data.firstBeatSeconds,
-    countInMeasures: data.countInMeasures, offsetMs: data.offsetMs };
+    countInMeasures: data.countInMeasures, offsetMs: data.offsetMs,
+    ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}) };
 }
 
 export function parseVideoPosition(input: string): number | null {

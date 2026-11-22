@@ -34,7 +34,7 @@ import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
 import { clampNoteImageCropToFrame, fitNoteImageFrame, normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import { BarPlayButton } from "@/components/BarPlayButton";
 import { NoteVideoEditor, NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
-import { readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
+import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 
 interface NoteModeViewProps {
@@ -394,9 +394,14 @@ function QueueItem({
         </Pressable>
       )}
       {onVideo && <Pressable onPress={onVideo} testID={`note-item-video-${index}`} accessibilityRole="button"
-        accessibilityLabel={entry.noteVideo ? videoText("첨부 영상 설정", "Edit attached video") : videoText("영상 첨부", "Attach video")}
+        accessibilityLabel={entry.noteVideo
+          ? isNoteAudioSource(entry.noteVideo.source)
+            ? videoText("첨부 음원 설정", "Edit attached audio")
+            : videoText("첨부 영상 설정", "Edit attached video")
+          : videoText("영상·음원 첨부", "Attach video or audio")}
         style={{ padding: 7, minWidth: 32, alignItems: "center" }}>
-        <Ionicons name={entry.noteVideo ? "videocam" : "videocam-outline"} size={19} color={entry.noteVideo ? accentColor : C.textSecondary} />
+        <Ionicons name={entry.noteVideo ? isNoteAudioSource(entry.noteVideo.source) ? "musical-notes" : "videocam" : "attach-outline"}
+          size={19} color={entry.noteVideo ? accentColor : C.textSecondary} />
       </Pressable>}
       <Pressable onPress={onRemove} hitSlop={8} style={styles.removeBtn}>
         <Ionicons name="close-circle" size={S.ms(18, 0.4)} color={C.textTertiary} />
@@ -634,8 +639,10 @@ export function NoteModeView({
 
   if (videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek) {
     const paused = videoSession.paused || (videoSession.reading.phase === "paused" && videoSession.countBeat === null);
-    const label = paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome")
-      : videoText("영상과 메트로놈 일시정지", "Pause video and metronome");
+    const audioOnly = isNoteAudioSource(videoSession.video.source);
+    const label = audioOnly
+      ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
+      : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
     return <View style={styles.container}>
       <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
         <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: 8 }}>
@@ -653,7 +660,8 @@ export function NoteModeView({
               accessibilityLabel={t("noteMode", "nextBeat")} onPress={onManualNext} onLongPress={onManualNextImmediate} style={{ padding: 9 }}>
               <Ionicons name="play-skip-forward" size={22} color={C.accent} />
             </Pressable>}
-            <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={videoText("영상 재생 종료", "Exit video playback")}
+            <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={audioOnly
+              ? videoText("음원 재생 종료", "Exit audio playback") : videoText("영상 재생 종료", "Exit video playback")}
               onPress={onVideoClose} style={{ padding: 9 }}>
               <Ionicons name="close" size={24} color={C.textSecondary} />
             </Pressable>
