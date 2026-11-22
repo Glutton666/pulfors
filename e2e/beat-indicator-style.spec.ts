@@ -48,14 +48,18 @@ test("legacy Flow migrates to a continuous staff with fixed notes and exactly on
     localStorage.setItem("beat_staff_legacy_test_seeded", "1");
     localStorage.setItem("metronome_settings", JSON.stringify({
       bpm: 42, beatsPerMeasure: 4, beatTypes: ["strong", "normal", "accent", "mute"],
-      subdivisions: 1, beatSubdivisions: { "0": ["strong", "normal", "mute"] }, beatIndicatorStyle: "flow",
+      subdivisions: 1, beatSubdivisions: { "0": ["strong", "normal", "mute"] },
+      subdivisionPattern: ["accent", "normal"], beatIndicatorStyle: "flow",
       modeSettings: { beat: { beatStaffNotation: false } },
     }));
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   const staff = page.getByTestId("beat-notebook-staff-0");
   const glyphs = staff.locator('[data-testid^="beat-staff-symbol-"]');
+  const subdivisionStaff = page.getByTestId("subdivision-staff-notation");
   await expect(staff).toBeVisible({ timeout: 40_000 });
+  await expect(subdivisionStaff).toBeVisible();
+  await expect(subdivisionStaff.locator('[data-testid^="beat-staff-symbol-"]')).toHaveCount(2);
   await expect.poll(() => savedBeatDisplay(page)).toEqual({ staff: true, obsolete: undefined });
   await expect(staff.locator('[data-testid^="beat-staff-line-"]')).toHaveCount(5);
   await expect(glyphs).toHaveCount(6);

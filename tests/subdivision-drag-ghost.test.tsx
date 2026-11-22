@@ -13,6 +13,18 @@ jest.mock("@expo/vector-icons", () => ({
   Feather: () => null,
 }));
 
+jest.mock("@/components/BeatNotebookStaff", () => {
+  const React = require("react");
+  return {
+    BeatNotebookStaff: (props: { testID: string; groups: string[][]; denominator: number }) =>
+      React.createElement("div", {
+        "data-testid": props.testID,
+        "data-groups": JSON.stringify(props.groups),
+        "data-denominator": String(props.denominator),
+      }),
+  };
+});
+
 jest.mock("expo-linear-gradient", () => ({
   LinearGradient: () => null,
 }));
@@ -64,8 +76,8 @@ jest.mock("react-native-reanimated", () => {
   };
 });
 
-describe("SubdivisionBar drag cancellation", () => {
-  const renderBar = (onDragCancel = jest.fn()) => {
+describe("SubdivisionBar drag cancellation and staff preview", () => {
+  const renderBar = (onDragCancel = jest.fn(), staffNotation = false) => {
     const onDragStart = jest.fn();
     const onDragMove = jest.fn();
     const onDragEnd = jest.fn();
@@ -78,6 +90,8 @@ describe("SubdivisionBar drag cancellation", () => {
         onDragEnd={onDragEnd}
         onDragCancel={onDragCancel}
         onReset={jest.fn()}
+        staffNotation={staffNotation}
+        beatDenominator={8}
       />,
     );
     return { ...view, onDragStart, onDragMove, onDragEnd, onDragCancel };
@@ -152,5 +166,22 @@ describe("SubdivisionBar drag cancellation", () => {
 
     unmount();
     (ReactNative.Platform as unknown as { OS: string }).OS = previousOS;
+  });
+
+  it("renders the selected subdivision as staff notation and keeps each cell interactive", () => {
+    const view = renderBar(jest.fn(), true);
+
+    expect(view.getByTestId("subdivision-staff-pattern-area")).toBeTruthy();
+    const staff = view.getByTestId("subdivision-staff-notation");
+    expect(staff.getAttribute("data-groups")).toBe('[["accent","normal"]]');
+    expect(staff.getAttribute("data-denominator")).toBe("8");
+    expect(view.getAllByTestId(/^subdivision-cell-/)).toHaveLength(2);
+  });
+
+  it("keeps the existing cell display when staff notation is disabled", () => {
+    const view = renderBar();
+
+    expect(view.queryByTestId("subdivision-staff-notation")).toBeNull();
+    expect(view.getAllByTestId(/^subdivision-cell-/)).toHaveLength(2);
   });
 });

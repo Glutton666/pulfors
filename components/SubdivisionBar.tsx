@@ -38,6 +38,7 @@ import {
 
 import { MAX_SUBDIVISION_CELLS } from "@/lib/subdivision-limits";
 import { usePlaybackVisual } from "@/contexts/PlaybackVisualContext";
+import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 
 interface SubdivisionBarProps {
   pattern: BeatType[];
@@ -52,6 +53,9 @@ interface SubdivisionBarProps {
   activeBeatPattern?: BeatType[] | null;
   /** 재생 중 현재 비트의 타입 — 지정 패턴이 없는 비트 차례에 실제 소리(단일 클릭)와 일치하는 1셀 표시용 */
   currentBeatType?: BeatType | null;
+  /** Show the selected subdivision pattern as a small beamed staff group. */
+  staffNotation?: boolean;
+  beatDenominator?: 2 | 4 | 8;
 }
 export { MAX_SUBDIVISION_CELLS } from "@/lib/subdivision-limits";
 const MIN_CELLS = 1;
@@ -97,6 +101,8 @@ export function SubdivisionBar({
   activeSubNote = -1,
   activeBeatPattern = null,
   currentBeatType = null,
+  staffNotation = false,
+  beatDenominator = 4,
 }: SubdivisionBarProps) {
   const playbackVisual = usePlaybackVisual(isPlaying);
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
@@ -105,6 +111,7 @@ export function SubdivisionBar({
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [notationAreaWidth, setNotationAreaWidth] = useState(0);
   const [typePicker, setTypePicker] = useState<{ cellIndex: number } | null>(null);
   const isDraggingUpRef = useRef(false);
   const horizontalTriggeredRef = useRef(false);
@@ -474,7 +481,56 @@ export function SubdivisionBar({
           <Feather name="chevron-left" size={S.ms(12, 0.4)} color={C.textTertiary} />
         </View>
 
-        {displayPattern.map((type, i) => {
+        {staffNotation && (
+          <View
+            style={styles.staffPatternArea}
+            testID="subdivision-staff-pattern-area"
+            onLayout={(event) => setNotationAreaWidth(event.nativeEvent.layout.width)}
+          >
+            <View
+              pointerEvents="none"
+              style={[styles.staffNotationBackdrop, { opacity: notationAreaWidth > 0 ? 1 : 0 }]}
+            >
+              <BeatNotebookStaff
+                testID="subdivision-staff-notation"
+                width={Math.max(1, notationAreaWidth)}
+                height={52}
+                groups={[displayPattern]}
+                denominator={beatDenominator}
+                activeBeat={isPlaying ? 0 : -1}
+                activeSubNote={activeSubNote}
+                highlightBeatBackground={false}
+                compact
+              />
+            </View>
+            <View style={styles.staffPatternCells}>
+              {displayPattern.map((type, i) => (
+                <Pressable
+                  key={i}
+                  onPress={() => {
+                    if (!isShowingLivePattern) cycleType(i);
+                  }}
+                  onLongPress={() => {
+                    if (isPlaying) return;
+                    if (Platform.OS !== "web") {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                    }
+                    setTypePicker({ cellIndex: i });
+                  }}
+                  delayLongPress={350}
+                  style={styles.staffPatternCell}
+                  hitSlop={8}
+                  testID={`subdivision-cell-${i}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("beatTypes", type)}
+                  accessibilityState={{ disabled: isShowingLivePattern }}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+
+        {!staffNotation && displayPattern.map((type, i) => {
           const isActive = isPlaying && i === activeSubNote;
           return (
             <Pressable
@@ -495,13 +551,7 @@ export function SubdivisionBar({
               testID={`subdivision-cell-${i}`}
             >
               {type === "strong" ? (
-                // 일반↔strong 전환 시 뷰가 재사용되며 S가 안 그려지는 문제 방지: 분기별 key.
                 <View key="strong" style={{ width: cellSize, height: cellSize, borderRadius: dynamicRadius, overflow: "hidden", opacity: isPlaying ? (isActive ? 1 : 0.8) : 1 }}>
-                  {/* LinearGradient에 자식(View/Text)을 중첩시키면 이 빌드에서
-                      배경은 그려지는데 자식 콘텐츠가 합성되지 않는 문제가
-                      있었다 (2026-08-25 실기기 확인 — "S" 표시가 항상 안 보임).
-                      그라디언트는 자식 없이 배경만 그리고, 텍스트는 형제
-                      요소로 절대위치 오버레이한다. */}
                   <LinearGradient
                     key={C.accent}
                     colors={[accentGradientEdge(C.accent), C.accent, C.accent]}
@@ -533,8 +583,6 @@ export function SubdivisionBar({
                       backgroundColor: getCellColor(type, true, C.accent, C.accentMuted, C.text, C.textTertiary),
                       borderColor: getCellBorder(type, C.textTertiary, C.white),
                       borderWidth: type === "mute" ? 2 : 0,
-                      // 재생 중에도 현재 비트의 패턴이 뚜렷이 보이도록 비활성 셀을
-                      // 지나치게 어둡게(0.3) 만들지 않는다 — 활성 셀은 하이라이트로 구분됨.
                       opacity: isPlaying ? (isActive ? 1 : 0.7) : 1,
                     },
                   ]}
@@ -710,6 +758,25 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-evenly",
     alignItems: "center",
+  },
+  staffPatternArea: {
+    flex: 1,
+    minWidth: 0,
+    height: 52,
+    justifyContent: "center",
+  },
+  staffNotationBackdrop: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  staffPatternCells: {
+    ...StyleSheet.absoluteFillObject,
+    flexDirection: "row",
+  },
+  staffPatternCell: {
+    flex: 1,
+    height: "100%",
   },
   ghost: {
     position: "absolute",

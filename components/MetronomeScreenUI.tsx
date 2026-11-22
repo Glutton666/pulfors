@@ -1665,6 +1665,8 @@ export function MetronomeScreenUI(props: Props) {
           <View style={{ alignItems: "center", gap: S.ms(6, 0.3) }}>
             <SubdivisionBar
               pattern={subdivisionPattern}
+              staffNotation={beatStaffNotation}
+              beatDenominator={beatDenominator}
               onPatternChange={(...args) => {
                 if (!playbackEditsLocked) handlePatternChange(...args);
               }}
@@ -1872,6 +1874,8 @@ export function MetronomeScreenUI(props: Props) {
             )}
             <SubdivisionBar
               pattern={subdivisionPattern}
+              staffNotation={!barMode && beatStaffNotation}
+              beatDenominator={beatDenominator}
               onPatternChange={handlePatternChange}
               onDragStart={handleDragStart}
               onDragMove={handleDragMove}
