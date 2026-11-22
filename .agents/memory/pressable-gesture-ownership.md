@@ -16,3 +16,9 @@ When an overlapping chooser replaces how a tool looks, hide the whole idle tile 
 On web, don't toggle the active gesture's nested Pressable to `disabled` on pointer-down. Hide it from focus instead and guard activation, leaving the pointer target unchanged until release.
 
 **Why:** React Native Web changes how disabled Pressables receive pointers. With the shared notation picker, quick clicks could leave the gesture open without a release even though slower drags worked.
+
+For sliding drawers, a cancelled drag must restore the last committed open or closed position for every gesture entry point.
+
+**Why:** Gesture termination does not necessarily run the release handler or change the open state. The timer handle could stay partway across the screen while logically closed.
+
+**How to apply:** Restore the visual offset from the committed state on both release and termination. A mobile Chromium touch cancellation can check this path; a normal mouse-up cannot.
