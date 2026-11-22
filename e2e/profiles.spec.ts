@@ -34,22 +34,42 @@ async function registry(page: Page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem("local_profiles_v1")!));
 }
 
-test("active profile edits keep the runtime and survive later autosaves", async ({ page }) => {
+test("renaming the active profile keeps the runtime and audible playback", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepare(page);
-  await page.evaluate(() => { (window as unknown as { profileRuntimeMarker: string }).profileRuntimeMarker = "keep-running"; });
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.evaluate(() => {
+    const state = window as Window & { profileRuntimeMarker?: string; scheduledClicks?: number };
+    state.profileRuntimeMarker = "keep-running";
+    state.scheduledClicks = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args: Parameters<typeof start>) {
+      state.scheduledClicks! += 1;
+      return start.apply(this, args);
+    };
+  });
+  const readClicks = () => page.evaluate(() => (window as Window & { scheduledClicks?: number }).scheduledClicks ?? 0);
+  const play = page.getByTestId("play-button");
+  await play.click();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(readClicks).toBeGreaterThan(0);
   await openProfiles(page);
   await page.getByTestId("profile-edit-legacy").click();
   await page.getByTestId("profile-name").fill("Changed without restart");
-  await page.getByTestId("primary-instrument-search").fill("violin");
-  await page.getByTestId("primary-instrument-violin").click();
   await page.getByTestId("profile-save").click();
   await expect(page.getByTestId("profile-row-legacy")).toContainText("Changed without restart");
-  await page.waitForTimeout(1200);
+  await expect(page.getByTestId("profile-row-legacy")).toContainText("Currently selected");
+  const afterSave = await readClicks();
+  await expect.poll(readClicks).toBeGreaterThan(afterSave);
   expect(await page.evaluate(() => (window as unknown as { profileRuntimeMarker: string }).profileRuntimeMarker)).toBe("keep-running");
-  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem("local_profile:legacy:metronome_settings")!));
-  expect(settings.username).toBe("Changed without restart");
-  expect(settings.primaryInstrumentId).toBe("violin");
+  const settings = () => page.evaluate(() => JSON.parse(localStorage.getItem("local_profile:legacy:metronome_settings")!));
+  expect((await settings()).username).toBe("Changed without restart");
+  expect((await registry(page)).activeId).toBe("legacy");
+  await page.getByTestId("profile-back").click();
+  await expect(page.getByTestId("menu-profile")).toBeVisible();
+  await expect(play).toHaveAttribute("aria-pressed", "true");
+  expect(errors).toEqual([]);
 });
 
 test("damaged profiles are isolated and repair and deletion require confirmation", async ({ page }) => {

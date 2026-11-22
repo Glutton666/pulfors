@@ -1,6 +1,8 @@
 /* eslint-disable import/first */
 jest.unmock("@/lib/profile-storage");
 import Raw from "@react-native-async-storage/async-storage";
+import { Platform } from "react-native";
+import { reloadAppAsync } from "expo";
 import Scoped, { PROFILE_REGISTRY_KEY, profileKey, drainProfileWrites } from "../lib/profile-storage";
 import {
   initializeProfiles, createProfile, listProfiles, deleteProfile, repairProfile,
@@ -10,6 +12,8 @@ import { getProfileRecoveryCandidates, recoverProfileRegistry, openLegacyDataInP
 import { DELETED_PROFILES_KEY, REGISTRY_BACKUP_KEY } from "../lib/profile-registry";
 import { subscribeProfileIdentity } from "../lib/profile-identity";
 import { loadSettings, saveSettings } from "../lib/storage";
+
+jest.mock("expo", () => ({ reloadAppAsync: jest.fn(async () => {}) }));
 
 const reset = () => (Raw as unknown as { __reset(): void }).__reset();
 beforeEach(async () => { reset(); await initializeProfiles(); });
@@ -121,6 +125,27 @@ test("active identity edit does not stop playback and stale saves preserve the n
     expect(value.primaryInstrumentId).toBe("violin");
     expect(value.bpm).toBe(150);
   } finally { removeGuard(); unsubscribe(); }
+});
+
+test.each(["ios", "android"] as const)("an active name-only edit does not invoke native reload on %s", async os => {
+  const originalOS = Platform.OS;
+  Platform.OS = os;
+  jest.mocked(reloadAppAsync).mockClear();
+  const guard = jest.fn(async () => {});
+  const removeGuard = registerProfileSwitchGuard(guard);
+  try {
+    await Scoped.setItem("practice_book", '[{"id":"keep"}]');
+    await updateProfile("legacy", { name: "New nickname" });
+    expect(guard).not.toHaveBeenCalled();
+    expect(reloadAppAsync).not.toHaveBeenCalled();
+    expect((await listProfiles()).find(profile => profile.id === "legacy")?.name).toBe("New nickname");
+    expect(await Scoped.getItem("practice_book")).toBe('[{"id":"keep"}]');
+    await Scoped.setItem("practice_book", '[{"id":"still writable"}]');
+    expect(await Scoped.getItem("practice_book")).toBe('[{"id":"still writable"}]');
+  } finally {
+    removeGuard();
+    Platform.OS = originalOS;
+  }
 });
 
 test("normal identity edits using the current revision remain possible", async () => {
