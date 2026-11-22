@@ -71,6 +71,43 @@ test("keeps editing in Flow and advances the correct subdivision on the existing
   await page.mouse.up();
   await expect(page.getByTestId("circular-subdivision-draft")).toHaveCount(0);
   await expect(page.getByTestId("dial-beat-4")).toBeVisible();
+  for (const size of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+    await page.setViewportSize(size);
+    await expect.poll(async () => {
+      return dial.evaluate((element) => {
+        const guide = element.querySelector("svg circle");
+        const points = [...element.querySelectorAll("[data-circular-beat]")];
+        if (!guide || points.length !== 5) return false;
+        const rect = guide.getBoundingClientRect();
+        const centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+        const marks = points.map((point) => point.getBoundingClientRect());
+        return Math.abs(rect.width - rect.height) < 1 &&
+          marks[0].width > marks[1].width && marks.slice(1).every((mark) => mark.bottom < centerY) &&
+          marks.every((mark) => Math.abs(Math.hypot(mark.left + mark.width / 2 - centerX, mark.top + mark.height / 2 - centerY) - rect.width / 2) < 2);
+      });
+    }).toBe(true);
+  }
+  await page.evaluate(() => {
+    const stats = { rightOnTrack: 0, leftOnTrack: 0 };
+    (window as Window & { flowMotion?: typeof stats }).flowMotion = stats;
+    const sample = () => {
+      const guide = document.querySelector('[data-playing="true"] [data-testid="flow-beat-track"] circle');
+      const rect = guide?.getBoundingClientRect();
+      if (rect) {
+        const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2, r = rect.width / 2;
+        const record = (testId: string, direction: number) => {
+          const dot = document.querySelector(`[data-testid="${testId}"]`)?.getBoundingClientRect();
+          if (!dot) return 0;
+          const x = dot.left + dot.width / 2 - cx, y = dot.top + dot.height / 2 - cy;
+          return x * direction > r * 0.35 && Math.abs(y) < r * 0.52 && Math.abs(Math.hypot(x, y) - r) < 2 ? 1 : 0;
+        };
+        stats.leftOnTrack += record("flow-beat-incoming", -1);
+        stats.rightOnTrack += record("flow-beat-returning", 1);
+      }
+      requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+  });
   await page.getByTestId("play-button").click();
   const flow = page.getByTestId("flow-beat-display");
   await expect(flow).toHaveAttribute("data-current", "0");
@@ -81,6 +118,10 @@ test("keeps editing in Flow and advances the correct subdivision on the existing
   await expect(flow).toHaveAttribute("data-current", "1");
   await expect(page.getByTestId("flow-subdivisions")).toHaveCount(0);
   await expect(page.getByTestId("flow-beat-1")).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => {
+    const stats = (window as Window & { flowMotion?: { leftOnTrack: number; rightOnTrack: number } }).flowMotion;
+    return !!stats && stats.leftOnTrack > 0 && stats.rightOnTrack > 0;
+  })).toBe(true);
   await page.getByTestId("play-button").click();
   await expect(edit).toBeVisible();
 });

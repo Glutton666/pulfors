@@ -41,7 +41,7 @@ import type { ScaleValues } from "@/lib/scale";
 import { make_styles } from "./BeatIndicator.styles";
 import { DialBeatDot } from "./DialBeatDot";
 import { FlowBeatDisplay, FlowBeatTrack } from "./FlowBeatDisplay";
-import { flowBeatPosition, flowDotSize, type BeatIndicatorStyle } from "@/lib/beat-indicator-style";
+import { flowBeatPosition, flowDotSize, flowTrackRadius, type BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { useCircularSubdivision } from "@/hooks/useCircularSubdivision";
 import { CircularSubdivisionOverlay } from "./CircularSubdivisionOverlay";
 import { BlockPill } from "./BlockPill";
@@ -352,7 +352,7 @@ export function BeatIndicator({
   const circularDialRef = useRef<View>(null);
   const circular = useCircularSubdivision({
     enabled: circularInputEnabled && !!onCircularSubdivisionCommit && !barMode && !beatStaffNotation && !isPlaying && !isPreparing && !isPatternDragging,
-    dialRef: circularDialRef, size: S.dialSize, radius: S.dotRadiusFromCenter,
+    dialRef: circularDialRef, size: S.dialSize, radius: flow ? flowTrackRadius(S.dialSize) : S.dotRadiusFromCenter,
     width: S.screenWidth, height: S.screenHeight, total: beatsPerMeasure, beatTypes, beatDirection,
     startAngle: flow ? (beat) => {
       const { x, y } = flowBeatPosition(beat, 0, beatsPerMeasure, S.dialSize);
@@ -1489,7 +1489,7 @@ export function BeatIndicator({
                 beatDirection={beatDirection}
                 dDialRadius={S.dialRadius}
                 dDotRadiusFromCenter={S.dotRadiusFromCenter}
-                dDotSize={flow ? flowDotSize(beatsPerMeasure, S.dialSize) : S.dotSize}
+                dDotSize={flow ? flowDotSize(beatsPerMeasure, S.dialSize, beat === 0) : S.dotSize}
                 position={flow ? flowBeatPosition(beat, 0, beatsPerMeasure, S.dialSize) : undefined}
                 hitPadding={flow ? Math.min(10, S.dialSize * 0.025 / Math.max(1, beatsPerMeasure / 5)) : undefined}
                 circularHandlers={Platform.OS !== "web" && circularInputEnabled && !!onCircularSubdivisionCommit && !barMode && !beatStaffNotation && !isPlaying && !isPreparing && !isPatternDragging ? circular.nativeHandlers[beat] : undefined}
