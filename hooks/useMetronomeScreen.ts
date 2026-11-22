@@ -10,7 +10,7 @@ import { useAudioPipeline } from "@/hooks/useAudioPipeline";
 import { useNoteSampleSave } from "@/hooks/useNoteSampleSave";
 import { useSoundSetPreview } from "@/hooks/useSoundSetPreview";
 import { useSettings } from "@/hooks/useSettings";
-import { flowBeatPosition } from "@/lib/beat-indicator-style";
+import { flowBeatPosition, flowTrackRadius } from "@/lib/beat-indicator-style";
 import { registerProfileSwitchGuard } from "@/lib/profiles";
 import { flushAllPersisters } from "@/lib/persist";
 import { drainProfileWrites } from "@/lib/profile-storage";
@@ -2938,14 +2938,15 @@ export function useMetronomeScreen() {
       const distToCenter = Math.sqrt(
         (pageX - center.x) ** 2 + (pageY - center.y) ** 2
       );
-      if (distToCenter < CENTER_HUB_RADIUS) return -1;
+      const isFlow = indicatorStyle === "flow";
+      if (distToCenter < (isFlow ? Math.min(CENTER_HUB_RADIUS, flowTrackRadius(S.dialSize) * 0.65) : CENTER_HUB_RADIUS)) return -1;
 
       let closestBeat: number | null = null;
       let closestDist = Infinity;
 
       for (let i = 0; i < beatsPerMeasure; i++) {
         const angle = (beatDirection === "ccw" ? -1 : 1) * i / beatsPerMeasure * 2 * Math.PI - Math.PI / 2;
-        const point = indicatorStyle === "flow" ? flowBeatPosition(i, 0, beatsPerMeasure, S.dialSize) : null;
+        const point = isFlow ? flowBeatPosition(i, 0, beatsPerMeasure, S.dialSize) : null;
         const dotX = center.x + (point ? point.x - S.dialRadius : S.dotRadiusFromCenter * Math.cos(angle));
         const dotY = center.y + (point ? point.y - S.dialRadius : S.dotRadiusFromCenter * Math.sin(angle));
 
@@ -2956,7 +2957,7 @@ export function useMetronomeScreen() {
         }
       }
 
-      if (closestDist < S.ms(55, 0.3)) return closestBeat;
+      if (closestDist < (isFlow ? S.dialSize * 0.085 : S.ms(55, 0.3))) return closestBeat;
       return null;
     },
     [beatsPerMeasure, barMode, S, beatStaffNotation, barRowHeight, indicatorStyle, beatDirection]
