@@ -204,13 +204,16 @@ function StopwatchTimer({
   const thermoBreakBottom = useSharedValue(0);
   const thermoBreakOpacity = useSharedValue(0);
 
+  const settlePanel = useCallback((isOpen: boolean) => {
+    slideX.value = withTiming(isOpen ? 0 : -panelWidth, {
+      duration: isOpen ? 200 : 180,
+      easing: isOpen ? Easing.out(Easing.quad) : Easing.in(Easing.quad),
+    });
+  }, [panelWidth, slideX]);
+
   useEffect(() => {
-    if (open) {
-      slideX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) });
-    } else {
-      slideX.value = withTiming(-panelWidth, { duration: 180, easing: Easing.in(Easing.quad) });
-    }
-  }, [open, panelWidth]);
+    settlePanel(open);
+  }, [open, settlePanel]);
 
   useEffect(() => {
     if (state === "running" || state === "finishing" || state === "countdown") {
@@ -258,6 +261,12 @@ function StopwatchTimer({
       setOpen(false);
     }
   }, []);
+
+  // On cancellation the open state does not change, so its effect alone
+  // cannot restore the offset left behind by the drag.
+  const restorePanelPosition = useCallback(() => {
+    settlePanel(openRef.current);
+  }, [settlePanel]);
 
   useImperativeHandle(ref, () => ({
     toggleOpen: () => {
@@ -366,21 +375,14 @@ function StopwatchTimer({
         ) => {
           if (gestureState.dx > SWIPE_THRESHOLD) {
             openPanel();
-            slideX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) });
           } else if (gestureState.dx < -SWIPE_THRESHOLD) {
             closePanel();
-            slideX.value = withTiming(-panelWidth, { duration: 180, easing: Easing.in(Easing.quad) });
-          } else {
-            const currentOpen = openRef.current;
-            if (currentOpen) {
-              slideX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) });
-            } else {
-              slideX.value = withTiming(-panelWidth, { duration: 180, easing: Easing.in(Easing.quad) });
-            }
           }
+          restorePanelPosition();
         },
+        onPanResponderTerminate: restorePanelPosition,
       }),
-    [openPanel, closePanel, panelWidth]
+    [openPanel, closePanel, panelWidth, slideX, restorePanelPosition]
   );
 
   const edgeSwipePanResponder = useMemo(
@@ -406,13 +408,12 @@ function StopwatchTimer({
         ) => {
           if (gestureState.dx > SWIPE_THRESHOLD) {
             openPanel();
-            slideX.value = withTiming(0, { duration: 200, easing: Easing.out(Easing.quad) });
-          } else {
-            slideX.value = withTiming(-panelWidth, { duration: 180, easing: Easing.in(Easing.quad) });
           }
+          restorePanelPosition();
         },
+        onPanResponderTerminate: restorePanelPosition,
       }),
-    [openPanel, panelWidth]
+    [openPanel, panelWidth, slideX, restorePanelPosition]
   );
 
   const clearTimerInterval = useCallback(() => {
