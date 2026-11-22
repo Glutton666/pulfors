@@ -11,7 +11,8 @@ export function createPlaybackVisualStore() {
       return () => { listeners.delete(listener); };
     },
     publish: (next: PlaybackVisual | null) => {
-      const changed = next?.pulseId !== value?.pulseId || next?.type !== value?.type || next?.intervalMs !== value?.intervalMs;
+      const changed = next?.pulseId !== value?.pulseId || next?.type !== value?.type || next?.intervalMs !== value?.intervalMs ||
+        next?.beatIntervalMs !== value?.beatIntervalMs || next?.elapsedBeforeSlotMs !== value?.elapsedBeforeSlotMs;
       if (!changed) return;
       value = next;
       for (const listener of listeners) listener();

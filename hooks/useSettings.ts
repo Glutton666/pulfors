@@ -18,6 +18,7 @@
  */
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { normalizeBeatIndicatorStyle, type BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { subscribeProfileIdentity } from "@/lib/profile-identity";
 import { DEFAULT_TEMPO_TRAINER, normalizeTempoTrainer, type TempoTrainerConfig } from "@/lib/tempo-trainer";
 import { DEFAULT_STAGE_SETTINGS, loadSettings, saveSettings , BUILTIN_SOUND_SETS, CUSTOM_SOUND_SET_SLOTS } from "@/lib/storage";
@@ -168,6 +169,9 @@ export interface UseSettingsResult {
   barRandomStrategy: BarRandomStrategy;
   setBarRandomStrategy: React.Dispatch<React.SetStateAction<BarRandomStrategy>>;
   beatStaffNotation: boolean;
+  indicatorStyle: BeatIndicatorStyle;
+  setIndicatorStyle: (value: BeatIndicatorStyle) => void;
+  updateIndicatorStyle: (value: BeatIndicatorStyle) => void;
   setBeatStaffNotation: React.Dispatch<React.SetStateAction<boolean>>;
   // ── Stage mode ─────────────────────────────────────────────────────────────
   stageSettings: StageSettings;
@@ -292,6 +296,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
   const [barStaffNotation, setBarStaffNotation] = useState(false);
   const [barRandomStrategy, setBarRandomStrategy] = useState<BarRandomStrategy>("independent");
   const [beatStaffNotation, setBeatStaffNotation] = useState(false);
+  const [indicatorStyle, setIndicatorStyle] = useState<BeatIndicatorStyle>("ring");
   const [stageSettings, setStageSettings] = useState<StageSettings>(DEFAULT_STAGE_SETTINGS);
 
   // ── Persistence infrastructure ───────────────────────────────────────────────
@@ -336,6 +341,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       },
     },
     ...externalSnapshotRef.current,
+    beatIndicatorStyle: indicatorStyle,
     voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays,
   });
   // Inline update — runs on every render of useMetronomeScreen.
@@ -369,6 +375,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
         } satisfies ModeSettings,
       },
     ...externalSnapshotRef.current,
+    beatIndicatorStyle: indicatorStyle,
     voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays,
   };
   snapshotModeRef.current = mode;
@@ -393,6 +400,12 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     );
   }
   const persistSettings = persistSettingsRef.current;
+  const updateIndicatorStyle = useCallback((value: BeatIndicatorStyle) => {
+    setIndicatorStyle(value);
+    persistSnapshotRef.current = { ...persistSnapshotRef.current, beatIndicatorStyle: value };
+    persistSettings({ beatIndicatorStyle: value });
+    persistSettings.flush();
+  }, [persistSettings]);
   const resetTempoTrainerConfig = useCallback(() => {
     tempoTrainerRevisionRef.current += 1;
     const safe = normalizeTempoTrainer(DEFAULT_TEMPO_TRAINER);
@@ -575,6 +588,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       if (settings.barStaffNotation !== undefined) setBarStaffNotation(settings.barStaffNotation);
       if (settings.barRandomStrategy) setBarRandomStrategy(settings.barRandomStrategy);
       if (settings.beatStaffNotation !== undefined) setBeatStaffNotation(settings.beatStaffNotation);
+      setIndicatorStyle(normalizeBeatIndicatorStyle(settings.beatIndicatorStyle));
       if (settings.stageOptions) setStageSettings(settings.stageOptions);
       if (settings.username) {
         setUsername(settings.username);
@@ -851,6 +865,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
   // ── Return ────────────────────────────────────────────────────────────────────
 
   return {
+    indicatorStyle, setIndicatorStyle, updateIndicatorStyle,
     tempoTrainerConfig, updateTempoTrainerConfig, resetTempoTrainerConfig,
     bpm, setBpm, bpmRef,
     halfTime, setHalfTime,

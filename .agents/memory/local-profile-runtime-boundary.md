@@ -43,3 +43,10 @@ In browser persistence tests, read the active profile's backing key after a
 successful save. Seeding legacy keys before startup can trigger migration; the
 original key may then be missing or still contain the unchanged fixture. Wait
 for the save confirmation before trying to dismiss it or reopen the document.
+
+First-run preferences must survive subsequent full-settings writes, not just
+their initial save. Exercise the choice through the onboarding transition,
+wait for all overlapping saves, then reload the same profile.
+
+**Why:** A direct save can succeed while an independent onboarding save writes
+a full snapshot that omits the new preference and restores the default.

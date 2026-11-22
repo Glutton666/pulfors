@@ -1,4 +1,5 @@
 import { enqueueSettingsStorageOperation } from "./profile-identity";
+import { normalizeBeatIndicatorStyle, type BeatIndicatorStyle } from "./beat-indicator-style";
 import AsyncStorage from "@/lib/profile-storage";
 import { DEFAULT_TEMPO_TRAINER, normalizeTempoTrainer, type TempoTrainerConfig } from "./tempo-trainer";
 import * as Crypto from "expo-crypto";
@@ -313,6 +314,7 @@ function sanitizeTonePositions(value: unknown): Partial<Record<SoundSet, TonePos
 }
 
 export interface MetronomeSettings {
+  beatIndicatorStyle?: BeatIndicatorStyle;
   tempoTrainer?: TempoTrainerConfig;
   bpm: number;
   beatTypes?: BeatType[];
@@ -425,6 +427,7 @@ function sanitizeStageSettings(value: unknown): Partial<StageSettings> {
 }
 
 const DEFAULT_SETTINGS: MetronomeSettings = {
+  beatIndicatorStyle: "ring",
   tempoTrainer: DEFAULT_TEMPO_TRAINER,
   bpm: 120,
   beatsPerMeasure: 4,
@@ -475,6 +478,7 @@ function isOutOfRangeMetronomeVolume(value: unknown): boolean {
 function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSettings {
   const normalized: MetronomeSettings = {
     ...settings, tempoTrainer: normalizeTempoTrainer(settings.tempoTrainer),
+    beatIndicatorStyle: normalizeBeatIndicatorStyle(settings.beatIndicatorStyle),
   };
   const volume = clampMetronomeVolume(settings.volume);
   if (volume !== undefined) normalized.volume = volume;

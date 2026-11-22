@@ -30,6 +30,8 @@ export interface DialBeatDotProps {
   dDotSize: number;
   circularHandlers?: GestureResponderHandlers;
   playbackVisual?: PlaybackVisual | null;
+  position?: { x: number; y: number };
+  hitPadding?: number;
 }
 
 export function DialBeatDot({
@@ -46,6 +48,8 @@ export function DialBeatDot({
   dDotSize,
   circularHandlers,
   playbackVisual,
+  position,
+  hitPadding = 10,
 }: DialBeatDotProps) {
   const { colors: C } = useTheme();
   const isStrong = beatType === "strong";
@@ -54,8 +58,8 @@ export function DialBeatDot({
   const dirMul = beatDirection === "ccw" ? -1 : 1;
   const angle = dirMul * (index / total) * 2 * Math.PI - Math.PI / 2;
   const size = dDotSize;
-  const x = dDialRadius + dDotRadiusFromCenter * Math.cos(angle) - size / 2;
-  const y = dDialRadius + dDotRadiusFromCenter * Math.sin(angle) - size / 2;
+  const x = (position?.x ?? dDialRadius + dDotRadiusFromCenter * Math.cos(angle)) - size / 2;
+  const y = (position?.y ?? dDialRadius + dDotRadiusFromCenter * Math.sin(angle)) - size / 2;
 
   const popScale = useSharedValue(1);
   const beatScale = useSharedValue(1);
@@ -182,11 +186,11 @@ export function DialBeatDot({
       style={{
         position: "absolute",
         // Keep the original 10px hit slop inside the responder's parent bounds.
-        left: x - 10,
-        top: y - 10,
-        width: size + 20,
-        height: size + 20,
-        padding: 10,
+        left: x - hitPadding,
+        top: y - hitPadding,
+        width: size + hitPadding * 2,
+        height: size + hitPadding * 2,
+        padding: hitPadding,
         zIndex: 10,
       }}
     >
@@ -195,7 +199,7 @@ export function DialBeatDot({
       {...(Platform.OS === "web" ? { dataSet: { circularBeat: String(index) } } as any : {})}
       onPress={handlePress}
       style={{ width: size, height: size, ...(Platform.OS === "web" ? { touchAction: "none" } as any : {}) }}
-      hitSlop={10}
+      hitSlop={hitPadding}
       pressRetentionOffset={{ top: 20, left: 20, right: 20, bottom: 20 }}
     >
       {isStrong ? (
@@ -274,7 +278,10 @@ export function DialBeatDot({
           }}
         />
       )}
-      {subdivisionCount > 1 && (
+      {subdivisionCount > 1 && (position && size < 20 ? (
+        <View pointerEvents="none" style={{ position: "absolute", bottom: -4, left: size / 4,
+          width: size / 2, height: 2, backgroundColor: C.accent }} />
+      ) : (
         <View style={{
           position: "absolute",
           bottom: -4,
@@ -293,7 +300,7 @@ export function DialBeatDot({
             color: C.accent,
           }}>{subdivisionCount}</Text>
         </View>
-      )}
+      ))}
     </Pressable>
     </View>
   );
