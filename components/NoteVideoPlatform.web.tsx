@@ -1,13 +1,22 @@
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef } from "react";
 import type { VideoPlayerCallbacks } from "./NoteVideoPlayer";
 import type { VideoPhase } from "@/lib/note-video";
 
 const fit = { width: "100%", height: "100%", display: "block", border: 0 } as const;
 
-export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallbacks & { uri: string }) {
-  const ref = useRef<HTMLVideoElement>(null);
+export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
+  uri: string; volume: number; audioOnly: boolean;
+}) {
+  const ref = useRef<HTMLMediaElement | null>(null);
+  const setMediaRef = useCallback((element: HTMLMediaElement | null) => { ref.current = element; }, []);
   const reading = useRef(onReading);
   reading.current = onReading;
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    element.volume = volume;
+    element.muted = volume === 0;
+  }, [uri, volume]);
   useEffect(() => {
     const element = ref.current!;
     let phase: VideoPhase = "loading";
@@ -51,19 +60,28 @@ export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallback
       onDriver(null);
     };
   }, [onDriver, uri]);
-  return <video ref={ref} src={uri} playsInline preload="auto" style={{ ...fit, objectFit: "contain" }} />;
+  return audioOnly
+    ? <audio ref={setMediaRef} src={uri} preload="auto" />
+    : <video ref={setMediaRef} src={uri} playsInline preload="auto" style={{ ...fit, objectFit: "contain" }} />;
 }
 
-export function NoteVideoFrame({ html, origin, onDriver, onMessage }: {
-  html: string; origin: string; onDriver: VideoPlayerCallbacks["onDriver"]; onMessage: (value: unknown) => void;
+export function NoteVideoFrame({ html, origin, volume, onDriver, onMessage }: {
+  html: string; origin: string; volume: number; onDriver: VideoPlayerCallbacks["onDriver"]; onMessage: (value: unknown) => void;
 }) {
   const ref = useRef<HTMLIFrameElement>(null);
   const receive = useRef(onMessage);
   receive.current = onMessage;
+  const desiredVolume = useRef(volume);
+  desiredVolume.current = volume;
+  useEffect(() => {
+    ref.current?.contentWindow?.postMessage({ cmd: "volume", seconds: Math.round(volume * 100) }, origin);
+  }, [origin, volume]);
   useEffect(() => {
     const send = (cmd: string, seconds?: number) => ref.current?.contentWindow?.postMessage({ cmd, seconds }, origin);
     const listener = (e: MessageEvent) => {
-      if (e.source === ref.current?.contentWindow && e.origin === origin) receive.current(e.data);
+      if (e.source !== ref.current?.contentWindow || e.origin !== origin) return;
+      if (e.data?.phase === "ready") send("volume", Math.round(desiredVolume.current * 100));
+      receive.current(e.data);
     };
     window.addEventListener("message", listener);
     onDriver({ play: () => send("play"), pause: () => send("pause"), seek: (seconds) => send("seek", seconds) });

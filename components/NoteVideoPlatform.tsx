@@ -1,11 +1,13 @@
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { StyleSheet } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
 import WebView from "react-native-webview";
 import type { VideoPlayerCallbacks } from "./NoteVideoPlayer";
 import type { VideoPhase } from "@/lib/note-video";
 
-export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallbacks & { uri: string }) {
+export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
+  uri: string; volume: number; audioOnly: boolean;
+}) {
   // The video and the app's own metronome need to be audible together.
   const player = useVideoPlayer(null, (p) => {
     p.audioMixingMode = "mixWithOthers";
@@ -13,6 +15,10 @@ export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallback
   });
   const receive = useRef(onReading);
   receive.current = onReading;
+  useEffect(() => {
+    player.volume = volume;
+    player.muted = volume === 0;
+  }, [player, volume]);
   useEffect(() => {
     let active = true;
     let ended = false;
@@ -44,14 +50,18 @@ export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallback
       onDriver(null);
     };
   }, [onDriver, player, uri]);
-  return <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} surfaceType="textureView" />;
+  return audioOnly ? null : <VideoView player={player} style={StyleSheet.absoluteFill} nativeControls={false} fullscreenOptions={{ enable: false }} surfaceType="textureView" />;
 }
 
-export function NoteVideoFrame({ html, origin, onDriver, onMessage }: {
-  html: string; origin: string; onDriver: VideoPlayerCallbacks["onDriver"]; onMessage: (value: unknown) => void;
+export function NoteVideoFrame({ html, origin, volume, onDriver, onMessage }: {
+  html: string; origin: string; volume: number; onDriver: VideoPlayerCallbacks["onDriver"]; onMessage: (value: unknown) => void;
 }) {
   const ref = useRef<WebView>(null);
   const source = useMemo(() => ({ html, baseUrl: `${origin}/` }), [html, origin]);
+  const sendVolume = useCallback((gain: number) => {
+    ref.current?.injectJavaScript(`window.noteVideoCommand?.(${JSON.stringify({ cmd: "volume", seconds: Math.round(gain * 100) })}); true;`);
+  }, []);
+  useEffect(() => { sendVolume(volume); }, [sendVolume, volume]);
   useEffect(() => {
     const send = (cmd: string, seconds?: number) =>
       ref.current?.injectJavaScript(`window.noteVideoCommand?.(${JSON.stringify({ cmd, seconds })}); true;`);
@@ -61,6 +71,12 @@ export function NoteVideoFrame({ html, origin, onDriver, onMessage }: {
   return <WebView ref={ref} source={source} originWhitelist={[origin, "about:blank", "https://www.youtube.com"]}
     allowsInlineMediaPlayback mediaPlaybackRequiresUserAction={false} scrollEnabled={false}
     onShouldStartLoadWithRequest={(request) => !request.isTopFrame || request.url === "about:blank" || request.url === `${origin}/`}
-    onMessage={({ nativeEvent }) => { try { onMessage(JSON.parse(nativeEvent.data)); } catch {} }}
+    onMessage={({ nativeEvent }) => {
+      try {
+        const data = JSON.parse(nativeEvent.data);
+        if (data?.phase === "ready") sendVolume(volume);
+        onMessage(data);
+      } catch {}
+    }}
     style={{ backgroundColor: "#080a0e" }} />;
 }

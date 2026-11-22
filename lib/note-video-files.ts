@@ -3,7 +3,7 @@ import * as Crypto from "expo-crypto";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { activeStorageProfile } from "./profile-storage";
-import { isNoteVideoAssetId, type NoteVideoSource } from "./note-video";
+import { isNoteMediaFileName, isNoteVideoAssetId, type NoteVideoSource } from "./note-video";
 
 const MAX_FILE_BYTES = 150 * 1024 * 1024;
 type FileSource = Extract<NoteVideoSource, { kind: "file" }>;
@@ -30,16 +30,17 @@ function nativeDirectory(profile: string) {
   return `${FileSystem.documentDirectory}note-videos/${encodeURIComponent(profile)}/`;
 }
 
-export async function pickNoteVideo(): Promise<FileSource | null> {
+export async function pickNoteMedia(kind: "audio" | "video"): Promise<FileSource | null> {
   const profile = activeStorageProfile();
   const result = await DocumentPicker.getDocumentAsync({
-    type: ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"], copyToCacheDirectory: true, multiple: false,
+    type: kind === "audio" ? ["audio/*"] : ["video/mp4", "video/webm", "video/quicktime", "video/x-m4v"],
+    copyToCacheDirectory: true, multiple: false,
   });
   if (result.canceled) return null;
   const item = result.assets[0];
   const ext = item.name.split(".").pop()?.toLowerCase();
-  if (!ext || !["mp4", "webm", "mov", "m4v"].includes(ext) || (item.size ?? item.file?.size ?? 0) > MAX_FILE_BYTES) {
-    throw new Error("Unsupported video file");
+  if (!ext || !isNoteMediaFileName(item.name, kind) || (item.size ?? item.file?.size ?? 0) > MAX_FILE_BYTES) {
+    throw new Error("Unsupported media file");
   }
   const assetId = `${Crypto.randomUUID()}.${ext}`;
   if (Platform.OS === "web") {

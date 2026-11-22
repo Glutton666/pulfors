@@ -3,8 +3,8 @@ import { Linking, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, Vie
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { INITIAL_VIDEO_READING, formatVideoPosition, parseVideoPosition, parseYouTubeVideo, type NoteVideoAttachment, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
-import { discardUncommittedNoteVideo, pickNoteVideo } from "@/lib/note-video-files";
+import { INITIAL_VIDEO_READING, formatVideoPosition, getNoteMediaVolume, isNoteAudioSource, parseVideoPosition, parseYouTubeVideo, type NoteVideoAttachment, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
+import { discardUncommittedNoteVideo, pickNoteMedia } from "@/lib/note-video-files";
 import { activeStorageProfile } from "@/lib/profile-storage";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteVideoPlayer } from "./NoteVideoPlayer";
@@ -14,15 +14,44 @@ export function useVideoText() {
   return (ko: string, en: string) => language === "ko" ? ko : en;
 }
 
-function Button({ text, onPress, selected, disabled, testID }: {
-  text: string; onPress: () => void; selected?: boolean; disabled?: boolean; testID?: string;
+function Button({ text, onPress, selected, disabled, testID, label }: {
+  text: string; onPress: () => void; selected?: boolean; disabled?: boolean; testID?: string; label?: string;
 }) {
   const { colors: C } = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled, selected }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled, selected }} disabled={disabled}
     testID={testID} onPress={onPress} style={[s.button, { borderColor: selected ? C.accent : C.border,
       backgroundColor: selected ? `${C.accent}20` : C.surface, opacity: disabled ? 0.45 : 1 }]}>
     <Text style={{ color: selected ? C.accent : C.text, fontSize: 13, fontWeight: "600" }}>{text}</Text>
   </Pressable>;
+}
+
+function MediaVolumeControl({ volume, onChange }: { volume: number; onChange: (volume: number) => void }) {
+  const tr = useVideoText();
+  const { colors: C } = useTheme();
+  const percent = Math.round(volume * 100);
+  const [editingEmpty, setEditingEmpty] = useState(false);
+  const label = tr("첨부 미디어 볼륨", "Attachment volume");
+  const step = (delta: number) => {
+    setEditingEmpty(false);
+    onChange(Math.min(100, Math.max(0, percent + delta)) / 100);
+  };
+  return <View style={[s.row, { flexWrap: "wrap" }]}>
+    <Text style={{ color: C.textSecondary }}>{label}</Text>
+    <View style={s.row}>
+      <Button text="−" label={tr("볼륨 낮추기", "Decrease attachment volume")} disabled={percent === 0} onPress={() => step(-10)} />
+      <TextInput testID="note-media-volume" accessibilityLabel={label}
+        value={editingEmpty ? "" : String(percent)} inputMode="numeric" maxLength={3} selectTextOnFocus
+        onBlur={() => setEditingEmpty(false)}
+        onChangeText={(text) => {
+          if (!/^\d{0,3}$/.test(text)) return;
+          setEditingEmpty(text === "");
+          if (text !== "") onChange(Math.min(100, Number(text)) / 100);
+        }}
+        style={[s.input, { width: 58, minWidth: 58, textAlign: "center", color: C.text, borderColor: C.border, backgroundColor: C.background }]} />
+      <Text style={{ color: C.textSecondary }}>%</Text>
+      <Button text="+" label={tr("볼륨 높이기", "Increase attachment volume")} disabled={percent === 100} onPress={() => step(10)} />
+    </View>
+  </View>;
 }
 
 function Timeline({ reading, seek, disabled }: { reading: VideoReading; seek: (seconds: number) => void; disabled?: boolean }) {
@@ -73,9 +102,10 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
   const [first, setFirst] = useState(formatVideoPosition(video?.firstBeatSeconds ?? 0));
   const [count, setCount] = useState<0 | 1 | 2>(video?.countInMeasures ?? 0);
   const [offset, setOffset] = useState(String(video?.offsetMs ?? 0));
+  const [volume, setVolume] = useState(getNoteMediaVolume(video?.volume));
   const [reading, setReading] = useState(INITIAL_VIDEO_READING);
   const [error, setError] = useState("");
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState<"audio" | "video" | null>(null);
   const driver = useRef<VideoDriver | null>(null);
   const mounted = useRef(true);
   const draftAsset = useRef<string | null>(null);
@@ -102,16 +132,19 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
     if (source?.kind !== "youtube" || source.videoId !== id) changeSource({ kind: "youtube", videoId: id });
     else setError("");
   };
-  const pick = async () => {
-    setPicking(true);
+  const pick = async (kind: "audio" | "video") => {
+    setPicking(kind);
+    driver.current?.pause();
     try {
-      const file = await pickNoteVideo();
+      const file = await pickNoteMedia(kind);
       if (!file) return;
       if (mounted.current) { changeSource(file); setLink(""); }
       else cleanup(file.assetId);
     } catch {
-      if (mounted.current) setError(tr("파일을 저장하지 못했어요. 150 MB 이하의 MP4, MOV, M4V 또는 WebM을 선택하세요.", "Could not save the file. Choose an MP4, MOV, M4V or WebM under 150 MB."));
-    } finally { if (mounted.current) setPicking(false); }
+      if (mounted.current) setError(kind === "audio"
+        ? tr("음원 파일을 저장하지 못했어요. 150 MB 이하의 MP3, M4A 또는 WAV를 선택하세요.", "Could not save the audio. Choose an MP3, M4A or WAV under 150 MB.")
+        : tr("영상 파일을 저장하지 못했어요. 150 MB 이하의 MP4, MOV, M4V 또는 WebM을 선택하세요.", "Could not save the video. Choose an MP4, MOV, M4V or WebM under 150 MB."));
+    } finally { if (mounted.current) setPicking(null); }
   };
   const save = () => {
     const id = link.trim() ? parseYouTubeVideo(link) : null;
@@ -122,18 +155,19 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
     const offsetMs = Number(offset);
     if (!chosen || startSeconds === null || firstBeatSeconds === null ||
         !/^[+-]?\d{1,3}$/.test(offset.trim()) || Math.abs(offsetMs) > 500) {
-      setError(tr("영상과 두 위치를 확인하세요. 보정 범위는 −500~+500 ms입니다.", "Check the clip and both positions. Offset range: −500 to +500 ms."));
+      setError(tr("첨부 파일 또는 링크와 두 위치를 확인하세요. 보정 범위는 −500~+500 ms입니다.", "Check the attachment and both positions. Offset range: −500 to +500 ms."));
       return;
     }
     const same = chosen.kind !== "youtube" || (source?.kind === "youtube" && chosen.videoId === source.videoId);
     if (same && reading.duration && (startSeconds >= reading.duration || firstBeatSeconds >= reading.duration)) {
-      setError(tr("연습 시작과 첫 박을 영상 길이 안에서 지정하세요.", "Set the practice start and first beat within the video."));
+      setError(tr("연습 시작과 첫 박을 미디어 길이 안에서 지정하세요.", "Set the practice start and first beat within the media duration."));
       return;
     }
     if (chosen.kind === "file" && draftAsset.current === chosen.assetId) draftAsset.current = null;
     driver.current?.pause();
-    onSave({ source: chosen, startSeconds, firstBeatSeconds, countInMeasures: count, offsetMs });
+    onSave({ source: chosen, startSeconds, firstBeatSeconds, countInMeasures: count, offsetMs, volume });
   };
+  const audioOnly = source !== undefined && isNoteAudioSource(source);
   const input = { color: C.text, borderColor: C.border, backgroundColor: C.background };
   const close = () => { driver.current?.pause(); onClose(); };
   const positionField = (name: string, value: string, setter: (v: string) => void, id: string, useNow: string) => <View style={{ gap: 4, flexGrow: 1 }}>
@@ -147,7 +181,7 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
       <View style={[s.card, { backgroundColor: C.background, borderColor: C.border }]}>
         <View style={s.row}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: C.text, fontSize: 19, fontWeight: "700" }}>{tr("영상 첨부", "Video attachment")}</Text>
+            <Text style={{ color: C.text, fontSize: 19, fontWeight: "700" }}>{tr("영상·음원 첨부", "Video and audio attachment")}</Text>
             <Text style={{ color: C.textSecondary }} numberOfLines={1}>{label}</Text>
           </View>
           <Pressable onPress={close} accessibilityRole="button" accessibilityLabel={tr("닫기", "Close")} hitSlop={10}>
@@ -160,22 +194,34 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
               placeholder={tr("유튜브 링크", "YouTube link")} placeholderTextColor={C.textTertiary} style={[s.input, input, { flex: 1 }]} />
             <Button text={tr("링크 미리보기", "Preview link")} testID="note-video-preview-link" onPress={applyLink} />
           </View>
-          <Button text={picking ? tr("가져오는 중…", "Importing…") : tr("영상 파일 선택", "Choose video file")} testID="note-video-pick" disabled={picking} onPress={() => { void pick(); }} />
+          <View style={[s.row, { flexWrap: "wrap" }]}>
+            <Button text={picking === "video" ? tr("가져오는 중…", "Importing…") : tr("영상 파일 선택", "Choose video file")}
+              testID="note-video-pick" disabled={picking !== null} onPress={() => { void pick("video"); }} />
+            <Button text={picking === "audio" ? tr("가져오는 중…", "Importing…") : tr("음원 파일 선택", "Choose audio file")}
+              testID="note-audio-pick" disabled={picking !== null} onPress={() => { void pick("audio"); }} />
+          </View>
           {source && <>
-            <View style={{ height: 220 }}><NoteVideoPlayer source={source} onDriver={setDriver} onReading={setReading} /></View>
+            <View style={[s.row, { flexWrap: "wrap" }]}>
+              <Button text={reading.phase === "playing" ? tr("미리듣기 일시정지", "Pause preview") : tr("미리듣기", "Preview sound")}
+                testID="note-media-preview" disabled={["loading", "buffering", "error"].includes(reading.phase)}
+                onPress={() => {
+                  if (reading.phase === "playing") { driver.current?.pause(); return; }
+                  if (reading.phase === "ended") driver.current?.seek(0);
+                  driver.current?.play();
+                }} />
+              <MediaVolumeControl volume={volume} onChange={setVolume} />
+            </View>
+            <View style={{ height: audioOnly ? 100 : 220 }}><NoteVideoPlayer source={source} volume={volume} onDriver={setDriver} onReading={setReading} /></View>
             {source.kind === "file" && <View>
-              <Text style={{ color: C.textSecondary }} numberOfLines={1}>{source.name}</Text>
+              {!audioOnly && <Text style={{ color: C.textSecondary }} numberOfLines={1}>{source.name}</Text>}
               <Text style={{ color: C.textTertiary, fontSize: 12 }}>
-                {tr("이 영상 파일은 이 기기에만 저장되며 백업에 포함되지 않아요.", "This video file stays on this device and is not included in backups.")}
+                {tr("이 파일은 이 기기에만 저장되며 백업에 포함되지 않아요.", "This file stays on this device and is not included in backups.")}
               </Text>
             </View>}
-            <Button text={reading.phase === "playing" ? tr("일시정지", "Pause preview") : tr("영상 미리 재생", "Play preview")}
-              disabled={["loading", "buffering", "error"].includes(reading.phase)}
-              onPress={() => reading.phase === "playing" ? driver.current?.pause() : driver.current?.play()} />
             <Timeline reading={reading} seek={(sec) => driver.current?.seek(Math.max(0, Math.min(reading.duration, sec)))} />
             {(reading.phase === "error" || reading.phase === "blocked") && <Text style={{ color: C.danger }}>
               {reading.phase === "blocked" ? tr("자동재생이 차단됐어요. 영상에서 직접 재생해 보세요.", "Autoplay was blocked. Try playing directly in the player.") :
-                tr("이 영상을 재생할 수 없어요.", "This video could not be played.")}
+                tr("이 미디어를 재생할 수 없어요.", "This media could not be played.")}
             </Text>}
             {source.kind === "youtube" && <OpenYouTube source={source} />}
           </>}
@@ -183,7 +229,7 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
             {positionField(tr("연습 시작", "Practice start"), start, setStart, "note-video-start", tr("현재 위치를 연습 시작으로", "Use current time as start"))}
             {positionField(tr("첫 박", "First beat"), first, setFirst, "note-video-first-beat", tr("현재 위치를 첫 박으로", "Use current time as first beat"))}
           </View>
-          <Text style={{ color: C.textSecondary }}>{tr("예비박 · 영상 재생 전, 큐 항목의 템포로", "Count-in · before video, at the queue item's tempo")}</Text>
+          <Text style={{ color: C.textSecondary }}>{tr("예비박 · 미디어 재생 전, 큐 항목의 템포로", "Count-in · before media, at the queue item's tempo")}</Text>
           <View style={s.row}>{([0, 1, 2] as const).map((n) => <Button key={n} selected={count === n}
             text={n === 0 ? tr("끔", "Off") : tr(`${n}마디`, `${n} ${n === 1 ? "bar" : "bars"}`)} testID={`note-video-count-${n}`} onPress={() => setCount(n)} />)}</View>
           <Text style={{ color: C.textSecondary }}>{tr("클릭 보정 (ms) · 음수는 앞당김, 양수는 늦춤", "Click offset (ms) · negative earlier, positive later")}</Text>
@@ -191,8 +237,8 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
           {error ? <Text accessibilityRole="alert" style={{ color: C.danger }}>{error}</Text> : null}
         </ScrollView>
         <View style={[s.row, { justifyContent: "space-between" }]}>
-          {video ? <Button text={tr("영상 제거", "Remove video")} onPress={() => { driver.current?.pause(); onSave(undefined); }} /> : <View />}
-          <Button text={tr("큐에 적용", "Apply to queue")} testID="note-video-apply" selected disabled={picking} onPress={save} />
+          {video ? <Button text={tr("첨부 제거", "Remove attachment")} onPress={() => { driver.current?.pause(); onSave(undefined); }} /> : <View />}
+          <Button text={tr("큐에 적용", "Apply to queue")} testID="note-video-apply" selected disabled={picking !== null} onPress={save} />
         </View>
       </View>
     </View>
@@ -213,11 +259,12 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
   const setDriver = useCallback((handle: VideoDriver | null) => driver(key, handle), [driver, key]);
   const setReading = useCallback((state: VideoReading) => reading(key, state), [reading, key]);
   const phase = session.reading.phase;
+  const audioOnly = isNoteAudioSource(session.video.source);
   const status = session.countBeat !== null
     ? tr(`예비박 ${session.countBeat}`, `Count-in ${session.countBeat}`)
     : phase === "blocked" ? tr("재생이 차단됐어요. 재생 버튼이나 영상의 ▶를 눌러 주세요.", "Playback was blocked. Press play here or in the video.")
-    : phase === "error" ? tr("영상을 재생할 수 없어요. 링크·파일·시작 위치를 확인하세요.", "Could not play the video. Check the source and start time.")
-    : phase === "loading" || phase === "buffering" || phase === "seeking" ? tr("영상 준비 중…", "Waiting for video…")
+    : phase === "error" ? tr("재생할 수 없어요. 첨부 파일·링크·시작 위치를 확인하세요.", "Could not play the attachment. Check the source and start time.")
+    : phase === "loading" || phase === "buffering" || phase === "seeking" ? (audioOnly ? tr("음원 준비 중…", "Waiting for audio…") : tr("영상 준비 중…", "Waiting for video…"))
     : session.paused || phase === "paused" ? tr("일시정지", "Paused") : null;
   const statusInline = compact && phase !== "error" && phase !== "blocked";
   const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite"
@@ -225,7 +272,7 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     {status}
   </Text>;
   return <View style={s.stage} testID="note-video-stage">
-    <NoteVideoPlayer source={session.video.source} onDriver={setDriver} onReading={setReading} />
+    <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
     {!statusInline && statusLabel}
     <View style={s.row}>
       {statusInline && statusLabel}

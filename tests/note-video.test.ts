@@ -1,4 +1,4 @@
-import { formatVideoPosition, nextVideoTick, parseVideoPosition, parseYouTubeVideo, readNoteVideo } from "../lib/note-video";
+import { formatVideoPosition, getNoteMediaVolume, isNoteAudioSource, isNoteMediaFileName, nextVideoTick, parseVideoPosition, parseYouTubeVideo, readNoteVideo } from "../lib/note-video";
 import { serializeNoteQueueEntries } from "../lib/note-queue-helpers";
 import type { PracticeEntry } from "../lib/storage";
 
@@ -41,6 +41,24 @@ describe("Note queue video", () => {
     expect(snapshot.noteVideo).toEqual(config);
     expect(snapshot.noteVideo).not.toBe(config);
     expect(snapshot.noteVideo?.source).not.toBe(config.source);
+  });
+
+  it("stores audio and its own volume while keeping local assets off shared imports", () => {
+    const audio = {
+      source: { kind: "file" as const, assetId: "12345678-abcd-abcd-abcd-123456789abc.wav", name: "take.WAV" },
+      startSeconds: 0.4, firstBeatSeconds: 1.2, countInMeasures: 0 as const, offsetMs: 0, volume: 0,
+    };
+    expect(readNoteVideo(audio)).toEqual(audio);
+    expect(readNoteVideo(audio, false)).toBeUndefined();
+    expect(isNoteAudioSource(audio.source)).toBe(true);
+    expect(isNoteMediaFileName("take.M4A", "audio")).toBe(true);
+    expect(isNoteMediaFileName("take.wav", "video")).toBe(false);
+    expect(isNoteMediaFileName("take.wav.exe", "audio")).toBe(false);
+    expect(getNoteMediaVolume(readNoteVideo({ ...audio, volume: undefined })?.volume)).toBe(1);
+    expect(getNoteMediaVolume(readNoteVideo({ ...audio, volume: 4 })?.volume)).toBe(1);
+    expect(getNoteMediaVolume(readNoteVideo(audio)?.volume)).toBe(0);
+    const linked = { ...audio, source: { kind: "youtube", videoId: "dQw4w9WgXcQ" }, volume: 0.35 };
+    expect(readNoteVideo(linked, false)).toEqual(linked);
   });
 
   it("uses the video time, saved bar subdivisions and next pass without replaying elapsed ticks", () => {
