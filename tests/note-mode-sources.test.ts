@@ -16,10 +16,12 @@ const entry = (id: string, mode: PracticeEntry["mode"], label = id): PracticeEnt
 });
 
 describe("note mode source selection", () => {
-  test("accepts beat, bar, and score sources but excludes saved note queues", () => {
+  test("accepts beat and bar sources, but excludes legacy scores and saved queues", () => {
     expect(isNoteSourceEntry(entry("beat", "beat"))).toBe(true);
     expect(isNoteSourceEntry(entry("bar", "bar"))).toBe(true);
-    expect(isNoteSourceEntry(entry("score", "score"))).toBe(true);
+    expect(isNoteSourceEntry(entry("score", "score"))).toBe(false);
+    expect(isNoteSourceEntry({ ...entry("archived", "beat"), scoreId: "old" })).toBe(false);
+    expect(isNoteSourceEntry(entry("notebook", "notebook"))).toBe(false);
     expect(isNoteSourceEntry(entry("note", "note"))).toBe(false);
     expect(getNoteSourceMode(entry("legacy", undefined))).toBe("bar");
   });

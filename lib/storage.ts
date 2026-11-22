@@ -734,7 +734,7 @@ export interface PracticeEntry {
   label: string;
   createdAt: number;
   createdBy?: string;
-  mode?: "beat" | "bar" | "note" | "score" | "rhythm";
+  mode?: "beat" | "bar" | "note" | "score" | "rhythm" | "notebook";
   bpm: number;
   beatsPerMeasure: number;
   beatTypes: BeatType[];
@@ -766,6 +766,8 @@ export interface PracticeEntry {
   /** Normalized framing used by Note mode's practice image. */
   imageCrop?: NoteImageCrop;
   scoreId?: string;
+  /** Self-contained, read-only notebook used by a Note queue item. */
+  queueNotebook?: import("./note-queue-notebook").NoteQueueNotebook;
   /** Self-contained rhythm performance, notation edits and practice settings. */
   rhythmDocument?: import("./rhythm-lab/types").RhythmDocument;
 }

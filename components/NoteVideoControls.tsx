@@ -11,7 +11,7 @@ import { NoteVideoPlayer } from "./NoteVideoPlayer";
 
 export function useVideoText() {
   const { language } = useLanguage();
-  return (ko: string, en: string) => language === "ko" ? ko : en;
+  return useCallback((ko: string, en: string) => language === "ko" ? ko : en, [language]);
 }
 
 function Button({ text, onPress, selected, disabled, testID, label }: {

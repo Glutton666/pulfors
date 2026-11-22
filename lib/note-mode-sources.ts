@@ -8,7 +8,7 @@ export function getNoteSourceMode(
   entry: PracticeEntry,
 ): "beat" | "bar" | "score" | null {
   const mode = entry.mode || "bar";
-  return mode === "bar" || mode === "beat" || mode === "score" ? mode : null;
+  return !entry.scoreId && (mode === "bar" || mode === "beat") ? mode : null;
 }
 
 export function reconcileNoteSources(

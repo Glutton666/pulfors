@@ -117,13 +117,13 @@ test("modal-routing: 어떤 activeModal 값이든 visible 모달은 최대 1개"
 });
 
 // Android back branches and lifecycle are exercised through the installed
-// listener in screen-navigation-behavior.test.ts. Score list/editor X buttons
-// are exercised in the running app in e2e/score-exit.spec.ts. Do not reinstate
+// listener in screen-navigation-behavior.test.ts. Archived Score visibility
+// is exercised in the running app in e2e/score-exit.spec.ts. Do not reinstate
 // textual callback extraction here: it cannot prove those interactions work.
 
 test("menu return: 메뉴 화면의 각 항목 진입이 메뉴 복귀 상태를 기록한다", () => {
   const src = readFileSync(join(process.cwd(), "components/MetronomeScreenUI.tsx"), "utf-8");
-  for (const callback of ["onSignalGen", "onWorkUp", "onScore", "onPolygon"]) {
+  for (const callback of ["onSignalGen", "onWorkUp", "onPolygon"]) {
     const start = src.indexOf(`${callback}={() =>`);
     assert.ok(start >= 0, `MenuScreen에 ${callback} 콜백이 없다`);
     const body = src.slice(start, src.indexOf("}", start + callback.length + 8) + 1);
@@ -417,7 +417,7 @@ test("source: MenuScreen — 연습장은 메인 메뉴에서 제거되고 해�
   assert.ok(!mainItems.includes("menuPracticeNote"), "연습장이 메인 메뉴에 남아 있다");
 });
 
-test("source: MenuScreen — 실험실에 악보·펄스 폴리곤·드럼킷을 묶는다", () => {
+test("source: MenuScreen — 실험실에 펄스 폴리곤과 드럼킷을 유지한다", () => {
   const src = readFileSync(join(process.cwd(), "components/MenuScreen.tsx"), "utf-8");
   const labStart = src.indexOf("const labItems");
   const itemsEnd = src.indexOf("const items =", labStart);
@@ -425,7 +425,6 @@ test("source: MenuScreen — 실험실에 악보·펄스 폴리곤·드럼킷을
   const labItems = src.slice(labStart, itemsEnd);
 
   for (const [testID, handler] of [
-    ['testID: "menu-score"', "onScore"],
     ['testID: "menu-polygon"', "onPolygon"],
     ['testID: "menu-drum-kit"', "onDrumKit"],
   ]) {
@@ -453,7 +452,6 @@ test("source: 모든 실험실 항목은 공통 복귀 경로를 사용한다", 
   const ui = readFileSync(join(process.cwd(), "components/MetronomeScreenUI.tsx"), "utf-8");
 
   assert.match(ui, /onStage=\{\(\) => \{[\s\S]*?openMenuItem\(/);
-  assert.match(ui, /onScore=\{\(\) => \{[\s\S]*?openMenuItem\(/);
   assert.match(ui, /onPolygon=\{\(\) => \{[\s\S]*?openMenuItem\(/);
   assert.match(ui, /onAssistant=\{\(\) => openMenuItem\(/);
   assert.match(ui, /onDrumKit=\{\(\) => openMenuItem\(/);

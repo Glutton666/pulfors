@@ -1564,6 +1564,7 @@ export const translations = {
     beat:     { ko: "비트",  en: "Beat"  },
     bar:      { ko: "바",    en: "Bar"   },
     score:    { ko: "악보",  en: "Score" },
+    notebook: { ko: "오선 노트", en: "Staff notebook" },
     note:     { ko: "노트",     en: "Note"     },
     practice: { ko: "연습장",  en: "Practice" },
     stage:    { ko: "무대",    en: "Stage"    },

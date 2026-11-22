@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { DEFAULT_NOTEBOOK_SETTINGS, type StaffNotebook } from "@/lib/staff-notebook";
+import type { StaffNotebook } from "@/lib/staff-notebook";
 import { type NotebookRow } from "@/lib/staff-notebook-layout";
-import { buildNotebookNotationPlan, notebookChunkEnds, notebookMeasurePosition } from "@/lib/notebook-playback-plan";
+import { notebookMeasurePosition } from "@/lib/notebook-playback-plan";
 import { getNotebookPatternSchedule, renderNotebookPatternPCM } from "@/lib/audio-export";
 import { getWebAudioContext, playWebRenderedLoop, releaseRenderedWav, saveRenderedWav } from "@/lib/audio-renderer";
-import type { PracticeEntry } from "@/lib/storage";
-import { followNotebookSigns } from "@/lib/notebook-navigation";
-import { measuresInRow } from "@/lib/notebook-music-layout";
+import { prepareNotebookPatternOutput } from "@/lib/notebook-pattern-output";
 
 let fileId = 0;
-export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
+export function useNotebookPlayback(note: StaffNotebook | undefined, active: boolean) {
   const [running, setRunning] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
@@ -20,18 +18,26 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
   const owner = useRef(0);
   const dispose = useRef<() => void>(() => {});
   const abort = useRef<AbortController | null>(null);
+  const onInterrupt = useRef<(() => void) | undefined>(undefined);
   const latest = useRef(note); latest.current = note;
   const stop = useCallback(() => {
     owner.current++; abort.current?.abort(); abort.current = null;
+    onInterrupt.current = undefined;
     dispose.current(); dispose.current = () => {};
     setRunning(false); setPreparing(false);
   }, []);
-  const start = useCallback(async (input?: StaffNotebook) => {
+  const start = useCallback(async (input?: StaffNotebook, options?: { onComplete: () => void; onInterrupt: () => void }) => {
     stop(); setError(""); setPreparing(true);
+    onInterrupt.current = options?.onInterrupt;
     const generation = owner.current, controller = new AbortController();
     abort.current = controller;
     const valid = () => owner.current === generation && !controller.signal.aborted;
     const check = () => { if (!valid()) throw new Error("CANCELLED"); };
+    const complete = () => {
+      if (!valid()) return;
+      stop();
+      options?.onComplete();
+    };
     let cleanup = () => {};
     const own = (action: () => void) => {
       let released = false;
@@ -44,37 +50,12 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
       if (ctx?.state === "suspended") await ctx.resume();
       check();
       const snapshot = input ?? latest.current;
-      const settings = { ...DEFAULT_NOTEBOOK_SETTINGS, ...snapshot.settings };
-      const continuousClick = !settings.source && !settings.followSymbols;
-      const perRow = measuresInRow(settings);
-      const base = buildNotebookNotationPlan({ ...snapshot, settings });
-      const plan = settings.followSymbols ? followNotebookSigns(snapshot, base, perRow) : base;
-      plan.chunkEnds = notebookChunkEnds(plan.chunks);
-      const beats = settings.beatsPerMeasure ?? 1;
-      const simple: PracticeEntry = {
-        id: "notebook-click", label: `${beats}/4`, createdAt: 0, mode: "beat",
-        bpm: settings.bpm, beatsPerMeasure: beats, beatTypes: Array.from({ length: beats }, (_, i) => beats > 1 && i === 0 ? "accent" : "normal"),
-        beatSubdivisions: {}, barRepeats: {}, barLoopMode: "once", subdivisionPattern: [],
-      };
-      const source = settings.source ? settings.source.bpm === settings.bpm ? settings.source : { ...settings.source, bpm: settings.bpm } : simple;
-      if (source.scoreId || source.rhythmDocument || source.mode && !["beat", "bar"].includes(source.mode))
-        throw new Error("UNSUPPORTED_PATTERN");
-      check();
-      // The paper clock is notation time, not the imported pattern's bar clock.
-      // Loop the complete original pattern independently; never slice its blocks at paper boundaries.
-      const audio = getNotebookPatternSchedule(source);
-      check();
-      if (!(audio.durationMs > 0)) throw new Error("EMPTY_PATTERN");
-      const passes = Math.ceil(plan.durationMs / audio.durationMs);
-      // Play complete click measures in a continuous loop: a 7/8 paper
-      // boundary must not restart the selected 4/4 click halfway through a beat.
-      const durationMs = continuousClick ? passes * audio.durationMs : plan.durationMs;
-      const ticks = Array.from({ length: passes }, (_, pass) =>
-        audio.ticks.map((tick) => ({ ...tick, time: tick.time + pass * audio.durationMs }))
-          .filter((tick) => tick.time < durationMs)).flat();
+      if (!snapshot) throw new Error("EMPTY_PATTERN");
+      const { source, plan, continuousClick, schedule } = prepareNotebookPatternOutput(snapshot, !!options, getNotebookPatternSchedule);
+      const { durationMs } = schedule;
       // Render the final schedule, not sliced old audio: sample tails must
       // overlap their NEW neighbours in the shuffled sheet.
-      const { pcm } = await renderNotebookPatternPCM(source, controller.signal, { ticks, durationMs });
+      const { pcm } = await renderNotebookPatternPCM(source, controller.signal, schedule);
       // Restart, stop, deactivation or unmount can cancel while assets decode.
       // Recheck ownership before installing any output or publishing paper rows.
       check();
@@ -82,7 +63,7 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
       let ready: () => boolean;
       if (Platform.OS === "web") {
         if (!ctx || ctx.state !== "running") throw new Error("AUDIO_UNAVAILABLE");
-        const player = playWebRenderedLoop(pcm, () => { if (valid() && !continuousClick) stop(); }, "both", 1, undefined, continuousClick);
+        const player = playWebRenderedLoop(pcm, () => { if (!continuousClick) complete(); }, "both", 1, undefined, continuousClick);
         own(() => player.stop());
         const readPosition = player.getPresentedPositionSeconds ?? player.getPositionSeconds;
         if (!readPosition) throw new Error("AUDIO_POSITION_UNAVAILABLE");
@@ -106,7 +87,8 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
       check();
       const present = (at: number) => {
         const { measure: currentMeasure, ...rowPosition } = notebookMeasurePosition(plan, at);
-        setPosition(rowPosition); setMeasure(currentMeasure);
+        setPosition((prior) => options && prior.row === rowPosition.row ? prior : rowPosition);
+        setMeasure(currentMeasure);
       };
       setRows(plan.rows); present(0); setRunning(true); setPreparing(false);
       const release = cleanup;
@@ -121,9 +103,15 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
         furthestPosition = Math.max(furthestPosition, continuousClick && previousPosition - at > durationMs / 2 ? durationMs : at);
         previousPosition = at;
         present(continuousClick ? furthestPosition : at);
-        if (!ready() || !continuousClick && at >= plan.durationMs) stop();
+        if (!continuousClick && (at >= plan.durationMs || !ready() && furthestPosition >= durationMs - 150)) complete();
+        else if (!ready()) {
+          const interrupted = onInterrupt.current;
+          stop();
+          interrupted?.();
+        }
       }, 30);
       dispose.current = () => { clearInterval(timer); release(); };
+      return true;
     } catch (e) {
       cleanup();
       // A cancelled decoder may reject late; only the current owner reports errors.
@@ -135,12 +123,18 @@ export function useNotebookPlayback(note: StaffNotebook, active: boolean) {
           : message === "NOTEBOOK_TOO_LONG" ? "한 번에 최대 10분까지 재생할 수 있습니다. / Maximum playback is 10 minutes."
           : `재생하지 못했습니다 / Playback failed: ${message}`);
       }
+      return false;
     }
   }, [stop]);
   useEffect(() => { if (!active) stop(); }, [active, stop]);
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => { if (state !== "active") stop(); });
-    const hidden = () => { if (typeof document !== "undefined" && document.hidden) stop(); };
+    const interrupt = () => {
+      const interrupted = onInterrupt.current;
+      stop();
+      interrupted?.();
+    };
+    const sub = AppState.addEventListener("change", (state) => { if (state !== "active") interrupt(); });
+    const hidden = () => { if (typeof document !== "undefined" && document.hidden) interrupt(); };
     if (Platform.OS === "web") document.addEventListener("visibilitychange", hidden);
     return () => { sub.remove(); if (Platform.OS === "web") document.removeEventListener("visibilitychange", hidden); stop(); };
   }, [stop]);

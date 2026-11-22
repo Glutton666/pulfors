@@ -216,6 +216,7 @@ async function parsePracticeJson(
     if (sanitized.mode === "note" && sanitized.noteQueueEntries?.length) {
       const idMap = new Map<string, string>();
       for (const qe of sanitized.noteQueueEntries) {
+        if (qe.mode === "notebook") continue; // Stored only inside its parent queue.
         const existsInBook = book.some((b) => b.id === qe.id);
         if (!existsInBook) {
           const qeNewId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
@@ -242,7 +243,7 @@ async function parsePracticeJson(
     };
 
     book.unshift(importedEntry);
-    await savePracticeBook(book);
+    await savePracticeBook(book, { throwOnError: true });
 
     return { success: true, entry: importedEntry };
   } catch (e) {

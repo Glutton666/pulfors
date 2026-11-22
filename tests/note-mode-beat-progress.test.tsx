@@ -63,6 +63,11 @@ jest.mock("@/components/ScoreRenderer", () => ({
   ScoreRenderer: () => null,
 }));
 
+jest.mock("@/components/NoteQueueNotebook", () => ({
+  QueueNotebookPaper: () => null,
+  QueueNotebookPicker: () => null,
+}));
+
 // The beat UI test doesn't mount a video. The real browser transport is
 // exercised separately in note-video.spec.ts.
 jest.mock("@/components/NoteVideoPlatform", () => ({

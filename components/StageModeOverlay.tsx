@@ -64,7 +64,8 @@ import {
 // ─── 스테이지 설정 타입 ──────────────────────────────────────────────
 const STAGE_SETLIST_KEY  = "stage_setlist_v1";
 
-async function loadStageSetlist(): Promise<PracticeEntry[]> {
+const hiddenLegacyScore = (entry: PracticeEntry) => !!entry.scoreId || entry.mode === "score";
+async function readStoredStageSetlist(): Promise<PracticeEntry[]> {
   try {
     const raw = await AsyncStorage.getItem(STAGE_SETLIST_KEY);
     if (raw) return JSON.parse(raw) as PracticeEntry[];
@@ -72,8 +73,15 @@ async function loadStageSetlist(): Promise<PracticeEntry[]> {
   return [];
 }
 
+async function loadStageSetlist(): Promise<PracticeEntry[]> {
+  return (await readStoredStageSetlist()).filter((entry) => !hiddenLegacyScore(entry));
+}
+
 async function saveStageSetlist(list: PracticeEntry[]): Promise<void> {
-  try { await AsyncStorage.setItem(STAGE_SETLIST_KEY, JSON.stringify(list)); } catch {}
+  try {
+    const archived = (await readStoredStageSetlist()).filter(hiddenLegacyScore);
+    await AsyncStorage.setItem(STAGE_SETLIST_KEY, JSON.stringify([...list, ...archived]));
+  } catch {}
 }
 
 // ─── 모드 배지 ────────────────────────────────────────────────────────

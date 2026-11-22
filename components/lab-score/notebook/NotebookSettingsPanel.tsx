@@ -48,8 +48,8 @@ export function NotebookSettingsPanel(props: Props) {
   useEffect(() => setZoomDraft(String(Math.round(props.scale * 100))), [props.scale]);
   useEffect(() => setBeatsDraft(String(meter.beats)), [meter.beats]);
 
-  const eligible = patterns.filter((entry) => !entry.mode || entry.mode === "beat" || entry.mode === "bar");
-  const unsupported = patterns.filter((entry) => entry.mode && entry.mode !== "beat" && entry.mode !== "bar");
+  const eligible = patterns.filter((entry) => !entry.scoreId && (!entry.mode || entry.mode === "beat" || entry.mode === "bar"));
+  const unsupported = patterns.filter((entry) => !entry.scoreId && (entry.mode === "note" || entry.mode === "rhythm"));
   const toggle = (label: string, value: boolean, onChange: (next: boolean) => void, testID?: string) => (
     <Pressable
       testID={testID}

@@ -694,17 +694,17 @@ export function PracticeBookModal({
     }
   }, []);
 
-  const filteredEntries = filterPracticeBookEntries(entries, fixedFilter ?? filterMode);
+  const visibleEntries = entries.filter((entry) => !entry.scoreId && entry.mode !== "score" && entry.mode !== "notebook");
+  const filteredEntries = filterPracticeBookEntries(visibleEntries, fixedFilter ?? filterMode);
   const canSaveCurrent = !!currentConfig
     && (!fixedFilter || currentConfig.mode === fixedFilter);
 
   const modeCounts = {
-    all: entries.length,
-    beat: filterPracticeBookEntries(entries, "beat").length,
-    bar: filterPracticeBookEntries(entries, "bar").length,
-    note: filterPracticeBookEntries(entries, "note").length,
-    score: filterPracticeBookEntries(entries, "score").length,
-    rhythm: filterPracticeBookEntries(entries, "rhythm").length,
+    all: visibleEntries.length,
+    beat: filterPracticeBookEntries(visibleEntries, "beat").length,
+    bar: filterPracticeBookEntries(visibleEntries, "bar").length,
+    note: filterPracticeBookEntries(visibleEntries, "note").length,
+    rhythm: filterPracticeBookEntries(visibleEntries, "rhythm").length,
   };
 
   const webTopInset = Platform.OS === "web" ? 67 : 0;
@@ -857,7 +857,7 @@ export function PracticeBookModal({
 
         {entries.length > 0 && !fixedFilter && (
           <View style={styles.tabBar}>
-            {(["all", "beat", "bar", "note", "score", "rhythm"] as const).map((mode) => {
+            {(["all", "beat", "bar", "note", "rhythm"] as const).map((mode) => {
               const isActive = filterMode === mode;
               const label = mode === "all" ? t("practiceBook", "tabAll")
                 : mode === "beat" ? t("practiceBook", "tabBeat")

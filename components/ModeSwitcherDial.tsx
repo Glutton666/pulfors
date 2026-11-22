@@ -212,6 +212,7 @@ function fanBgCorners(wall: Wall): object {
 // "top-right" corner (wall=right, t≤0.25) is the most congested spot (menu, save, back buttons).
 type ConflictZone = { wall: Wall; tMin: number; tMax: number };
 const MODE_CONFLICT_ZONES: Record<ModeSlot, ConflictZone[]> = {
+  notebook: [],
   beat:     [{ wall: "right", tMin: 0, tMax: 0.18 }],                        // top-right menu button
   bar:      [{ wall: "right", tMin: 0, tMax: 0.25 }],                        // top-right controls
   score:    [{ wall: "right", tMin: 0, tMax: 0.30 }, { wall: "right", tMin: 0.75, tMax: 1 }], // save + FAB
@@ -245,6 +246,7 @@ function ModeIcon({ mode, size, color }: { mode: ModeSlot; size: number; color: 
     case "beat":     return <Ionicons name="ellipse"       size={size} color={color} />;
     case "bar":      return <Ionicons name="reorder-three" size={size} color={color} />;
     case "score":    return <Ionicons name="musical-note"  size={size} color={color} />;
+    case "notebook": return <Ionicons name="create-outline" size={size} color={color} />;
     case "note":     return <Ionicons name="journal-outline" size={size} color={color} />;
     case "practice": return <Ionicons name="book-outline"   size={size} color={color} />;
     case "stage":    return <Ionicons name="mic-outline"    size={size} color={color} />;
@@ -1009,7 +1011,7 @@ function ModeSwitcherDial({
                 "aria-valuemin": 1,
                 "aria-valuemax": N_MODES,
                 "aria-valuenow": selectedIndex + 1,
-                "aria-valuetext": t("switcher", MODES[selectedIndex] as "beat"|"bar"|"score"|"note"|"practice"|"stage"|"menu"),
+                "aria-valuetext": t("switcher", MODES[selectedIndex]),
               } as unknown as React.ComponentProps<typeof Animated.View>)
             : {})}
           accessible
@@ -1021,7 +1023,7 @@ function ModeSwitcherDial({
             min: 1,
             max: N_MODES,
             now: selectedIndex + 1,
-            text: t("switcher", MODES[selectedIndex] as "beat"|"bar"|"score"|"note"|"practice"|"stage"|"menu"),
+            text: t("switcher", MODES[selectedIndex]),
           }}
           accessibilityActions={[
             { name: "increment", label: t("switcher", "nextMode") },
@@ -1122,7 +1124,7 @@ function ModeSwitcherDial({
                 fanTop={frameTop}
                 colors={C}
                 iconSize={S.ms(25, 0.3)}
-                label={t("switcher", mode as "beat"|"bar"|"score"|"note"|"practice"|"stage"|"menu")}
+                label={t("switcher", mode)}
               />
             ))}
           </Animated.View>
@@ -1150,7 +1152,7 @@ function ModeSwitcherDial({
         accessibilityRole="button"
         accessibilityLabel={t("switcher", "openDial")}
         accessibilityState={{ expanded: isOpen }}
-        accessibilityValue={{ text: t("switcher", currentMode as "beat"|"bar"|"score"|"note"|"practice"|"stage"|"menu") }}
+        accessibilityValue={{ text: t("switcher", currentMode) }}
         accessibilityActions={[{ name: "activate", label: t("switcher", "openDial") }]}
         onAccessibilityAction={() => {
           if (isOpenRef.current) doCloseRef.current(); else doOpenRef.current();

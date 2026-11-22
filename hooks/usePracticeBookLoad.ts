@@ -1,4 +1,5 @@
 import { useRef, useCallback } from "react";
+import { readQueueNotebook } from "@/lib/note-queue-notebook";
 import {
   applyEntryToEngine as applyEntryToEngineCore,
   entryToBarConfig,
@@ -137,7 +138,7 @@ export interface UsePracticeBookLoadResult {
 /** Returns true for entries that should appear as note-mode sources:
  *  bar, beat, and score entries are valid sources; note entries are not. */
 function isNoteSourceEntry(e: PracticeEntry): boolean {
-  return (e.mode || "bar") === "bar" || e.mode === "score" || e.mode === "beat";
+  return !e.scoreId && ((e.mode || "bar") === "bar" || e.mode === "beat");
 }
 
 
@@ -326,7 +327,9 @@ export function usePracticeBookLoad({
         setNoteMode(true);
         noteModeRef.current = true;
       }
-      const queueEntries = entry.noteQueueEntries || [];
+      const queueEntries = (entry.noteQueueEntries ?? []).filter((item) =>
+        !item.scoreId && item.mode !== "score" &&
+        (item.mode !== "notebook" || !!readQueueNotebook(item.queueNotebook)));
       setNoteQueue(queueEntries);
       noteQueueRef.current = queueEntries;
       setNotePlayMode(entry.notePlayMode || "once");
