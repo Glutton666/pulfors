@@ -7,7 +7,7 @@ test.use({
 });
 test.setTimeout(90000);
 
-test("attaches an actual video to a queue item, saves, reloads and syncs playback", async ({ page }) => {
+test("attaches an actual video to a queue item, saves, reloads and syncs playback", async ({ page }, testInfo) => {
   await page.addInitScript(() => {
     const audioProbe = window as Window & { noteClickTimes?: number[] };
     audioProbe.noteClickTimes = [];
@@ -97,11 +97,20 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   if (!(await card.isVisible())) await page.getByTestId("practice-view-toggle").click();
   await card.click();
   await expect(page.getByTestId("note-item-video-0")).toHaveAttribute("aria-label", "Edit attached video");
+  await page.setViewportSize({ width: 844, height: 390 });
+  const header = page.getByTestId("main-mode-header");
+  await expect(header).toBeVisible();
+  const headerBounds = (await header.boundingBox())!;
   await page.getByTestId("note-play-button").click();
   const stage = page.getByTestId("note-video-stage");
   const video = stage.locator("video");
   const beat = stage.getByTestId("note-current-beat");
   await expect(stage.getByTestId("note-video-status")).toHaveText(/Count-in/);
+  await expect(header).toHaveCount(0);
+  const playerBounds = (await stage.getByTestId("note-video-player").boundingBox())!;
+  expect(playerBounds.y).toBeLessThan(headerBounds.y + headerBounds.height - 24);
+  expect(playerBounds.height).toBeGreaterThan(225);
+  await expect(stage.getByTestId("note-video-close")).toBeInViewport({ ratio: 1 });
   expect(await video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(false);
   await expect(beat).toHaveText("—");
@@ -111,9 +120,21 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   expect(clickTimes.find((time) => time >= 0)).toBeGreaterThan(1.92);
   await stage.getByTestId("note-play-button").click();
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
+  await expect(header).toHaveCount(0);
+  const pausedBounds = (await stage.getByTestId("note-video-player").boundingBox())!;
+  expect(pausedBounds.height).toBeGreaterThan(225);
+  await expect(stage.getByTestId("note-video-close")).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: testInfo.outputPath("video-landscape-paused.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(header).toHaveCount(0);
+  await expect(stage.getByTestId("note-video-close")).toBeInViewport({ ratio: 1 });
   await stage.getByTestId("note-play-button").click();
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(false);
   await stage.getByTestId("note-next-entry").click({ delay: 650 });
   await expect(stage).toHaveCount(0);
   await expect(page.getByTestId("note-current-entry")).toContainText("Plain Beat");
+  await expect(header).toHaveCount(0);
+  await page.getByTestId("note-play-button").click();
+  await expect(header).toBeVisible();
+  await expect(page.getByTestId("note-item-video-0")).toBeVisible();
 });

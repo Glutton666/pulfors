@@ -238,7 +238,10 @@ export function MetronomeScreenUI(props: Props) {
     return () => { notebookOwnsKeyboardRef.current = false; };
   }, [labScoreTab, notebookOwnsKeyboardRef]);
   const isDesktopWeb = Platform.OS === "web" && S.isWideWebDesktop === true;
-  const showMainModeHeader = activeModal === null
+  // A paused or seeking video still owns the queue playback screen.
+  const notePlaybackActive = noteMode && (noteIsPlaying || noteVideoSession !== null);
+  const showMainModeHeader = !notePlaybackActive
+    && activeModal === null
     && !stageModeActive
     && scoreMode === null
     && labScoreTab === null
@@ -488,7 +491,10 @@ export function MetronomeScreenUI(props: Props) {
       onKeyUp={Platform.OS !== "web" && labScoreTab === null ? (e) => handleNativeKeyUp(e.nativeEvent) : undefined}
       {...easterEggGestureHandlers}
     >
-      <StatusBar style={themeMode === "day" ? "dark" : "light"} />
+      <StatusBar
+        style={themeMode === "day" ? "dark" : "light"}
+        hidden={notePlaybackActive && activeModal === null && Platform.OS !== "web"}
+      />
       {labScoreTab !== null && (
         <View style={[StyleSheet.absoluteFillObject, {
           zIndex: 950, backgroundColor: C.background,
@@ -1386,6 +1392,14 @@ export function MetronomeScreenUI(props: Props) {
           },
           isLandscape && noteMode && { paddingHorizontal: Spacing.sm },
           noteMode && { justifyContent: "flex-start" as const },
+          notePlaybackActive && {
+            // Reclaim the header and web preview gutters, not the cutout or
+            // the system navigation area on devices that still need insets.
+            paddingTop: insets.top,
+            paddingBottom: Math.max(4, insets.bottom),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
           S.contentMaxWidth != null && { maxWidth: S.contentMaxWidth, alignSelf: "center" as const, width: "100%" as const },
           modeSlideStyle,
           Platform.OS === "web" && labScoreTab === "notebook" && { display: "none" },

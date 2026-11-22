@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from "react";
 import type { VideoPlayerCallbacks } from "./NoteVideoPlayer";
 import type { VideoPhase } from "@/lib/note-video";
 
-const fit = { width: "100%", height: "100%", minHeight: 200, display: "block", border: 0 } as const;
+const fit = { width: "100%", height: "100%", display: "block", border: 0 } as const;
 
 export function NoteVideoLocal({ uri, onDriver, onReading }: VideoPlayerCallbacks & { uri: string }) {
   const ref = useRef<HTMLVideoElement>(null);

@@ -199,11 +199,12 @@ export function NoteVideoEditor({ label, video, onClose, onSave }: {
   </Modal>;
 }
 
-export function NoteVideoStage({ session, driver, reading, seek, children }: {
+export function NoteVideoStage({ session, driver, reading, seek, compact, children }: {
   session: NoteVideoPlayback;
   driver: (key: number, handle: VideoDriver | null) => void;
   reading: (key: number, state: VideoReading) => void;
   seek: (seconds: number) => void;
+  compact: boolean;
   children: React.ReactNode;
 }) {
   const tr = useVideoText();
@@ -218,16 +219,25 @@ export function NoteVideoStage({ session, driver, reading, seek, children }: {
     : phase === "error" ? tr("영상을 재생할 수 없어요. 링크·파일·시작 위치를 확인하세요.", "Could not play the video. Check the source and start time.")
     : phase === "loading" || phase === "buffering" || phase === "seeking" ? tr("영상 준비 중…", "Waiting for video…")
     : session.paused || phase === "paused" ? tr("일시정지", "Paused") : null;
-  return <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: 8, padding: 10 }} testID="note-video-stage">
-    <View style={{ flex: 1, minHeight: 200 }}><NoteVideoPlayer source={session.video.source} onDriver={setDriver} onReading={setReading} /></View>
-    {status && <Text testID="note-video-status" accessibilityLiveRegion="polite" style={{ color: phase === "error" ? C.danger : C.textSecondary }}>{status}</Text>}
-    <Timeline reading={session.reading} seek={seek} disabled={session.countBeat !== null} />
+  const statusInline = compact && phase !== "error" && phase !== "blocked";
+  const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite"
+    style={{ color: phase === "error" ? C.danger : C.textSecondary, maxWidth: statusInline ? "28%" : undefined }}>
+    {status}
+  </Text>;
+  return <View style={s.stage} testID="note-video-stage">
+    <NoteVideoPlayer source={session.video.source} onDriver={setDriver} onReading={setReading} />
+    {!statusInline && statusLabel}
+    <View style={s.row}>
+      {statusInline && statusLabel}
+      <View style={{ flex: 1, minWidth: 0 }}><Timeline reading={session.reading} seek={seek} disabled={session.countBeat !== null} /></View>
+    </View>
     {children}
     {(phase === "error" || phase === "blocked") && <OpenYouTube source={session.video.source} />}
-  </ScrollView>;
+  </View>;
 }
 
 const s = StyleSheet.create({
+  stage: { flex: 1, minHeight: 0, gap: 8, padding: 10 },
   overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 12, backgroundColor: "#0009" },
   card: { width: "100%", maxWidth: 560, maxHeight: "94%", borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },

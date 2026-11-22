@@ -637,27 +637,29 @@ export function NoteModeView({
     const label = paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome")
       : videoText("영상과 메트로놈 일시정지", "Pause video and metronome");
     return <View style={styles.container}>
-      <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ color: C.text, fontWeight: "700", fontSize: 16 }} numberOfLines={1}>{currentEntry.label}</Text>
-            <Text style={{ color: C.textSecondary }}>{currentEntry.bpm} BPM · {currentIndex + 1}/{queue.length}</Text>
+      <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
+        <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: 8 }}>
+          <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={{ color: C.text, fontWeight: "700", fontSize: 16 }} numberOfLines={1}>{currentEntry.label}</Text>
+              <Text style={{ color: C.textSecondary }}>{currentEntry.bpm} BPM · {currentIndex + 1}/{queue.length}</Text>
+            </View>
+            <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
+              disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}
+              style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
+              <Ionicons name={paused ? "play" : "pause"} size={23} color={C.background} />
+            </Pressable>
+            {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button"
+              accessibilityLabel={t("noteMode", "nextBeat")} onPress={onManualNext} onLongPress={onManualNextImmediate} style={{ padding: 9 }}>
+              <Ionicons name="play-skip-forward" size={22} color={C.accent} />
+            </Pressable>}
+            <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={videoText("영상 재생 종료", "Exit video playback")}
+              onPress={onVideoClose} style={{ padding: 9 }}>
+              <Ionicons name="close" size={24} color={C.textSecondary} />
+            </Pressable>
           </View>
-          <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
-            disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}
-            style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
-            <Ionicons name={paused ? "play" : "pause"} size={23} color={C.background} />
-          </Pressable>
-          {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button"
-            accessibilityLabel={t("noteMode", "nextBeat")} onPress={onManualNext} onLongPress={onManualNextImmediate} style={{ padding: 9 }}>
-            <Ionicons name="play-skip-forward" size={22} color={C.accent} />
-          </Pressable>}
-          <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={videoText("영상 재생 종료", "Exit video playback")}
-            onPress={onVideoClose} style={{ padding: 9 }}>
-            <Ionicons name="close" size={24} color={C.textSecondary} />
-          </Pressable>
+          {renderBeatProgress(true)}
         </View>
-        {renderBeatProgress(true)}
       </NoteVideoStage>
     </View>;
   }
