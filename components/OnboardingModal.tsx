@@ -27,6 +27,8 @@ import type { BeatType } from "@/lib/metronome-engine";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LANGUAGE_OPTIONS, type Language } from "@/lib/i18n";
 import { AssistantShortcutsGuide } from "@/components/AssistantShortcutsGuide";
+import { BeatIndicatorStylePicker } from "@/components/BeatIndicatorStylePicker";
+import type { BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer as ExpoAudioPlayer } from "expo-audio";
 import { ensurePermission } from "@/lib/permissions";
@@ -39,10 +41,12 @@ const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 interface OnboardingModalProps {
   visible: boolean;
+  indicatorStyle?: BeatIndicatorStyle;
   onComplete: (settings: OnboardingResult) => void;
 }
 
 export interface OnboardingResult {
+  beatIndicatorStyle?: BeatIndicatorStyle;
   themeColor: ThemeColor;
   customHex?: string;
   loggingEnabled: boolean;
@@ -228,7 +232,7 @@ function useDemo(
   return { activeBeat, playing, toggle, stop };
 }
 
-export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
+export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }: OnboardingModalProps) {
   const { colors: C } = useTheme();
   const styles = make_styles(C);
   const cpStyles = make_cpStyles(C);
@@ -238,6 +242,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
   const [step, setStep] = useState(0);
+  const [selectedIndicator, setSelectedIndicator] = useState(indicatorStyle);
 
   const [selectedTheme, setSelectedTheme] = useState<ThemeColor>("gold");
   const [customHex, setCustomHex] = useState("#D4A846");
@@ -260,6 +265,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
   useEffect(() => {
     if (visible && !prevVisibleRef.current) {
       setStep(0);
+      setSelectedIndicator(indicatorStyle);
       setSelectedTheme("gold");
       setCustomHex("#D4A846");
       setHexInput("#D4A846");
@@ -283,7 +289,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
       soundRef.current = null;
     }
     prevVisibleRef.current = visible;
-  }, [visible]);
+  }, [visible, indicatorStyle]);
 
   useEffect(() => {
     return () => {
@@ -416,6 +422,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
       animateToStep(step + 1);
     } else {
       onComplete({
+        beatIndicatorStyle: selectedIndicator,
         themeColor: selectedTheme,
         customHex: selectedTheme === "custom" ? customHex : undefined,
         loggingEnabled,
@@ -427,6 +434,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
     }
   }, [
     step,
+    selectedIndicator,
     selectedTheme,
     customHex,
     loggingEnabled,
@@ -444,6 +452,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
     hapticDemo.stop();
     flashDemo.stop();
     onComplete({
+      beatIndicatorStyle: selectedIndicator === indicatorStyle ? undefined : selectedIndicator,
       themeColor: selectedTheme,
       customHex: selectedTheme === "custom" ? customHex : undefined,
       loggingEnabled,
@@ -452,7 +461,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
       username: username.trim(),
       practiceRoomName: roomName.trim(),
     });
-  }, [selectedTheme, loggingEnabled, hapticMode, flashMode, username, roomName, onComplete, hapticDemo, flashDemo]);
+  }, [selectedTheme, customHex, loggingEnabled, hapticMode, flashMode, username, roomName, onComplete, hapticDemo, flashDemo, selectedIndicator, indicatorStyle]);
 
   const handleBack = useCallback(() => {
     hapticDemo.stop();
@@ -1151,16 +1160,13 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
   const renderReadyStep = () => {
     const content = (
       <View
-        style={[styles.infoCard, { alignItems: "center", marginTop: Spacing.sm }]}
+        style={[styles.infoCard, { alignItems: "stretch", marginTop: Spacing.sm }]}
         testID="onboarding-ready-summary"
         accessibilityRole="summary"
       >
-        <Ionicons name="checkmark-circle-outline" size={42} color={accentColor} />
+        <BeatIndicatorStylePicker prefix="onboarding" value={selectedIndicator} onChange={setSelectedIndicator} animate={visible} />
         <Text style={[styles.infoCardTitle, { textAlign: "center", fontSize: 17 }]}>
-          {t("onboarding", "quickStartBody")}
-        </Text>
-        <Text style={[styles.infoText, { textAlign: "center" }]}>
-          {t("onboarding", "quickStartHint")}
+          {t("settings", "beatIndicatorChoose")}
         </Text>
       </View>
     );
@@ -1181,7 +1187,7 @@ export function OnboardingModal({ visible, onComplete }: OnboardingModalProps) {
 
     return (
       <ScrollView style={{ flex: 1 }} contentContainerStyle={styles.stepContent} showsVerticalScrollIndicator={false}>
-        <Ionicons name="checkmark-circle-outline" size={48} color={accentColor} />
+        <Ionicons name="radio-button-on-outline" size={40} color={accentColor} />
         <Text style={styles.stepTitle}>{t("onboarding", "quickStartTitle")}</Text>
         <Text style={styles.stepSubtitle}>{t("onboarding", "quickStartSubtitle")}</Text>
         {content}

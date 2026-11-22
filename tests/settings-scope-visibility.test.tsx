@@ -11,6 +11,10 @@ jest.mock("@expo/vector-icons", () => ({
   MaterialCommunityIcons: () => null,
 }));
 
+jest.mock("@/components/BeatIndicatorStylePicker", () => ({
+  BeatIndicatorStylePicker: () => null,
+}));
+
 jest.mock("expo-linear-gradient", () => ({
   LinearGradient: () => null,
 }));

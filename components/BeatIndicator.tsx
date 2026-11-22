@@ -40,6 +40,8 @@ import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { make_styles } from "./BeatIndicator.styles";
 import { DialBeatDot } from "./DialBeatDot";
+import { FlowBeatDisplay, FlowBeatTrack } from "./FlowBeatDisplay";
+import { flowBeatPosition, flowDotSize, type BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { useCircularSubdivision } from "@/hooks/useCircularSubdivision";
 import { CircularSubdivisionOverlay } from "./CircularSubdivisionOverlay";
 import { BlockPill } from "./BlockPill";
@@ -75,6 +77,7 @@ export type { ProgressInfo } from "@/lib/metronome-engine";
 type ProgressInfo = import("@/lib/metronome-engine").ProgressInfo;
 
 interface BeatIndicatorProps {
+  indicatorStyle?: BeatIndicatorStyle;
   beatsPerMeasure: number;
   currentBeat: number;
   isPlaying: boolean;
@@ -180,6 +183,7 @@ interface BeatIndicatorProps {
 // (T-SPLIT 2차: BeatIndicator 약 170줄 추가 감소)
 
 export function BeatIndicator({
+  indicatorStyle = "ring",
   beatsPerMeasure,
   currentBeat,
   isPlaying,
@@ -278,6 +282,7 @@ export function BeatIndicator({
   const { colors: C, getImageForBeatType, hubImages } = useTheme();
   const { t } = useLanguage();
   const S = useScale();
+  const flow = indicatorStyle === "flow";
   const styles = useMemo(() => make_styles(C, S), [C, S]);
 
   // 원형 다이얼 — 각도 기반 threshold (45°)
@@ -349,6 +354,10 @@ export function BeatIndicator({
     enabled: circularInputEnabled && !!onCircularSubdivisionCommit && !barMode && !beatStaffNotation && !isPlaying && !isPreparing && !isPatternDragging,
     dialRef: circularDialRef, size: S.dialSize, radius: S.dotRadiusFromCenter,
     width: S.screenWidth, height: S.screenHeight, total: beatsPerMeasure, beatTypes, beatDirection,
+    startAngle: flow ? (beat) => {
+      const { x, y } = flowBeatPosition(beat, 0, beatsPerMeasure, S.dialSize);
+      return Math.atan2(y - S.dialRadius, x - S.dialRadius);
+    } : undefined,
     onCommit: (beat, pattern) => onCircularSubdivisionCommit?.(beat, pattern),
     onTap: (beat) => cycleBeatType(beat),
     onClaim: () => {
@@ -1456,11 +1465,17 @@ export function BeatIndicator({
             if (dialRef) dialRef.current = view;
           }}
           testID="circular-subdivision-dial"
+          dataSet={{ beatStyle: indicatorStyle }}
           style={{ width: S.dialSize, height: S.dialSize }}
           collapsable={false}
         >
           <Animated.View style={[styles.dial, dialStyle, circular.draft && { opacity: 0 }]}>
-            {beats.map((beat) => (
+            {flow && isPlaying ? (
+              <FlowBeatDisplay size={S.dialSize} types={beats.map((beat) => beatTypes[beat] ?? "normal")}
+                playing current={currentBeat} subBeat={activeSubNote} subdivisions={beatSubdivisions[currentBeat]} visual={playbackVisual} />
+            ) : <>
+              {flow && !circular.draft && <FlowBeatTrack size={S.dialSize} />}
+              {beats.map((beat) => (
               <DialBeatDot
                 key={`beat-${beat}`}
                 index={beat}
@@ -1474,10 +1489,13 @@ export function BeatIndicator({
                 beatDirection={beatDirection}
                 dDialRadius={S.dialRadius}
                 dDotRadiusFromCenter={S.dotRadiusFromCenter}
-                dDotSize={S.dotSize}
+                dDotSize={flow ? flowDotSize(beatsPerMeasure, S.dialSize) : S.dotSize}
+                position={flow ? flowBeatPosition(beat, 0, beatsPerMeasure, S.dialSize) : undefined}
+                hitPadding={flow ? Math.min(10, S.dialSize * 0.025 / Math.max(1, beatsPerMeasure / 5)) : undefined}
                 circularHandlers={Platform.OS !== "web" && circularInputEnabled && !!onCircularSubdivisionCommit && !barMode && !beatStaffNotation && !isPlaying && !isPreparing && !isPatternDragging ? circular.nativeHandlers[beat] : undefined}
               />
-            ))}
+              ))}
+            </>}
           </Animated.View>
           {circular.draft && <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, zIndex: 1000 }}>
             <CircularSubdivisionOverlay draft={circular.draft} size={S.dialSize} />

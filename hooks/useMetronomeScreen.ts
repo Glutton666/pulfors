@@ -10,6 +10,7 @@ import { useAudioPipeline } from "@/hooks/useAudioPipeline";
 import { useNoteSampleSave } from "@/hooks/useNoteSampleSave";
 import { useSoundSetPreview } from "@/hooks/useSoundSetPreview";
 import { useSettings } from "@/hooks/useSettings";
+import { flowBeatPosition } from "@/lib/beat-indicator-style";
 import { registerProfileSwitchGuard } from "@/lib/profiles";
 import { flushAllPersisters } from "@/lib/persist";
 import { drainProfileWrites } from "@/lib/profile-storage";
@@ -250,18 +251,9 @@ export function useMetronomeScreen() {
   // 하위 호환 파생 상수 — 나머지 코드는 수정 없이 그대로 동작
   const barMode  = coreMode === "bar";
   const noteMode = coreMode === "note";
-  // 하위 호환 setter 래퍼 (useCallback으로 참조 안정성 보장)
   const setBarMode  = useCallback((v: boolean) => setCoreModeAndRef(v ? "bar" : "beat"), [setCoreModeAndRef]);
   const setNoteMode = useCallback((v: boolean) => setCoreModeAndRef(v ? "note" : "beat"), [setCoreModeAndRef]);
-  // barModeRef / noteModeRef — 안정적 프록시 (useRef로 렌더 간 동일 객체 참조 보장).
-  // setter가 setCoreModeAndRef를 호출해 ref+state를 원자적으로 갱신한다.
-  // 초기화 클로저에서 setCoreMode/activeModeRef를 직접 참조해도 안전:
-  //   • activeModeRef는 useRef이므로 항상 같은 객체
-  //   • setCoreMode는 React가 동일 참조를 보장
-  // barModeRef / noteModeRef — 안정적 프록시 (useRef로 렌더 간 동일 객체 참조 보장).
-  // setter의 false 경로는 해당 모드가 실제로 활성화된 경우에만 beat로 클리어한다.
-  // 이렇게 해야 다른 모드(예: score, note)에서 오래된 cleanup 코드가
-  // barModeRef.current = false 를 호출해도 현재 모드를 덮어쓰지 않는다.
+  // Stable proxies: stale cleanup for a different mode cannot replace the active mode.
   const _barModeRefHolder = useRef<React.MutableRefObject<boolean>>({
     get current(): boolean { return activeModeRef.current === "bar"; },
     set current(v: boolean) {
@@ -572,6 +564,7 @@ export function useMetronomeScreen() {
     barRowHeight, setBarRowHeight,
     barStaffNotation, setBarStaffNotation,
     beatStaffNotation, setBeatStaffNotation,
+    indicatorStyle, setIndicatorStyle, updateIndicatorStyle,
     barRandomStrategy, setBarRandomStrategy,
     stageSettings, updateStageSettings,
     persistSettings,
@@ -1586,6 +1579,7 @@ export function useMetronomeScreen() {
   // updateFlashMode / updateHapticMode / updateAudioOffset → useSettings 소유
 
   const handleOnboardingComplete = useCallback(async (result: OnboardingResult) => {
+    if (result.beatIndicatorStyle) updateIndicatorStyle(result.beatIndicatorStyle);
     setActiveModal(null);
     AsyncStorage.setItem("metronome_onboarding_done", "1");
     if (tutorialShouldShow("beat")) openModeTutorial("beat");
@@ -1616,7 +1610,7 @@ export function useMetronomeScreen() {
         captureBreadcrumb({ category: "practice-room", message: "Failed to register practice room", level: "warning", data: { error: String(e) } });
       }
     }
-  }, [setThemeColor, setCustomHex, persistSettings, openModeTutorial, tutorialShouldShow, refreshLabUnlock]);
+  }, [setThemeColor, setCustomHex, persistSettings, openModeTutorial, tutorialShouldShow, refreshLabUnlock, updateIndicatorStyle]);
 
   const handleResetApp = useCallback(async () => {
     try {
@@ -1645,6 +1639,7 @@ export function useMetronomeScreen() {
 
       setBpm(120);
       resetTempoTrainerConfig();
+      setIndicatorStyle("ring");
       bpmRef.current = 120;
       setHalfTime(false);
       setBeatDenominator(4);
@@ -1760,6 +1755,7 @@ export function useMetronomeScreen() {
     discardRoomTracking,
     invalidateSettingsLoad,
     resetTempoTrainerConfig,
+    setIndicatorStyle,
     releaseNoteSampleResources,
     resetLabUnlock,
     setThemeColor,
@@ -2948,9 +2944,10 @@ export function useMetronomeScreen() {
       let closestDist = Infinity;
 
       for (let i = 0; i < beatsPerMeasure; i++) {
-        const angle = (i / beatsPerMeasure) * 2 * Math.PI - Math.PI / 2;
-        const dotX = center.x + S.dotRadiusFromCenter * Math.cos(angle);
-        const dotY = center.y + S.dotRadiusFromCenter * Math.sin(angle);
+        const angle = (beatDirection === "ccw" ? -1 : 1) * i / beatsPerMeasure * 2 * Math.PI - Math.PI / 2;
+        const point = indicatorStyle === "flow" ? flowBeatPosition(i, 0, beatsPerMeasure, S.dialSize) : null;
+        const dotX = center.x + (point ? point.x - S.dialRadius : S.dotRadiusFromCenter * Math.cos(angle));
+        const dotY = center.y + (point ? point.y - S.dialRadius : S.dotRadiusFromCenter * Math.sin(angle));
 
         const dist = Math.sqrt((pageX - dotX) ** 2 + (pageY - dotY) ** 2);
         if (dist < closestDist) {
@@ -2962,7 +2959,7 @@ export function useMetronomeScreen() {
       if (closestDist < S.ms(55, 0.3)) return closestBeat;
       return null;
     },
-    [beatsPerMeasure, barMode, S, beatStaffNotation, barRowHeight]
+    [beatsPerMeasure, barMode, S, beatStaffNotation, barRowHeight, indicatorStyle, beatDirection]
   );
 
   const handleDragStart = useCallback(() => {
@@ -4092,6 +4089,7 @@ export function useMetronomeScreen() {
     barStaffNotation,
     setBarStaffNotation,
     beatStaffNotation,
+    indicatorStyle, updateIndicatorStyle,
     setBeatStaffNotation,
     barMetronomeChannel,
     setBarMetronomeChannel,

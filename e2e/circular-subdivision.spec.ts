@@ -35,7 +35,10 @@ async function radial(page: Page, g: Awaited<ReturnType<typeof hold>>, angle: nu
   await page.mouse.move(g.cx + radius * Math.cos(angle), g.cy + radius * Math.sin(angle));
 }
 async function settings(page: Page) {
-  return page.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings") ?? "{}"));
+  return page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key !== "metronome_settings" && key.endsWith("metronome_settings"));
+    return JSON.parse(localStorage.getItem(key ?? "metronome_settings") ?? "{}");
+  });
 }
 
 test("default mouse writing inserts ANANANANS after its anchor and restores after reload", async ({ page }) => {
@@ -154,10 +157,11 @@ test("web touch supports counterclockwise creation including M on tablet", async
 test("16-beat limit explains why insertion cannot apply without changing the original rhythm", async ({ page }) => {
   await seed(page);
   await page.evaluate(() => {
-    const saved = JSON.parse(localStorage.getItem("metronome_settings")!);
+    const key = Object.keys(localStorage).find((key) => key !== "metronome_settings" && key.endsWith("metronome_settings")) ?? "metronome_settings";
+    const saved = JSON.parse(localStorage.getItem(key)!);
     saved.beatsPerMeasure = 16;
     saved.beatTypes = Array(16).fill("normal");
-    localStorage.setItem("metronome_settings", JSON.stringify(saved));
+    localStorage.setItem(key, JSON.stringify(saved));
   });
   await page.reload();
   await expect(page.getByTestId("dial-beat-15")).toBeVisible();
