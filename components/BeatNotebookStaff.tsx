@@ -1,0 +1,100 @@
+import React from "react";
+import Svg, { G, Line, Path, Rect, Text } from "react-native-svg";
+import { NotebookNoteGlyph, notebookNoteTop, type NotebookNoteDuration } from "@/components/lab-score/notebook/NotebookNoteGlyph";
+import { StaffRestGlyph } from "@/components/staff/StaffGlyphs";
+import { getStaffRhythmNotation } from "@/components/bar-mode/SimplifiedStaffNotation";
+import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
+import type { BeatType } from "@/lib/metronome-engine";
+
+const INK = "#24211e";
+const DURATION: Record<number, NotebookNoteDuration> = {
+  2: "half", 4: "quarter", 8: "eighth", 16: "sixteenth", 32: "thirty_second",
+};
+const NORMAL = ["normal"] as const;
+
+export function BeatNotebookStaff({ width, height, start = 0, groups, denominator, numerator,
+  activeBeat = -1, activeSubNote = -1, dropBeat = null, lastRow = true, compact = false,
+}: {
+  width: number; height: number; start?: number; groups: readonly (readonly BeatType[])[];
+  denominator: 2 | 4 | 8; numerator?: number; activeBeat?: number; activeSubNote?: number;
+  dropBeat?: number | null; lastRow?: boolean; compact?: boolean;
+}) {
+  // Coordinates are measured in screen units and stay identical on every tick.
+  const gap = Math.max(4, Math.min(compact ? 6 : 12, height * 0.116, width / 29));
+  const top = height / 2 - 2 * gap;
+  const bottom = top + 4 * gap;
+  const noteY = top + 3 * gap;
+  const cellWidth = width / Math.max(1, groups.length);
+  return <Svg testID={`beat-notebook-staff-${start}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+    {groups.map((_, i) => {
+      const beat = start + i;
+      return (beat === activeBeat || dropBeat === beat) && <Rect key={beat}
+        testID={beat === activeBeat ? "beat-staff-current" : "beat-staff-drop"}
+        x={i * cellWidth + 2} y={1} width={Math.max(1, cellWidth - 4)} height={height - 2} rx={4}
+        fill={beat === activeBeat ? "#f2dfaf" : "#dfceaa"} />;
+    })}
+    {Array.from({ length: 5 }, (_, i) => <Line key={i} testID={`beat-staff-line-${start}-${i}`}
+      x1={L_MARGIN} x2={width - L_MARGIN} y1={top + gap * i} y2={top + gap * i}
+      stroke="#50483b" strokeWidth={compact ? 0.7 : 0.95} />)}
+    {start === 0 && numerator != null && !compact && <G pointerEvents="none">
+      <Path d={`M10 ${top + gap} v${gap * 2} M15 ${top + gap} v${gap * 2}`} stroke={INK} strokeWidth={2.3} />
+      <Text x={24} y={top + 1.8 * gap} fontFamily="serif" fontWeight="bold" fontSize={gap * 1.45} fill={INK}>{numerator}</Text>
+      <Text x={24} y={top + 3.8 * gap} fontFamily="serif" fontWeight="bold" fontSize={gap * 1.45} fill={INK}>{denominator}</Text>
+    </G>}
+    {lastRow && <Line x1={width - L_MARGIN} x2={width - L_MARGIN} y1={top} y2={bottom} stroke={INK} strokeWidth={1.1} />}
+    {groups.map((stored, i) => {
+      const notes = stored.length ? stored : NORMAL;
+      const beat = start + i;
+      const left = i * cellWidth + (beat === 0 && numerator != null && !compact ? Math.min(42, cellWidth * 0.55) : 5);
+      const step = Math.max(1, (cellWidth * (i + 1) - left - 5) / notes.length);
+      const x = (index: number) => left + (index + 0.5) * step;
+      const notation = getStaffRhythmNotation(denominator, notes.length);
+      const nominal = notation.noteValueDenominator;
+      const duration = DURATION[nominal] ?? "thirty_second";
+      const scale = Math.min(gap / 12, step / 15);
+      const size = scale * 26;
+      const voiced = notes.flatMap((type, index) => type === "mute" ? [] : [index]);
+      const hasBeam = notation.useBeam && voiced.length > 1;
+      const stemY = Math.max(gap * 1.35, noteY - gap * 3.42);
+      const first = voiced[0], last = voiced[voiced.length - 1];
+      const beatActive = beat === activeBeat;
+      return <G key={beat}>
+        {hasBeam && Array.from({ length: notation.beamCount }, (_, b) => <Line key={b}
+          x1={x(first) + 4.8 * scale} x2={x(last) + 4.8 * scale} y1={stemY + b * gap * 0.23} y2={stemY + b * gap * 0.23}
+          stroke={INK} strokeWidth={gap * 0.16} />)}
+        {notation.isTuplet && <G>
+          {!hasBeam && <Path d={`M${x(0) - step * 0.28} ${stemY + 4} v-4 H${x(notes.length - 1) + step * 0.28} v4`}
+            stroke={INK} strokeWidth={0.8} fill="none" />}
+          <Text x={x((notes.length - 1) / 2)} y={stemY - 2} textAnchor="middle" fontSize={Math.max(6, gap * 0.86)} fill={INK}>{notes.length}</Text>
+        </G>}
+        {notes.map((type, j) => {
+          const active = beatActive && (notes.length === 1 || j === activeSubNote);
+          const color = active ? "#815000" : INK;
+          const cx = x(j);
+          const beam = hasBeam ? { direction: "up" as const, stemY } : undefined;
+          const restY = nominal === 2 ? top + 2 * gap : noteY;
+          const rest = type === "mute" ? notebookRestEngraving({ glyph: `rest-${duration}`, x: cx, y: restY, size, dotted: false }, false) : undefined;
+          return <G key={j} testID={`beat-staff-symbol-${beat}-${j}`}>
+            {type === "mute" ? nominal <= 32 && rest ? <Path d={rest.path} fill={color}
+              transform={`translate(${rest.left} ${rest.originY}) scale(${rest.scale} ${-rest.scale})`} />
+              : <G transform={`translate(${cx} ${restY}) scale(${scale})`}>
+                <StaffRestGlyph x={0} index={j} noteValueDenominator={nominal} beamCount={notation.beamCount}
+                  grouped={false} color={color} noteY={0} stemTop={-14} beamGap={2.45} />
+              </G>
+            : <>
+              <NotebookNoteGlyph duration={duration} x={cx} y={noteY} size={size} color={color} beam={beam} />
+              {!hasBeam && nominal > 32 && Array.from({ length: notation.beamCount - 3 }, (_, flag) => <Path
+                key={flag} d="M4.8 -24 Q12 -23 11 -15" fill="none" stroke={color} strokeWidth={1.6}
+                transform={`translate(${cx} ${noteY + flag * scale * 6}) scale(${scale})`} />)}
+              {(type === "strong" || type === "accent") && <Path
+                d={type === "strong" ? "M-6 -5 L6 -2.5 -6 0" : "M-5 0 H5"} fill="none" stroke={color} strokeWidth={1.5}
+                transform={`translate(${cx} ${noteY + (notebookNoteTop(duration, noteY, scale, beam) - 3.5) * scale}) scale(${scale})`} />}
+            </>}
+          </G>;
+        })}
+      </G>;
+    })}
+  </Svg>;
+}
+
+const L_MARGIN = 5;

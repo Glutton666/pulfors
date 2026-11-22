@@ -1,5 +1,4 @@
 import { enqueueSettingsStorageOperation } from "./profile-identity";
-import { normalizeBeatIndicatorStyle, type BeatIndicatorStyle } from "./beat-indicator-style";
 import AsyncStorage from "@/lib/profile-storage";
 import { DEFAULT_TEMPO_TRAINER, normalizeTempoTrainer, type TempoTrainerConfig } from "./tempo-trainer";
 import * as Crypto from "expo-crypto";
@@ -314,7 +313,6 @@ function sanitizeTonePositions(value: unknown): Partial<Record<SoundSet, TonePos
 }
 
 export interface MetronomeSettings {
-  beatIndicatorStyle?: BeatIndicatorStyle;
   tempoTrainer?: TempoTrainerConfig;
   bpm: number;
   beatTypes?: BeatType[];
@@ -427,7 +425,6 @@ function sanitizeStageSettings(value: unknown): Partial<StageSettings> {
 }
 
 const DEFAULT_SETTINGS: MetronomeSettings = {
-  beatIndicatorStyle: "ring",
   tempoTrainer: DEFAULT_TEMPO_TRAINER,
   bpm: 120,
   beatsPerMeasure: 4,
@@ -476,9 +473,10 @@ function isOutOfRangeMetronomeVolume(value: unknown): boolean {
 }
 
 function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSettings {
+  const { beatIndicatorStyle: obsoleteIndicator, ...current } =
+    settings as MetronomeSettings & { beatIndicatorStyle?: unknown };
   const normalized: MetronomeSettings = {
-    ...settings, tempoTrainer: normalizeTempoTrainer(settings.tempoTrainer),
-    beatIndicatorStyle: normalizeBeatIndicatorStyle(settings.beatIndicatorStyle),
+    ...current, tempoTrainer: normalizeTempoTrainer(settings.tempoTrainer),
   };
   const volume = clampMetronomeVolume(settings.volume);
   if (volume !== undefined) normalized.volume = volume;
@@ -490,6 +488,13 @@ function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSetting
         return [mode, profileVolume === undefined ? value : { ...value, volume: profileVolume }];
       }),
     ) as MetronomeSettings["modeSettings"];
+  }
+  if (obsoleteIndicator === "flow") {
+    normalized.beatStaffNotation = true;
+    normalized.modeSettings = {
+      ...normalized.modeSettings,
+      beat: { ...normalized.modeSettings?.beat, beatStaffNotation: true },
+    };
   }
   return normalized;
 }
@@ -509,7 +514,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         || Object.values(savedProfiles).some(
           (profile) => isPlainObject(profile) && isOutOfRangeMetronomeVolume(profile.volume),
         );
-      const merged: MetronomeSettings = { ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings;
+      const merged = normalizeSettingsVolumes({ ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings);
       merged.tempoTrainer = normalizeTempoTrainer(parsed.tempoTrainer);
       merged.volume = clampMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
       // Ignore legacy opt-out values, including ones restored from old backups.
@@ -558,7 +563,10 @@ export async function loadSettings(): Promise<MetronomeSettings> {
       merged.modeSettings = {};
       for (const mode of ["beat", "bar", "note", "stage"] as MetronomeMode[]) {
         const saved = isPlainObject(savedProfiles[mode]) ? savedProfiles[mode] : {};
-        const profile = { ...legacyProfile, ...saved } as ModeSettings;
+        const profile = {
+          ...legacyProfile, ...saved,
+          ...(mode === "beat" && parsed.beatIndicatorStyle === "flow" ? { beatStaffNotation: true } : {}),
+        } as ModeSettings;
         profile.volume = clampMetronomeVolume(profile.volume) ?? merged.volume;
         profile.soundSetTonePositions = sanitizeTonePositions(profile.soundSetTonePositions);
         profile.barMetronomeChannel = normalizeSampleChannel(profile.barMetronomeChannel);
@@ -578,7 +586,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         merged.modeSettings[mode] = profile;
       }
       const savedStageProfile = isPlainObject(savedProfiles.stage) ? savedProfiles.stage : {};
-      if ((legacyStageData && !isPlainObject(savedStageProfile.stageOptions)) || needsVolumeMigration) {
+      if ((legacyStageData && !isPlainObject(savedStageProfile.stageOptions)) || needsVolumeMigration || Object.hasOwn(parsed, "beatIndicatorStyle")) {
         void saveSettings(merged, { notifyOnError: false }).catch(() => {});
       }
       return merged;

@@ -26,8 +26,8 @@ jest.mock("@/contexts/ThemeContext", () => ({
   }),
 }));
 
-jest.mock("@/components/bar-mode/SimplifiedStaffNotation", () => ({
-  SimplifiedStaffNotation: () => null,
+jest.mock("@/components/BeatNotebookStaff", () => ({
+  BeatNotebookStaff: () => null,
 }));
 
 describe("BeatStaffMode native gestures", () => {

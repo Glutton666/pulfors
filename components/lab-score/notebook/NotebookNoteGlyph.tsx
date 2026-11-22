@@ -12,13 +12,15 @@ export type NotebookNoteDuration =
   | "sixteenth"
   | "thirty_second";
 
+type RenderedBeamStem = Pick<NotebookBeamStem, "direction" | "stemY">;
+
 export interface NotebookNoteGlyphProps {
   duration: NotebookNoteDuration;
   x: number;
   y: number;
   size: number;
   color?: string;
-  beam?: NotebookBeamStem;
+  beam?: RenderedBeamStem;
 }
 
 const flagCountByDuration: Record<NotebookNoteDuration, number> = {
@@ -35,7 +37,7 @@ const WHOLE_HEAD_TOP = -5;
 const NOTE_HEAD_RADIUS_Y = 3.85;
 
 /** Top of the actual ink in unscaled glyph coordinates, not the preview box. */
-export function notebookNoteTop(duration: NotebookNoteDuration, y: number, scale: number, beam?: NotebookBeamStem) {
+export function notebookNoteTop(duration: NotebookNoteDuration, y: number, scale: number, beam?: RenderedBeamStem) {
   if (duration === "whole") return WHOLE_HEAD_TOP;
   if (!beam) return STEM_TOP;
   return Math.min(-NOTE_HEAD_RADIUS_Y, (beam.stemY - y) / scale);
