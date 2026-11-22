@@ -264,7 +264,7 @@ describe.each(["measure", "phrase"] as const)("%s cancellation during asset deco
       const hook = renderHook(({ active }) => useNotebookPlayback(note, active),
         { initialProps: { active: true } });
       const interval = jest.spyOn(globalThis, "setInterval");
-      let pendingStart!: Promise<void>;
+    let pendingStart!: Promise<boolean>;
       act(() => { pendingStart = hook.result.current.start(); });
       expect(hook.result.current.preparing).toBe(true);
       expect(hook.result.current.running).toBe(false);
@@ -499,7 +499,7 @@ describe.each([
     const interval = jest.spyOn(globalThis, "setInterval");
     const clearInterval = jest.spyOn(globalThis, "clearInterval");
     const start = hook.result.current.start;
-    let firstStart!: Promise<void>;
+    let firstStart!: Promise<boolean>;
     act(() => { firstStart = start(); });
     expect(hook.result.current.preparing).toBe(true);
     expect(hook.result.current.running).toBe(false);

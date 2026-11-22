@@ -2,6 +2,7 @@ export type ModeSlot =
   | "beat"
   | "bar"
   | "score"
+  | "notebook"
   | "note"
   | "practice"
   | "stage"
@@ -36,6 +37,7 @@ export function fixedModeDialAnchor(
 export const MODE_DIAL_SLOTS: ModeSlot[] = [
   "beat",
   "bar",
+  "notebook",
   "note",
   "practice",
   "menu",

@@ -1,4 +1,5 @@
 import { readNoteVideo } from "../note-video";
+import { readQueueNotebook } from "../note-queue-notebook";
 import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import type { PracticeEntry } from "../storage";
@@ -459,6 +460,15 @@ export function sanitizePracticeEntry(raw: unknown, depth = 0): PracticeEntry | 
     return null;
   }
   const entry = { ...raw } as PracticeEntry;
+  let queueNotebook = entry.mode === "notebook" ? readQueueNotebook(entry.queueNotebook) : undefined;
+  if (entry.mode === "notebook" && !queueNotebook) return null;
+  if (queueNotebook?.document.settings?.source) {
+    const { document } = queueNotebook;
+    const source = { ...document.settings!.source!, noteQueueEntries: undefined, queueNotebook: undefined };
+    queueNotebook = { ...queueNotebook, document: { ...document, settings: {
+      ...document.settings!, source: sanitizePracticeEntry(source, depth + 1) ?? undefined,
+    } } };
+  }
   if (entry.mode === "rhythm") {
     try {
       entry.rhythmDocument = validateRhythmDocument({ ...entry.rhythmDocument, title: entry.label });
@@ -494,6 +504,7 @@ export function sanitizePracticeEntry(raw: unknown, depth = 0): PracticeEntry | 
   return {
     ...entry,
     noteVideo: readNoteVideo(entry.noteVideo, false),
+    ...(entry.queueNotebook !== undefined ? { queueNotebook } : {}),
     noteSamples: sanitizeNoteSampleUris(entry.noteSamples),
     noteSampleChannels: sanitizeNoteSampleChannelMap(entry.noteSampleChannels),
     noteSampleVolumes: sanitizeNoteSampleVolumeMap(entry.noteSampleVolumes),
@@ -696,6 +707,10 @@ export function collectAudioUrisFromEntry(
   for (const child of entry.noteQueueEntries ?? []) {
     collectAudioUrisFromEntry(child, uris);
   }
+  const source = entry.queueNotebook?.document.settings?.source;
+  if (source) {
+    for (const [key, uri] of collectUrisFromSampleMap(source.noteSamples)) uris.set(key, uri);
+  }
   return uris;
 }
 
@@ -846,8 +861,14 @@ export function remapEntryAudioUris(
   entry: PracticeEntry,
   uriMapping: Map<string, string>,
 ): PracticeEntry {
+  const notebook = entry.queueNotebook;
+  const settings = notebook?.document.settings;
+  const source = settings?.source;
   return {
     ...entry,
+    ...(notebook && settings && source ? { queueNotebook: { ...notebook, document: { ...notebook.document, settings: {
+      ...settings, source: { ...source, noteSamples: source.noteSamples ? remapSampleMap(source.noteSamples, uriMapping) : undefined },
+    } } } } : {}),
     noteSamples: entry.noteSamples
       ? remapSampleMap(entry.noteSamples, uriMapping)
       : entry.noteSamples,

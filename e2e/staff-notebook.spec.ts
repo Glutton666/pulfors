@@ -1211,22 +1211,18 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
 });
 
 async function enterNotebook(page: Page) {
-  await test.step("Open Lab through the keyboard-owned mode dial", async () => {
+  await test.step("Open the notebook directly from the mode dial", async () => {
     await page.getByTestId("mode-cycle-label").click();
     const dial = page.getByTestId("mode-dial-touch-frame");
     await expect(dial).toBeVisible();
     // Pick by the public accessibility value, not animation timing or pixels.
-    for (let step = 0; step < 5 && !/^(Menu|메뉴)$/.test(await dial.getAttribute("aria-valuetext") ?? ""); step += 1) {
-      await page.keyboard.press("ArrowLeft");
+    const name = /^(Staff notebook|오선 노트)$/i;
+    for (let step = 0; step < 6 && !name.test(await dial.getAttribute("aria-valuetext") ?? ""); step += 1) {
+      await page.keyboard.press("ArrowRight");
     }
-    await expect(dial).toHaveAttribute("aria-valuetext", /^(Menu|메뉴)$/);
+    await expect(dial).toHaveAttribute("aria-valuetext", name);
     await page.keyboard.press("Enter");
     await expect(dial).toHaveCount(0);
-    await page.getByTestId("menu-lab").click();
-  });
-  await test.step("Open the notebook and wait for its drawing surface", async () => {
-    await expect(page.getByTestId("menu-rhythm-lab")).toHaveCount(0);
-    await page.getByTestId("menu-staff-notebook").click();
     await expect(page.getByTestId("notebook-drawing")).toBeVisible();
   });
 }
@@ -2178,9 +2174,8 @@ async function assertDestination(page: Page, path: GuardPath) {
   await expect(page.getByTestId("web-alert")).toHaveCount(0);
   if (path === "exit") {
     await expect(page.getByTestId("notebook-drawing")).toHaveCount(0);
-    // Exit returns to the Lab menu. Re-enter without reloading browser storage.
-    await page.getByTestId("menu-staff-notebook").click();
-    await expect(page.getByTestId("notebook-drawing")).toBeVisible();
+    // Exit returns to Bar. Re-enter from the dial without reloading storage.
+    await enterNotebook(page);
     await openSettings(page);
   } else {
     await expect(titleInput(page)).toHaveValue(path === "new" ? "Untitled notebook" : otherNote.title);

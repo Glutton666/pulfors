@@ -20,6 +20,7 @@ import { logger } from "./logger";
 import type { PracticeEntry } from "./storage";
 import type { BeatType } from "./metronome-engine";
 import { readNoteVideo } from "./note-video";
+import { readQueueNotebook } from "./note-queue-notebook";
 
 const MAX_LABEL_LEN = 200;
 const MAX_QUEUE_ENTRIES = 500;
@@ -157,6 +158,17 @@ export function sanitizeDeepLinkEntry(raw: unknown, _depth = 0): PracticeEntry |
       .slice(0, MAX_QUEUE_IDS);
   }
   entry.noteVideo = readNoteVideo(d.noteVideo, false);
+  if (d.mode === "notebook") {
+    const attachment = readQueueNotebook(d.queueNotebook);
+    if (!attachment) return null;
+    const { document } = attachment;
+    const settings = document.settings;
+    const source = settings?.source;
+    entry.mode = "notebook";
+    entry.queueNotebook = settings && source ? { ...attachment, document: { ...document, settings: {
+      ...settings, source: sanitizeDeepLinkEntry({ ...source, noteQueueEntries: undefined }, _depth + 1) ?? undefined,
+    } } } : attachment;
+  }
 
   if (Array.isArray(d.noteQueueEntries)) {
     entry.noteQueueEntries = (d.noteQueueEntries as unknown[])

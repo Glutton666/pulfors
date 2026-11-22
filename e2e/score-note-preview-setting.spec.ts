@@ -206,7 +206,9 @@ async function getOscillatorCount(page: Page): Promise<number> {
 
 // NOTE(2026-08): '그 외' 메뉴가 제거되어 MoreMenu 경유 경로 대신
 // 상단 모드 다이얼(mode-cycle-label → 팬 다이얼)로 악보 모드에 진입한다.
-test.describe("음표 입력 미리 듣기 설정 E2E", () => {
+// The archived Score editor no longer has a public entry point. Keep this
+// historical browser fixture for maintenance of the legacy renderer only.
+test.describe.skip("보관된 구형 악보 편집기의 음표 입력 미리 듣기", () => {
   test.beforeEach(async ({ page }) => {
     // AudioContext.createOscillator 를 패치해 발음 시도 횟수를 추적한다.
     // previewScoreNote 웹 경로는 _playWebNote → getWebAudioContext().createOscillator() 를 사용한다.

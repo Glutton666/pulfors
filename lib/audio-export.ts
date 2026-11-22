@@ -17,6 +17,7 @@ import { applyEntryToEngine } from "@/lib/index.helpers";
 import type { PracticeEntry } from "./storage";
 import { logger } from "./logger";
 import { retainNoteTtsFile } from "./note-tts";
+import { prepareNotebookPatternOutput } from "./notebook-pattern-output";
 import {
   clampRepeats as _clampRepeats,
   clampFadeOutSec as _clampFadeOutSec,
@@ -248,7 +249,11 @@ async function renderEntryAllPassesPCM(
       throwIfAborted(signal);
       // 큐 sub-entry 는 노트 모드 표식 제거 (단순 바 렌더로 처리)
       const sub: PracticeEntry = { ...queue[i], mode: "bar", noteQueueEntries: undefined, noteQueueEntryIds: undefined };
-      const pcm = await renderSingleEntryLoopPCM(sub, signal);
+      const notebook = queue[i].queueNotebook?.document;
+      const notebookOutput = notebook ? prepareNotebookPatternOutput(notebook, true, getNotebookPatternSchedule) : null;
+      const pcm = notebookOutput
+        ? (await renderNotebookPatternPCM(notebookOutput.source, signal, notebookOutput.schedule)).pcm
+        : await renderSingleEntryLoopPCM(sub, signal);
       if (pcm.length > 0) passes.push(pcm);
       onProgress?.((i + 1) / queue.length * 0.5);
       await new Promise((r) => setTimeout(r, 0));

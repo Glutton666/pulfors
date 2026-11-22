@@ -1,0 +1,105 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useVideoText } from "./NoteVideoControls";
+import { listStaffNotebooks, type StaffNotebook } from "@/lib/staff-notebook";
+import { NOTE_QUEUE_MEASURES, NOTE_QUEUE_ROWS, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { NotebookPaper } from "./lab-score/notebook/NotebookPaper";
+import { notebookPortraitPolicy, projectNotebookPortrait } from "@/lib/notebook-portrait-layout";
+import { notebookSections } from "@/lib/notebook-sections";
+import { PAPER_WIDTH, ROW_HEIGHT } from "@/lib/staff-notebook-layout";
+
+export function NoteQueueNotebookPicker({ current, close, save }: {
+  current?: NoteQueueNotebook; close: () => void; save: (item: NoteQueueNotebook) => boolean;
+}) {
+  const { colors: C } = useTheme();
+  const tr = useVideoText();
+  const [docs, setDocs] = useState<StaffNotebook[]>([]);
+  const [document, setDocument] = useState(current?.document);
+  const [rows, setRows] = useState(current?.rows ?? 2);
+  const [measures, setMeasures] = useState(current?.measures ?? 2);
+  const [loading, setLoading] = useState(!current);
+  const [error, setError] = useState("");
+  const win = useWindowDimensions();
+  const phone = notebookPortraitPolicy(win.width, win.height, 1).portrait;
+  useEffect(() => {
+    if (current) return;
+    let alive = true;
+    void listStaffNotebooks().then((items) => { if (alive) setDocs(items); })
+      .catch(() => { if (alive) setError(tr("오선노트를 불러오지 못했어요.", "Could not load notebooks.")); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [current, tr]);
+  function choice(key: string, text: string, onPress: () => void, selected?: boolean, disabled?: boolean) {
+    return <Pressable key={key} testID={key} accessibilityRole="button" aria-pressed={selected} accessibilityState={{ disabled }} disabled={disabled}
+      onPress={onPress} style={{ padding: 10, borderWidth: 1, borderColor: selected ? C.accent : C.border,
+        opacity: disabled ? .5 : 1, borderRadius: 8 }}>
+      <Text style={{ color: selected ? C.accent : C.text }}>{text}</Text>
+    </Pressable>;
+  }
+  return <Modal transparent visible animationType="fade" onRequestClose={close}>
+    <View style={{ flex: 1, backgroundColor: "#0009", justifyContent: "center", alignItems: "center", padding: 12 }}>
+      <View testID="note-notebook-picker" style={{ width: "100%", maxWidth: 490, maxHeight: "90%", minHeight: 0,
+        padding: 15, gap: 12, borderRadius: 14, backgroundColor: C.surface }}>
+        <Text style={{ color: C.text, fontWeight: "700", fontSize: 18 }}>{current
+          ? tr("오선노트 표시 설정", "Notebook display settings") : tr("오선노트 추가", "Add staff notebook")}</Text>
+        <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ gap: 9 }}>
+          {!current && (loading ? <Text style={{ color: C.textSecondary }}>{tr("불러오는 중…", "Loading…")}</Text> :
+            docs.length ? docs.map((doc) => choice(`note-notebook-doc-${doc.id}`, doc.title, () => setDocument(doc), document?.id === doc.id)) :
+              !error && <Text style={{ color: C.textSecondary }}>{tr("저장된 오선노트가 없어요. 오선노트에서 먼저 저장하세요.", "No saved notebooks. Save one in Staff notebook first.")}</Text>)}
+          <Text style={{ color: C.textSecondary }}>{tr("한 화면에 보여줄 줄 수", "Rows per screen")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {NOTE_QUEUE_ROWS.map((n) => choice(`note-notebook-rows-${n}`, String(n), () => setRows(n), rows === n))}
+          </View>
+          <Text style={{ color: C.textSecondary }}>{tr("한 줄에 보여줄 마디 수", "Measures per row")}</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+            {NOTE_QUEUE_MEASURES.map((n) => choice(`note-notebook-measures-${n}`, String(n), () => setMeasures(n), measures === n, phone && n > 2))}
+          </View>
+          {phone && <Text style={{ color: C.textSecondary }}>{tr("휴대폰 세로에서는 한 줄에 최대 두 마디만 표시합니다.", "Phone portrait shows at most two measures per row.")}</Text>}
+          {!!error && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error}</Text>}
+        </ScrollView>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
+          {choice("note-notebook-cancel", tr("취소", "Cancel"), close)}
+          {choice("note-notebook-apply", current ? tr("적용", "Apply") : tr("큐에 추가", "Add to queue"), () => {
+            if (!document) return;
+            if (save({ rows, measures, document })) close();
+            else setError(tr("오선노트를 추가하지 못했어요. 노트 크기나 저장 내용을 확인하세요.", "Could not add this notebook. Check its size and saved content."));
+          }, true, !document)}
+        </View>
+      </View>
+    </View>
+  </Modal>;
+}
+
+export function NoteQueueNotebookPaper({ item, row, measure }: { item: NoteQueueNotebook; row: number; measure: number }) {
+  const win = useWindowDimensions();
+  const phone = notebookPortraitPolicy(win.width, win.height, 1).portrait;
+  const count = phone ? Math.min(2, item.measures) : item.measures;
+  const { document } = item;
+  const sections = useMemo(() => notebookSections(document), [document]);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  let sourceRow = row;
+  let pageIndex = 0;
+  while (pageIndex < document.pages.length - 1 && sourceRow >= (document.pages[pageIndex].staffCount ?? 7)) {
+    sourceRow -= document.pages[pageIndex].staffCount ?? 7;
+    pageIndex++;
+  }
+  const page = document.pages[pageIndex];
+  const projected = useMemo(() => projectNotebookPortrait(page, document.settings ?? {}, count, 1, 1, sections[pageIndex]),
+    [page, document.settings, count, sections, pageIndex]);
+  const sourceIndex = sections[pageIndex].findIndex((r) => r.row === sourceRow && r.index === measure);
+  const displayRow = projected.regions[Math.max(sourceIndex, 0)]?.row ?? 0;
+  const first = Math.floor(displayRow / item.rows) * item.rows;
+  const visible = Math.min(item.rows, (projected.page.staffCount ?? 1) - first);
+  // Crop the projected paper instead of cutting or repartitioning saved ink.
+  const viewHeight = visible * ROW_HEIGHT;
+  const scale = Math.min(size.width / PAPER_WIDTH, size.height / viewHeight);
+  return <View testID="note-notebook-paper" dataSet={{ page: pageIndex + 1, row: first + 1, rows: visible, measures: count }}
+    style={{ flex: 1, minHeight: 0, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#fffdf8" }}
+    onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
+    {scale > 0 && <NotebookPaper page={projected.page} width={PAPER_WIDTH * scale} height={viewHeight * scale}
+      paperScale={scale} zoom={1} layoutScaleOverride={1} offset={{ x: 0, y: -first * ROW_HEIGHT }}
+      tool="move" lineWidth={1} drawing={[]} pendingGlyph={null} preview={null}
+      displayRegions={projected.regions} inheritedClefs={projected.inheritedClefs} settings={document.settings} />}
+  </View>;
+}

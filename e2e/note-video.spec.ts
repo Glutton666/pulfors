@@ -63,6 +63,7 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
     await page.getByTestId("mode-cycle-label").click();
     await page.keyboard.press(dir);
     await page.keyboard.press(dir);
+    if (dir === "ArrowRight") await page.keyboard.press(dir);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("mode-dial-touch-frame")).toHaveCount(0);
   };
@@ -179,6 +180,7 @@ test("previews a real audio attachment and restores its independent volume for q
     await page.getByTestId("mode-cycle-label").click();
     await page.keyboard.press(dir);
     await page.keyboard.press(dir);
+    if (dir === "ArrowRight") await page.keyboard.press(dir);
     await page.keyboard.press("Enter");
     await expect(page.getByTestId("mode-dial-touch-frame")).toHaveCount(0);
   };

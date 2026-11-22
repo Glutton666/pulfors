@@ -76,6 +76,7 @@ import { make_styles } from "@/lib/index.styles";
 import { defaultBeatTypes, hydrateDialConfigFromSettings, createShuffledIndices as createShuffledIndicesPure, beatSubdivisionCounts as beatSubdivisionCountsPure, selectCurrentBarConfig, applyEntryToEngine as applyEntryToEngineCore, migrateLayerBlocks } from "@/lib/index.helpers";
 import { noteQueueEntryRepeats, serializeNoteQueueEntries, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
 import { resumeNoteVideoAudio, startNoteVideoOutput, useNoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
+import { useNoteQueueNotebookPlayback } from "@/hooks/useNoteQueueNotebookPlayback";
 import { readNoteVideo } from "@/lib/note-video";
 import {
   type ActiveModal,
@@ -326,7 +327,7 @@ export function useMetronomeScreen() {
     noteBarEntries, setNoteBarEntries, noteAdvanceQueueRef,
     noteEntryTransitionEpochRef, noteShuffledIndicesRef, noteShuffledPosRef,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue,
-    handleNoteQueueItemImageChange, handleNoteInsertNext, handleNoteQueueItemVideoChange,
+    handleNoteQueueItemImageChange, handleNoteInsertNext, handleNoteQueueItemVideoChange, handleNoteQueueNotebookLayout,
     handleNoteLoadPracticeSources, handleNoteSourceSelectionChange, resetNoteQueue,
   } = useNoteSession({
     noteStartPlayingEntry: (index) => noteStartPlayingEntryRef.current(index),
@@ -337,6 +338,7 @@ export function useMetronomeScreen() {
     seek: seekNoteVideo, onDriver: onNoteVideoDriver, onReading: onNoteVideoReading, requestNext: requestNoteVideoNext,
     capturePlayer: captureNoteVideoPlayer, dispatch: dispatchNoteVideoClick, pausePlayers: pauseNoteVideoPlayers,
   } = useNoteVideoPlayback();
+  const { startQueueNotebook, stopQueueMedia, ...queueNotebookView } = useNoteQueueNotebookPlayback(stopNoteVideo);
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [settingsLoadError, setSettingsLoadError] = useState<Error | null>(null);
@@ -2057,7 +2059,7 @@ export function useMetronomeScreen() {
   useEffect(() => registerProfileSwitchGuard(async () => {
     // The menu is the only switch entry point, so editors must be closed first.
     cancelScheduledMetronome();
-    stopNoteVideo();
+    stopQueueMedia();
     stopMetronome();
     stopPlaybackAudio();
     stopAllScoreNotes();
@@ -2070,7 +2072,7 @@ export function useMetronomeScreen() {
     releaseNoteSampleResources(true);
     invalidatePCMCache();
   }), [
-    cancelScheduledMetronome, stopMetronome, stopPlaybackAudio, stopRoomTracking, stopNoteVideo,
+    cancelScheduledMetronome, stopMetronome, stopPlaybackAudio, stopRoomTracking, stopQueueMedia,
     invalidateSettingsLoad, releaseNoteSampleResources,
   ]);
   const completePracticeSessionRef = useRef(completePracticeSession);
@@ -3119,10 +3121,6 @@ export function useMetronomeScreen() {
     );
   }, []);
 
-  // handleAddBar / handleCopyBar / handleInsertBarAfter / handleDeleteBar
-  // handleReorderBar / handleBarReset → useBarMode
-  // applyEntryToEngine / handleLinkedEntryChange / handleLoadPracticeEntry → usePracticeBookLoad
-
   const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
@@ -3133,15 +3131,9 @@ export function useMetronomeScreen() {
     const engine = engineRef.current;
     if (!engine) return;
 
-    // Queue entries used to stop only the scheduler. Native rendered players
-    // and future WebAudio reservations could therefore survive into the next
-    // entry and play alongside its clicks. Use the same complete ownership
-    // teardown as ordinary playback before applying the next schedule.
-    // Invalidate sample preload ownership even when the replacement entry has
-    // no samples; otherwise a delayed sampled entry could publish its player
-    // after the sample-free replacement has already taken over.
+    // Retire audio output and pending sample loads before the next entry takes ownership.
     cancelNoteSamplePreload();
-    stopNoteVideo();
+    stopQueueMedia();
     cancelPlaybackAttempt(false);
 
     setNoteCurrentIndex(index);
@@ -3149,6 +3141,17 @@ export function useMetronomeScreen() {
     noteMeasureCountRef.current = 0;
     noteFirstBeatFiredRef.current = false;
     setNoteMeasureCount(0);
+
+    if (entry.queueNotebook) {
+      noteIsPlayingRef.current = shouldPlay;
+      setNoteIsPlaying(shouldPlay);
+      if (shouldPlay) await startQueueNotebook(entry.queueNotebook.document, {
+        ownsEntry: () => transitionEpoch === noteEntryTransitionEpochRef.current && noteModeRef.current,
+        complete: () => noteAdvanceQueueRef.current(), interrupt: () => finishNoteQueuePlaybackRef.current("manual"),
+        report: showRecoveryToast, language: languageRef.current,
+      });
+      return;
+    }
 
     const entrySamples = entry.noteSamples || {};
     const entryNames = entry.noteSampleNames || {};
@@ -3270,7 +3273,7 @@ export function useMetronomeScreen() {
     setNoteIsPlaying(started);
     if (started) warmNextNoteQueueEntry(q, index, notePlayModeRef.current,
       noteShuffledIndicesRef.current[noteShuffledPosRef.current + 1], getSamplePCMs, ownsEntry);
-  }, [beginNoteVideo, stopNoteVideo, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
+  }, [beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
     captureAudioToneSnapshot, setActiveAudioToneSnapshot, invalidateAudioStartupProbe, clearRealtimeWebAudio, clearSamplePlayStates, showRecoveryToast, dispatchNoteVideoClick, pauseNoteVideoPlayers, resetPlaybackVisuals]);
 
   const createShuffledIndices = useCallback((length: number) => createShuffledIndicesPure(length), []);
@@ -3279,7 +3282,7 @@ export function useMetronomeScreen() {
     endReason: "manual" | "measure_complete" = "measure_complete",
   ) => {
     noteEntryTransitionEpochRef.current += 1;
-    stopNoteVideo();
+    stopQueueMedia();
     cancelNoteSamplePreload();
     if (isPlayingRef.current || isPreparingRef.current) {
       stopMetronome(endReason);
@@ -3294,7 +3297,7 @@ export function useMetronomeScreen() {
     resetPlaybackVisuals();
     const playback = getPlaybackContext({ mode: "note" });
     showPausedNotification(playback.bpm, playback.modeLabel, languageRef.current);
-  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopNoteVideo]);
+  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopQueueMedia]);
   noteStartPlayingEntryRef.current = noteStartPlayingEntry;
   finishNoteQueuePlaybackRef.current = finishNoteQueuePlayback;
 
@@ -3374,7 +3377,7 @@ export function useMetronomeScreen() {
 
   const handleExitNoteMode = useCallback(() => {
     noteEntryTransitionEpochRef.current += 1;
-    stopNoteVideo();
+    stopQueueMedia();
     cancelNoteSamplePreload();
     noteIsPlayingRef.current = false;
     const engine = engineRef.current;
@@ -3398,7 +3401,7 @@ export function useMetronomeScreen() {
     setNoteQueue([]);
     noteQueueRef.current = [];
     setNoteBarEntries([]);
-  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopNoteVideo]);
+  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopQueueMedia]);
 
   // ── 연습장 로드 훅 ──────────────────────────────────────────────────────────
   const {
@@ -3429,7 +3432,7 @@ export function useMetronomeScreen() {
     preloadNoteSampleSounds,
     handleExitNoteMode,
     completePracticeSession: () => completePracticeSessionRef.current("manual"),
-    stopNoteVideoPlayback: stopNoteVideo,
+    stopNoteVideoPlayback: stopQueueMedia,
   });
 
   const currentMode: ModeSlot = showMenu
@@ -3578,6 +3581,7 @@ export function useMetronomeScreen() {
     if (toggleNoteVideo()) return;
     if (noteIsPlayingRef.current) {
       noteEntryTransitionEpochRef.current += 1;
+      stopQueueMedia();
       cancelNoteSamplePreload();
       noteIsPlayingRef.current = false;
       const engine = engineRef.current;
@@ -3604,7 +3608,7 @@ export function useMetronomeScreen() {
       }
       void noteStartPlayingEntry(startIndex);
     }
-  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo]);
+  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo, stopQueueMedia]);
 
   const handleCloseNoteVideo = useCallback(() => finishNoteQueuePlayback("manual"), [finishNoteQueuePlayback]);
 
@@ -3615,6 +3619,10 @@ export function useMetronomeScreen() {
     if (!engine || !noteIsPlayingRef.current) return;
     if (noteVideoSession) {
       if (!requestNoteVideoNext()) noteAdvanceQueueRef.current();
+      return;
+    }
+    if (noteQueueRef.current[noteCurrentIndexRef.current]?.queueNotebook) {
+      noteAdvanceQueueRef.current();
       return;
     }
     engine.requestStopAfterMeasure();
@@ -3686,7 +3694,7 @@ export function useMetronomeScreen() {
         noteQueueEntries: serializeNoteQueueEntries(q),
       }, username);
       const existing = await loadPracticeBook();
-      await savePracticeBook([noteEntry, ...existing]);
+      await savePracticeBook([noteEntry, ...existing], { throwOnError: true });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
     } catch (e) {
@@ -4113,6 +4121,7 @@ export function useMetronomeScreen() {
     handleNoteReset: resetNoteQueue,
     handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange,
+    handleNoteQueueNotebookLayout, queueNotebookView,
     noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
     handleNoteLoadPracticeSources,
     handleNoteSourceSelectionChange,

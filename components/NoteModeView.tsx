@@ -36,6 +36,8 @@ import { BarPlayButton } from "@/components/BarPlayButton";
 import { NoteVideoEditor, NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
 import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
+import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNotebook";
+import { createQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 
 interface NoteModeViewProps {
   queue: PracticeEntry[];
@@ -60,6 +62,8 @@ interface NoteModeViewProps {
   onExitNoteMode: () => void;
   onQueueItemImageChange?: (index: number, imageUri: string | undefined, crop?: NoteImageCrop) => void;
   onQueueItemVideoChange?: (index: number, video?: NoteVideoAttachment) => void;
+  onQueueNotebookLayout?: (index: number, item: NoteQueueNotebook) => void;
+  notebookPlayback?: { row: number; measure: number; preparing: boolean };
   videoSession?: NoteVideoPlayback | null;
   onVideoDriver?: (key: number, driver: VideoDriver | null) => void;
   onVideoReading?: (key: number, reading: VideoReading) => void;
@@ -357,8 +361,8 @@ function QueueItem({
           <Text style={[styles.queueIndexText, isCurrent && { color: accentColor }]}>{index + 1}</Text>
         )}
       </View>
-      <Pressable onPress={entry.scoreId ? undefined : () => { if (entry.imageUri) { setPendingUri(entry.imageUri); setFrameVisible(true); } else void handlePickImage(); }} style={styles.queueThumb}>
-        {entry.scoreId ? (
+      <Pressable onPress={entry.scoreId || entry.queueNotebook ? undefined : () => { if (entry.imageUri) { setPendingUri(entry.imageUri); setFrameVisible(true); } else void handlePickImage(); }} style={styles.queueThumb}>
+        {entry.queueNotebook ? <Ionicons name="create-outline" size={20} color={accentColor} /> : entry.scoreId ? (
           <MiniScorePreview
             scoreId={entry.scoreId}
             currentMeasureIdx={isCurrent ? currentMeasureIdx : undefined}
@@ -393,15 +397,15 @@ function QueueItem({
           <Ionicons name="image" size={S.ms(14, 0.4)} color={accentColor} />
         </Pressable>
       )}
-      {onVideo && <Pressable onPress={onVideo} testID={`note-item-video-${index}`} accessibilityRole="button"
-        accessibilityLabel={entry.noteVideo
+      {onVideo && <Pressable onPress={onVideo} testID={entry.queueNotebook ? `note-item-notebook-${index}` : `note-item-video-${index}`} accessibilityRole="button"
+        accessibilityLabel={entry.queueNotebook ? videoText("오선노트 표시 설정", "Notebook display settings") : entry.noteVideo
           ? isNoteAudioSource(entry.noteVideo.source)
             ? videoText("첨부 음원 설정", "Edit attached audio")
             : videoText("첨부 영상 설정", "Edit attached video")
           : videoText("영상·음원 첨부", "Attach video or audio")}
         style={{ padding: 7, minWidth: 32, alignItems: "center" }}>
-        <Ionicons name={entry.noteVideo ? isNoteAudioSource(entry.noteVideo.source) ? "musical-notes" : "videocam" : "attach-outline"}
-          size={19} color={entry.noteVideo ? accentColor : C.textSecondary} />
+        <Ionicons name={entry.queueNotebook ? "options-outline" : entry.noteVideo ? isNoteAudioSource(entry.noteVideo.source) ? "musical-notes" : "videocam" : "attach-outline"}
+          size={19} color={entry.noteVideo || entry.queueNotebook ? accentColor : C.textSecondary} />
       </Pressable>}
       <Pressable onPress={onRemove} hitSlop={8} style={styles.removeBtn}>
         <Ionicons name="close-circle" size={S.ms(18, 0.4)} color={C.textTertiary} />
@@ -481,6 +485,7 @@ export function NoteModeView({
   onExitNoteMode,
   onQueueItemImageChange,
   onQueueItemVideoChange,
+  onQueueNotebookLayout, notebookPlayback,
   videoSession, onVideoDriver, onVideoReading, onVideoSeek, onVideoClose,
   onLoadPracticeSources,
   onSourceSelectionChange,
@@ -488,6 +493,7 @@ export function NoteModeView({
 }: NoteModeViewProps) {
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
+  const [notebookEditor, setNotebookEditor] = useState<number | "add" | null>(null);
   const playbackVisual = usePlaybackVisual(isPlaying);
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
@@ -637,6 +643,24 @@ export function NoteModeView({
     </View>
   );
 
+  if (isPlaying && currentEntry?.queueNotebook && notebookPlayback) {
+    return <View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
+      <NoteQueueNotebookPaper item={currentEntry.queueNotebook} row={notebookPlayback.preparing ? 0 : notebookPlayback.row}
+        measure={notebookPlayback.preparing ? 0 : notebookPlayback.measure} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: C.text, fontWeight: "700" }} numberOfLines={1}>{currentEntry.label}</Text>
+          <Text style={{ color: C.textSecondary }}>{notebookPlayback.preparing
+            ? videoText("준비 중…", "Preparing…") : `${currentEntry.bpm} BPM · ${currentIndex + 1}/${queue.length}`}</Text>
+        </View>
+        <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={t("barModeView", "stopLabel")}
+          onPress={onTogglePlay} style={{ padding: 10 }}><Ionicons name="stop" size={23} color={C.accent} /></Pressable>
+        {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button" accessibilityLabel={t("noteMode", "nextBeat")}
+          onPress={onManualNext} style={{ padding: 10 }}><Ionicons name="play-skip-forward" size={23} color={C.accent} /></Pressable>}
+      </View>
+    </View>;
+  }
+
   if (videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek) {
     const paused = videoSession.paused || (videoSession.reading.phase === "paused" && videoSession.countBeat === null);
     const audioOnly = isNoteAudioSource(videoSession.video.source);
@@ -645,7 +669,7 @@ export function NoteModeView({
       : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
     return <View style={styles.container}>
       <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
-        <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: 8 }}>
+        <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
           <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: C.text, fontWeight: "700", fontSize: 16 }} numberOfLines={1}>{currentEntry.label}</Text>
@@ -834,6 +858,11 @@ export function NoteModeView({
     <>
       <View style={[styles.sectionHeader, isLandscape && { marginBottom: S.ms(2, 0.3) }]}>
         <Text style={[styles.sectionTitle, { color: C.text }, isLandscape && { fontSize: S.ms(11, 0.3) }]}>{t("noteMode", "queue")}</Text>
+        <Pressable testID="note-add-notebook" accessibilityRole="button" onPress={() => setNotebookEditor("add")}
+          style={[styles.loadSourcesButton, { marginLeft: "auto" }]}>
+          <Ionicons name="create-outline" size={15} color={C.accent} />
+          <Text style={styles.loadSourcesButtonText}>{videoText("오선노트 추가", "Add staff notebook")}</Text>
+        </Pressable>
         <Text style={[styles.sectionCount, { color: C.textTertiary }, isLandscape && { fontSize: S.ms(10, 0.3) }]}>{queue.length} {t("noteMode", "items")}</Text>
       </View>
       {hasScoreItems && (
@@ -910,7 +939,7 @@ export function NoteModeView({
                 onMoveDown={() => onReorderQueue(index, index + 1)}
                 onImageChange={(uri) => onQueueItemImageChange?.(index, uri)}
                 onImageFrame={(uri, crop) => onQueueItemImageChange?.(index, uri, crop)}
-                onVideo={onQueueItemVideoChange ? () => setVideoEditor(index) : undefined}
+                onVideo={item.queueNotebook ? () => setNotebookEditor(index) : !onQueueItemVideoChange ? undefined : () => setVideoEditor(index)}
                 imageCrop={item.imageCrop}
                 currentMeasureIdx={isPlaying && index === currentIndex ? playingBarIdx : undefined}
                 previewUnit={previewUnit}
@@ -1116,6 +1145,13 @@ export function NoteModeView({
   );
 
   const editorEntry = videoEditor === null ? undefined : queue[videoEditor];
+  const notebookModal = notebookEditor !== null && <NoteQueueNotebookPicker key={String(notebookEditor)}
+    current={typeof notebookEditor === "number" ? queue[notebookEditor]?.queueNotebook : undefined}
+    close={() => setNotebookEditor(null)} save={(item) => {
+      if (typeof notebookEditor === "number") { onQueueNotebookLayout?.(notebookEditor, item); return true; }
+      try { onAddToQueue(createQueueNotebook(item)); return true; }
+      catch { return false; }
+    }} />;
   const videoEditorModal = editorEntry && videoEditor !== null && <NoteVideoEditor
     key={`${videoEditor}:${editorEntry.id}`}
     label={editorEntry.label} video={readNoteVideo(editorEntry.noteVideo)}
@@ -1128,6 +1164,7 @@ export function NoteModeView({
     return (
       <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
         {videoEditorModal}
+        {notebookModal}
         <View
           testID="note-queue-workspace"
           style={[styles.noteQueueWorkspace, { flex: 2, marginTop: 0 }]}
@@ -1145,6 +1182,7 @@ export function NoteModeView({
   return (
     <View style={[styles.container, S.isTablet && { maxWidth: 720, alignSelf: "center" as const, width: "100%" as const }]}>
       {videoEditorModal}
+      {notebookModal}
       {renderSourceSection()}
       <View testID="note-queue-workspace" style={styles.noteQueueWorkspace}>
         <HintBanner

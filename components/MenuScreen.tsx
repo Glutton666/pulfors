@@ -27,8 +27,6 @@ interface MenuScreenProps {
   onSignalGen: () => void;
   onWorkUp: () => void;
   onStage: () => void;
-  onScore: () => void;
-  onStaffNotebook?: () => void;
   onPolygon: () => void;
   onAssistant: () => void;
   onDrumKit: () => void;
@@ -46,8 +44,6 @@ export function MenuScreen({
   onSignalGen,
   onWorkUp,
   onStage,
-  onScore,
-  onStaffNotebook,
   onPolygon,
   onAssistant,
   onDrumKit,
@@ -114,18 +110,6 @@ export function MenuScreen({
       onPress: onStage,
       testID: "menu-stage",
     },
-    {
-      icon: <Ionicons name="document-text-outline" size={ICON_SIZE} color={C.accent} />,
-      label: t("polygon", "scoreMenuLabel"),
-      onPress: onScore,
-      testID: "menu-score",
-    },
-    ...(onStaffNotebook ? [{
-      icon: <Ionicons name="create-outline" size={ICON_SIZE} color={C.accent} />,
-      label: language === "ko" ? "오선 노트" : "Staff notebook",
-      onPress: onStaffNotebook,
-      testID: "menu-staff-notebook",
-    }] : []),
     {
       icon: <Ionicons name="shapes-outline" size={ICON_SIZE} color={C.accent} />,
       label: t("polygon", "polygonMenuLabel"),

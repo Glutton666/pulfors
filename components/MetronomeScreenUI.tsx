@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -183,6 +183,7 @@ export function MetronomeScreenUI(props: Props) {
     handleNoteTogglePlay, handleNoteManualNext, handleNoteManualNextImmediate,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange, noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
+    handleNoteQueueNotebookLayout, queueNotebookView,
     handleNoteLoadPracticeSources, handleNoteSourceSelectionChange,
     noteSamples, noteSampleNames, noteSampleSources, noteSampleChannels, noteSampleVolumes, noteSampleSpeeds, noteSampleMetroChannels,
     recorderTarget, setRecorderTarget, recorderKeyboardActionsRef,
@@ -191,7 +192,7 @@ export function MetronomeScreenUI(props: Props) {
     handleLinkedEntryChange,
     handleLoadPracticeEntry, handleSetPracticeNoteGoal,
     stageModeActive, enterStageMode, exitStageMode,
-    stagePracticeEntries, stagePracticeEntriesReady, setStagePracticeEntries,
+    stagePracticeEntries: allStagePracticeEntries, stagePracticeEntriesReady, setStagePracticeEntries,
     activeStagePracticeEntryId, setActiveStagePracticeEntryId,
     fadeOutPhase, fadeOutStatusText,
     fadeOutSessionRef, fadeOutMutedRef, fadeOutMeasureCountRef,
@@ -232,6 +233,7 @@ export function MetronomeScreenUI(props: Props) {
     allPlayersRef,
     outputOwner,
   } = props;
+  const stagePracticeEntries = useMemo(() => allStagePracticeEntries.filter((entry) => !entry.scoreId && entry.mode !== "score"), [allStagePracticeEntries]);
   useLayoutEffect(() => {
     if (!notebookOwnsKeyboardRef) return;
     notebookOwnsKeyboardRef.current = labScoreTab === "notebook";
@@ -304,9 +306,18 @@ export function MetronomeScreenUI(props: Props) {
     recordTutorialAction("note_play");
   }, [handleNoteTogglePlay, recordTutorialAction]);
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
+    if (mode === "notebook") {
+      if (labScoreTab === "notebook" || isPlaying || isPreparing || noteIsPlaying) return;
+      practiceBookReturnRef.current = null;
+      setPracticeBookFilter(undefined);
+      clearMenuItemReturn();
+      setLabRhythmDocument(undefined);
+      rhythmReturnToBookRef.current = false;
+      setLabScoreTab("notebook");
+      return switchToMode("beat", direction);
+    }
+    if (mode === "score") return;
     if (labScoreTab === "notebook") {
-      // Opening/closing the dial without selecting another mode is not an exit.
-      if (mode === currentMode) return;
       const leave = () => {
         setLabScoreTab(null);
         setLabRhythmDocument(undefined);
@@ -325,7 +336,7 @@ export function MetronomeScreenUI(props: Props) {
       clearMenuItemReturn();
     }
     return switchToMode(mode, direction);
-  }, [switchToMode, showPracticeBook, clearMenuItemReturn, labScoreTab, currentMode]);
+  }, [switchToMode, showPracticeBook, clearMenuItemReturn, labScoreTab, isPlaying, isPreparing, noteIsPlaying]);
 
   const saveFailureBannerKey = getPersistFailureBannerKey(
     combinePersisterStatuses(persistStatus, noteSamplePersistStatus),
@@ -470,7 +481,7 @@ export function MetronomeScreenUI(props: Props) {
   const modeSwitcherDial = (showPracticeBook || scoreMode === null && (labScoreTab === null || labScoreTab === "notebook")) ? (
     <ModeSwitcherDial
       ref={modeSwitcherDialRef}
-      currentMode={showPracticeBook ? "practice" : currentMode}
+      currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
       onSelectMode={tutorialSwitchToMode}
       topInset={Platform.OS === "web" ? webTopInset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - 12)}
       isLandscape={isLandscape}
@@ -747,7 +758,7 @@ export function MetronomeScreenUI(props: Props) {
           accessibilityLabel={language === "ko" ? "오선노트 닫기" : "Close staff notebook"}
           style={{ position: "absolute", left: 0, top: 0, zIndex: 99999, padding: 12 }}
           onPress={() => {
-            const leave = () => { setLabScoreTab(null); setLabRhythmDocument(undefined); setShowLabMenu(true); setActiveModal("menu"); };
+            const leave = () => { setLabScoreTab(null); setLabRhythmDocument(undefined); void switchToMode("bar", "left"); };
             if (notebookExitRef.current) notebookExitRef.current(leave); else leave();
           }}>
           <Ionicons name="chevron-back" size={22} color={C.text} />
@@ -775,15 +786,15 @@ export function MetronomeScreenUI(props: Props) {
           }}
           accessibilityRole="button"
           accessibilityLabel={Platform.OS === "web"
-            ? `${t("switcher", "openDial")}: ${t("switcher", currentMode as "beat" | "bar" | "score" | "note" | "practice" | "stage" | "menu")}`
+            ? `${t("switcher", "openDial")}: ${t("switcher", labScoreTab === "notebook" ? "notebook" : currentMode)}`
             : t("switcher", "openDial")}
           accessibilityHint={t("switcher", "triggerHint")}
           accessibilityState={{ expanded: isModeDialOpen }}
-          accessibilityValue={{ text: t("switcher", currentMode as "beat" | "bar" | "score" | "note" | "practice" | "stage" | "menu") }}
+          accessibilityValue={{ text: t("switcher", labScoreTab === "notebook" ? "notebook" : currentMode) }}
           testID="mode-cycle-label"
         >
           <ModeIcon
-            mode={currentMode as ModeSlot}
+            mode={labScoreTab === "notebook" ? "notebook" : currentMode}
             size={S.ms(20, 0.4)}
             color={C.accent}
           />
@@ -834,18 +845,6 @@ export function MetronomeScreenUI(props: Props) {
               openMenuItem(() => {
                 void switchToMode("stage", "right");
               });
-            }}
-            onScore={() => {
-              openMenuItem(() => {
-                setActiveModal(null);
-                setScoreMode("list");
-              });
-            }}
-            onStaffNotebook={() => {
-              if (isPlaying || isPreparing || noteIsPlaying) return;
-              setLabRhythmDocument(undefined);
-              rhythmReturnToBookRef.current = false;
-              setLabScoreTab("notebook");
             }}
             onPolygon={() => {
               openMenuItem(() => openExclusive("polygon"));
@@ -1431,6 +1430,8 @@ export function MetronomeScreenUI(props: Props) {
             onExitNoteMode={handleExitNoteMode}
             onQueueItemImageChange={handleNoteQueueItemImageChange}
             onQueueItemVideoChange={handleNoteQueueItemVideoChange}
+            onQueueNotebookLayout={handleNoteQueueNotebookLayout}
+            notebookPlayback={{ ...queueNotebookView.position, measure: queueNotebookView.measure, preparing: queueNotebookView.preparing }}
             videoSession={noteVideoSession}
             onVideoDriver={onNoteVideoDriver}
             onVideoReading={onNoteVideoReading}
