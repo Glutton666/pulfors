@@ -476,7 +476,10 @@ export function SubdivisionBar({
       style={[styles.wrapper, shakeAnimStyle]}
       onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}
     >
-      <View style={styles.cellsContainer} testID="subdivision-cells">
+      <View
+        style={[styles.cellsContainer, staffNotation && styles.staffCellsContainer]}
+        testID="subdivision-cells"
+      >
         <View style={styles.swipeHint}>
           <Feather name="chevron-left" size={S.ms(12, 0.4)} color={C.textTertiary} />
         </View>
@@ -758,6 +761,12 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-evenly",
     alignItems: "center",
+  },
+  staffCellsContainer: {
+    backgroundColor: "#fffcf5",
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    overflow: "hidden",
   },
   staffPatternArea: {
     flex: 1,
