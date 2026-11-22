@@ -25,6 +25,10 @@ stale snapshots, and notify the live UI, including queued identity deltas.
 **Why:** Reloading merely to rename a profile interrupted practice unnecessarily.
 Keeping the immutable owner does not require treating a name/photo edit as a handoff.
 
+For a rename regression reported in the installed app, compare the device's build
+and the Expo build history with the identity-only fix first. A passing web
+preview confirms the current source, not what was packaged for either platform.
+
 Recovery must never silently bind an incomplete migration or start empty. A user
 may explicitly choose the original, unnamespaced data as that profile's fixed
 backing when quota prevents copying. This is not a read-through fallback for
