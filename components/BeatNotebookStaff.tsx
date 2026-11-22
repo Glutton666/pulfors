@@ -14,10 +14,12 @@ const NORMAL = ["normal"] as const;
 
 export function BeatNotebookStaff({ width, height, start = 0, groups, denominator, numerator,
   activeBeat = -1, activeSubNote = -1, dropBeat = null, lastRow = true, compact = false,
+  testID = `beat-notebook-staff-${start}`, highlightBeatBackground = true,
 }: {
   width: number; height: number; start?: number; groups: readonly (readonly BeatType[])[];
   denominator: 2 | 4 | 8; numerator?: number; activeBeat?: number; activeSubNote?: number;
-  dropBeat?: number | null; lastRow?: boolean; compact?: boolean;
+  dropBeat?: number | null; lastRow?: boolean; compact?: boolean; testID?: string;
+  highlightBeatBackground?: boolean;
 }) {
   // Coordinates are measured in screen units and stay identical on every tick.
   const gap = Math.max(4, Math.min(compact ? 6 : 12, height * 0.116, width / 29));
@@ -25,13 +27,13 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   const bottom = top + 4 * gap;
   const noteY = top + 3 * gap;
   const cellWidth = width / Math.max(1, groups.length);
-  return <Svg testID={`beat-notebook-staff-${start}`} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+  return <Svg testID={testID} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
     {groups.map((_, i) => {
       const beat = start + i;
-      return (beat === activeBeat || dropBeat === beat) && <Rect key={beat}
+      return ((beat === activeBeat && highlightBeatBackground) || dropBeat === beat) && <Rect key={beat}
         testID={beat === activeBeat ? "beat-staff-current" : "beat-staff-drop"}
         x={i * cellWidth + 2} y={1} width={Math.max(1, cellWidth - 4)} height={height - 2} rx={4}
-        fill={beat === activeBeat ? "#f2dfaf" : "#dfceaa"} />;
+        fill={beat === activeBeat && highlightBeatBackground ? "#f2dfaf" : "#dfceaa"} />;
     })}
     {Array.from({ length: 5 }, (_, i) => <Line key={i} testID={`beat-staff-line-${start}-${i}`}
       x1={L_MARGIN} x2={width - L_MARGIN} y1={top + gap * i} y2={top + gap * i}
