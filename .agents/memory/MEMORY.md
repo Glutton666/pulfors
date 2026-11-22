@@ -38,7 +38,7 @@
 - [Note-sample persistence retries](note-sample-persistence-retries.md) — retrying last-write-wins saves need versioned waiter settlement, not a single shared resolver queue.
 - [Subdivision web shake tracking](subdivision-web-shake-tracking.md) — cumulative gesture displacement needs a zero seed; capture web starts at document level, not a View ref.
 - [Circular dial snap seams](circular-dial-snap-seams.md) — spring circular UI to the nearest equivalent visual index, not always its canonical state index.
-- [비트 표시 순환 애니메이션](beat-indicator-motion.md) — 한 원에서 왼쪽은 가속, 오른쪽은 짧게 복귀한다. 대기 점은 윗쪽 호에 모으며 클릭 타이밍은 유지한다.
+- [비트 표시와 오선 방식](beat-indicator-motion.md) — 기존 원형은 유지하고 순환형은 제외한다. 오선에 음표를 미리 놓고 현재 박만 강조한다.
 - [Mode transition async leases](mode-transition-async-leases.md) — acknowledge committed intermediate modes without releasing async work; only latest active transition may apply late results.
 - [Audio watchdog activity signals](audio-watchdog-activity-signals.md) — every audible callback must refresh watchdog activity or healthy layered playback can trigger false recovery.
 - [Subdivision cell sizing](subdivision-cell-sizing.md) — use live dimensions and cap compact subdivision controls; module-load device flags go stale after resizing or rotation.

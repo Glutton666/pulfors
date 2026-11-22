@@ -24,7 +24,6 @@ import { SoundPreviewPlayers, type SoundPreviewHandle } from "./settings/SoundPr
 import { SettingsThemeTab } from "./settings/SettingsThemeTab";
 import { SettingsSoundTab } from "./settings/SettingsSoundTab";
 import { SettingsKeyboardTab } from "./settings/SettingsKeyboardTab";
-import type { BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 
 type SettingsTab = "theme" | "sound" | "keyboard" | "practice" | "profile";
 export type SettingsScope = "global" | "beat" | "bar" | "note" | "stage";
@@ -85,8 +84,6 @@ interface SettingsModalProps {
   onShowLandscapeImageChange: (val: boolean) => void;
   beatDirection: "cw" | "ccw";
   onBeatDirectionChange: (val: "cw" | "ccw") => void;
-  indicatorStyle?: BeatIndicatorStyle;
-  onIndicatorStyleChange?: (style: BeatIndicatorStyle) => void;
   barMetronomeChannel: import("@/lib/stereo-channel").SampleChannel;
   onBarMetronomeChannelChange: (val: import("@/lib/stereo-channel").SampleChannel) => void;
   barCellOpacity: number;
@@ -159,8 +156,6 @@ export function SettingsModal({
   onShowLandscapeImageChange,
   beatDirection,
   onBeatDirectionChange,
-  indicatorStyle,
-  onIndicatorStyleChange,
   barMetronomeChannel,
   onBarMetronomeChannelChange,
   barCellOpacity,
@@ -278,8 +273,6 @@ export function SettingsModal({
             onShowLandscapeImageChange={onShowLandscapeImageChange}
             beatDirection={beatDirection}
             onBeatDirectionChange={onBeatDirectionChange}
-            indicatorStyle={indicatorStyle}
-            onIndicatorStyleChange={onIndicatorStyleChange}
             barMetronomeChannel={barMetronomeChannel}
             onBarMetronomeChannelChange={onBarMetronomeChannelChange}
             barCellOpacity={barCellOpacity}

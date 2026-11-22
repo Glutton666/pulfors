@@ -28,8 +28,6 @@ import { getTripleOptions, TripleSelector } from "@/components/SettingsModal.hel
 import { HelpIcon } from "@/components/HelpIcon";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import type { SettingsScope } from "@/components/SettingsModal";
-import { BeatIndicatorStylePicker } from "@/components/BeatIndicatorStylePicker";
-import type { BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { SettingsStageSection } from "@/components/settings/SettingsStageSection";
 
 interface SettingsThemeTabProps {
@@ -42,8 +40,6 @@ interface SettingsThemeTabProps {
   onShowLandscapeImageChange: (val: boolean) => void;
   beatDirection: "cw" | "ccw";
   onBeatDirectionChange: (val: "cw" | "ccw") => void;
-  indicatorStyle?: BeatIndicatorStyle;
-  onIndicatorStyleChange?: (style: BeatIndicatorStyle) => void;
   barMetronomeChannel: SampleChannel;
   onBarMetronomeChannelChange: (val: SampleChannel) => void;
   barCellOpacity: number;
@@ -75,8 +71,6 @@ export function SettingsThemeTab({
   onShowLandscapeImageChange,
   beatDirection,
   onBeatDirectionChange,
-  indicatorStyle = "ring",
-  onIndicatorStyleChange,
   barMetronomeChannel,
   onBarMetronomeChannelChange,
   barCellOpacity,
@@ -358,20 +352,13 @@ export function SettingsThemeTab({
       </>}
 
       {showsBeatControls && <>
-        {onIndicatorStyleChange && <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="radio-button-on-outline" size={S.ms(18, 0.4)} color={C.accent} />
-            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatIndicatorStyle")}</Text>
-          </View>
-          <BeatIndicatorStylePicker prefix="settings" value={indicatorStyle} onChange={onIndicatorStyleChange} />
-          {beatStaffNotation && <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "beatIndicatorStaffHint")}</Text>}
-        </View>}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatStaff")}</Text>
           <Switch
             testID="beat-staff-notation-toggle"
+            accessibilityLabel={t("settings", "beatStaff")}
             value={beatStaffNotation}
             onValueChange={onBeatStaffNotationChange}
             trackColor={{ false: C.surfaceLight, true: C.accentMuted }}

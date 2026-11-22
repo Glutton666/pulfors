@@ -172,7 +172,7 @@ export function MetronomeScreenUI(props: Props) {
     handleAddBar, handleDeleteBar, handleCopyBar, handleReorderBar, handleInsertBarAfter,
     barCellOpacity, setBarCellOpacity, barRowHeight, setBarRowHeight,
     barStaffNotation, setBarStaffNotation,
-    beatStaffNotation, setBeatStaffNotation, indicatorStyle, updateIndicatorStyle,
+    beatStaffNotation, updateBeatStaffNotation,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,
     stageSettings, updateStageSettings,
     currentBarConfig,
@@ -1137,7 +1137,7 @@ export function MetronomeScreenUI(props: Props) {
 
       {showOnboarding && (
       <OnboardingModal
-        indicatorStyle={indicatorStyle}
+        beatStaffNotation={beatStaffNotation}
         visible={showOnboarding}
         onComplete={handleOnboardingComplete}
       />
@@ -1313,8 +1313,6 @@ export function MetronomeScreenUI(props: Props) {
           persistSettings({ showLandscapeImage: val });
         }}
         beatDirection={beatDirection}
-        indicatorStyle={indicatorStyle}
-        onIndicatorStyleChange={updateIndicatorStyle}
         onBeatDirectionChange={(val) => {
           setBeatDirection(val);
           persistSettings({ beatDirection: val });
@@ -1342,10 +1340,7 @@ export function MetronomeScreenUI(props: Props) {
           persistSettings({ barStaffNotation: val });
         }}
         beatStaffNotation={beatStaffNotation}
-        onBeatStaffNotationChange={(val) => {
-          setBeatStaffNotation(val);
-          persistSettings({ beatStaffNotation: val });
-        }}
+        onBeatStaffNotationChange={updateBeatStaffNotation}
         randomBarConfig={randomBarConfig}
         onRandomBarConfigChange={onRandomBarConfigChange}
         onEnterNoteMode={() => void handleEnterNoteMode()}
@@ -1472,7 +1467,6 @@ export function MetronomeScreenUI(props: Props) {
                 }
         }>
           <BeatIndicator
-            indicatorStyle={indicatorStyle}
             beatsPerMeasure={beatsPerMeasure}
             currentBeat={currentBeat}
             isPlaying={isPlaying}

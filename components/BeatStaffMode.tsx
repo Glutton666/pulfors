@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
 import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
-import { SimplifiedStaffNotation } from "@/components/bar-mode/SimplifiedStaffNotation";
+import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 
 interface Props {
   beatsPerMeasure: number;
@@ -37,6 +37,7 @@ export function BeatStaffMode({
 }: Props) {
   const { colors: C } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [paperWidth, setPaperWidth] = useState(0);
   const rows = useMemo(() => getBeatStaffRows(beatsPerMeasure), [beatsPerMeasure]);
   const cellHeight = useMemo(
     () => getBeatStaffCellHeight(windowWidth, windowHeight, rows.length),
@@ -89,18 +90,22 @@ export function BeatStaffMode({
 
   return (
     <View {...pan.panHandlers} style={styles.root} testID="beat-staff-area">
-      <View style={styles.header}>
-        <Text style={[styles.meterText, { color: C.textTertiary }]}>{beatsPerMeasure}/{beatDenominator}</Text>
-        {onOpenSettings && (
+      {onOpenSettings && <View style={styles.header}>
           <Pressable onPress={onOpenSettings} style={styles.settings} testID="open-beat-settings">
             <Text style={{ color: C.textSecondary }}>{settingsText}</Text>
           </Pressable>
-        )}
-      </View>
-      {rows.map((row, ri) => (
-        <View key={ri} style={styles.row}>
+      </View>}
+      <View style={styles.paper} onLayout={({ nativeEvent }) => setPaperWidth(nativeEvent.layout.width)}>
+        {rows.map((row, ri) => (
+        <View key={ri} style={[styles.row, { height: cellHeight }]}>
+          {paperWidth > 0 && <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
+            <BeatNotebookStaff width={paperWidth} height={cellHeight} start={row[0]}
+              groups={row.map((beat) => beatSubdivisions[String(beat)] ?? [beatTypes[beat] ?? "normal"])}
+              activeBeat={isPlaying ? currentBeat : -1} activeSubNote={activeSubNote}
+              denominator={beatDenominator} numerator={beatsPerMeasure} lastRow={ri === rows.length - 1}
+              dropBeat={dropTargetBeat} />
+          </View>}
           {row.map((beat) => {
-            const notes = beatSubdivisions[String(beat)] ?? [beatTypes[beat] ?? "normal"];
             return (
               <Pressable
                 ref={(node) => { cellRefs.current[beat] = node; }}
@@ -109,12 +114,13 @@ export function BeatStaffMode({
                 accessibilityRole="button"
                 accessibilityLabel={`${beat + 1}/${beatsPerMeasure}, ${beatTypeLabels[beatTypes[beat] ?? "normal"]}`}
                 accessibilityHint={hintText}
-                accessibilityState={{ selected: currentBeat === beat, disabled: isPlaying }}
+                accessibilityState={{ selected: isPlaying && currentBeat === beat, disabled: isPlaying }}
+                aria-selected={isPlaying && currentBeat === beat}
                 accessibilityActions={[{ name: "decrement", label: "Delete beat" }]}
                 onAccessibilityAction={(event) => {
                   if (event.nativeEvent.actionName === "decrement" && !isPlaying) onDeleteBeat(beat);
                 }}
-                style={[styles.cell, { height: cellHeight, borderColor: dropTargetBeat === beat ? C.accent : currentBeat === beat ? C.accent : C.border, backgroundColor: dropTargetBeat === beat ? C.accentDim : currentBeat === beat ? C.accentDim : C.surface }]}
+                style={styles.cell}
                 onPress={() => {
                 if (isPlaying) return;
                 const current = beatTypes[beat] ?? "normal";
@@ -122,21 +128,12 @@ export function BeatStaffMode({
                 onBeatTypeChange(beat, next);
               }}
                 onLayout={measureCells}
-              >
-                <SimplifiedStaffNotation
-                  beat={beat}
-                  notes={notes}
-                  activeSubNote={activeSubNote}
-                  isCurrentBeat={isPlaying && currentBeat === beat}
-                  colors={{ ...C, background: C.background, backgroundSecondary: C.backgroundSecondary }}
-                  meterDenominator={beatDenominator}
-                  viewBoxWidth={76}
-                />
-              </Pressable>
+              />
             );
           })}
         </View>
-      ))}
+        ))}
+      </View>
       <View style={styles.controls}>
         <Pressable
           testID="beat-staff-play-toggle"
@@ -169,10 +166,10 @@ export function BeatStaffMode({
 
 const styles = StyleSheet.create({
   root: { width: "100%", maxWidth: 860, alignItems: "center", gap: 10, paddingHorizontal: 12 },
-  header: { width: "100%", minHeight: 30, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  row: { width: "100%", flexDirection: "row", justifyContent: "center", gap: 8 },
-  cell: { flex: 1, maxWidth: 210, borderWidth: 1, borderRadius: 10, overflow: "hidden" },
-  meterText: { fontSize: 15, fontWeight: "700", letterSpacing: 1 },
+  header: { width: "100%", flexDirection: "row", justifyContent: "flex-end" },
+  paper: { width: "100%", backgroundColor: "#fffcf5", borderRadius: 8, overflow: "hidden" },
+  row: { width: "100%", flexDirection: "row" },
+  cell: { flex: 1 },
   settings: { minHeight: 30, justifyContent: "center", paddingHorizontal: 8 },
   controls: { flexDirection: "row", alignItems: "center", gap: 8 },
   controlButton: { minWidth: 92, minHeight: 40, borderWidth: 1, borderRadius: 20, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },

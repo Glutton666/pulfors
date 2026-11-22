@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Platform } from "react-native";
-import { findVisualTick, visualBeatWindow, visualTickInterval, type PlaybackVisual } from "./playback-visual";
+import { findVisualTick, visualTickInterval, type PlaybackVisual } from "./playback-visual";
 import type {
   BeatType,
   HapticMode,
@@ -374,7 +374,6 @@ export class MetronomeEngine {
     return {
       beat: tick.beat, subBeat: tick.subBeat, type: tick.type,
       intervalMs: visualTickInterval(this.schedule, index, this.measureDurationMs),
-      ...visualBeatWindow(this.schedule, index, this.measureDurationMs),
       ageMs: Math.max(0, elapsed - tick.time),
       pulseId, sampledAtMs: performance.now(),
       deliveredAtMs: pulseId === this.lastVisual?.pulseId ? this.lastVisualAt : undefined,
@@ -1256,7 +1255,6 @@ export class MetronomeEngine {
       this.lastVisual = {
         beat: tick.beat, subBeat: tick.subBeat, type: tick.type, ageMs: 0,
         intervalMs: index >= 0 ? visualTickInterval(this.schedule, index, this.measureDurationMs) : 500,
-        ...visualBeatWindow(this.schedule, index, this.measureDurationMs),
         pulseId: `${this.visualGeneration}:${this.measureCount}:${index}`,
         deliveredAtMs: this.lastVisualAt,
       };

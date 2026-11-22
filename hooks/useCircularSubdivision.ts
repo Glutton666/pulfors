@@ -13,7 +13,6 @@ interface Options {
   beatTypes: BeatType[];
   total: number;
   beatDirection: "cw" | "ccw";
-  startAngle?: (beat: number) => number;
   onCommit: (beat: number, pattern: BeatType[]) => void;
   onTap: (beat: number) => void;
   onClaim: () => void;
@@ -68,7 +67,7 @@ export function useCircularSubdivision(options: Options) {
       p.timer = null;
       if (pending.current !== p || !latest.current.enabled || !p.geometry) return;
       const o = latest.current;
-      const angle = o.startAngle?.(beat) ?? (o.beatDirection === "ccw" ? -1 : 1) * beat / o.total * 2 * Math.PI - Math.PI / 2;
+      const angle = (o.beatDirection === "ccw" ? -1 : 1) * beat / o.total * 2 * Math.PI - Math.PI / 2;
       const next = beginCircularDraft(beat, p.geometry, angle, o.beatTypes[beat] ?? "normal");
       draftRef.current = next;
       ownedRef.current = true;
@@ -108,7 +107,7 @@ export function useCircularSubdivision(options: Options) {
   useEffect(() => {
     cancel();
     return cancel;
-  }, [options.enabled, options.width, options.height, options.total, options.beatDirection, !!options.startAngle, cancel]);
+  }, [options.enabled, options.width, options.height, options.total, options.beatDirection, cancel]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
       if (state !== "active") cancel();

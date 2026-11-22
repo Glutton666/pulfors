@@ -28,7 +28,6 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { LANGUAGE_OPTIONS, type Language } from "@/lib/i18n";
 import { AssistantShortcutsGuide } from "@/components/AssistantShortcutsGuide";
 import { BeatIndicatorStylePicker } from "@/components/BeatIndicatorStylePicker";
-import type { BeatIndicatorStyle } from "@/lib/beat-indicator-style";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer as ExpoAudioPlayer } from "expo-audio";
 import { ensurePermission } from "@/lib/permissions";
@@ -41,12 +40,12 @@ const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 interface OnboardingModalProps {
   visible: boolean;
-  indicatorStyle?: BeatIndicatorStyle;
+  beatStaffNotation?: boolean;
   onComplete: (settings: OnboardingResult) => void;
 }
 
 export interface OnboardingResult {
-  beatIndicatorStyle?: BeatIndicatorStyle;
+  beatStaffNotation?: boolean;
   themeColor: ThemeColor;
   customHex?: string;
   loggingEnabled: boolean;
@@ -232,7 +231,7 @@ function useDemo(
   return { activeBeat, playing, toggle, stop };
 }
 
-export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }: OnboardingModalProps) {
+export function OnboardingModal({ visible, onComplete, beatStaffNotation = false }: OnboardingModalProps) {
   const { colors: C } = useTheme();
   const styles = make_styles(C);
   const cpStyles = make_cpStyles(C);
@@ -242,7 +241,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
   const [step, setStep] = useState(0);
-  const [selectedIndicator, setSelectedIndicator] = useState(indicatorStyle);
+  const [selectedStaff, setSelectedStaff] = useState(beatStaffNotation);
 
   const [selectedTheme, setSelectedTheme] = useState<ThemeColor>("gold");
   const [customHex, setCustomHex] = useState("#D4A846");
@@ -265,7 +264,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
   useEffect(() => {
     if (visible && !prevVisibleRef.current) {
       setStep(0);
-      setSelectedIndicator(indicatorStyle);
+      setSelectedStaff(beatStaffNotation);
       setSelectedTheme("gold");
       setCustomHex("#D4A846");
       setHexInput("#D4A846");
@@ -289,7 +288,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
       soundRef.current = null;
     }
     prevVisibleRef.current = visible;
-  }, [visible, indicatorStyle]);
+  }, [visible, beatStaffNotation]);
 
   useEffect(() => {
     return () => {
@@ -422,7 +421,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
       animateToStep(step + 1);
     } else {
       onComplete({
-        beatIndicatorStyle: selectedIndicator,
+        beatStaffNotation: selectedStaff,
         themeColor: selectedTheme,
         customHex: selectedTheme === "custom" ? customHex : undefined,
         loggingEnabled,
@@ -434,7 +433,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
     }
   }, [
     step,
-    selectedIndicator,
+    selectedStaff,
     selectedTheme,
     customHex,
     loggingEnabled,
@@ -452,7 +451,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
     hapticDemo.stop();
     flashDemo.stop();
     onComplete({
-      beatIndicatorStyle: selectedIndicator === indicatorStyle ? undefined : selectedIndicator,
+      beatStaffNotation: selectedStaff === beatStaffNotation ? undefined : selectedStaff,
       themeColor: selectedTheme,
       customHex: selectedTheme === "custom" ? customHex : undefined,
       loggingEnabled,
@@ -461,7 +460,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
       username: username.trim(),
       practiceRoomName: roomName.trim(),
     });
-  }, [selectedTheme, customHex, loggingEnabled, hapticMode, flashMode, username, roomName, onComplete, hapticDemo, flashDemo, selectedIndicator, indicatorStyle]);
+  }, [selectedTheme, customHex, loggingEnabled, hapticMode, flashMode, username, roomName, onComplete, hapticDemo, flashDemo, selectedStaff, beatStaffNotation]);
 
   const handleBack = useCallback(() => {
     hapticDemo.stop();
@@ -1164,7 +1163,7 @@ export function OnboardingModal({ visible, onComplete, indicatorStyle = "ring" }
         testID="onboarding-ready-summary"
         accessibilityRole="summary"
       >
-        <BeatIndicatorStylePicker prefix="onboarding" value={selectedIndicator} onChange={setSelectedIndicator} animate={visible} />
+        <BeatIndicatorStylePicker staff={selectedStaff} onChange={setSelectedStaff} animate={visible} />
         <Text style={[styles.infoCardTitle, { textAlign: "center", fontSize: 17 }]}>
           {t("settings", "beatIndicatorChoose")}
         </Text>
