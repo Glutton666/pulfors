@@ -91,5 +91,5 @@ export function NoteVideoPlayer({ source, onDriver, onReading }: VideoPlayerCall
 }
 
 const styles = StyleSheet.create({
-  frame: { backgroundColor: "#080a0e", minHeight: 200, borderRadius: 12, overflow: "hidden", width: "100%", flex: 1 },
+  frame: { backgroundColor: "#080a0e", minHeight: 0, borderRadius: 12, overflow: "hidden", width: "100%", flex: 1 },
 });
