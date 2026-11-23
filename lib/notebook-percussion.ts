@@ -2,7 +2,7 @@ import type { StaffNotebook, StaffPoint, StaffStamp } from "./staff-notebook";
 import { rowAt } from "./staff-notebook-layout";
 
 export type NotebookSticking = { lines: [string, string]; size: number };
-export type NotebookFlam = { offset: number; sticking?: NotebookSticking };
+export type NotebookFlam = { offset: number; verticalOffset?: number; sticking?: NotebookSticking };
 export type PercussionTarget = { id: string; part: "note" | "flam" };
 
 export const stickingLetters = ["R", "L", "K", "U", "D", "T"] as const;
@@ -23,7 +23,9 @@ export function validNotebookSticking(value?: NotebookSticking): boolean {
 
 export function validNotebookFlam(value?: NotebookFlam): boolean {
   return value === undefined || !!value && Number.isInteger(value.offset) && Math.abs(value.offset) >= 16
-    && Math.abs(value.offset) <= 60 && validNotebookSticking(value.sticking);
+    && Math.abs(value.offset) <= 60 &&
+    (value.verticalOffset === undefined || Number.isInteger(value.verticalOffset) && Math.abs(value.verticalOffset) <= 60) &&
+    validNotebookSticking(value.sticking);
 }
 
 export function flamOffset(value: number, previous: number): number {
@@ -31,10 +33,17 @@ export function flamOffset(value: number, previous: number): number {
   return side * Math.max(16, Math.min(60, Math.round(Math.abs(value))));
 }
 
+export function flamVerticalOffset(value: number): number {
+  return Math.max(-60, Math.min(60, Math.round(value)));
+}
+
 export function flamPosition(note: StaffStamp, flam: NotebookFlam, width: number): StaffPoint {
   const scale = note.size / 26;
   const edge = 9 * scale;
-  return { x: Math.max(edge, Math.min(width - edge, note.x + flam.offset * scale)), y: note.y - 2 * scale };
+  return {
+    x: Math.max(edge, Math.min(width - edge, note.x + flam.offset * scale)),
+    y: note.y - 2 * scale + (flam.verticalOffset ?? 0) * scale,
+  };
 }
 
 export function updateSticking(stamp: StaffStamp, part: PercussionTarget["part"], next: NotebookSticking): StaffStamp {

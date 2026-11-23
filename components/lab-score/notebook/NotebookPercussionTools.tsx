@@ -13,22 +13,23 @@ function Button({ id, label, children, onPress, selected, disabled, primary }: {
   </Pressable>;
 }
 
-export function NotebookFlamTools({ ko, offset, existing, onOffset, onApply, onDelete, onClose }: {
-  ko: boolean; offset: number; existing: boolean; onOffset: (value: number) => void; onApply: () => void;
+export function NotebookFlamTools({ ko, offset, verticalOffset, existing, onOffset, onVerticalOffset, onApply, onDelete, onClose }: {
+  ko: boolean; offset: number; verticalOffset: number; existing: boolean;
+  onOffset: (value: number) => void; onVerticalOffset: (value: number) => void; onApply: () => void;
   onDelete: () => void; onClose: () => void;
 }) {
   const distance = Math.abs(offset);
   const side = Math.sign(offset);
+  const vertical = verticalOffset ?? 0;
   return <View testID="notebook-flam-tools" style={styles.panel}>
     <View style={styles.row}>
       <Text style={styles.title}>{ko ? "플램" : "Flam"}</Text>
-      <Text style={styles.hint}>{ko ? "좌우로 밀어 위치 조정" : "Drag sideways to position"}</Text>
+      <Text style={styles.hint}>{ko ? "가로·세로로 밀어 위치 조정" : "Drag horizontally or vertically to position"}</Text>
       <Button id="flam-cancel" label={ko ? "취소" : "Cancel"} onPress={onClose} />
     </View>
     <View style={styles.row}>
       <Button id="flam-left" label={ko ? "왼쪽" : "Left"} selected={side < 0} onPress={() => onOffset(-distance)} />
       <Button id="flam-right" label={ko ? "오른쪽" : "Right"} selected={side > 0} onPress={() => onOffset(distance)} />
-      <View style={styles.spacer} />
       <Button id="flam-closer" label={ko ? "가깝게" : "Move closer"} disabled={distance <= 16} onPress={() => onOffset(side * (distance - 4))}>
         <Text style={styles.buttonText}>−</Text>
       </Button>
@@ -36,6 +37,16 @@ export function NotebookFlamTools({ ko, offset, existing, onOffset, onApply, onD
       <Button id="flam-farther" label={ko ? "멀게" : "Move farther"} disabled={distance >= 60} onPress={() => onOffset(side * (distance + 4))}>
         <Text style={styles.buttonText}>+</Text>
       </Button>
+    </View>
+    <View style={styles.row}>
+      <Button id="flam-up" label={ko ? "위로" : "Up"} disabled={vertical <= -60} onPress={() => onVerticalOffset(vertical - 4)}>
+        <Ionicons name="chevron-up" size={16} color="#67553c" />
+      </Button>
+      <Text testID="notebook-flam-vertical-offset" style={styles.value}>{vertical > 0 ? `+${vertical}` : vertical}</Text>
+      <Button id="flam-down" label={ko ? "아래로" : "Down"} disabled={vertical >= 60} onPress={() => onVerticalOffset(vertical + 4)}>
+        <Ionicons name="chevron-down" size={16} color="#67553c" />
+      </Button>
+      <View style={styles.spacer} />
       {existing && <Button id="flam-remove" label={ko ? "플램 삭제" : "Delete flam"} onPress={onDelete}><Ionicons name="trash-outline" size={16} color="#8c4d3f" /></Button>}
       <Button id="flam-apply" label={ko ? "적용" : "Apply"} onPress={onApply} primary />
     </View>

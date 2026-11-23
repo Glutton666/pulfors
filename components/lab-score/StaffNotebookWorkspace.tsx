@@ -1204,8 +1204,10 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
         <Pressable accessibilityLabel={t.undo} disabled={!undoStack.current.length} onPress={undo} style={{ padding: 10, opacity: undoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-undo" size={18} color="#675d50" /></Pressable>
         <Pressable accessibilityLabel={t.redo} disabled={!redoStack.current.length} onPress={redo} style={{ padding: 10, opacity: redoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-redo" size={18} color="#675d50" /></Pressable>
       </View>}
-      {flam.draft ? <NotebookFlamTools ko={ko} offset={flam.draft.flam.offset} existing={existingFlam}
-        onOffset={flam.setOffset} onApply={() => saveFlam(flam.draft?.flam)} onClose={flam.close} onDelete={() => saveFlam()} /> :
+      {flam.draft ? <NotebookFlamTools ko={ko} offset={flam.draft.flam.offset}
+        verticalOffset={flam.draft.flam.verticalOffset ?? 0} existing={existingFlam}
+        onOffset={flam.setOffset} onVerticalOffset={flam.setVerticalOffset}
+        onApply={() => saveFlam(flam.draft?.flam)} onClose={flam.close} onDelete={() => saveFlam()} /> :
       sticking ? <NotebookStickingTools ko={ko} part={percussionItem?.part}
         value={percussionItem?.part === "flam" ? percussionItem.stamp.flam?.sticking : percussionItem?.stamp.sticking}
         index={Math.max(0, percussionIndex)} count={percussionOrder.length} onStep={stepSticking} onChange={saveSticking} onClose={closeSticking}
