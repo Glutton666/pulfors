@@ -1,6 +1,6 @@
 import { captureSelection, removeSelection, transformSelection } from "../lib/notebook-editing";
 import { layoutNotebookMusic } from "../lib/notebook-music-layout";
-import { defaultSticking, flamOffset, notebookPercussionOrder, stickingCharacter, updateSticking } from "../lib/notebook-percussion";
+import { defaultSticking, flamOffset, flamPosition, flamVerticalOffset, notebookPercussionOrder, stickingCharacter, updateSticking } from "../lib/notebook-percussion";
 import { buildNotebookNotationPlan } from "../lib/notebook-playback-plan";
 import { projectNotebookPortrait } from "../lib/notebook-portrait-layout";
 import { DEFAULT_NOTEBOOK_SETTINGS, isNotebook, type StaffNotebook, type StaffStamp } from "../lib/staff-notebook";
@@ -49,10 +49,14 @@ test("rests, generated notation and symbols are skipped without affecting playba
 
 test("flam offset and single-character labels reject malformed persisted entries", () => {
   expect([flamOffset(-140, 21), flamOffset(8, -21), flamOffset(0, -21)]).toEqual([-60, 16, -16]);
+  expect([flamVerticalOffset(-140), flamVerticalOffset(2.6), flamVerticalOffset(140)]).toEqual([-60, 3, 60]);
+  expect(flamPosition(stamp("n", "quarter", 100, 200), { offset: -20 }, 300).y).toBeCloseTo(198);
+  expect(flamPosition(stamp("n", "quarter", 100, 200), { offset: -20, verticalOffset: 12 }, 300).y).toBeCloseTo(210);
   expect(stickingCharacter(" 손 ")).toBe("손");
   expect(stickingCharacter("RL")).toBeNull();
   expect(stickingCharacter("\u200D")).toBeNull();
   expect(isNotebook(source([{ ...stamp("r", "rest-half", 30), flam: { offset: 20 } }]))).toBe(false);
   expect(isNotebook(source([{ ...stamp("n", "half", 30), flam: { offset: 0 } }]))).toBe(false);
   expect(isNotebook(source([{ ...stamp("n", "half", 30), sticking: { size: 18, lines: ["RL", ""] } }]))).toBe(false);
+  expect(isNotebook(source([{ ...stamp("n", "half", 30), flam: { offset: -21, verticalOffset: 61 } }]))).toBe(false);
 });
