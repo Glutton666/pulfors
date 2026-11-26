@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { PanResponder, Platform, StyleSheet, View } from "react-native";
-import Svg, { G, Line, Path, Rect } from "react-native-svg";
-import type { StaffPage, StaffPoint , NotebookSettings } from "@/lib/staff-notebook";
+import Svg, { Ellipse, G, Line, Path, Rect } from "react-native-svg";
+import type { StaffPage, StaffPoint, NotebookSettings } from "@/lib/staff-notebook";
 import { ROW_HEIGHT, STAFF_GAP, STAFF_TOP } from "@/lib/staff-notebook-layout";
 import { NotebookGlyph } from "./NotebookGlyph";
 import { NotebookTupletGlyph } from "./NotebookTupletGlyph";
@@ -9,6 +9,7 @@ import { NotebookBeamLayer } from "./NotebookBeamLayer";
 import { notebookTupletSpans } from "@/lib/notebook-tuplet-layout";
 import { notebookBeaming } from "@/lib/notebook-beaming";
 import type { NotebookBounds, NotebookSelection } from "@/lib/notebook-editing";
+import { isNotebookNote } from "@/lib/notebook-editing";
 import { paperErasures } from "@/lib/notebook-erasing";
 import { createNotebookPaperGesture } from "@/lib/notebook-paper-gesture";
 import { NotebookObjectMask } from "./NotebookObjectMask";
@@ -117,11 +118,19 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
              const editingFlam = flamDraft?.id === stamp.id;
              const flam = editingFlam ? flamDraft.flam : stamp.flam;
              const activePart = percussionTarget?.id === stamp.id ? percussionTarget.part : undefined;
+              const selected = activePart === "note" || !percussionTarget &&
+                (selection?.stampIds.includes(stamp.id) || stamp.id === selectedStampId);
              const below = (x: number) => tuplets.reduce((bottom, span) => span.below && span.row === Math.floor(stamp.y / ROW_HEIGHT)
                && span.left <= x && x <= span.right ? Math.max(bottom, (span.numberY ?? span.y) + span.fontSize * .7) : bottom, 0);
              return (
             <G key={stamp.id} testID={`notebook-stamp-${stamp.id}`}>
-               {(activePart === "note" || !percussionTarget && (selection?.stampIds.includes(stamp.id) || stamp.id === selectedStampId)) && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5} width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3} stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
+                {selected && isNotebookNote(stamp.glyph)
+                  ? <Ellipse testID="notebook-selected-note-highlight" cx={stamp.x} cy={stamp.y}
+                    rx={stamp.size * 0.34} ry={stamp.size * 0.25} transform={`rotate(-24 ${stamp.x} ${stamp.y})`}
+                    fill="#edbd55" fillOpacity={0.34} stroke="#986a2b" strokeWidth={1.8} />
+                  : selected && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5}
+                    width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3}
+                    stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
               <NotebookObjectMask cuts={paperErasures(stamp)}>
                  <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted}
                    noteHead={/^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph)

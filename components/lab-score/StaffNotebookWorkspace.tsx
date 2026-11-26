@@ -642,7 +642,9 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
           return;
         }
         if (mode === "notes") {
-          setSectionTarget({ pageId: page.id, point: doc });
+          const focused = hit?.kind === "stamp" ? page.stamps?.find((stamp) => stamp.id === hit.id) : undefined;
+          setSectionTarget({ pageId: page.id, point: focused && isNotebookNote(focused.glyph)
+            ? { x: focused.x, y: focused.y } : doc });
           const next = hit?.kind === "stamp" ? includeAttached(page, { stampIds: [hit.id], strokeIds: [] }) : emptySelection();
           setSelection(next);
           if (next.stampIds.length) {
@@ -651,6 +653,10 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
           }
           return;
         }
+        const focused = hit?.kind === "stamp" ? page.stamps?.find((stamp) => stamp.id === hit.id) : undefined;
+        setSectionTarget(focused && isNotebookNote(focused.glyph)
+          ? { pageId: page.id, point: { x: focused.x, y: focused.y } }
+          : null);
         if (hit) {
           const key = hit.kind === "stamp" ? "stampIds" : "strokeIds";
           const next = includeAttached(page, selection[key].includes(hit.id) ? selection : { ...selection, [key]: [...selection[key], hit.id] });
@@ -730,9 +736,12 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
     const targetPage = editingNote.pages[targetIndex] ?? page;
     const attached = attachedPosition(targetPage, choice.glyph, note.lastNote?.stampId);
     const selectedPoint = sectionTarget?.pageId === page.id ? sectionTarget.point : undefined;
-    const selectedStamp = selectedPoint
-      ? page.stamps?.find((s) => selection.stampIds.includes(s.id) && !s.attachTo && (isNotebookNote(s.glyph) || isNotebookRest(s.glyph)))
-      : undefined;
+    const selectedStamp = caret?.id
+      ? page.stamps?.find((s) => s.id === caret.id && !s.attachTo && (isNotebookNote(s.glyph) || isNotebookRest(s.glyph)))
+      : selectedPoint
+        ? page.stamps?.filter((s) => selection.stampIds.includes(s.id) && !s.attachTo && (isNotebookNote(s.glyph) || isNotebookRest(s.glyph)))
+          .sort((a, b) => Math.hypot(a.x - selectedPoint.x, a.y - selectedPoint.y) - Math.hypot(b.x - selectedPoint.x, b.y - selectedPoint.y))[0]
+        : undefined;
     const placement = resolveNotebookPlacementTarget({ caret, sectionPoint: selectedPoint, selectedStamp });
     const writingTail = !placement.explicit && !caret && !attached && isTupletMember(choice.glyph)
       ? notebookWritingTail(editingNote, pageIndex) : undefined;
