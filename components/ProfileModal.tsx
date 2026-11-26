@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from "react";
-import { View, Text, Pressable, ScrollView, Platform } from "react-native";
+import { View, Text, Pressable, KeyboardAvoidingView, Platform } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { type SettingsProfileTabProps } from "@/components/settings/SettingsProfileTab";
@@ -47,16 +47,12 @@ export function ProfileModal({ visible, onClose, roomTrackingActive, trackingRoo
               <Ionicons name="close" size={22} color={C.textSecondary} />
             </Pressable>
           </View>
-          <ScrollView
-            style={{ flex: 1 }}
-            contentContainerStyle={{ padding: 18, paddingBottom: 28 }}
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
+          <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
+            style={{ flex: 1, minHeight: 0, padding: 18, paddingBottom: 28 }}>
             {visible && <ProfileManager onExitStateChange={onExitStateChange}
               roomTrackingActive={roomTrackingActive} trackingRoomName={trackingRoomName}
               onStartRoomTracking={onStartRoomTracking} onStopRoomTracking={onStopRoomTracking} />}
-          </ScrollView>
+          </KeyboardAvoidingView>
       </View>
     </AnimatedModal>
   );

@@ -47,6 +47,8 @@ test("iframe: long-press links one click without selecting base; count choice, r
     }
     await frame.getByRole("button", { name: /^(Settings|설정)$/ }).click();
     await frame.getByText(/^(Sound|사운드)$/).click();
+    await frame.getByTestId("settings-sound-set-toggle").click();
+    await frame.getByTestId("settings-sound-voice-toggle").click();
     return frame;
   };
   let app = await open();

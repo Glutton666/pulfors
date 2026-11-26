@@ -6,10 +6,12 @@ export interface NoteVideoAttachment {
   source: NoteVideoSource;
   startSeconds: number;
   firstBeatSeconds: number;
-  countInMeasures: 0 | 1 | 2;
+  countInMeasures: number;
   offsetMs: number;
   /** Per-attachment gain. Older attachments default to full volume. */
   volume?: number;
+  /** Per-attachment click balance, multiplied by the user's master volume. */
+  metronomeVolume?: number;
 }
 
 export const MAX_NOTE_VIDEO_SECONDS = 24 * 60 * 60;
@@ -65,10 +67,11 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
   if (!bounded(data.startSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(data.firstBeatSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(data.offsetMs, -500, 500) ||
-      !(data.countInMeasures === 0 || data.countInMeasures === 1 || data.countInMeasures === 2)) return;
+      !bounded(data.countInMeasures, 0, 16) || !Number.isInteger(data.countInMeasures)) return;
   return { source, startSeconds: data.startSeconds, firstBeatSeconds: data.firstBeatSeconds,
     countInMeasures: data.countInMeasures, offsetMs: data.offsetMs,
-    ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}) };
+    ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}),
+    ...(bounded(data.metronomeVolume, 0, 1) ? { metronomeVolume: data.metronomeVolume } : {}) };
 }
 
 export function parseVideoPosition(input: string): number | null {

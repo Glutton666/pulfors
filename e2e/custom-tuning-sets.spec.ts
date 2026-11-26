@@ -42,14 +42,20 @@ test("sensitivity and hierarchical tuning sets persist through note input, captu
   await expect(sensitivity).toHaveValue("1.0");
   await sensitivity.fill("0.5");
   await sensitivity.press("Enter");
-  await expect.poll(() => page.evaluate(() => localStorage.getItem("metronome_signal_sensitivity_v1"))).toBe("0.5");
+  await expect.poll(() => page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.endsWith(":metronome_signal_sensitivity_v1")) ?? "metronome_signal_sensitivity_v1";
+    return localStorage.getItem(key);
+  })).toBe("0.5");
   await page.getByTestId("signal-tuning-guide").click();
+  await page.getByTestId("tuning-guide-custom-tab").click();
   await page.getByTestId("custom-tuning-add-set").click();
   await page.getByTestId(/^custom-tuning-set-name-/).fill("Drums");
+  await page.getByTestId("custom-tuning-setup-next").click();
   await page.getByTestId(/^custom-tuning-add-group-/).click();
   await page.getByTestId(/^custom-tuning-group-name-/).fill("Small tom");
   await page.getByTestId(/^custom-tuning-add-target-/).click();
   await page.getByTestId(/^custom-tuning-target-name-/).fill("Bottom head");
+  await page.getByTestId("custom-tuning-setup-next").click();
   await page.getByTestId(/^custom-tuning-edit-/).click();
   await page.getByTestId("custom-tuning-sets-panel").getByText(/^(Note|음)$/).click();
   await expect(page.getByTestId(/^custom-tuning-frequency-input-/)).toHaveCount(0);
@@ -58,23 +64,32 @@ test("sensitivity and hierarchical tuning sets persist through note input, captu
   await expect(page.getByTestId("custom-tuning-note-frequency")).toHaveText("92.5 Hz");
   await page.screenshot({ path: "/tmp/custom-tuning-note-pickers.png" });
   await page.getByTestId(/^custom-tuning-frequency-apply-/).click();
-  await page.getByTestId("custom-tuning-save").click();
-  const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("metronome_custom_tuning_sets_v1") || "[]"));
+  await page.getByTestId("custom-tuning-setup-next").click();
+  await page.getByTestId("custom-tuning-setup-complete").click();
+  const stored = () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find(key => key.endsWith(":metronome_custom_tuning_sets_v1")) ?? "metronome_custom_tuning_sets_v1";
+    return JSON.parse(localStorage.getItem(key) || "[]");
+  });
   await expect.poll(async () => (await stored())[0]?.groups[0]?.targets[0]?.frequency).toBe(92.5);
+  for (let step = 0; step < 3; step++) await page.getByTestId("custom-tuning-setup-next").click();
   await page.getByTestId(/^custom-tuning-detect-/).click();
   await expect(page.getByTestId("tuning-capture-registration")).toBeVisible();
   await expect(page.getByTestId("tuning-capture-save")).toBeEnabled({ timeout: 15000 });
   await page.getByTestId("tuning-capture-save").click();
   await expect(page.getByTestId("custom-tuning-sets-panel")).toBeVisible();
+  expect((await stored())[0].groups[0].targets[0].frequency).toBe(92.5);
+  await page.getByTestId("custom-tuning-setup-next").click();
+  await page.getByTestId("custom-tuning-setup-complete").click();
   await expect.poll(async () => (await stored())[0]?.groups[0]?.targets[0]?.frequency).toBeGreaterThan(435);
   const captured = (await stored())[0].groups[0].targets[0].frequency;
+  for (let step = 0; step < 3; step++) await page.getByTestId("custom-tuning-setup-next").click();
   await page.getByTestId(/^custom-tuning-detect-/).click();
   await page.getByTestId("tuning-capture-cancel").click();
   await expect(page.getByTestId("custom-tuning-sets-panel")).toBeVisible();
   expect((await stored())[0].groups[0].targets[0].frequency).toBe(captured);
   for (const viewport of [{ width: 375, height: 667 }, { width: 667, height: 375 }, { width: 1024, height: 768 }]) {
     await page.setViewportSize(viewport);
-    await expect(page.getByTestId("custom-tuning-save")).toBeVisible();
+    await expect(page.getByTestId("custom-tuning-setup-next")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2)).toBe(true);
   }
   await page.setViewportSize({ width: 390, height: 844 });

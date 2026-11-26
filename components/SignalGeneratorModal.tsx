@@ -399,6 +399,7 @@ export function TuningGuideModal({ visible, onClose, onSelectFreq, lang, accentC
   const [tgOctave, setTgOctave] = useState(4);
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null);
   const [expandedInstrument, setExpandedInstrument] = useState<string | null>(null);
+  const [showCustomSets, setShowCustomSets] = useState(!!onRequestCapture);
   const { t } = useLanguage();
 
   const handleClose = useCallback(() => {
@@ -437,6 +438,7 @@ export function TuningGuideModal({ visible, onClose, onSelectFreq, lang, accentC
             </Pressable>
           </View>
           {/* Note / Octave picker */}
+          {!showCustomSets && <>
           <View style={tgStyles.noteSection}>
             <View style={tgStyles.notePickerRow}>
               <PickerColumn
@@ -467,21 +469,29 @@ export function TuningGuideModal({ visible, onClose, onSelectFreq, lang, accentC
           </View>
           <View style={tgStyles.divider} />
           <Text style={tgStyles.hint}>{t("signalGenerator", "tapToSet")}</Text>
-          {/* Accordion list */}
-          <ScrollView
+          </>}
+          {onRequestCapture && <View style={{ flexDirection: "row", gap: Spacing.sm, marginBottom: Spacing.xs }}>
+            <Pressable testID="tuning-guide-custom-tab" accessibilityRole="button" onPress={() => setShowCustomSets(true)}
+              style={{ flex: 1, minHeight: 38, justifyContent: "center", alignItems: "center", borderRadius: 9, backgroundColor: showCustomSets ? accentDim : C.surfaceLight }}>
+              <Text style={{ color: showCustomSets ? accentColor : C.textSecondary, fontSize: FontSize.caption, fontWeight: "600" }}>
+                {lang === "ko" ? "내 튜닝 세트" : "My tuning sets"}
+              </Text>
+            </Pressable>
+            <Pressable testID="tuning-guide-builtins-tab" accessibilityRole="button" onPress={() => setShowCustomSets(false)}
+              style={{ flex: 1, minHeight: 38, justifyContent: "center", alignItems: "center", borderRadius: 9, backgroundColor: !showCustomSets ? accentDim : C.surfaceLight }}>
+              <Text style={{ color: !showCustomSets ? accentColor : C.textSecondary, fontSize: FontSize.caption, fontWeight: "600" }}>
+                {lang === "ko" ? "기본 악기" : "Built-in guide"}
+              </Text>
+            </Pressable>
+          </View>}
+          {onRequestCapture && showCustomSets ? <View style={{ flex: 1, minHeight: 0 }}>
+            <CustomTuningSetsPanel visible={visible} lang={lang} onSelectFreq={onSelectFreq} onRequestCapture={onRequestCapture} />
+          </View> : <ScrollView
             style={tgStyles.scrollBody}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
           >
-            {onRequestCapture && (
-              <CustomTuningSetsPanel
-                visible={visible}
-                lang={lang}
-                onSelectFreq={onSelectFreq}
-                onRequestCapture={onRequestCapture}
-              />
-            )}
             {TUNING_DATA.map((cat) => (
               <View key={cat.id}>
                 <Pressable
@@ -559,7 +569,7 @@ export function TuningGuideModal({ visible, onClose, onSelectFreq, lang, accentC
                 ))}
               </View>
             ))}
-          </ScrollView>
+          </ScrollView>}
         </View>
         </KeyboardAvoidingView>
       </View>

@@ -32,6 +32,9 @@ describe("Note queue video", () => {
     expect(readNoteVideo(config)).toEqual(config);
     expect(readNoteVideo(config, false)).toBeUndefined();
     expect(readNoteVideo({ ...config, offsetMs: 501 })).toBeUndefined();
+    expect(readNoteVideo({ ...config, countInMeasures: 16, metronomeVolume: 0.25 })?.metronomeVolume).toBe(0.25);
+    expect(readNoteVideo({ ...config, countInMeasures: 17 })).toBeUndefined();
+    expect(readNoteVideo({ ...config, countInMeasures: 1.5 })).toBeUndefined();
     expect(readNoteVideo({ ...config, source: { ...config.source, assetId: "../test.mp4" } })).toBeUndefined();
     const entry: PracticeEntry = {
       id: "entry", label: "Beat", createdAt: 0, bpm: 96, beatsPerMeasure: 1, barLoopMode: "once",

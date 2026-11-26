@@ -224,6 +224,7 @@ export interface UseAudioPipelineResult {
     role: "strong" | "high" | "low",
     channel: SampleChannel | "off",
     atPerformanceTime: number,
+    gainScale?: number,
   ) => boolean;
   clearRealtimeWebAudio: () => void;
   captureAudioToneSnapshot: () => AudioToneSnapshot;
@@ -463,6 +464,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
     role: "strong" | "high" | "low",
     channel: SampleChannel | "off",
     atPerformanceTime: number,
+    gainScale = 1,
   ): boolean => {
     if (!mountedRef.current) return false;
     const ctx = getWebAudioContext();
@@ -483,7 +485,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
     const source = (outputOwner.adapter as WebAudioOutput).click(
       role,
       channel,
-      activeToneSnapshotRef.current.realtimeGain,
+      activeToneSnapshotRef.current.realtimeGain * gainScale,
       atAudioTime,
     );
     if (!source) return false;

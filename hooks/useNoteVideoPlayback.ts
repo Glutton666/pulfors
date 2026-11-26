@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
-import { INITIAL_VIDEO_READING, nextVideoTick, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
+import { INITIAL_VIDEO_READING, getNoteMediaVolume, nextVideoTick, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { ScheduledTick } from "@/lib/metronome-engine-pure";
 import { soundSets, toEngineBpm, type MetronomeEngine } from "@/lib/metronome-engine";
 import { ensureWebClickBuffers, getWebAudioContext } from "@/lib/audio-renderer";
@@ -102,6 +102,8 @@ export function useNoteVideoPlayback() {
     try { play(); }
     finally { emitting.current = false; }
   }, []);
+  const getClickGain = useCallback(() =>
+    emitting.current ? getNoteMediaVolume(active.current?.video.metronomeVolume) : 1, []);
   const pausePlayers = useCallback(() => {
     for (const player of clickPlayers.current) { try { player.pause(); } catch {} }
     clickPlayers.current.clear();
@@ -176,6 +178,7 @@ export function useNoteVideoPlayback() {
       const end = item.ticks[next.index];
       if (end.stopAfterThis && !item.repeat) item.advanceAt = next.atMs + (end.endBarOffsetMs ?? item.beatMs);
     }, 12);
+    return key;
   }, [stop]);
 
   const onDriver = useCallback((key: number, driver: VideoDriver | null) => {
@@ -308,5 +311,5 @@ export function useNoteVideoPlayback() {
       stop();
     };
   }, [stop, toggle]);
-  return { session, begin, stop, toggle, seek, onDriver, onReading, requestNext, capturePlayer, dispatch, pausePlayers };
+  return { session, begin, stop, toggle, seek, onDriver, onReading, requestNext, capturePlayer, dispatch, pausePlayers, getClickGain };
 }

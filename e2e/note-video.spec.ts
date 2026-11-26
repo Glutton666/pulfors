@@ -82,8 +82,10 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   await expect(page.getByText("practice.webm")).toBeVisible();
   await page.getByTestId("note-video-start").fill("0:00.4");
   await page.getByTestId("note-video-first-beat").fill("0:02");
+  await page.getByTestId("note-media-setup-next").click();
   await page.getByTestId("note-video-count-1").click();
-  await page.getByTestId("note-video-apply").click();
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-complete").click();
   await page.getByTestId("save-note-mode").click();
   const findSaved = () => page.evaluate(() => Object.keys(localStorage)
     .filter((key) => key.endsWith("practice_book"))
@@ -200,9 +202,16 @@ test("previews a real audio attachment and restores its independent volume for q
   const gain = page.getByTestId("note-media-volume");
   const editingAudio = page.getByTestId("note-video-player").locator("audio");
   await expect(preview).toBeEnabled();
-  await expect(gain).toHaveValue("100");
   await preview.click();
   await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).currentTime)).toBeGreaterThan(0.1);
+  await preview.click();
+  await page.getByTestId("note-video-start").fill("0:00.4");
+  await page.getByTestId("note-video-first-beat").fill("0:01.2");
+  await page.getByTestId("note-media-setup-next").click();
+  await expect(gain).toHaveValue("100");
+  const mixed = page.getByTestId("note-media-mixed-preview");
+  await mixed.click();
+  await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(false);
   await gain.fill("0");
   await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).muted)).toBe(true);
   await gain.fill("35");
@@ -213,13 +222,29 @@ test("previews a real audio attachment and restores its independent volume for q
   await expect(gain).toHaveValue("45");
   await page.getByRole("button", { name: "Decrease attachment volume" }).click();
   await expect(gain).toHaveValue("35");
-  await expect(preview).toHaveText("Pause preview");
-  await preview.click();
+  await page.getByTestId("note-metronome-volume").fill("25");
+  await expect(mixed).toHaveText("Stop preview");
+  await mixed.click();
   await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("note-audio-preview.png") });
-  await page.getByTestId("note-video-start").fill("0:00.4");
-  await page.getByTestId("note-video-first-beat").fill("0:01.2");
-  await page.getByTestId("note-video-apply").click();
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(page.getByTestId("note-media-setup-next")).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId("note-media-setup-back")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 450 });
+  await expect(page.getByTestId("note-media-setup-next")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // Close/reopen keeps draft fields without applying an attachment yet.
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(attachment).not.toHaveAttribute("aria-label", "Edit attached audio");
+  await attachment.click();
+  await expect(gain).toHaveValue("35");
+  await expect(page.getByTestId("note-metronome-volume")).toHaveValue("25");
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-review-positions").click();
+  await expect(page.getByTestId("note-video-first-beat")).toHaveValue("0:01.2");
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-complete").click();
   await expect(editingAudio).toHaveCount(0);
   await expect(attachment).toHaveAttribute("aria-label", "Edit attached audio");
   await page.getByTestId("save-note-mode").click();

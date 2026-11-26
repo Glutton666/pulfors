@@ -33,7 +33,8 @@ import { reconcileNoteSources } from "@/lib/note-mode-sources";
 import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
 import { clampNoteImageCropToFrame, fitNoteImageFrame, normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import { BarPlayButton } from "@/components/BarPlayButton";
-import { NoteVideoEditor, NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
+import { NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
+import { NoteMediaSetup as NoteVideoEditor } from "@/components/NoteMediaSetup";
 import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNotebook";
@@ -72,6 +73,9 @@ interface NoteModeViewProps {
   onLoadPracticeSources?: () => Promise<PracticeEntry[]>;
   onSourceSelectionChange?: (entries: PracticeEntry[]) => void;
   onOpenSettings?: () => void;
+  previewSoundSet?: string;
+  previewMasterVolume?: number;
+  previewDenominator?: 2 | 4 | 8;
 }
 
 export const NOTE_SOURCE_HEADER_LAYOUT = {
@@ -490,6 +494,7 @@ export function NoteModeView({
   onLoadPracticeSources,
   onSourceSelectionChange,
   onOpenSettings,
+  previewSoundSet = "classic", previewMasterVolume = 1, previewDenominator = 4,
 }: NoteModeViewProps) {
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
@@ -1154,6 +1159,8 @@ export function NoteModeView({
     }} />;
   const videoEditorModal = editorEntry && videoEditor !== null && <NoteVideoEditor
     key={`${videoEditor}:${editorEntry.id}`}
+    draftId={`${videoEditor}:${editorEntry.id}`} entry={editorEntry}
+    soundSet={previewSoundSet} masterVolume={previewMasterVolume} denominator={previewDenominator}
     label={editorEntry.label} video={readNoteVideo(editorEntry.noteVideo)}
     onClose={() => setVideoEditor(null)} onSave={(video) => {
       onQueueItemVideoChange?.(videoEditor, video);

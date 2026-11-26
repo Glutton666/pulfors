@@ -1,3 +1,4 @@
+- [Draft continuation boundaries](draft-continuation-boundaries.md) — discard ends one persistence lifetime; a still-open editor must explicitly resume before accepting replacement work.
 - [onnxruntime-react-native new arch crash](onnxruntime-new-arch-crash.md) — v1.x uses old-arch RCTBridge; crashes on startup with newArchEnabled=true; fix via react-native.config.js null platforms.
 - [Legacy Expo mockup isolation](legacy-expo-mockup-isolation.md) — artifact scaffolding can run root installs before sandbox dependencies are ready; verify both projects independently.
 - [Alert.alert no-op on web](alert-web-noop.md) — react-native-web's Alert.alert is a stub that does nothing; long-press context menus using Alert.alert can't be verified via web/Playwright e2e tests.

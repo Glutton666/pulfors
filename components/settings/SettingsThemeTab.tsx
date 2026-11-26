@@ -17,6 +17,7 @@ import { useScale } from "@/lib/scale";
 import { Radius, FontSize, Spacing } from "@/constants/tokens";
 import { PRESET_COLORS, HUE_COLORS } from "@/constants/color-presets";
 import { useTheme, type BeatTypeKey } from "@/contexts/ThemeContext";
+import { SettingsGroup } from "@/components/setup/SettingsGroup";
 import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LANGUAGE_OPTIONS } from "@/lib/i18n";
@@ -210,7 +211,7 @@ export function SettingsThemeTab({
         </>
       )}
 
-      {isGlobal && <>
+      {isGlobal && <SettingsGroup title={language === "ko" ? "테마·언어·색상" : "Theme, language and color"} summary={`${themeMode} · ${language}`} testID="settings-theme-general">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name={themeMode === "day" ? "sunny" : "moon"} size={S.ms(18, 0.4)} color={C.accent} />
@@ -349,9 +350,10 @@ export function SettingsThemeTab({
         )}
       </View>
 
-      </>}
+      </SettingsGroup>}
 
-      {showsBeatControls && <>
+      {showsBeatControls && <SettingsGroup title={language === "ko" ? "비트 표시·이미지" : "Beat display and images"}
+        summary={beatStaffNotation ? t("settings", "beatStaff") : (language === "ko" ? "원형 비트 표시" : "Circular beat display")} testID="settings-theme-beat">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
@@ -505,9 +507,10 @@ export function SettingsThemeTab({
         </View>
       </View>
 
-      </>}
+      </SettingsGroup>}
 
-      {showsBarControls && <>
+      {showsBarControls && <SettingsGroup title={language === "ko" ? "바 표시·배치" : "Bar display and layout"}
+        summary={barStaffNotation ? t("settings", "barStaffNotation") : (language === "ko" ? "기본 표시" : "Default display")} testID="settings-theme-bar">
         <View style={[styles.divider, { backgroundColor: C.border }]} />
 
         <View style={styles.section}>
@@ -649,7 +652,7 @@ export function SettingsThemeTab({
           })}
         </View>
       </View>
-      </>}
+      </SettingsGroup>}
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 

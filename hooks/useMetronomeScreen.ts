@@ -83,7 +83,7 @@ import {
   type ActiveModal,
   deriveModalFlags,
 } from "@/lib/modal-routing";
-import { BUILTIN_POOL_SIZE, type BuiltinPlayers, type SoundSetPlayers } from "@/hooks/useAudioPlayers";
+import { BUILTIN_POOL_SIZE, pickSoundSetPlayer as pickSlot, type BuiltinPlayers, type SoundSetPlayers } from "@/hooks/useAudioPlayers";
 import { useNoteSamples } from "@/hooks/useNoteSamples";
 import { useNoteSamplePersistenceStatus } from "@/hooks/useNoteSamplePersistenceStatus";
 import { usePlaybackControl } from "@/hooks/usePlaybackControl";
@@ -330,7 +330,7 @@ export function useMetronomeScreen() {
   const {
     session: noteVideoSession, begin: beginNoteVideo, stop: stopNoteVideo, toggle: toggleNoteVideo,
     seek: seekNoteVideo, onDriver: onNoteVideoDriver, onReading: onNoteVideoReading, requestNext: requestNoteVideoNext,
-    capturePlayer: captureNoteVideoPlayer, dispatch: dispatchNoteVideoClick, pausePlayers: pauseNoteVideoPlayers,
+    capturePlayer: captureNoteVideoPlayer, dispatch: dispatchNoteVideoClick, pausePlayers: pauseNoteVideoPlayers, getClickGain: getNoteVideoClickGain,
   } = useNoteVideoPlayback();
   const { startQueueNotebook, stopQueueMedia, requestStopAfterMeasure: requestQueueNotebookNext, ...queueNotebookView } = useNoteQueueNotebookPlayback(stopNoteVideo);
 
@@ -1016,23 +1016,17 @@ export function useMetronomeScreen() {
     const restartPlayer = (active: any, onStarted: (epoch: number) => void) => {
       if (Platform.OS === "web") return;
       const startupEpoch = getAudioStartupEpoch();
+      const outputVolume = Math.max(0, Math.min(1, volumeRef.current * getNoteVideoClickGain()));
       captureNoteVideoPlayer(active);
       try {
         Promise.resolve(active.seekTo(0)).then(() => {
           if (!isAudioStartupEpochCurrent(startupEpoch)) return;
-          active.volume = Math.max(0, Math.min(1, volumeRef.current));
+          active.volume = outputVolume;
           void safePlayAndConfirm(active, "metronome.restartPlayer").then((started) => {
             if (started) onStarted(startupEpoch);
           });
         });
       } catch (e) {}
-    };
-
-    const pickSlot = (p: SoundSetPlayers, role: "high" | "low" | "strong", idx: number) => {
-      const i = idx % BUILTIN_POOL_SIZE;
-      if (role === "strong") return i === 0 ? p.strongA : i === 1 ? p.strongB : i === 2 ? p.strongC : p.strongD;
-      if (role === "high") return i === 0 ? p.highA : i === 1 ? p.highB : i === 2 ? p.highC : p.highD;
-      return i === 0 ? p.lowA : i === 1 ? p.lowB : i === 2 ? p.lowC : p.lowD;
     };
 
     const getCustomPlayer = (role: "high" | "low" | "strong", idx: number) => {
@@ -1056,20 +1050,13 @@ export function useMetronomeScreen() {
       return pickSlot(players, role, idx);
     };
 
-    // Every audible path must report activity to the watchdog. Layer/block
-    // callbacks were previously omitted, which could label healthy playback as
-    // "recovering" and trigger an unnecessary restart.
+    // Layer/block output must refresh the watchdog too.
     const recordAudibleTick = (epoch = getAudioStartupEpoch()) => {
       recordAudioActivity(epoch);
     };
-    const playOwnedWebClick = (
-      role: "strong" | "high" | "low",
-      channel: SampleChannel | "off",
-    ) => {
-      const atPerformanceTime =
-        typeof performance !== "undefined" ? performance.now() : Date.now();
-      return scheduleRealtimeWebClick(role, channel, atPerformanceTime);
-    };
+    const playOwnedWebClick = (role: "strong" | "high" | "low", channel: SampleChannel | "off") =>
+      scheduleRealtimeWebClick(role, channel,
+        typeof performance !== "undefined" ? performance.now() : Date.now(), getNoteVideoClickGain());
 
     engine.setRealtimeAudioScheduler(
       Platform.OS === "web"

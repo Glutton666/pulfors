@@ -1423,6 +1423,7 @@ export function MetronomeScreenUI(props: Props) {
             {language === "ko" ? "마디 끝에 이동" : "Next at measure end"}
           </Text>}
           <NoteModeView
+            previewSoundSet={soundSet} previewMasterVolume={volume} previewDenominator={beatDenominator}
             queue={noteQueue}
             barEntries={noteBarEntries}
             playMode={notePlayMode}

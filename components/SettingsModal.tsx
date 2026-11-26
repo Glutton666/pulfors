@@ -23,6 +23,7 @@ import type { PrepareTonePreview } from "@/hooks/useTonePreview";
 import { SoundPreviewPlayers, type SoundPreviewHandle } from "./settings/SoundPreviewPlayers";
 import { SettingsThemeTab } from "./settings/SettingsThemeTab";
 import { SettingsSoundTab } from "./settings/SettingsSoundTab";
+import { CustomSoundSetEditor } from "@/components/CustomSoundSetEditor";
 import { SettingsKeyboardTab } from "./settings/SettingsKeyboardTab";
 
 type SettingsTab = "theme" | "sound" | "keyboard" | "practice" | "profile";
@@ -184,6 +185,19 @@ export function SettingsModal({
   const insets = useSafeAreaInsets();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>("theme");
+  // Keep the editor above the responsive tab branches so rotating cannot
+  // unmount a draft or unexpectedly dismiss the child modal.
+  const [editingCustomSlot, setEditingCustomSlot] = useState<string | null>(null);
+  useEffect(() => { if (!visible) setEditingCustomSlot(null); }, [visible]);
+  const handleCustomSoundSetsChange = useCallback((configs: Record<string, CustomSoundSetConfig>) => {
+    const removed = new Set(Object.keys(customSoundSets).filter(slot => !(slot in configs)));
+    if (removed.size) {
+      onSoundSetOverlaysChange?.(Object.fromEntries(
+        Object.entries(soundSetOverlays ?? {}).filter(([base, overlay]) => !removed.has(base) && !removed.has(overlay ?? "")),
+      ) as Partial<Record<SoundSet, SoundSet>>);
+    }
+    onCustomSoundSetsChange(configs);
+  }, [customSoundSets, soundSetOverlays, onSoundSetOverlaysChange, onCustomSoundSetsChange]);
   const tabFadeAnim = useRef(new Animated.Value(1)).current;
   const tabSlideAnim = useRef(new Animated.Value(0)).current;
   const soundPreviewRef = useRef<SoundPreviewHandle>(null);
@@ -297,6 +311,7 @@ export function SettingsModal({
       case "sound":
         return (
           <SettingsSoundTab
+            onEditCustomSoundSet={setEditingCustomSlot}
             scope={scope}
             volume={volume}
             onVolumeChange={onVolumeChange}
@@ -475,6 +490,11 @@ export function SettingsModal({
           toneIdentity={JSON.stringify([soundSet, tonePosition, soundSetOverlays, volume, customSoundSets])}
         />
       )}
-    </AnimatedModal>
+        <CustomSoundSetEditor visible={visible && editingCustomSlot !== null}
+          slot={editingCustomSlot} customSoundSets={customSoundSets}
+          onCustomSoundSetsChange={handleCustomSoundSetsChange}
+          currentSoundSet={soundSet} onSoundSetChange={value => onSoundSetChange(value as SoundSet)}
+          onClose={() => setEditingCustomSlot(null)} />
+      </AnimatedModal>
   );
 }

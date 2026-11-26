@@ -3,7 +3,8 @@ import React from "react";
 import { act, fireEvent, render, within } from "@testing-library/react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { CustomTuningSetsPanel } from "@/components/signal-generator/CustomTuningSetsPanel";
-import { loadCustomTuningSets } from "@/lib/custom-tuning-sets";
+import { loadCustomTuningSets, saveCustomTuningSets } from "@/lib/custom-tuning-sets";
+import { clearSetupDraft } from "@/lib/setup-drafts";
 import { SIGNAL_SENSITIVITY_KEY } from "@/lib/signal-noise-gate";
 
 type AudioRecordListener = (data: { buffer: { sampleRate: number; getChannelData: () => Float32Array } }) => void;
@@ -182,7 +183,7 @@ const AudioRecord = NativeApi.__recorder as {
   __emit: (samples: Float32Array, sampleRate?: number) => void;
   __reset: () => void;
 };
-const { SignalGeneratorModal } = require("@/components/SignalGeneratorModal") as typeof import("@/components/SignalGeneratorModal");
+const { SignalGeneratorModal, TuningGuideModal } = require("@/components/SignalGeneratorModal") as typeof import("@/components/SignalGeneratorModal");
 
 function makeProps() {
   return {
@@ -578,25 +579,90 @@ describe("SignalGeneratorModal native microphone lifecycle", () => {
     await act(async () => { await Promise.resolve(); });
     fireEvent.click(view.getByTestId("custom-tuning-add-set"));
     fireEvent.change(view.getByTestId(/^custom-tuning-set-name-/), { target: { value: "Drums" } });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
     fireEvent.click(view.getByTestId(/^custom-tuning-add-group-/));
     fireEvent.change(view.getByTestId(/^custom-tuning-group-name-/), { target: { value: "Small tom" } });
     fireEvent.click(view.getByTestId(/^custom-tuning-add-target-/));
     fireEvent.change(view.getByTestId(/^custom-tuning-target-name-/), { target: { value: "Bottom" } });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
     fireEvent.click(view.getByTestId(/^custom-tuning-edit-/));
+    expect((view.getByTestId("custom-tuning-setup-next") as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(view.getByText("Note", { exact: true }));
     expect(view.queryByTestId(/^custom-tuning-frequency-input-/)).toBeNull();
     fireEvent.click(within(view.getByTestId("custom-tuning-note-picker")).getByRole("button", { name: "Note F#" }));
     fireEvent.click(within(view.getByTestId("custom-tuning-octave-picker")).getByRole("button", { name: "Octave 2" }));
     expect(view.getByTestId("custom-tuning-note-frequency").textContent).toBe("92.5 Hz");
     fireEvent.click(view.getByTestId(/^custom-tuning-frequency-apply-/));
-    await act(async () => { fireEvent.click(view.getByTestId("custom-tuning-save")); });
-    expect((await loadCustomTuningSets())[0].groups[0].targets[0].name).toBe("Bottom");
-    expect((await loadCustomTuningSets())[0].groups[0].targets[0].frequency).toBe(92.5);
     await act(async () => { fireEvent.click(view.getByTestId(/^custom-tuning-detect-/)); });
     const [label, captured] = request.mock.calls[0];
     expect(label).toBe("Drums · Small tom · Bottom");
     await act(async () => { await captured(246.94); });
+    expect(await loadCustomTuningSets()).toEqual([]);
+    expect(view.getByTestId(/^custom-tuning-select-/).getAttribute("aria-label")).toContain("246.94");
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    expect(view.queryByTestId(/^custom-tuning-frequency-input-/)).toBeNull();
+    await act(async () => { fireEvent.click(view.getByTestId("custom-tuning-setup-complete")); });
     expect((await loadCustomTuningSets())[0].groups[0].targets[0].frequency).toBe(246.94);
+    view.unmount();
+    await clearSetupDraft("custom-tuning-sets");
+  });
+
+  test("deleting the last tuning set persists an empty library through reopening", async () => {
+    await clearSetupDraft("custom-tuning-sets");
+    await saveCustomTuningSets([{ id: "last-set", name: "Last", groups: [
+      { id: "last-group", name: "Tom", targets: [{ id: "last-target", name: "Head", frequency: 100 }] },
+    ] }]);
+    let view = render(<CustomTuningSetsPanel visible lang="en" onSelectFreq={jest.fn()} onRequestCapture={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    fireEvent.click(view.getByTestId("custom-tuning-delete-set-last-set"));
+    fireEvent.click(view.getByTestId("custom-tuning-delete-set-last-set"));
+    for (let i = 0; i < 3; i++) fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    await act(async () => { fireEvent.click(view.getByTestId("custom-tuning-setup-complete")); });
+    expect(await loadCustomTuningSets()).toEqual([]);
+    view.unmount();
+    view = render(<CustomTuningSetsPanel visible lang="en" onSelectFreq={jest.fn()} onRequestCapture={jest.fn()} />);
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    expect(view.queryByTestId("custom-tuning-delete-set-last-set")).toBeNull();
+    expect(await loadCustomTuningSets()).toEqual([]);
+    view.unmount();
+    await clearSetupDraft("custom-tuning-sets");
+  });
+
+  test("capture handoff unmounts the editor, writes the candidate draft, and restores it on remount", async () => {
+    await AsyncStorage.removeItem("metronome_custom_tuning_sets_v1");
+    function HandoffHarness() {
+      const [guideVisible, setGuideVisible] = React.useState(true);
+      const [capture, setCapture] = React.useState<((frequency: number) => Promise<void>) | null>(null);
+      return <div>
+        <TuningGuideModal visible={guideVisible} lang="en" accentColor="#d24a35" accentDim="#f3dfd8"
+          onClose={() => setGuideVisible(false)} onSelectFreq={jest.fn()}
+          onRequestCapture={(_label, callback) => { setCapture(() => callback); setGuideVisible(false); }} />
+        {!guideVisible && <button data-testid="return-from-capture" onClick={async () => {
+          await capture?.(246.94);
+          setGuideVisible(true);
+        }}>Return</button>}
+      </div>;
+    }
+    const view = render(<HandoffHarness />);
+    await act(async () => { await Promise.resolve(); });
+    fireEvent.click(view.getByTestId("custom-tuning-add-set"));
+    fireEvent.change(view.getByTestId(/^custom-tuning-set-name-/), { target: { value: "Drums" } });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    fireEvent.click(view.getByTestId(/^custom-tuning-add-group-/));
+    fireEvent.change(view.getByTestId(/^custom-tuning-group-name-/), { target: { value: "Small tom" } });
+    fireEvent.click(view.getByTestId(/^custom-tuning-add-target-/));
+    fireEvent.change(view.getByTestId(/^custom-tuning-target-name-/), { target: { value: "Bottom" } });
+    fireEvent.click(view.getByTestId("custom-tuning-setup-next"));
+    await act(async () => { fireEvent.click(view.getByTestId(/^custom-tuning-detect-/)); });
+    expect(view.getByTestId("return-from-capture")).toBeTruthy();
+    await act(async () => { fireEvent.click(view.getByTestId("return-from-capture")); });
+    expect(await view.findByTestId(/^custom-tuning-select-/)).toBeTruthy();
+    expect(view.getByTestId(/^custom-tuning-select-/).getAttribute("aria-label")).toContain("246.94");
+    expect(await loadCustomTuningSets()).toEqual([]);
+    view.unmount();
+    await clearSetupDraft("custom-tuning-sets");
   });
 
   test("guide selection changes the same visible target used for pitch comparison", async () => {

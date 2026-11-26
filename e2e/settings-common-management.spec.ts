@@ -21,7 +21,13 @@ async function openCommonProfile(page: Page) {
   await page.getByRole("menuitem", { name: /설정|settings/i }).click();
   await expect(page.getByTestId("settings-close")).toBeVisible();
   await page.getByRole("button", { name: /^(프로필|Profile)$/ }).click();
+  await expandProfileGroups(page);
   await expect(page.getByTestId("settings-username")).toBeVisible();
+}
+async function expandProfileGroups(page: Page) {
+  for (const toggle of await page.getByTestId(/^settings-profile-.*-toggle$/).all()) {
+    if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
+  }
 }
 
 test.beforeEach(async ({ page }) => {
@@ -56,6 +62,7 @@ for (const viewport of [
     await expect(page.getByText(/모든 설정과 데이터가 삭제됩니다|All settings and data will be deleted/)).toHaveCount(0);
     await page.getByRole("button", { name: /^(테마|Theme)$/ }).click();
     await page.getByRole("button", { name: /^(프로필|Profile)$/ }).click();
+    await expandProfileGroups(page);
     await expect(page.getByTestId("settings-username")).toHaveValue("Shared profile");
     await page.screenshot({ path: `/tmp/settings-common-management-${viewport.width}.jpg` });
 

@@ -39,6 +39,10 @@ export interface SoundSetPlayers {
 }
 
 export type BuiltinPlayers = Record<keyof typeof soundSets, SoundSetPlayers>;
+export function pickSoundSetPlayer(p: SoundSetPlayers, role: "high" | "low" | "strong", index: number) {
+  const suffix = (["A", "B", "C", "D"] as const)[index % BUILTIN_POOL_SIZE];
+  return p[`${role}${suffix}`];
+}
 
 export interface AudioPlayersHook {
   allPlayers: BuiltinPlayers;
