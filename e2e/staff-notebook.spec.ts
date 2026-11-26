@@ -1063,6 +1063,66 @@ test("notebook mode dial opens in place and is the only header mode-navigation c
   await expect(page.getByTestId("mode-cycle-label")).toContainText(/Bar|바/);
 });
 
+test("notebook menu opens a notebook-only library with protected load, save, new, and delete", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const saved: StaffNotebook = {
+    id: "dedicated-library-note",
+    title: "Saved staff notebook",
+    updatedAt: 1,
+    pages: [{ id: "dedicated-library-page", staffCount: 7, strokes: [], stamps: [] }],
+  };
+  await page.addInitScript((notebook) => {
+    localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([notebook]));
+    localStorage.setItem("metronome_language", "ko");
+  }, saved);
+  await openNotebook(page);
+
+  const openLibrary = async () => {
+    await page.getByTestId("notebook-right-toggle").click();
+    await page.getByTestId("notebook-mode-library").click();
+    await expect(page.getByTestId("notebook-library-panel")).toBeVisible();
+  };
+  await openLibrary();
+  await expect(page.getByTestId("notebook-saved-row-dedicated-library-note")).toBeVisible();
+  await expect(page.getByTestId("notebook-library-content")).not.toContainText("Notebook 4/4 reference");
+
+  const title = page.getByTestId("notebook-title-input");
+  await title.fill("Unsaved notebook draft");
+  await page.getByTestId("notebook-open-dedicated-library-note").click();
+  await expect(page.getByText(/저장하지 않은 변경/)).toBeVisible();
+  await page.getByTestId("web-alert-action-0").click();
+  await expect(title).toHaveValue("Unsaved notebook draft");
+
+  await page.getByTestId("notebook-open-dedicated-library-note").click();
+  await page.getByTestId("web-alert-action-1").click();
+  await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
+  await expect(page.getByTestId("notebook-drawing")).toBeVisible();
+
+  await openLibrary();
+  await page.getByTestId("notebook-delete-dedicated-library-note").click();
+  await expect(page.getByText("이 노트를 삭제할까요?")).toBeVisible();
+  await page.getByTestId("web-alert-action-1").click();
+  await expect(page.getByTestId("notebook-saved-row-dedicated-library-note")).toHaveCount(0);
+  await expect(page.getByText("아직 저장된 노트가 없습니다.")).toBeVisible();
+
+  await page.getByTestId("notebook-new").click();
+  await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
+  await openLibrary();
+  await title.fill("Created from notebook library");
+  await page.getByTestId("notebook-save").click();
+  await closeNotice(page);
+  await expect(page.getByTestId("notebook-library-content")).toContainText("Created from notebook library");
+  await page.getByTestId(/^notebook-open-/).first().click();
+  await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
+  await expect(page.getByTestId("notebook-drawing")).toBeVisible();
+
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await openLibrary();
+  await expect(page.getByTestId("notebook-title-input")).toBeVisible();
+  await page.getByTestId("notebook-library-close").click();
+  await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
+});
+
 test("manual boundary editing refreshes effective measures without moving notes when automatic spacing is off", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   const reference: StaffNotebook = {

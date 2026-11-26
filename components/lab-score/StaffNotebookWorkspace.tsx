@@ -14,6 +14,7 @@ import { NotebookBottomTools, type NotebookToolsKeyboard } from "@/components/la
 import { NotebookPlaybackBar } from "@/components/lab-score/notebook/NotebookPlaybackBar";
 import { NotebookFloatingDock } from "@/components/lab-score/notebook/NotebookFloatingDock";
 import { NotebookSettingsPanel } from "@/components/lab-score/notebook/NotebookSettingsPanel";
+import { NotebookLibraryContent } from "@/components/lab-score/notebook/NotebookLibraryContent";
 import { NotebookPaper } from "@/components/lab-score/notebook/NotebookPaper";
 import { attachedPosition, captureSelection, emptySelection, hitObject, includeAttached, isAttachedMark, isNotebookNote, isNotebookRest, isTupletMember, paginateNotebook, rectangle, removeSelection, reorderNotebookRows, selectRectangle, selectNotebookUnits, selectionBounds, selectionCount, selectionDelta, transformSelection, type NotebookClipboard, type NotebookSelection, type NotebookBounds, type NotebookSelectionUnit } from "@/lib/notebook-editing";
 import { eraseNotebookGesture, type NotebookEraserMode } from "@/lib/notebook-erasing";
@@ -133,7 +134,7 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
   const [eraseDraft, setEraseDraft] = useState<StaffPage | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
   const [sectionTarget, setSectionTarget] = useState<{ pageId: string; point: StaffPoint } | null>(null);
-  const [panel, setPanel] = useState<"menu" | "settings" | null>(null);
+  const [panel, setPanel] = useState<"menu" | "settings" | "library" | null>(null);
   const [mode, setMode] = useState<NotebookMode>("ink");
   const [patterns, setPatterns] = useState<PracticeEntry[]>([]);
   const [patternLoading, setPatternLoading] = useState(false);
@@ -480,7 +481,34 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
       { text: t.save, onPress: () => { void save(editingNote).then((ok) => { if (ok) replace(); }); } },
     ]);
   };
-  const fresh = () => confirmReplace(() => { const next = withDefaults(create()); setNote(next); savedSnapshot.current = JSON.stringify(next); setPageIndex(0); undoStack.current = []; redoStack.current = []; });
+  const makeFreshNotebook = (afterCreate?: () => void) => confirmReplace(() => {
+    const next = withDefaults(create());
+    setNote(next);
+    savedSnapshot.current = JSON.stringify(next);
+    setPageIndex(0);
+    undoStack.current = [];
+    redoStack.current = [];
+    afterCreate?.();
+  });
+  const fresh = () => makeFreshNotebook();
+  const freshFromLibrary = () => makeFreshNotebook(() => setPanel(null));
+  const loadSavedNotebook = (saved: StaffNotebook, closeLibrary = false) => confirmReplace(() => {
+    const loaded = withDefaults(saved);
+    savedSnapshot.current = JSON.stringify(loaded);
+    setNote(loaded);
+    setPageIndex(0);
+    undoStack.current = [];
+    redoStack.current = [];
+    if (closeLibrary) closePanel();
+  });
+  const deleteSavedNotebook = (saved: StaffNotebook) => Alert.alert(
+    t.notes,
+    ko ? "이 노트를 삭제할까요?" : "Delete this notebook?",
+    [
+      { text: t.cancel, style: "cancel" },
+      { text: ko ? "삭제" : "Delete", style: "destructive", onPress: () => void remove(saved.id) },
+    ],
+  );
   const addPage = () => { playback.stop(); checkpoint(); resetTransient(); const pages = [...editingNote.pages, { id: id("page"), strokes: [], staffCount: settings.rowsPerPage ?? 7, stamps: [] }]; setNote((prev) => ({ ...prev, pages })); setPageIndex(pages.length - 1); };
   const setRows = (count: number) => {
     if (!Number.isInteger(count) || count < 1 || count > 200) return;
@@ -1192,7 +1220,7 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
           <View style={[StyleSheet.absoluteFill, { zIndex: 35 }]} pointerEvents="box-none">
             <Pressable testID="notebook-panel-close" style={styles.dismissSurface} onPress={closePanel} accessibilityLabel={t.close} />
             <View style={[styles.modePopover, { top: Math.max(8, Math.min(viewport.height - 58, viewport.height * 0.45)), right: 40 }]} pointerEvents="box-none">
-              <NotebookModeMenu ko={ko} mode={mode} onMode={changeMode} />
+              <NotebookModeMenu ko={ko} mode={mode} onMode={changeMode} onLibrary={() => setPanel("library")} />
             </View>
           </View>
         ) : null}
@@ -1267,13 +1295,40 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
               notebooks={notebooks} error={error}
               onSettings={updateSettings} onPattern={loadPattern}
               onRefresh={() => void refresh()} onNew={fresh} onSave={() => void saveNow()}
-              onLoad={(saved) => confirmReplace(() => { const loaded = withDefaults(saved); savedSnapshot.current = JSON.stringify(loaded); setNote(loaded); setPageIndex(0); undoStack.current = []; redoStack.current = []; })}
-              onDelete={(saved) => Alert.alert(t.notes, ko ? "이 노트를 삭제할까요?" : "Delete this notebook?", [{ text: t.cancel, style: "cancel" }, { text: ko ? "삭제" : "Delete", style: "destructive", onPress: () => void remove(saved.id) }])}
+              onLoad={(saved) => loadSavedNotebook(saved)}
+              onDelete={deleteSavedNotebook}
               onTitle={(title) => setNote((prev) => ({ ...prev, title }))}
               pageIndex={pageIndex} onPage={(index) => { playback.stop(); resetTransient(); setPageIndex(index); setOffset({ x: 0, y: 0 }); }}
               onAddPage={addPage} onRows={setRows} onZoom={changeZoom} scale={portraitPolicy.zoom}
               onReshuffle={() => updateSettings({ randomSeed: (settings.randomSeed ?? 1) + 1 })}
             />
+          </View>
+        </View>
+      ) : null}
+      {panel === "library" ? (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]} pointerEvents="box-none">
+          <Pressable style={styles.backdrop} onPress={closePanel} accessibilityLabel={t.close} />
+          <View testID="notebook-library-panel" accessibilityViewIsModal style={[styles.drawer, styles.drawerRight, { backgroundColor: "#fffdf8", borderColor: "#ded6c9" }]}>
+            <View style={[styles.drawerHead, { borderBottomColor: C.border }]}>
+              <Text style={[styles.drawerTitle, { color: "#302b25" }]}>{t.savedNotes}</Text>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Pressable testID="notebook-library-refresh" accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={() => void refresh()} hitSlop={10} style={styles.closeButton}>
+                  <Ionicons name="refresh" size={18} color="#795c3e" />
+                </Pressable>
+                <Pressable testID="notebook-library-close" accessibilityRole="button" accessibilityLabel={t.close} onPress={closePanel} hitSlop={12} style={styles.closeButton}>
+                  <Ionicons name="close" size={22} color="#302b25" />
+                </Pressable>
+              </View>
+            </View>
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">
+              <NotebookLibraryContent
+                ko={ko} t={t} note={note} notebooks={notebooks} error={error}
+                onNew={freshFromLibrary} onSave={() => void saveNow()}
+                onLoad={(saved) => loadSavedNotebook(saved, true)}
+                onDelete={deleteSavedNotebook}
+                onTitle={(title) => setNote((previous) => ({ ...previous, title }))}
+              />
+            </ScrollView>
           </View>
         </View>
       ) : null}
