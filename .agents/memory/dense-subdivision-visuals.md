@@ -14,3 +14,9 @@ Pulse at the subdivision cadence with immediate onset and a decay shorter than t
 **Why:** Main-beat-only pulses and fixed attacks/tails can look slow even with accurate position callbacks; a 50–60ms attack already exceeds a fast nine-way slot.
 
 **How to apply:** Keep accents and mute roles sourced from the existing audio schedule. Do not claim every slot is individually visible below the device's frame interval, or treat headless timestamps as physical speaker/Bluetooth measurements.
+
+Browser checks for short beat flashes must sample faster than the flash duration instead of using default increasing polling intervals.
+
+**Why:** Polling can synchronize with the measure period and repeatedly observe the same inactive beat, incorrectly reporting a frozen indicator while the animation is healthy.
+
+**How to apply:** Use short fixed polling intervals for actual dot styles and separately verify that playback pulse identities advance.
