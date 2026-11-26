@@ -147,13 +147,16 @@ export function BarModeView({
   onLayerSoundSetsChange, onPreviewSoundSet,
   customSoundSets = {} as Record<string, CustomSoundSetConfig>, onCustomSoundSetsChange,
   colors: C, ms,
-  cellOverlayOpacity, rowHeight, showStaffNotation = false,
+  cellOverlayOpacity, rowHeight: configuredRowHeight, showStaffNotation = false,
   noteSamples, noteSampleSources, onNoteRecordRequest, onReorderBar, onInsertBarAfter,
   randomBarSession, onRandomViewportCapacityChange,
   onReplayRandomBarSession, onSaveRandomBarSession, onApplyRandomBarSession,
   onReturnToOriginalBarList,
   onOpenSettings,
 }: BarModeViewProps) {
+  const rowHeight = showStaffNotation
+    ? Math.max(72, configuredRowHeight ?? BAR_ROW_H)
+    : configuredRowHeight;
   const { t } = useLanguage();
   const S = useScale();
   const sampleCoverage = useMemo(() => getSampleCellCoverage({
