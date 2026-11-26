@@ -28,7 +28,7 @@ let mockKey: { onDown: (midi: number) => void; onUp: (midi: number) => void };
 let mockStaff: any;
 
 jest.mock("react-native", () => {
-  const React = require("react");
+  const React = jest.requireActual("react") as typeof import("react");
   const actual = jest.requireActual("react-native");
   return { ...actual,
     AppState: { addEventListener: jest.fn(() => ({ remove: jest.fn() })) },
@@ -68,7 +68,6 @@ jest.mock("../components/lab-score/RhythmKeyboard", () => ({
 
 const notes = () => mockStaff.events.filter((event: any) => event.kind === "note");
 const pressPad = () => act(() => { mockPad.onDown(); mockPad.onUp(); });
-const alertButtons = () => (jest.mocked(Alert.alert).mock.calls.at(-1)![2] ?? []) as { text: string; onPress?: () => void }[];
 const doc = () => ({
   ...createRhythmDocument({ title: "Existing", bpm: 120 }),
   hits: [{ id: "existing", onsetMs: 0, releaseMs: 100, drum: "snare" as const }],
@@ -162,15 +161,24 @@ describe("RhythmWorkspace state-specific input", () => {
     expect(hits[0].onsetMs).toBeGreaterThanOrEqual(150);
   });
 
-  test("calibration reset changes the applied document value as well as the displayed text", async () => {
+  test("manual calibration remains a proposal until the explicit save action", async () => {
     const initial = { ...doc(), offsetMs: 120 };
     const screen = render(<RhythmWorkspace initialDocument={initial} />);
     await act(async () => {});
     fireEvent.click(screen.getByTestId("rhythm-flow-input"));
     fireEvent.click(screen.getByTestId("rhythm-settings"));
+    await waitFor(() => expect(screen.getByTestId("rhythm-calibration-wizard-next").hasAttribute("disabled")).toBe(false));
     expect((screen.getByTestId("rhythm-offset-input") as HTMLInputElement).value).toBe("120");
+    fireEvent.click(screen.getByTestId("rhythm-calibration-manual"));
     fireEvent.click(screen.getByTestId("rhythm-calibration-reset"));
     expect((screen.getByTestId("rhythm-offset-input") as HTMLInputElement).value).toBe("0");
+    expect(screen.getByTestId("rhythm-calibration-current-offset").textContent).toContain("120");
+    fireEvent.click(screen.getByTestId("rhythm-calibration-wizard-next"));
+    expect(screen.getByTestId("rhythm-calibration-wizard-review").textContent).toContain("120");
+    expect(screen.getByTestId("rhythm-calibration-wizard-review").textContent).toContain("0");
+    fireEvent.click(screen.getByTestId("rhythm-calibration-wizard-complete"));
+    fireEvent.click(screen.getByTestId("rhythm-calibration-wizard-back"));
+    await waitFor(() => expect(screen.getByTestId("rhythm-calibration-current-offset").textContent).toContain("0"));
     fireEvent.click(screen.getByTestId("rhythm-settings-close"));
     fireEvent.click(screen.getByTestId("rhythm-flow-review"));
     fireEvent.click(screen.getByTestId("rhythm-save"));

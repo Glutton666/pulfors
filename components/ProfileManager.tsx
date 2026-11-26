@@ -14,6 +14,7 @@ import { exportProfileRecoveryData } from "@/lib/profile-recovery";
 import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
 import { getCurrentLocation, requestLocationPermission, type PracticeRoom } from "@/lib/practice-room";
 import { exportBackup, importBackup } from "@/lib/backup";
+import { ProfileAddWizard } from "@/components/ProfileAddWizard";
 
 /** Drafts are local until Save; adding a profile never copies the active one. */
 export function ProfileManager({
@@ -98,11 +99,20 @@ export function ProfileManager({
     setSearch(""); setRoomName(""); setError(""); setNotice("");
   };
   return (
-    <View style={{ gap: 14, width: "100%", maxWidth: 680, alignSelf: "center" }}>
+    <View style={{ flex: 1, minHeight: 0, gap: 14, width: "100%", maxWidth: 680, alignSelf: "center" }}>
       {error !== "" && <Text accessibilityRole="alert" testID="profile-error" style={{ color: C.danger }}>{error}</Text>}
       {notice !== "" && <Text accessibilityLiveRegion="polite" style={{ color: C.accent }}>{notice}</Text>}
       {busy && <ActivityIndicator color={C.accent} />}
-      {draft ? <>
+      {draft && !draft.id ? <ProfileAddWizard
+        onDone={async () => {
+          setDraft(null);
+          try { await refresh(); setNotice(ko ? "프로필을 추가했습니다." : "Profile created."); }
+          catch (e) { setError((ko ? "프로필은 추가됐지만 목록을 새로고치지 못했습니다. " : "Profile created, but the list could not refresh. ") + String(e)); }
+        }}
+        onCancel={() => { setDraft(null); setError(""); }}
+      /> : <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 14, paddingBottom: 8 }}
+        keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        {draft ? <>
         <Text accessibilityRole="header" style={{ color: C.text, fontSize: 20 }}>
           {draft.id ? (ko ? "프로필 편집" : "Edit profile") : (ko ? "프로필 추가" : "Add profile")}
         </Text>
@@ -243,6 +253,7 @@ export function ProfileManager({
           await refresh(); setNotice(ko ? "기존 프로필을 변경하지 않고 새 프로필로 추가했습니다." : "Added a new profile without changing existing profiles.");
         }), "profile-import")}
       </>}
+      </ScrollView>}
     </View>
   );
 }

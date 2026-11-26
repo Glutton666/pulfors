@@ -17,6 +17,14 @@ test("scheduled start controls provide accessible labels and minimum touch targe
   assert.match(source, /testID="scheduled-start-close"[\s\S]*?accessibilityRole="button"/);
 });
 
+test("scheduled start settings live in the wizard step and use its fixed Next/Finish actions", () => {
+  const source = readSource("components/ScheduledStartModal.tsx");
+  assert.match(source, /<SetupWizard[\s\S]*?testID="scheduled-start-wizard"[\s\S]*?step=\{wizardStep\}/);
+  assert.match(source, /<SetupWizard[\s\S]*?testID="scheduled-start-wizard"[\s\S]*?<Spinner/);
+  assert.match(source, /onComplete=\{\(\) => void finishSchedule\(\)\}/);
+  assert.doesNotMatch(source, /testID="scheduled-start-fire"/);
+});
+
 test("beat stepper preserves caller styling while enforcing accessible target size", () => {
   const source = readSource("components/BeatStepperButton.tsx");
 

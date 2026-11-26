@@ -1,20 +1,31 @@
 /** @jest-environment jsdom */
 import React from "react";
-import { act, fireEvent, render, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, waitFor } from "@testing-library/react";
 import { useRhythmCalibration } from "../hooks/useRhythmCalibration";
 import { calibrationResult } from "../lib/rhythm-lab/calibration";
 import { RhythmCalibrationPanel } from "../components/lab-score/RhythmCalibrationPanel";
 import type { RhythmReferenceOptions } from "../lib/rhythm-lab/reference-track";
+import { clearSetupDraft } from "../lib/setup-drafts";
 
-jest.mock("react-native", () => ({
-  View: ({ children }: any) => <div>{children}</div>,
-  Text: ({ children, testID }: any) => <span data-testid={testID}>{children}</span>,
-  TextInput: ({ value, onChangeText, onBlur, testID }: any) =>
-    <input data-testid={testID} value={value} onChange={(e) => onChangeText(e.target.value)} onBlur={onBlur} />,
-  Pressable: ({ children, onPress, disabled, testID }: any) =>
-    <button data-testid={testID} onClick={onPress} disabled={disabled}>{children}</button>,
-}));
+jest.mock("react-native", () => {
+  const ReactModule = jest.requireActual("react") as typeof import("react");
+  const MockScrollView = ReactModule.forwardRef(({ children }: any, ref: any) => {
+    ReactModule.useImperativeHandle(ref, () => ({ scrollTo: jest.fn() }));
+    return <div>{children}</div>;
+  });
+  MockScrollView.displayName = "MockScrollView";
+  return {
+    ScrollView: MockScrollView,
+    View: ({ children }: any) => <div>{children}</div>,
+    Text: ({ children, testID }: any) => <span data-testid={testID}>{children}</span>,
+    TextInput: ({ value, onChangeText, onBlur, testID }: any) =>
+      <input data-testid={testID} value={value} onChange={(e) => onChangeText(e.target.value)} onBlur={onBlur} />,
+    Pressable: ({ children, onPress, disabled, testID }: any) =>
+      <button data-testid={testID} onClick={onPress} disabled={disabled}>{children}</button>,
+  };
+});
 jest.mock("../contexts/ThemeContext", () => ({ useTheme: () => ({ colors: {} }) }));
+jest.mock("../contexts/LanguageContext", () => ({ useLanguage: () => ({ language: "en" }) }));
 jest.mock("../components/lab-score/RhythmInputSurface", () => ({
   RhythmInputSurface: ({ children, onDown, disabled, testID }: any) =>
     <button data-testid={testID} onPointerDown={onDown} disabled={disabled}>{children}</button>,
@@ -58,8 +69,10 @@ test("missing, duplicate, one-beat shifted and unstable inputs never become vali
 });
 
 describe("calibration controls", () => {
-  const mount = (phase: "idle" | "playing" = "idle", offset = "0") => {
-    const props = { ko: true, calibration: { phase, count: 0, message: "", start: jest.fn(), tap: jest.fn(), cancel: jest.fn() },
+  beforeEach(async () => { await clearSetupDraft("rhythm-calibration"); });
+  afterEach(async () => { await clearSetupDraft("rhythm-calibration"); });
+  const mount = (phase: "idle" | "playing" | "done" = "idle", offset = "0", message = "") => {
+    const props = { ko: true, calibration: { phase, count: phase === "done" ? 16 : 0, message, start: jest.fn(), tap: jest.fn(), cancel: jest.fn() },
       offset, onOffset: jest.fn(), onStart: jest.fn(), onTap: jest.fn(), onReset: jest.fn(), disabled: false };
     return { ...render(<RhythmCalibrationPanel {...props} />), props };
   };
@@ -68,10 +81,22 @@ describe("calibration controls", () => {
     fireEvent.blur(screen.getByTestId("rhythm-offset-input"));
     expect(screen.props.onOffset).not.toHaveBeenCalled();
   });
-  test("blur still normalizes a noncanonical manual value", () => {
+  test("blur normalizes only the local proposal and waits for explicit save", () => {
     const screen = mount("idle", "001");
-    fireEvent.blur(screen.getByTestId("rhythm-offset-input"));
-    expect(screen.props.onOffset).toHaveBeenCalledWith("1");
+    const field = screen.getByTestId("rhythm-offset-input") as HTMLInputElement;
+    fireEvent.blur(field);
+    expect(field.value).toBe("1");
+    expect(screen.props.onOffset).not.toHaveBeenCalled();
+  });
+  test("measured result is only a local proposal until Save", async () => {
+    const screen = mount("done", "12", "+40 ms");
+    await waitFor(() => expect(screen.getByTestId("rhythm-calibration-wizard-next").hasAttribute("disabled")).toBe(false));
+    expect((screen.getByTestId("rhythm-offset-input") as HTMLInputElement).value).toBe("40");
+    expect(screen.props.onOffset).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("rhythm-calibration-wizard-next"));
+    expect(screen.props.onOffset).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("rhythm-calibration-wizard-complete"));
+    await waitFor(() => expect(screen.props.onOffset).toHaveBeenCalledWith("40"));
   });
   test("the idle pad starts reference playback instead of silently ignoring taps", () => {
     const screen = mount();
@@ -86,6 +111,13 @@ describe("calibration controls", () => {
     fireEvent.pointerDown(screen.getByTestId("rhythm-calibration-tap"));
     expect(screen.props.onTap).toHaveBeenCalledTimes(1);
     expect(screen.props.onStart).not.toHaveBeenCalled();
+  });
+  test("count-in blocks taps until the first measured beat", () => {
+    const screen = mount("playing", "0", "count-in:2");
+    const pad = screen.getByTestId("rhythm-calibration-tap");
+    expect(pad.hasAttribute("disabled")).toBe(true);
+    fireEvent.pointerDown(pad);
+    expect(screen.props.onTap).not.toHaveBeenCalled();
   });
 });
 

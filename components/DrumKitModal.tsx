@@ -15,6 +15,7 @@ import { AnimatedModal } from "@/components/AnimatedModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Haptics from "expo-haptics";
 import {
   useAudioPlayer,
@@ -30,6 +31,19 @@ import { useScale } from "@/lib/scale";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { ensurePermission } from "@/lib/permissions";
 import { safePlay } from "@/lib/audio-utils";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { SetupWizard } from "@/components/setup/SetupWizard";
+import { setupValuesMatch } from "@/lib/setup-drafts";
+import { getActiveProfileId } from "@/lib/profiles";
+import {
+  cleanupPromotedSetupDraftFile,
+  cleanupSetupDraftFiles,
+  isSetupDraftFileToken,
+  promoteSetupDraftFile,
+  releaseSetupDraftFileLease,
+  resolveSetupDraftFile,
+  storeSetupDraftFile,
+} from "@/lib/setup-draft-files";
 import {
   DRUM_PAD_COUNT,
   DRUM_KIT_COLS,
@@ -39,8 +53,8 @@ import {
   saveDrumKitMapping,
   createDefaultDrumKitMapping,
   listBuiltinPadOptions,
-  resolvePadUri,
   getBuiltinPadModule,
+  normalizeDrumKitMapping,
 } from "@/lib/drum-kit";
 import { resolveWebAssetUrl } from "@/lib/audio-renderer";
 import {
@@ -52,9 +66,11 @@ export interface DrumKitModalProps {
   visible: boolean;
   onClose: () => void;
 }
+type DrumKitSetupSnapshot = { mapping: DrumKitMapping; retiredTokens: string[] };
 
 interface DrumPadHandle {
   play: () => void;
+  stop: () => void;
 }
 
 interface DrumPadProps {
@@ -75,6 +91,51 @@ function padSourceToAudioSource(config: DrumPadConfig): AudioSource | null {
     return getBuiltinPadModule(config.source.setName, config.source.role) as unknown as AudioSource;
   }
   return { uri: config.source.uri };
+}
+
+async function cleanupDraftSource(uri: string): Promise<void> {
+  if (isSetupDraftFileToken(uri)) await cleanupSetupDraftFiles([uri]);
+  else await FileSystem.deleteAsync(uri, { idempotent: true });
+}
+
+function DraftPreview({ config, label, accent, active, onFailure }: {
+  config: DrumPadConfig | null; label: string; accent: string; active: boolean; onFailure: (error: unknown) => void;
+}) {
+  const player = useAudioPlayer(null) as AudioPlayer;
+  useEffect(() => {
+    if (!active || !config) return;
+    let live = true;
+    const draftToken = config.source.type !== "builtin" && isSetupDraftFileToken(config.source.uri) ? config.source.uri : null;
+    if (config.source.type === "builtin" && Platform.OS === "web") {
+      const uri = resolveWebAssetUrl(getBuiltinPadModule(config.source.setName, config.source.role));
+      if (uri) {
+        try { player.replace({ uri }); } catch (error) { onFailure(error); }
+      } else onFailure(new Error("Preview sound is unavailable"));
+      return () => { live = false; try { player.pause(); } catch {} };
+    }
+    void (async () => {
+      try {
+        if (config.source.type === "builtin") {
+          if (live) player.replace(padSourceToAudioSource(config)!);
+          return;
+        }
+        const uri = draftToken ? await resolveSetupDraftFile(draftToken) : config.source.uri;
+        if (live && uri) player.replace({ uri });
+        else if (draftToken) releaseSetupDraftFileLease(draftToken);
+      } catch (error) { if (live) onFailure(error); }
+    })();
+    return () => {
+      live = false;
+      try { player.pause(); } catch {}
+      if (draftToken) releaseSetupDraftFileLease(draftToken);
+    };
+  }, [active, config, player, onFailure]);
+  return <Pressable accessibilityRole="button" testID="drum-kit-preview" onPress={() => {
+    try { player.seekTo(0); } catch {}
+    safePlay(player, "drumKit.preview");
+  }} style={{ minHeight: 46, justifyContent: "center", padding: 12, borderWidth: 1, borderColor: accent, borderRadius: 10 }}>
+    <Text style={{ color: accent, fontWeight: "700" }}>{label}</Text>
+  </Pressable>;
 }
 
 const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(function DrumPad(
@@ -111,6 +172,7 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
       try { player.seekTo(0); } catch {}
       safePlay(player, "drumKit.pad");
     },
+    stop() { try { player.pause(); } catch {} },
   }), [config, player]);
 
   const label = !config ? "" : config.source.type === "builtin"
@@ -153,17 +215,53 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
 
 export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
   const { colors: C } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const insets = useSafeAreaInsets();
   const S = useScale();
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
   const [mapping, setMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
+  const [retiredTokens, setRetiredTokens] = useState<string[]>([]);
+  const [savedMapping, setSavedMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [flashingPads, setFlashingPads] = useState<Set<number>>(new Set());
   const [pressedPads, setPressedPads] = useState<Set<number>>(new Set());
   const [assignSlot, setAssignSlot] = useState<number | null>(null);
   const [showBuiltinPicker, setShowBuiltinPicker] = useState(false);
+  const [pendingConfig, setPendingConfig] = useState<DrumPadConfig | null>(null);
+  const [assignWizardStep, setAssignWizardStep] = useState(0);
+  const [assignmentChosen, setAssignmentChosen] = useState(false);
+  const restoredDraft = useRef(false);
+  const kitDraft = useSetupDraft<DrumKitSetupSnapshot>({
+    id: `drum-kit:${getActiveProfileId()}`,
+    enabled: visible,
+    snapshot: { mapping, retiredTokens },
+    restore: value => { restoredDraft.current = true; setMapping(normalizeDrumKitMapping(value.mapping)); setRetiredTokens(value.retiredTokens); },
+    validate: (value): value is DrumKitSetupSnapshot => !!value && typeof value === "object" &&
+      Array.isArray((value as DrumKitSetupSnapshot).mapping) && (value as DrumKitSetupSnapshot).mapping.length === DRUM_PAD_COUNT &&
+      (value as DrumKitSetupSnapshot).mapping.every(pad => pad === null || !!pad && typeof pad === "object" && !!pad.source) &&
+      Array.isArray((value as DrumKitSetupSnapshot).retiredTokens) &&
+      (value as DrumKitSetupSnapshot).retiredTokens.every(token => typeof token === "string" && isSetupDraftFileToken(token)),
+  });
+  const padAssignmentDraft = useSetupDraft<{ slot: number | null; config: DrumPadConfig | null; step: number; chosen?: boolean }>({
+    id: `drum-pad-assignment:${getActiveProfileId()}`,
+    enabled: visible,
+    snapshot: { slot: assignSlot, config: pendingConfig, step: assignWizardStep, chosen: assignmentChosen },
+    restore: value => {
+      setAssignSlot(value.slot);
+      setPendingConfig(value.config);
+      setAssignWizardStep(value.step);
+      setAssignmentChosen(value.chosen ?? (value.step > 0 || value.config !== null));
+    },
+    validate: (value): value is { slot: number | null; config: DrumPadConfig | null; step: number; chosen?: boolean } => !!value &&
+      typeof value === "object" && (value as {slot?: unknown}).slot !== undefined &&
+      ((value as {slot: unknown}).slot === null || Number.isInteger((value as {slot: number}).slot) && (value as {slot: number}).slot >= 0 && (value as {slot: number}).slot < DRUM_PAD_COUNT) &&
+      Number.isInteger((value as {step?: unknown}).step) && (value as {step: number}).step >= 0 && (value as {step: number}).step <= 2 &&
+      ((value as {chosen?: unknown}).chosen === undefined || typeof (value as {chosen?: unknown}).chosen === "boolean"),
+  });
+  const [commitError, setCommitError] = useState("");
+  const onPreviewFailure = useCallback((error: unknown) => setCommitError(String(error)), []);
+  const pendingTokenCleanup = useRef<string[]>([]);
 
   const padRefs = useRef<{ current: DrumPadHandle | null }[]>(
     Array.from({ length: DRUM_PAD_COUNT }, () => ({ current: null }))
@@ -172,39 +270,141 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
   const flashTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const longPressTimers = useRef<Map<number, ReturnType<typeof setTimeout>>>(new Map());
   const padSizeRef = useRef(0);
+  const recordingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const assignmentGeneration = useRef(0);
 
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderRef = useRef(recorder);
   useEffect(() => { recorderRef.current = recorder; }, [recorder]);
   const [isRecordingMic, setIsRecordingMic] = useState(false);
+  const cleanupCapture = useCallback(() => {
+    assignmentGeneration.current++;
+    const pending = recordingTimerRef.current !== null;
+    if (recordingTimerRef.current) { clearTimeout(recordingTimerRef.current); recordingTimerRef.current = null; }
+    if (!pending) return;
+    void (async () => {
+      try { await recorderRef.current.stop(); } catch {}
+      const uri = recorderRef.current.uri;
+      if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+      setIsRecordingMic(false);
+      await releaseAudioSession("drumKitRec").catch(() => {});
+    })();
+  }, []);
 
   useEffect(() => {
     if (!visible) return;
-    void loadDrumKitMapping().then((m) => setMapping(m));
+    restoredDraft.current = false;
+    void loadDrumKitMapping().then((m) => {
+      setSavedMapping(m);
+      if (!restoredDraft.current) setMapping(m);
+    });
   }, [visible]);
 
   const persistMapping = useCallback(async (next: DrumKitMapping) => {
     setMapping(next);
-    await saveDrumKitMapping(next);
   }, []);
-
   const cleanupTimers = useCallback(() => {
     flashTimers.current.forEach((t) => clearTimeout(t));
     flashTimers.current.clear();
     longPressTimers.current.forEach((t) => clearTimeout(t));
     longPressTimers.current.clear();
   }, []);
+  const closeModal = useCallback(async () => {
+    try {
+      if (kitDraft.ready) await kitDraft.flush();
+      if (padAssignmentDraft.ready) await padAssignmentDraft.flush();
+    } catch { setCommitError(t("drumKit", "pickerError")); return; }
+    cleanupTimers();
+    assignmentGeneration.current++;
+    padRefs.current.forEach(pad => pad.current?.stop());
+    if (recordingTimerRef.current) { clearTimeout(recordingTimerRef.current); recordingTimerRef.current = null; }
+    if (isRecordingMic) {
+      try { await recorderRef.current.stop(); } catch {}
+      const uri = recorderRef.current.uri;
+      if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+      setIsRecordingMic(false);
+      await releaseAudioSession("drumKitRec").catch(() => {});
+    }
+    onClose();
+  }, [kitDraft, padAssignmentDraft, onClose, t, cleanupTimers, isRecordingMic]);
+  const saveKitDraft = useCallback(async () => {
+    setCommitError("");
+    const promoted: string[] = [];
+    const tokens = [...new Set([
+      ...pendingTokenCleanup.current,
+      ...retiredTokens,
+      ...mapping.flatMap(p => p && p.source.type !== "builtin" && isSetupDraftFileToken(p.source.uri) ? [p.source.uri] : []),
+    ])];
+    let persisted = false;
+    try {
+      const committed: DrumKitMapping = await Promise.all(mapping.map(async pad => {
+        if (!pad || pad.source.type === "builtin" || !isSetupDraftFileToken(pad.source.uri)) return pad;
+        const uri = await promoteSetupDraftFile(pad.source.uri);
+        if (!uri) throw new Error("Could not promote setup audio");
+        promoted.push(uri);
+        return { source: { ...pad.source, uri } };
+      }));
+      await saveDrumKitMapping(committed);
+      const verified = await loadDrumKitMapping();
+      if (!setupValuesMatch(normalizeDrumKitMapping(verified), normalizeDrumKitMapping(committed))) {
+        throw new Error("Saved pad assignments could not be verified");
+      }
+      persisted = true;
+      pendingTokenCleanup.current = tokens;
+      setMapping(committed);
+      setSavedMapping(committed);
+      await kitDraft.clear();
+      await padAssignmentDraft.clear();
+      await cleanupSetupDraftFiles(pendingTokenCleanup.current);
+      pendingTokenCleanup.current = [];
+      setRetiredTokens([]);
+      await closeModal();
+    } catch (e) {
+      if (!persisted) await Promise.all(promoted.map(uri => cleanupPromotedSetupDraftFile(uri).catch(() => {})));
+      setCommitError(String(e));
+    }
+  }, [mapping, retiredTokens, kitDraft, padAssignmentDraft, closeModal]);
+  const discardKitDraft = useCallback(async () => {
+    setCommitError("");
+    try {
+      await kitDraft.clear();
+      await padAssignmentDraft.clear();
+      await cleanupSetupDraftFiles(pendingTokenCleanup.current);
+      pendingTokenCleanup.current = [];
+      const retained = new Set(savedMapping.flatMap(p => p && p.source.type !== "builtin" ? [p.source.uri] : []));
+      const abandoned = new Set(mapping.flatMap(p => p && p.source.type !== "builtin" && !retained.has(p.source.uri) ? [p.source.uri] : []));
+      retiredTokens.forEach(token => abandoned.add(token));
+      if (pendingConfig?.source.type !== "builtin" && pendingConfig?.source.uri && !retained.has(pendingConfig.source.uri)) {
+        abandoned.add(pendingConfig.source.uri);
+      }
+      await Promise.all([...abandoned].map(uri => cleanupDraftSource(uri).catch(() => {})));
+      setMapping(savedMapping);
+      setPendingConfig(null);
+      setAssignSlot(null);
+      setAssignWizardStep(0);
+      setAssignmentChosen(false);
+      await closeModal();
+    } catch (e) { setCommitError(String(e)); }
+  }, [kitDraft, padAssignmentDraft, savedMapping, mapping, pendingConfig, retiredTokens, closeModal]);
 
   useEffect(() => {
+    const padHandles = padRefs.current;
     if (!visible) {
       cleanupTimers();
+      padHandles.forEach(pad => pad.current?.stop());
+      cleanupCapture();
       setFlashingPads(new Set());
       setPressedPads(new Set());
       activeTouches.current.clear();
       setAssignSlot(null);
       setShowBuiltinPicker(false);
     }
-  }, [visible, cleanupTimers]);
+    return () => {
+      cleanupTimers();
+      cleanupCapture();
+      padHandles.forEach(pad => pad.current?.stop());
+    };
+  }, [visible, cleanupTimers, cleanupCapture]);
 
   const hitPadIndex = useCallback((x: number, y: number): number => {
     const ps = padSizeRef.current;
@@ -244,6 +444,7 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
   }, []);
 
   const handleGridTouchStart = useCallback((e: NativeSyntheticEvent<NativeTouchEvent>) => {
+    if (!kitDraft.ready || kitDraft.error || !padAssignmentDraft.ready || padAssignmentDraft.error) return;
     for (const touch of e.nativeEvent.changedTouches) {
       if (activeTouches.current.has(touch.identifier)) continue;
       const padIdx = hitPadIndex(touch.locationX, touch.locationY);
@@ -253,49 +454,85 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
       triggerPad(padIdx);
       const lpt = setTimeout(() => {
         setAssignSlot(padIdx);
+        setPendingConfig(null);
+        setAssignmentChosen(false);
+        setAssignWizardStep(0);
         longPressTimers.current.delete(padIdx);
       }, 400);
       longPressTimers.current.set(padIdx, lpt);
     }
-  }, [hitPadIndex, triggerPad]);
+  }, [hitPadIndex, triggerPad, kitDraft.ready, kitDraft.error, padAssignmentDraft.ready, padAssignmentDraft.error]);
+
+  const updatePendingConfig = useCallback(async (next: DrumPadConfig | null) => {
+    const current = pendingConfig;
+    if (!current || current.source.type === "builtin") {
+      setPendingConfig(next);
+      return;
+    }
+    const currentUri = current.source.uri;
+    const sourceUri = (pad: DrumPadConfig | null) => {
+      if (!pad || pad.source.type === "builtin") return null;
+      return pad.source.uri;
+    };
+    const nextUri = sourceUri(next);
+    const inUse = mapping.some(p => sourceUri(p) === currentUri) || savedMapping.some(p => sourceUri(p) === currentUri);
+    if (currentUri !== nextUri && !inUse) {
+      if (isSetupDraftFileToken(currentUri)) {
+        setRetiredTokens(tokens => tokens.includes(currentUri) ? tokens : [...tokens, currentUri]);
+      } else {
+        await cleanupDraftSource(currentUri).catch(() => {});
+      }
+    }
+    setPendingConfig(next);
+  }, [pendingConfig, mapping, savedMapping]);
 
   const handleAssignBuiltin = useCallback((setName: BuiltinSoundSet, role: SoundRole) => {
-    if (assignSlot === null) return;
-    const next = [...mapping];
-    next[assignSlot] = { source: { type: "builtin", setName, role } };
-    void persistMapping(next);
-    setShowBuiltinPicker(false);
-    setAssignSlot(null);
-  }, [assignSlot, mapping, persistMapping]);
+    if (assignSlot === null || !padAssignmentDraft.ready) return;
+    void updatePendingConfig({ source: { type: "builtin", setName, role } }).then(() => {
+      setAssignmentChosen(true);
+      setAssignWizardStep(1);
+      setShowBuiltinPicker(false);
+    }).catch(error => setCommitError(String(error)));
+  }, [assignSlot, padAssignmentDraft.ready, updatePendingConfig]);
 
   const handleAssignClear = useCallback(() => {
-    if (assignSlot === null) return;
-    const next = [...mapping];
-    next[assignSlot] = null;
-    void persistMapping(next);
-    setAssignSlot(null);
-  }, [assignSlot, mapping, persistMapping]);
+    if (assignSlot === null || !padAssignmentDraft.ready) return;
+    void updatePendingConfig(null).then(() => {
+      setAssignmentChosen(true);
+      setAssignWizardStep(1);
+    }).catch(error => setCommitError(String(error)));
+  }, [assignSlot, padAssignmentDraft.ready, updatePendingConfig]);
 
   const handleAssignFile = useCallback(async () => {
-    if (assignSlot === null) return;
-    const slot = assignSlot;
+    if (assignSlot === null || !padAssignmentDraft.ready) return;
+    let pickedUri: string | null = null;
+    const owner = assignmentGeneration.current;
     try {
       const result = await DocumentPicker.getDocumentAsync({ type: ["audio/*"], copyToCacheDirectory: true });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
       const a = result.assets[0];
-      const next = [...mapping];
-      next[slot] = { source: { type: "import", uri: a.uri, name: a.name || "imported" } };
-      await persistMapping(next);
-    } catch {
+      pickedUri = a.uri;
+      const token = await storeSetupDraftFile(a.uri, a.mimeType);
+      await FileSystem.deleteAsync(a.uri, { idempotent: true }).catch(() => {});
+      pickedUri = null;
+      if (owner !== assignmentGeneration.current || !visible) {
+        await cleanupSetupDraftFiles([token]);
+        return;
+      }
+      await updatePendingConfig({ source: { type: "import", uri: token, name: a.name || "imported" } });
+      setAssignmentChosen(true);
+      setAssignWizardStep(1);
+    } catch (e) {
+      if (pickedUri) await FileSystem.deleteAsync(pickedUri, { idempotent: true }).catch(() => {});
+      setCommitError((t("drumKit", "pickerError")) + ` ${String(e)}`);
       Alert.alert(t("drumKit", "pickerError"));
-    } finally {
-      setAssignSlot(null);
     }
-  }, [assignSlot, mapping, persistMapping, t]);
+  }, [assignSlot, padAssignmentDraft.ready, t, updatePendingConfig, visible]);
 
   const handleAssignRecord = useCallback(async () => {
-    if (assignSlot === null) return;
+    if (assignSlot === null || !padAssignmentDraft.ready) return;
     const slot = assignSlot;
+    const owner = assignmentGeneration.current;
     const granted = await ensurePermission("mic", t);
     if (!granted) {
       Alert.alert(t("drumKit", "micPermissionDenied"));
@@ -308,17 +545,29 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
       await recorderRef.current.prepareToRecordAsync();
       recorderRef.current.record();
       setIsRecordingMic(true);
-      setTimeout(async () => {
+      recordingTimerRef.current = setTimeout(async () => {
         try { await recorderRef.current.stop(); } catch {}
         try { await releaseAudioSession("drumKitRec"); } catch {}
         const uri = recorderRef.current.uri;
-        setIsRecordingMic(false);
-        if (uri) {
-          const next = [...mapping];
-          next[slot] = { source: { type: "recording", uri, name: `pad-${slot + 1}` } };
-          await persistMapping(next);
+        try {
+          if (uri) {
+            const token = await storeSetupDraftFile(uri, "audio/m4a");
+            await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+            if (owner !== assignmentGeneration.current || !visible) {
+              await cleanupSetupDraftFiles([token]);
+              return;
+            }
+            await updatePendingConfig({ source: { type: "recording", uri: token, name: `pad-${slot + 1}` } });
+            setAssignmentChosen(true);
+            setAssignWizardStep(1);
+          }
+        } catch (e) {
+          if (uri) await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+          setCommitError(String(e));
+        } finally {
+          setIsRecordingMic(false);
+          recordingTimerRef.current = null;
         }
-        setAssignSlot(null);
       }, 2000);
     } catch {
       setIsRecordingMic(false);
@@ -327,7 +576,49 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
         try { await releaseAudioSession("drumKitRec"); } catch {}
       }
     }
-  }, [assignSlot, mapping, persistMapping, t]);
+  }, [assignSlot, padAssignmentDraft.ready, t, updatePendingConfig, visible]);
+
+  const applyPendingAssignment = useCallback(() => {
+    if (assignSlot === null || !padAssignmentDraft.ready) return;
+    const next = [...mapping];
+    const previous = next[assignSlot];
+    next[assignSlot] = pendingConfig;
+    if (previous && previous.source.type !== "builtin" && isSetupDraftFileToken(previous.source.uri)) {
+      const previousUri = previous.source.uri;
+      const stillReferenced = next.some(p => p && p.source.type !== "builtin" && p.source.uri === previousUri) ||
+        savedMapping.some(p => p && p.source.type !== "builtin" && p.source.uri === previousUri);
+      if (!stillReferenced) setRetiredTokens(items => items.includes(previousUri) ? items : [...items, previousUri]);
+    }
+    void persistMapping(next);
+    setAssignSlot(null);
+    setPendingConfig(null);
+    setAssignWizardStep(0);
+    setAssignmentChosen(false);
+  }, [assignSlot, mapping, pendingConfig, persistMapping, padAssignmentDraft, savedMapping]);
+  const cancelAssignment = useCallback(async () => {
+    cleanupCapture();
+    assignmentGeneration.current++;
+    try {
+      await padAssignmentDraft.clear({ resume: true });
+      const pendingUri = pendingConfig && pendingConfig.source.type !== "builtin" ? pendingConfig.source.uri : null;
+      if (pendingUri) {
+        const sourceUri = (pad: DrumPadConfig | null) => {
+          if (!pad || pad.source.type === "builtin") return null;
+          return pad.source.uri;
+        };
+        const active = savedMapping.some(p => sourceUri(p) === pendingUri);
+        const staged = mapping.some(p => sourceUri(p) === pendingUri);
+        if (!active && !staged) await cleanupDraftSource(pendingUri).catch(() => {});
+        if (!active && !staged && isSetupDraftFileToken(pendingUri)) {
+          setRetiredTokens(tokens => tokens.filter(token => token !== pendingUri));
+        }
+      }
+      setAssignSlot(null);
+      setPendingConfig(null);
+      setAssignWizardStep(0);
+      setAssignmentChosen(false);
+    } catch (e) { setCommitError(String(e)); }
+  }, [padAssignmentDraft, pendingConfig, savedMapping, mapping, cleanupCapture]);
 
   const padSize = useMemo(() => {
     const maxW = Math.min(360, S.ms(280, 0.4));
@@ -335,10 +626,12 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
     padSizeRef.current = v;
     return v;
   }, [S]);
+  const stagedPadCount = mapping.reduce((count, pad, index) =>
+    count + (JSON.stringify(pad) !== JSON.stringify(savedMapping[index]) ? 1 : 0), 0);
 
   return (
-    <AnimatedModal visible={visible} transparent onRequestClose={onClose}>
-      <Pressable style={styles.overlay} onPress={onClose}>
+      <AnimatedModal visible={visible} transparent onRequestClose={() => void closeModal()}>
+      <Pressable style={styles.overlay} onPress={() => void closeModal()}>
         <Pressable
           style={[
             styles.sheet,
@@ -354,7 +647,7 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
           <View style={styles.header}>
             <Text style={[styles.title, { color: C.text }]}>{t("drumKit", "title")}</Text>
             <Pressable
-              onPress={onClose}
+              onPress={() => void closeModal()}
               hitSlop={8}
               testID="drum-kit-close"
               accessibilityRole="button"
@@ -365,95 +658,146 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
             </Pressable>
           </View>
 
-          <ScrollView contentContainerStyle={{ paddingBottom: Spacing.lg }} showsVerticalScrollIndicator={false}>
-            <Text style={[styles.hint, { color: C.textSecondary }]}>
-              {t("drumKit", "tapToPlay")}
-            </Text>
+          <View style={{ flex: 1, minHeight: 0 }}>
+            <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: Spacing.md }} showsVerticalScrollIndicator={false}>
+              <Text style={[styles.hint, { color: C.textSecondary }]}>
+                {t("drumKit", "tapToPlay")}
+              </Text>
+              {stagedPadCount > 0 && <Text accessibilityLiveRegion="polite" style={{ color: C.accent, marginBottom: Spacing.sm }}>
+                {`${stagedPadCount} · ${t("drumKit", "assignTitle")}`}
+              </Text>}
 
-            <View
-              style={[styles.padGrid, { gap: Spacing.sm, alignSelf: "center" }]}
-              onTouchStart={handleGridTouchStart}
-              onTouchEnd={handleGridTouchEnd}
-              onTouchCancel={handleGridTouchEnd}
-            >
-              {Array.from({ length: DRUM_PAD_COUNT }).map((_, i) => (
-                <DrumPad
-                  ref={padRefs.current[i]}
-                  key={`pad-${i}`}
-                  index={i}
-                  config={mapping[i]}
-                  bgColor={C.background}
-                  borderColor={C.border}
-                  textColor={C.text}
-                  textTertiary={C.textTertiary}
-                  accent={C.accent}
-                  flashing={flashingPads.has(i)}
-                  pressed={pressedPads.has(i)}
-                  size={padSize}
-                />
-              ))}
+              <View
+                style={[styles.padGrid, { gap: Spacing.sm, alignSelf: "center" }]}
+                onTouchStart={handleGridTouchStart}
+                onTouchEnd={handleGridTouchEnd}
+                onTouchCancel={handleGridTouchEnd}
+              >
+                {Array.from({ length: DRUM_PAD_COUNT }).map((_, i) => (
+                  <DrumPad
+                    ref={padRefs.current[i]}
+                    key={`pad-${i}`}
+                    index={i}
+                    config={savedMapping[i]}
+                    bgColor={C.background}
+                    borderColor={C.border}
+                    textColor={C.text}
+                    textTertiary={C.textTertiary}
+                    accent={C.accent}
+                    flashing={flashingPads.has(i)}
+                    pressed={pressedPads.has(i)}
+                    size={padSize}
+                  />
+                ))}
+              </View>
+            </ScrollView>
+            {!!commitError && <Text accessibilityRole="alert" style={{ color: C.danger, paddingTop: Spacing.xs }}>{commitError}</Text>}
+            {(!kitDraft.ready || kitDraft.error) && <Text accessibilityRole="alert" style={{ color: C.danger, paddingTop: Spacing.xs }}>
+              {kitDraft.error ? t("drumKit", "pickerError") : `${t("drumKit", "title")}…`}
+            </Text>}
+            <View style={{ flexDirection: "row", gap: Spacing.sm, paddingTop: Spacing.sm, borderTopWidth: 1, borderTopColor: C.border }}>
+              <Pressable testID="drum-kit-discard" accessibilityRole="button" disabled={(!kitDraft.ready && kitDraft.error !== "draft-load") || assignSlot !== null}
+                onPress={() => void discardKitDraft()} style={[styles.assignItem, { flex: 1, justifyContent: "center", opacity: !kitDraft.ready || assignSlot !== null ? 0.45 : 1 }]}>
+                <Text style={[styles.assignItemText, { color: C.textSecondary }]}>
+                  {language === "ko" ? "임시본 버리기" : "Discard draft"}
+                </Text>
+              </Pressable>
+              <Pressable testID="drum-kit-save" accessibilityRole="button"
+                disabled={!kitDraft.ready || !!kitDraft.error || !padAssignmentDraft.ready || assignSlot !== null}
+                onPress={() => void saveKitDraft()}
+                style={[styles.assignItem, { flex: 1, justifyContent: "center", borderColor: C.accent, backgroundColor: C.accentDim,
+                  opacity: !kitDraft.ready || !!kitDraft.error || !padAssignmentDraft.ready || assignSlot !== null ? 0.45 : 1 }]}>
+                <Text style={[styles.assignItemText, { color: C.accent }]}>
+                  {language === "ko" ? "저장" : "Save kit"}
+                </Text>
+              </Pressable>
             </View>
-          </ScrollView>
+          </View>
         </Pressable>
       </Pressable>
 
       <AnimatedModal
         visible={assignSlot !== null && !showBuiltinPicker}
         transparent
-        onRequestClose={() => setAssignSlot(null)}
+          onRequestClose={() => void cancelAssignment()}
       >
-        <Pressable style={styles.assignBackdrop} onPress={() => !isRecordingMic && setAssignSlot(null)}>
+        <Pressable style={styles.assignBackdrop} onPress={() => !isRecordingMic && void cancelAssignment()}>
           <Pressable style={[styles.assignSheet, { backgroundColor: C.surface, borderColor: C.border }]} onPress={() => {}}>
-            <Text style={[styles.title, { color: C.text }]}>{t("drumKit", "assignTitle")}</Text>
-            {isRecordingMic ? (
-              <View style={[styles.statusBox, { borderColor: C.danger, backgroundColor: C.danger + "22", alignSelf: "stretch" }]}>
-                <Text style={[styles.statusText, { color: C.danger }]}>{t("drumKit", "recording")}…</Text>
-              </View>
-            ) : (
-              <>
-                <Pressable
-                  onPress={() => setShowBuiltinPicker(true)}
-                  style={[styles.assignItem, { borderColor: C.border }]}
-                  testID="assign-builtin"
-                >
-                  <MaterialCommunityIcons name="music-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
-                  <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceBuiltin")}</Text>
-                </Pressable>
-                <Pressable
-                  onPress={handleAssignFile}
-                  style={[styles.assignItem, { borderColor: C.border }]}
-                  testID="assign-file"
-                >
-                  <Ionicons name="document-text-outline" size={S.ms(20, 0.4)} color={C.accent} />
-                  <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceFile")}</Text>
-                </Pressable>
-                {Platform.OS !== "web" && (
-                  <Pressable
-                    onPress={handleAssignRecord}
-                    style={[styles.assignItem, { borderColor: C.border }]}
-                    testID="assign-record"
-                  >
-                    <Ionicons name="mic-outline" size={S.ms(20, 0.4)} color={C.accent} />
-                    <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceRecord")}</Text>
-                  </Pressable>
-                )}
-                {assignSlot !== null && mapping[assignSlot] && (
-                  <Pressable
-                    onPress={handleAssignClear}
-                    style={[styles.assignItem, { borderColor: C.danger }]}
-                  >
-                    <Ionicons name="trash-outline" size={S.ms(20, 0.4)} color={C.danger} />
-                    <Text style={[styles.assignItemText, { color: C.danger }]}>{t("drumKit", "clear")}</Text>
-                  </Pressable>
-                )}
-                <Pressable
-                  onPress={() => setAssignSlot(null)}
-                  style={[styles.assignItem, { borderColor: C.border, justifyContent: "center" }]}
-                >
-                  <Text style={[styles.assignItemText, { color: C.textSecondary }]}>{t("drumKit", "cancel")}</Text>
-                </Pressable>
-              </>
-            )}
+            <SetupWizard
+              draftLoadFailed={padAssignmentDraft.error === "draft-load"}
+              testID="drum-pad-assignment-wizard"
+              step={assignWizardStep}
+              steps={[
+                { id: "source", title: t("drumKit", "assignTitle"), summary: assignSlot === null ? "" : `${t("drumKit", "assignTitle")} · ${assignSlot + 1}`, valid: assignmentChosen, content: null },
+                { id: "preview", title: t("drumKit", "tapToPlay"), summary: !pendingConfig ? t("drumKit", "clear") : pendingConfig.source.type === "builtin" ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}` : pendingConfig.source.name || pendingConfig.source.type, valid: assignmentChosen, content: null },
+              ]}
+              onStepChange={next => {
+                if (next > 0 && !assignmentChosen) return;
+                setAssignWizardStep(next);
+              }}
+              onComplete={applyPendingAssignment}
+              onDiscard={() => void cancelAssignment()}
+              busy={!padAssignmentDraft.ready || !!padAssignmentDraft.error || isRecordingMic}
+              error={commitError || (padAssignmentDraft.error ? t("drumKit", "pickerError") : undefined)}
+              completeLabel={language === "ko" ? "적용" : "Apply"}
+              review={<View style={{ gap: Spacing.sm }}>
+                <Text style={{ color: C.textSecondary }}>
+                  {assignSlot === null ? "" : `${t("drumKit", "assignTitle")} · ${assignSlot + 1}`}
+                </Text>
+                <Text style={{ color: C.text, fontWeight: "600" }}>
+                  {!pendingConfig ? t("drumKit", "clear")
+                    : pendingConfig.source.type === "builtin"
+                      ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}`
+                      : pendingConfig.source.name || pendingConfig.source.type}
+                </Text>
+                <Text style={{ color: C.textSecondary }}>{t("drumKit", "tapToPlay")}</Text>
+              </View>}
+            >
+              {assignWizardStep === 0 ? (
+                isRecordingMic ? (
+                  <View style={[styles.statusBox, { borderColor: C.danger, backgroundColor: C.danger + "22", alignSelf: "stretch" }]}>
+                    <Text style={[styles.statusText, { color: C.danger }]}>{t("drumKit", "recording")}…</Text>
+                  </View>
+                ) : (
+                  <View style={{ gap: Spacing.sm }}>
+                    <Pressable disabled={!kitDraft.ready || !padAssignmentDraft.ready}
+                      onPress={() => setShowBuiltinPicker(true)} style={[styles.assignItem, { borderColor: C.border }]} testID="assign-builtin">
+                      <MaterialCommunityIcons name="music-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
+                      <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceBuiltin")}</Text>
+                    </Pressable>
+                    <Pressable disabled={!kitDraft.ready || !padAssignmentDraft.ready}
+                      onPress={handleAssignFile} style={[styles.assignItem, { borderColor: C.border }]} testID="assign-file">
+                      <Ionicons name="document-text-outline" size={S.ms(20, 0.4)} color={C.accent} />
+                      <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceFile")}</Text>
+                    </Pressable>
+                    {Platform.OS !== "web" && <Pressable disabled={!kitDraft.ready || !padAssignmentDraft.ready}
+                      onPress={handleAssignRecord} style={[styles.assignItem, { borderColor: C.border }]} testID="assign-record">
+                      <Ionicons name="mic-outline" size={S.ms(20, 0.4)} color={C.accent} />
+                      <Text style={[styles.assignItemText, { color: C.text }]}>{t("drumKit", "sourceRecord")}</Text>
+                    </Pressable>}
+                    {assignSlot !== null && mapping[assignSlot] && <Pressable onPress={handleAssignClear}
+                      style={[styles.assignItem, { borderColor: C.danger }]}>
+                      <Ionicons name="trash-outline" size={S.ms(20, 0.4)} color={C.danger} />
+                      <Text style={[styles.assignItemText, { color: C.danger }]}>{t("drumKit", "clear")}</Text>
+                    </Pressable>}
+                  </View>
+                )
+              ) : (
+                <View style={{ gap: Spacing.sm }}>
+                  <Text style={{ color: C.textSecondary }}>
+                    {assignSlot === null ? "" : `${t("drumKit", "assignTitle")} · ${assignSlot + 1}`}
+                  </Text>
+                  <Text style={{ color: C.text, fontWeight: "600" }}>
+                    {!pendingConfig ? t("drumKit", "clear")
+                      : pendingConfig.source.type === "builtin"
+                        ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}`
+                        : pendingConfig.source.name || pendingConfig.source.type}
+                  </Text>
+                  {pendingConfig && <DraftPreview active={visible && !showBuiltinPicker && assignWizardStep === 1}
+                    config={pendingConfig} accent={C.accent} label={t("drumKit", "tapToPlay")} onFailure={onPreviewFailure} />}
+                </View>
+              )}
+            </SetupWizard>
           </Pressable>
         </Pressable>
       </AnimatedModal>
@@ -495,6 +839,7 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end" as const,
   },
   sheet: {
+    height: "88%",
     borderTopLeftRadius: Radius.xl,
     borderTopRightRadius: Radius.xl,
     borderTopWidth: 1,
@@ -559,6 +904,9 @@ const styles = StyleSheet.create({
   assignSheet: {
     width: "100%",
     maxWidth: 420,
+    height: "82%",
+    maxHeight: "90%",
+    minHeight: 0,
     borderRadius: Radius.lg,
     borderWidth: 1,
     padding: Spacing.lg,

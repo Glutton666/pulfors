@@ -7,6 +7,7 @@ import {
 } from "react-native";
 import { Alert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
+import { SettingsGroup } from "@/components/setup/SettingsGroup";
 import { useScale } from "@/lib/scale";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -258,10 +259,9 @@ export function SettingsKeyboardTab({
         ...section,
         rows: section.rows.filter((row) => scopedActions.includes(row.action)),
       })).filter((section) => section.rows.length > 0).map((section) => (
-        <View key={section.titleKey} style={kbStyles.section}>
-          <Text style={[kbStyles.sectionTitle, { color: C.textSecondary }]}>
-            {t("keyboard", section.titleKey)}
-          </Text>
+        <SettingsGroup key={section.titleKey} title={t("keyboard", section.titleKey)}
+          summary={section.rows.slice(0, 3).map(row => `${t("keyboard", row.labelKey)} ${buildLabel(localKeyBindings[row.action])}`).join(" · ")}
+          testID={`settings-keyboard-${section.titleKey}`}>
           {section.rows.map((row) => {
             const binding = localKeyBindings[row.action];
             const isRebinding = rebindingAction === row.action;
@@ -289,7 +289,7 @@ export function SettingsKeyboardTab({
               </Pressable>
             );
           })}
-        </View>
+        </SettingsGroup>
       ))}
       {kbSavedToast && (
         <View style={kbStyles.savedToast} pointerEvents="none">

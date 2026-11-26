@@ -103,9 +103,8 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
   const [offsetText, setOffsetText] = useState(() => String(initialDocument?.offsetMs ?? 0));
   const [rowSelection, setRowSelection] = useState<{ start: number; count: number } | null>(null);
   const [previousReader, setPreviousReader] = useState<Pick<RhythmDocument, "id" | "notationVersion" | "automaticCorrection"> | null>(null);
-  const calibration = useRhythmCalibration((offset) => {
-    setOffsetText(String(offset)); setDoc((prev) => ({ ...prev, offsetMs: offset }));
-  });
+  // Measurements stay in the panel's proposal; editOffset commits explicit Save.
+  const calibration = useRhythmCalibration(() => {});
   const [snapEdits, setSnapEdits] = useState(true);
   const [practiceOn, setPracticeOn] = useState(false);
   const [practicePending, setPracticePending] = useState(false);

@@ -16,6 +16,7 @@ import { useScale } from "@/lib/scale";
 import { Spacing } from "@/constants/tokens";
 import { PUBLIC_WEBSITE_URL } from "@/constants/website";
 import { useTheme } from "@/contexts/ThemeContext";
+import { SettingsGroup } from "@/components/setup/SettingsGroup";
 import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
@@ -254,6 +255,7 @@ export function SettingsProfileTab({
 
   return (
     <>
+      <SettingsGroup title={language === "ko" ? "이름·주 악기" : "Name and instrument"} summary={primaryInstrumentId ?? (language === "ko" ? "악기 미선택" : "No instrument selected")} testID="settings-profile-identity">
       {/* Nickname */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -392,6 +394,8 @@ export function SettingsProfileTab({
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       {/* Practice rooms */}
+      </SettingsGroup>
+      <SettingsGroup title={t("settings", "practiceRoom")} testID="settings-profile-rooms">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="location" size={S.ms(18, 0.4)} color={C.accent} />
@@ -493,6 +497,8 @@ export function SettingsProfileTab({
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       {/* Backup / restore */}
+      </SettingsGroup>
+      <SettingsGroup title={t("settings", "backupData")} testID="settings-profile-backup">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="cloud-download-outline" size={S.ms(18, 0.4)} color={C.accent} />
@@ -537,6 +543,8 @@ export function SettingsProfileTab({
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
+      </SettingsGroup>
+      <SettingsGroup title={language === "ko" ? "앱 안내·초기화" : "App help and reset"} testID="settings-profile-app">
       {(
         <>
           <View style={styles.section}>
@@ -618,6 +626,7 @@ export function SettingsProfileTab({
         </View>
       )}
 
+      </SettingsGroup>
     </>
   );
 }

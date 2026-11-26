@@ -8,7 +8,6 @@ import {
   PanResponder,
   ActivityIndicator,
   TextInput,
-  ScrollView,
   KeyboardAvoidingView,
   useWindowDimensions,
 } from "react-native";
@@ -54,6 +53,17 @@ import { NoteTtsPanel } from "@/components/NoteTtsPanel";
 import { getNoteTtsCopy } from "@/components/note-tts-copy";
 import { useNoteTts } from "@/hooks/useNoteTts";
 import { startNotePreview } from "@/lib/note-preview-playback";
+import { SetupWizard } from "@/components/setup/SetupWizard";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import {
+  cleanupPromotedSetupDraftFile,
+  cleanupSetupDraftFiles,
+  isSetupDraftFileToken,
+  promoteSetupDraftFile,
+  releaseSetupDraftFileLease,
+  resolveSetupDraftFile,
+  storeSetupDraftFile,
+} from "@/lib/setup-draft-files";
 
 type Phase = "idle" | "countdown" | "recording" | "trimming" | "loading" | "tts";
 
@@ -162,6 +172,129 @@ export function NoteRecorderModal({
   const [metronomeChannel, setMetronomeChannel] = useState<MetroChannel>(existingMetronomeChannel ?? "both");
   const [sampleGain, setSampleGain] = useState(Math.max(0, Math.min(1, existingVolume)));
   const [sampleSpeed, setSampleSpeed] = useState(Math.max(0.5, Math.min(2, existingSpeed)));
+  const [wizardStep, setWizardStep] = useState(0);
+  const restoredAudioUri = useRef<string | null>(null);
+  const [commitError, setCommitError] = useState("");
+  const [localBpm, setLocalBpm] = useState(bpm);
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(1);
+  const [audioDuration, setAudioDuration] = useState(0);
+  const [draftAudioRef, setDraftAudioRef] = useState<string | null>(null);
+  const [draftAudioFiles, setDraftAudioFiles] = useState<string[]>([]);
+  const [audioPreparing, setAudioPreparing] = useState(false);
+  const audioAdoptionEpochRef = useRef(0);
+  const ttsSourceUriRef = useRef<string | null>(null);
+
+  const draftSnapshot = {
+    audioRef: draftAudioRef,
+    audioFiles: draftAudioFiles,
+    name: sampleName,
+    step: wizardStep,
+    source: sourceTypeRef.current,
+    isTts: isTtsDraft,
+    channel,
+    metronomeChannel,
+    gain: sampleGain,
+    speed: sampleSpeed,
+    bpm: localBpm,
+    trimStart,
+    trimEnd,
+    duration: audioDuration,
+  };
+  const setupDraft = useSetupDraft({
+    id: `note-sample-${beatIndex}-${subIndex}-${slotIndex}`,
+    enabled: visible,
+    snapshot: draftSnapshot,
+    validate: (value: unknown): value is typeof draftSnapshot => {
+      if (!value || typeof value !== "object") return false;
+      const item = value as typeof draftSnapshot;
+      return (item.audioRef === null || isSetupDraftFileToken(item.audioRef))
+        && (item.step === undefined || (Number.isInteger(item.step) && item.step >= 0 && item.step <= 4))
+        && Array.isArray(item.audioFiles) && item.audioFiles.every(isSetupDraftFileToken)
+        && (item.audioRef === null || item.audioFiles.includes(item.audioRef))
+        && typeof item.name === "string" && typeof item.trimStart === "number"
+        && typeof item.trimEnd === "number" && typeof item.duration === "number"
+        && typeof item.bpm === "number" && typeof item.gain === "number"
+        && typeof item.speed === "number"
+        && typeof item.isTts === "boolean"
+        && ["recording", "import"].includes(item.source)
+        && ["both", "left", "right"].includes(item.channel)
+        && ["both", "left", "right", "off"].includes(item.metronomeChannel);
+    },
+    restore: async value => {
+      const epoch = ++audioAdoptionEpochRef.current;
+      setDraftAudioRef(value.audioRef);
+      setDraftAudioFiles(value.audioFiles);
+      setRecordedUri(null);
+      setAudioPreparing(!!value.audioRef);
+      if (value.audioRef && value.duration > 0) {
+        setAudioDuration(value.duration);
+        setTrimStart(value.trimStart);
+        setTrimEnd(value.trimEnd);
+        setPhase("trimming");
+      }
+      setSampleName(value.name);
+      setWizardStep(value.audioRef ? value.step ?? 0 : 0);
+      sourceTypeRef.current = value.source;
+      setIsTtsDraft(value.isTts);
+      setChannel(value.channel);
+      setMetronomeChannel(value.metronomeChannel);
+      setSampleGain(value.gain);
+      setSampleSpeed(value.speed);
+      setLocalBpm(value.bpm);
+      if (value.audioRef) {
+        try {
+          const uri = await resolveSetupDraftFile(value.audioRef);
+          if (epoch !== audioAdoptionEpochRef.current) {
+            releaseSetupDraftFileLease(value.audioRef);
+            return;
+          }
+          restoredAudioUri.current = uri;
+          setRecordedUri(uri);
+          setAudioPreparing(false);
+        } catch (error) {
+          setAudioPreparing(false);
+          throw error;
+        }
+      } else setAudioPreparing(false);
+    },
+  });
+  const clearSetupDraft = setupDraft.clear;
+  const flushSetupDraft = setupDraft.flush;
+
+  const adoptDraftAudio = useCallback(async (sourceUri: string, mimeType?: string, cleanupSource = false) => {
+    const epoch = ++audioAdoptionEpochRef.current;
+    setAudioPreparing(true);
+    setRecordedUri(null);
+    try {
+      const token = await storeSetupDraftFile(sourceUri, mimeType, { cleanupSource });
+      if (epoch !== audioAdoptionEpochRef.current) {
+        await cleanupSetupDraftFiles([token]);
+        return null;
+      }
+      setDraftAudioFiles(current => current.includes(token) ? current : [...current, token]);
+      setDraftAudioRef(token);
+      const uri = await resolveSetupDraftFile(token);
+      if (epoch !== audioAdoptionEpochRef.current) {
+        releaseSetupDraftFileLease(token);
+        return null;
+      }
+      setRecordedUri(uri);
+      setAudioPreparing(false);
+      return token;
+    } catch (cause) {
+      setAudioPreparing(false);
+      setCommitError(language === "ko"
+        ? "오디오 임시본을 안전하게 보관하지 못했습니다. 다시 시도해 주세요."
+        : "Could not safely preserve the audio draft. Please try again.");
+      throw cause;
+    }
+  }, [language]);
+
+  useEffect(() => {
+    if (!visible || !draftAudioRef) return;
+    return () => releaseSetupDraftFileLease(draftAudioRef);
+  }, [visible, draftAudioRef]);
 
   useEffect(() => {
     if (visible) {
@@ -173,11 +306,6 @@ export function NoteRecorderModal({
     }
   }, [visible, existingChannel, existingMetronomeChannel, existingVolume, existingSpeed]);
 
-  const [localBpm, setLocalBpm] = useState(bpm);
-
-  const [trimStart, setTrimStart] = useState(0);
-  const [trimEnd, setTrimEnd] = useState(1);
-  const [audioDuration, setAudioDuration] = useState(0);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [autoPreview, setAutoPreview] = useState(true);
@@ -306,6 +434,7 @@ export function NoteRecorderModal({
 
   useEffect(() => {
     if (!visible) {
+      ++audioAdoptionEpochRef.current;
       // Skip cleanup() if handleClose already ran it — calling it twice would
       // double-invoke releaseAudioSession and fire its metronome-resume path
       // a second time with stale state.
@@ -337,6 +466,9 @@ export function NoteRecorderModal({
     // recordedUri 변경 시 채널별 stereo 캐시 무효화.
     previewStereoCacheRef.current = {};
     resetTempoTaps();
+    if (recordedUri && restoredAudioUri.current === recordedUri) restoredAudioUri.current = null;
+    else if (recordedUri) setWizardStep(1);
+    restoredAudioUri.current = null;
   }, [recordedUri, resetTempoTaps]);
 
   const prepareRecording = useCallback(async () => {
@@ -481,13 +613,19 @@ export function NoteRecorderModal({
       if (Number.isFinite(savedEnd) && savedEnd > startMs) endMs = savedEnd;
     }
     sourceTypeRef.current = existingSource;
-    setRecordedUri(rawUri);
+    try { await adoptDraftAudio(rawUri); }
+    catch {
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 보관하지 못했습니다." : "Could not preserve this audio in the draft.");
+      setPhase("idle");
+      setLoadingMessage("");
+      return;
+    }
     setAudioDuration(durationSec);
     setTrimStart(Math.max(0, Math.min(1, startMs / (durationSec * 1000))));
     setTrimEnd(Math.max(0, Math.min(1, endMs / (durationSec * 1000))));
     setLoadingMessage("");
     setPhase("trimming");
-  }, [existingSource, existingUri, probeDurationSec, t]);
+  }, [existingSource, existingUri, probeDurationSec, t, adoptDraftAudio, language]);
 
   const stopRecording = useCallback(async () => {
     stopMetronomeClicks();
@@ -503,8 +641,8 @@ export function NoteRecorderModal({
       await releaseRecordingSession();
 
       if (uri) {
-        setRecordedUri(uri);
         const dur = await probeDurationSec(uri);
+        await adoptDraftAudio(uri, undefined, true);
         if (dur > 0) {
           setAudioDuration(dur);
           setTrimEnd(1);
@@ -522,7 +660,7 @@ export function NoteRecorderModal({
       // 에러로 stop이 실패해도 세션은 반드시 회복.
       try { await releaseRecordingSession(); } catch {}
     }
-  }, [probeDurationSec, stopMetronomeClicks, releaseRecordingSession]);
+  }, [probeDurationSec, stopMetronomeClicks, releaseRecordingSession, adoptDraftAudio]);
 
   const stopPreview = useCallback(() => {
     // Invalidate previews still waiting for channel conversion/seek/load.
@@ -545,13 +683,18 @@ export function NoteRecorderModal({
     `${beatIndex}-${subIndex}-${slotIndex}`,
     (result, text) => {
       sourceTypeRef.current = "import";
-      setRecordedUri(result.uri);
-      setAudioDuration(result.duration);
-      setTrimStart(0);
-      setTrimEnd(1);
+      ttsSourceUriRef.current = result.uri;
       setSampleName(text.slice(0, 30));
-      setIsTtsDraft(true);
-      setPhase("trimming");
+      void adoptDraftAudio(result.uri).then(token => {
+        if (!token) return;
+        setAudioDuration(result.duration);
+        setTrimStart(0);
+        setTrimEnd(1);
+        setIsTtsDraft(true);
+        setPhase("trimming");
+      }).catch(() => setCommitError(language === "ko"
+        ? "생성한 소리를 임시본으로 보관하지 못했습니다."
+        : "Could not preserve generated audio in the draft."));
     },
     stopPreview,
   );
@@ -571,8 +714,18 @@ export function NoteRecorderModal({
   useEffect(() => {
     if (!allowTts && phase === "tts") leaveTts();
   }, [allowTts, phase, leaveTts]);
+  const activeTargetRef = useRef(`${beatIndex}-${subIndex}-${slotIndex}`);
   // A new slot/target must never inherit a draft or eventual generation result.
   useEffect(() => {
+    const target = `${beatIndex}-${subIndex}-${slotIndex}`;
+    if (activeTargetRef.current !== target) {
+      activeTargetRef.current = target;
+      ++audioAdoptionEpochRef.current;
+      setDraftAudioRef(null);
+      setDraftAudioFiles([]);
+      setAudioPreparing(false);
+      ttsSourceUriRef.current = null;
+    }
     setPhase("idle");
     setRecordedUri(null);
     setAudioDuration(0);
@@ -673,22 +826,41 @@ export function NoteRecorderModal({
 
   const doSave = useCallback(async (finalMetronomeChannel: MetroChannel) => {
     if (!recordedUri || saveOwnerRef.current !== saveOwner || closedByHandleRef.current) return;
-    const settleDraftSave = tts.beginCommit(recordedUri);
+    setCommitError("");
+    stopPreview();
+    const settleDraftSave = ttsSourceUriRef.current
+      ? tts.beginCommit(ttsSourceUriRef.current)
+      : (() => {});
+    let promotedUri: string | null = null;
     try {
+      if (!draftAudioRef) throw new Error("Draft audio reference is missing");
+      const durableUri = await promoteSetupDraftFile(draftAudioRef);
+      promotedUri = durableUri;
       let saved: void | boolean;
       if (audioDuration > 0) {
         const startMs = Math.floor(trimStart * audioDuration * 1000);
         const endMs = Math.floor(trimEnd * audioDuration * 1000);
-        saved = await onSave(`${recordedUri}#t=${startMs},${endMs}`, sampleName, sourceTypeRef.current, channel, finalMetronomeChannel, sampleGain, sampleSpeed, settleDraftSave);
+        saved = await onSave(`${durableUri}#t=${startMs},${endMs}`, sampleName, sourceTypeRef.current, channel, finalMetronomeChannel, sampleGain, sampleSpeed, settleDraftSave);
       } else {
-        saved = await onSave(recordedUri, sampleName, sourceTypeRef.current, channel, finalMetronomeChannel, sampleGain, sampleSpeed, settleDraftSave);
+        saved = await onSave(durableUri, sampleName, sourceTypeRef.current, channel, finalMetronomeChannel, sampleGain, sampleSpeed, settleDraftSave);
       }
       settleDraftSave(saved !== false);
+      if (saved !== false) {
+        await clearSetupDraft();
+        await cleanupSetupDraftFiles(draftAudioFiles);
+        setDraftAudioFiles([]);
+        setDraftAudioRef(null);
+        ttsSourceUriRef.current = null;
+      } else {
+        if (promotedUri) await cleanupPromotedSetupDraftFile(promotedUri);
+        setCommitError(language === "ko" ? "샘플을 저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save the sample. Your draft is preserved.");
+      }
     } catch (error) {
       settleDraftSave(false);
+      setCommitError(language === "ko" ? "샘플을 저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save the sample. Your draft is preserved.");
       captureBreadcrumb({ category: "noteRecorder", message: "sample save failed", level: "warning", data: { error: String(error) } });
     }
-  }, [recordedUri, trimStart, trimEnd, audioDuration, onSave, sampleName, channel, sampleGain, sampleSpeed, tts.beginCommit, saveOwner]);
+  }, [recordedUri, trimStart, trimEnd, audioDuration, onSave, sampleName, channel, sampleGain, sampleSpeed, tts.beginCommit, saveOwner, clearSetupDraft, draftAudioRef, draftAudioFiles, language, stopPreview]);
 
   const handleSave = useCallback(() => {
     if (!recordedUri) return;
@@ -805,7 +977,7 @@ export function NoteRecorderModal({
         setLoadingProgress(1);
         setLoadingMessage(t("noteRecorder", "ready"));
 
-        setRecordedUri(fileUri);
+        await adoptDraftAudio(fileUri, asset.mimeType, true);
         setAudioDuration(durationSec);
         setTrimStart(0);
         setTrimEnd(1);
@@ -828,19 +1000,57 @@ export function NoteRecorderModal({
       setLoadingMessage("");
       setLoadingProgress(0);
     }
-  }, [t, probeDurationSec]);
+  }, [t, probeDurationSec, adoptDraftAudio, language]);
 
   const handleDelete = useCallback(() => {
     onDelete();
-  }, [onDelete]);
+    void (async () => {
+      try {
+        await clearSetupDraft();
+        await cleanupSetupDraftFiles(draftAudioFiles);
+      } catch { setCommitError(language === "ko" ? "임시본을 정리하지 못했습니다." : "Could not clear the setup draft."); }
+    })();
+  }, [onDelete, clearSetupDraft, cleanupSetupDraftFiles, draftAudioFiles, language]);
 
   const handleClose = useCallback(async () => {
+    if (audioPreparing) {
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 준비 중입니다. 잠시 후 닫아 주세요." : "Audio is still being preserved. Please close again in a moment.");
+      return;
+    }
     saveOwnerRef.current = { key: "closed" };
     tts.reset();
     closedByHandleRef.current = true;
+    try { await flushSetupDraft(); } catch {
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
+      closedByHandleRef.current = false;
+      return;
+    }
     await cleanup();
     onClose();
-  }, [cleanup, onClose, tts.reset]);
+  }, [cleanup, onClose, tts.reset, flushSetupDraft, t, language, audioPreparing]);
+
+  const discardSetupDraft = useCallback(async () => {
+    const hadLoadError = !!setupDraft.error;
+    try {
+      ++audioAdoptionEpochRef.current;
+      await cleanup();
+      await clearSetupDraft({ resume: !hadLoadError });
+      await cleanupSetupDraftFiles(draftAudioFiles);
+      stopPreview();
+      tts.reset();
+      setRecordedUri(null);
+      setDraftAudioRef(null);
+      setDraftAudioFiles([]);
+      setAudioPreparing(false);
+      setAudioDuration(0);
+      setSampleName("");
+      setPhase("idle");
+      setWizardStep(0);
+      if (hadLoadError) await handleClose();
+    } catch {
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 버리지 못했습니다." : "Could not discard the draft.");
+    }
+  }, [clearSetupDraft, cleanupSetupDraftFiles, draftAudioFiles, stopPreview, tts.reset, t, language, setupDraft.error, handleClose, cleanup]);
 
   useEffect(() => {
     if (!keyboardActionsRef) return;
@@ -851,7 +1061,7 @@ export function NoteRecorderModal({
         setKeyboardSourceIndex((current) => ((current + (direction < 0 ? count - 1 : 1)) % count) as 0 | 1 | 2);
       },
       confirm: () => {
-        if (!visible || phase !== "idle") return;
+        if (!visible || !setupDraft.ready || phase !== "idle") return;
         if (keyboardSourceIndex === 0) {
           void startCountdown();
         } else if (keyboardSourceIndex === 1) {
@@ -877,6 +1087,7 @@ export function NoteRecorderModal({
     visible,
     openTts,
     allowTts,
+    setupDraft.ready,
   ]);
 
   const countAnimStyle = useAnimatedStyle(() => ({
@@ -974,13 +1185,14 @@ export function NoteRecorderModal({
 
   return (
     <AnimatedModal visible={visible} transparent onRequestClose={handleClose}>
-      <Pressable style={styles.overlay} onPress={handleClose}>
+      <View style={styles.overlay}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} accessibilityLabel={language === "ko" ? "닫기" : "Close"} />
         <KeyboardAvoidingView
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           keyboardVerticalOffset={0}
           style={styles.keyboardAvoiding}
         >
-          <Pressable style={[styles.container, { backgroundColor: C.surface, maxHeight: Math.round(winH * 0.9) }]} onPress={(e) => e.stopPropagation()}>
+          <View style={[styles.container, { backgroundColor: C.surface, maxHeight: Math.round(winH * 0.9) }]}>
             <View style={styles.header}>
               <Text style={[styles.title, { color: C.text }]}>
                 {t("noteRecorder", "beatNote").replace("{0}", String(beatIndex + 1)).replace("{1}", String(subIndex + 1))}
@@ -989,8 +1201,33 @@ export function NoteRecorderModal({
                 <Ionicons name="close" size={22} color={C.textSecondary} />
               </Pressable>
             </View>
+            <View pointerEvents={(setupDraft.ready && !audioPreparing) || !!setupDraft.error ? "auto" : "none"} style={{ flex: 1, minHeight: 0 }}>
+            <SetupWizard
+              draftLoadFailed={setupDraft.error === "draft-load"}
+              testID="note-recorder-setup"
+              step={wizardStep}
+              onStepChange={next => {
+                stopPreview();
+                setWizardStep(next);
+                if (next === 0 && recordedUri) setPhase("idle");
+                else if (next > 0 && recordedUri) setPhase("trimming");
+              }}
+              onComplete={handleSave}
+              onDiscard={() => { void discardSetupDraft(); }}
+              busy={audioPreparing || !setupDraft.ready}
+              error={commitError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save this draft.") : undefined)}
+              completeLabel={t("noteRecorder", "save")}
+              steps={[
+                { id: "source", title: language === "ko" ? "슬롯과 소리" : "Slot & sound", summary: sampleName || (recordedUri ? (language === "ko" ? "소리 준비됨" : "Audio ready") : (language === "ko" ? "녹음·파일·음성 중 선택" : "Record, import, or use voice")), valid: !!recordedUri, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "샘플 슬롯을 고르고 녹음, 파일 또는 기존 음성 도구를 선택하세요." : "Choose a sample slot, then record, import audio, or use the voice tool."}</Text> },
+                { id: "trim", title: language === "ko" ? "트림" : "Trim", summary: recordedUri ? `${trimStartDisplay}s – ${trimEndDisplay}s` : undefined, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "파형 핸들을 움직여 사용할 구간을 정하세요." : "Drag the waveform handles to choose the usable section."}</Text> },
+                { id: "preview", title: language === "ko" ? "미리듣기와 저장" : "Preview & save", summary: `${localBpm} BPM · ${channel} · ${sampleName || (language === "ko" ? "이름 없음" : "Untitled")}`, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "채널, 메트로놈, BPM과 탭 템포를 확인하고 이름을 붙이세요." : "Check channel, metronome, BPM and tap tempo, then name the sample."}</Text> },
+                { id: "name", title: language === "ko" ? "이름과 저장" : "Name & save", summary: sampleName || (language === "ko" ? "이름 없음" : "Untitled"), valid: !!recordedUri && trimEnd > trimStart, content: null },
+              ]}
+              review={<Text style={{ color: C.textSecondary }}>{language === "ko" ? "저장 전 기존 샘플은 변경되지 않습니다." : "Your existing sample stays untouched until you finish saving."}</Text>}
+            >
+              <>
             {onSelectSlot && phase === "idle" && (
-              <View style={{ paddingHorizontal: 16, paddingBottom: Spacing.sm }}>
+              <View style={{ paddingBottom: Spacing.sm }}>
                 <Text style={{ color: C.textSecondary, fontSize: FontSize.caption, marginBottom: 5 }}>{t("noteRecorder", "sampleSlots").replace("{0}", String([0, 1, 2].filter((slot) => slotHasSample?.(slot as 0 | 1 | 2)).length))}</Text>
                 <View style={{ flexDirection: "row", gap: 6 }}>
                 {[0, 1, 2].map((slot) => {
@@ -1014,9 +1251,9 @@ export function NoteRecorderModal({
                 </View>
               </View>
             )}
-            <ScrollView style={{ flexShrink: 1, minHeight: 0 }} showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={{ flexGrow: 1 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+            <View style={{ flexShrink: 1, minHeight: 0 }}>
 
-          {phase === "idle" && (
+          {phase === "idle" && wizardStep === 0 && (
             <View style={styles.content}>
               {!hasExisting && <View style={styles.sourceRow}>
                 <Pressable
@@ -1085,7 +1322,7 @@ export function NoteRecorderModal({
             </View>
           )}
 
-          {phase === "loading" && (
+          {phase === "loading" && wizardStep === 0 && (
             <View style={styles.content}>
               <ActivityIndicator size="large" color={C.accent} />
               <Text style={styles.hintText}>{loadingMessage || t("noteRecorder", "loadingAudio")}</Text>
@@ -1100,7 +1337,7 @@ export function NoteRecorderModal({
             </View>
           )}
 
-          {phase === "countdown" && (
+          {phase === "countdown" && wizardStep === 0 && (
             <View style={styles.content}>
               <Animated.View style={[styles.countdownCircle, { borderColor: C.accent }, countAnimStyle]}>
                 <Text style={[styles.countdownText, { color: C.accent }]}>{countdownValue}</Text>
@@ -1109,7 +1346,7 @@ export function NoteRecorderModal({
             </View>
           )}
 
-          {phase === "recording" && (
+          {phase === "recording" && wizardStep === 0 && (
             <View style={styles.content}>
               <View style={styles.recordingIndicator}>
                 <View style={[styles.recordDot, { backgroundColor: "#FF4444" }]} />
@@ -1136,6 +1373,7 @@ export function NoteRecorderModal({
 
           {phase === "trimming" && recordedUri && (
             <View style={styles.content}>
+              {wizardStep === 1 && <>
               {isTtsDraft && (
                 <Pressable testID="note-tts-edit" accessibilityRole="button" onPress={openTts}
                   style={[styles.sourceButton, { borderColor: C.border, borderWidth: 1 }]}>
@@ -1311,7 +1549,9 @@ export function NoteRecorderModal({
                   );
                 })}
               </View>
+              </>}
 
+              {wizardStep === 2 && <>
               {previewError ? <Text testID="note-recorder-preview-error" accessibilityRole="alert" style={{ color: C.text }}>{previewError}</Text> : null}
               <View style={styles.trimActions}>
                 <Pressable
@@ -1449,9 +1689,11 @@ export function NoteRecorderModal({
                 </Text>
               </View>
 
-              <View style={styles.nameInputRow}>
+              </>}
+              {wizardStep === 3 && <View style={styles.nameInputRow}>
                 <Ionicons name="pricetag-outline" size={14} color={C.textSecondary} />
                 <TextInput
+                  testID="note-recorder-name"
                   style={[styles.nameInput, { borderColor: C.accent + "40" }]}
                   value={sampleName}
                   onChangeText={setSampleName}
@@ -1460,27 +1702,16 @@ export function NoteRecorderModal({
                   returnKeyType="done"
                   maxLength={30}
                 />
-              </View>
-
-              <View style={styles.saveRow}>
-                <Pressable style={styles.cancelBtn} onPress={handleClose}>
-                  <Text style={styles.cancelBtnText}>{t("noteRecorder", "cancel")}</Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.saveBtn, { backgroundColor: C.accent }]}
-                  onPress={handleSave}
-                  testID="note-recorder-save"
-                >
-                  <Ionicons name="checkmark" size={18} color={onAccentColor(C.accent)} />
-                  <Text style={[styles.saveBtnText, { color: onAccentColor(C.accent) }]}>{t("noteRecorder", "save")}</Text>
-                </Pressable>
-              </View>
+              </View>}
             </View>
           )}
-            </ScrollView>
-          </Pressable>
+            </View>
+            </>
+            </SetupWizard>
+          </View>
+          </View>
         </KeyboardAvoidingView>
-      </Pressable>
+      </View>
     </AnimatedModal>
   );
 }

@@ -195,9 +195,12 @@ test("two profiles create/edit/switch without copied settings; inactive backup a
     buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
   });
   await expect(page.getByTestId("profile-photo-preview")).toBeVisible();
+  await page.getByTestId("profile-add-wizard-next").click();
   await page.getByTestId("primary-instrument-search").fill("violin");
   await page.getByTestId("primary-instrument-violin").click();
-  await page.getByTestId("profile-save").click();
+  await page.getByTestId("profile-add-wizard-next").click();
+  await page.getByTestId("profile-add-wizard-next").click();
+  await page.getByTestId("profile-add-wizard-complete").click();
   await expect(page.getByTestId("profile-name")).toHaveCount(0);
   let reg = await registry(page);
   const second = reg.profiles.find((p: { id: string }) => p.id !== "legacy").id;
@@ -258,11 +261,15 @@ for (const [width, height, language] of [[360, 640, "ko"], [667, 375, "en"], [10
     await openProfiles(page);
     await page.getByTestId("profile-add").click();
     await page.getByTestId("profile-name").fill("Draft");
-    await page.getByTestId("profile-save").scrollIntoViewIfNeeded();
-    await expect(page.getByTestId("profile-save")).toBeInViewport();
+    await expect(page.getByTestId("profile-add-wizard-next")).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("profile-add-wizard-next").click();
+    await expect(page.getByTestId("profile-add-wizard-next")).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("profile-add-wizard-next").click();
+    await page.getByTestId("profile-add-wizard-next").click();
+    await expect(page.getByTestId("profile-add-wizard-complete")).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     await page.screenshot({ path: `generated-artifacts/profile-${width}x${height}.jpg` });
-    await page.getByTestId("profile-cancel").click();
+    await page.getByTestId("profile-add-wizard-discard").click();
     await expect(page.getByTestId("profile-add")).toBeVisible();
     expect((await registry(page)).profiles.length).toBe(1);
   });

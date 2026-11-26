@@ -477,7 +477,7 @@ test("source: 모드 설정은 연습장을 내부에 표시하고 악보는 기
   const practiceBook = readFileSync(join(process.cwd(), "components/PracticeBookModal.tsx"), "utf-8");
   assert.match(
     practiceBook,
-    /const canSaveCurrent = !!currentConfig[\s\S]*?currentConfig\.mode === fixedFilter/,
+    /const canSaveCurrent = !onOpenDial && !!currentConfig[\s\S]*?currentConfig\.mode === fixedFilter/,
   );
   assert.match(practiceBook, /\{canSaveCurrent && currentConfig && \(/);
   assert.doesNotMatch(ui, /returnTo === "settings"/);

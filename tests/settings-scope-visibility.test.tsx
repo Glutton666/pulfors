@@ -111,6 +111,7 @@ const soundProps: Omit<React.ComponentProps<typeof SettingsSoundTab>, "scope"> =
   onLayerSoundSetsChange: jest.fn(),
   customSoundSets: {},
   onCustomSoundSetsChange: jest.fn(),
+  onEditCustomSoundSet: jest.fn(),
   audioOffsetMs: 0,
   onAudioOffsetChange: jest.fn(),
   timerStopMode: "immediate",
@@ -126,11 +127,17 @@ const soundProps: Omit<React.ComponentProps<typeof SettingsSoundTab>, "scope"> =
   playCustomSampleUri: jest.fn(async () => undefined),
 };
 
+function expandGroups(view: ReturnType<typeof render>) {
+  view.queryAllByTestId(/^settings-.*-toggle$/).forEach(control => {
+    if (control.getAttribute("aria-expanded") !== "true") fireEvent.click(control);
+  });
+  return view;
+}
 const renderTheme = (scope: SettingsScope) =>
-  render(<SettingsThemeTab scope={scope} {...themeProps} />);
+  expandGroups(render(<SettingsThemeTab scope={scope} {...themeProps} />));
 
 const renderSound = (scope: SettingsScope) =>
-  render(<SettingsSoundTab scope={scope} {...soundProps} />);
+  expandGroups(render(<SettingsSoundTab scope={scope} {...soundProps} />));
 
 afterEach(cleanup);
 
@@ -194,7 +201,7 @@ describe("sound settings scope visibility", () => {
       voiceCountSpeaker: "male" as const, onVoiceCountLanguageChange: onLanguage,
       onVoiceCountOutputChange: onOutput, onVoiceCountSpeakerChange: onSpeaker,
     };
-    const view = render(<SettingsSoundTab scope="global" {...props} labUnlocked={false} />);
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...props} labUnlocked={false} />));
     expect(view.getByTestId("voice-count-lab-locked")).toBeTruthy();
     expect(view.getByTestId("voice-count-language-en").textContent).toContain("English");
     for (const id of ["language-off", "language-en", "output-mixed", "speaker-female"]) {
@@ -216,7 +223,7 @@ describe("sound settings scope visibility", () => {
   });
   test("every existing built-in plus Tempo remains selectable with its own overlay edit control", () => {
     const choose = jest.fn();
-    const view = render(<SettingsSoundTab scope="global" {...soundProps} onSoundSetChange={choose} />);
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} onSoundSetChange={choose} />));
     // Explicit historical catalog: deriving this expectation from the UI's
     // own list would let a future catalog reduction silently pass.
     const sets = ["classic", "woodblock", "cowbell", "digital", "jamblock",
@@ -232,11 +239,11 @@ describe("sound settings scope visibility", () => {
   });
 
   test("built-in volume displays a 0-100% range without boost messaging", () => {
-    const view = render(
+    const view = expandGroups(render(
       <SettingsSoundTab scope="global" {...soundProps} volume={1.5} />,
-    );
+    ));
 
-    expect(view.getByText("100%")).toBeTruthy();
+    expect(view.getAllByText("100%").length).toBeGreaterThan(0);
     expect(view.queryByText("volumeBoostWarning")).toBeNull();
   });
 

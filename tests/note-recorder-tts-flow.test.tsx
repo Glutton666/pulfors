@@ -1,10 +1,13 @@
 /** @jest-environment jsdom */
 import React from "react";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { Platform } from "react-native";
 import { NoteRecorderModal } from "@/components/NoteRecorderModal";
 import { noteTtsNative } from "@/lib/note-tts-runtime";
 import type { NoteTtsNative, NoteTtsResult } from "@/lib/note-tts";
+import { clearSetupDraft } from "@/lib/setup-drafts";
+
+const mockDraftSources = new Map<string, string>();
 
 jest.mock("react-native", () => {
   const actual = jest.requireActual("react-native");
@@ -39,6 +42,19 @@ jest.mock("@/lib/note-tts-runtime", () => ({
   noteTtsNative: { getVoices: jest.fn(), generate: jest.fn(), claim: jest.fn(), cancel: jest.fn(), discard: jest.fn(), listFiles: jest.fn() },
 }));
 jest.mock("@/lib/note-tts-file", () => ({ prepareNoteTtsFile: async (result: NoteTtsResult) => result }));
+jest.mock("@/lib/setup-draft-files", () => ({
+  storeSetupDraftFile: jest.fn(async (uri: string) => {
+    const token = `pulfors-draft-file:fixture-${mockDraftSources.size}`;
+    mockDraftSources.set(token, uri);
+    return token;
+  }),
+  resolveSetupDraftFile: jest.fn(async (token: string) => mockDraftSources.get(token)),
+  promoteSetupDraftFile: jest.fn(async () => "file:///app/committed/sample.wav"),
+  cleanupSetupDraftFiles: jest.fn(async () => {}),
+  cleanupPromotedSetupDraftFile: jest.fn(async () => {}),
+  releaseSetupDraftFileLease: jest.fn(),
+  isSetupDraftFileToken: (value: unknown) => typeof value === "string" && value.startsWith("pulfors-draft-file:"),
+}));
 jest.mock("expo-audio", () => {
   const player = { pause: jest.fn(), play: jest.fn(), replace: jest.fn(),
     setPlaybackRate: jest.fn(),
@@ -59,19 +75,28 @@ function props() {
 }
 beforeEach(() => {
   jest.clearAllMocks(); Platform.OS = "ios";
+  mockDraftSources.clear();
   native.getVoices.mockResolvedValue([{ id: "f", name: "여성", gender: "female", language: "ko-KR" }]);
   native.generate.mockResolvedValue(output); native.claim.mockResolvedValue(undefined); native.cancel.mockResolvedValue(undefined); native.discard.mockResolvedValue(undefined);
   const player = require("expo-audio").__player;
   player.isLoaded = true; player.duration = 1.2;
+});
+afterEach(async () => {
+  cleanup();
+  await clearSetupDraft("note-sample-4-1-0");
+  await clearSetupDraft("note-sample-4-1-2");
+  mockDraftSources.clear();
 });
 test("failed preview displays retry guidance and does not start clicks or show playing", async () => {
   const p = props(); const ui = render(<NoteRecorderModal {...p} existingMetronomeChannel="both" />);
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-tts")); });
   fireEvent.change(ui.getByTestId("note-tts-text"), { target: { value: "시작" } });
   await act(async () => { fireEvent.click(ui.getByTestId("note-tts-generate")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
   const player = require("expo-audio").__player;
   player.seekTo.mockRejectedValueOnce(new Error("seek"));
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-preview")); });
+  await ui.findByTestId("note-recorder-preview");
   expect(ui.getByTestId("note-recorder-preview-error").textContent).toMatch(/구간/);
   expect(ui.queryByText("noteRecorder.playing")).toBeNull();
   expect(require("expo-audio").__click.play).not.toHaveBeenCalled();
@@ -85,6 +110,7 @@ test("TTS preview and click use distinct players; closing does not release an un
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-tts")); });
   fireEvent.change(ui.getByTestId("note-tts-text"), { target: { value: "시작" } });
   await act(async () => { fireEvent.click(ui.getByTestId("note-tts-generate")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-preview")); });
   const audio = require("expo-audio");
   expect(audio.__player.play).toHaveBeenCalledTimes(1);
@@ -100,14 +126,17 @@ test("native text → file → preview/stop → trimmed import sample save prese
   fireEvent.change(ui.getByTestId("note-tts-text"), { target: { value: "시작" } });
   await act(async () => { fireEvent.click(ui.getByTestId("note-tts-generate")); });
   expect(ui.getByTestId("note-tts-edit")).toBeTruthy();
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-preview")); });
   const player = require("expo-audio").__player;
   expect(player.replace).toHaveBeenCalledWith({ uri: output.uri });
   expect(player.play).toHaveBeenCalled();
   fireEvent.click(ui.getByTestId("note-recorder-preview"));
   expect(player.pause).toHaveBeenCalled();
-  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-save")); });
-  expect(p.onSave).toHaveBeenCalledWith(`${output.uri}#t=0,1200`, "시작", "import", "both", "off", 1, 1, expect.any(Function));
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-complete")); });
+  expect(p.onSave).toHaveBeenCalledWith("file:///app/committed/sample.wav#t=0,1200", "시작", "import", "both", "off", 1, 1, expect.any(Function));
   ui.unmount();
   expect(native.discard).not.toHaveBeenCalled();
 });
@@ -150,12 +179,43 @@ test("locked source selection hides TTS but preserves recording, import and exis
     expect(ui.getByText(`noteRecorder.${key}`)).toBeTruthy();
   }
   await act(async () => { fireEvent.click(ui.getByText("noteRecorder.editSample")); });
+  await waitFor(() => expect((ui.getByTestId("note-recorder-setup-next") as HTMLButtonElement).disabled).toBe(false));
+  for (let i = 0; i < 3 && !ui.queryByTestId("note-recorder-preview"); i += 1) {
+    await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  }
   expect(await ui.findByTestId("note-recorder-preview")).toBeTruthy();
   // Loading the persisted unlock must not discard an existing sample edit.
   ui.rerender(<NoteRecorderModal {...p} allowTts hasExisting existingUri={output.uri} />);
-  expect(ui.getByTestId("note-recorder-save")).toBeTruthy();
-  fireEvent.click(ui.getByTestId("note-recorder-save"));
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  expect(ui.getByTestId("note-recorder-setup-complete")).toBeTruthy();
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-complete")); });
   expect(p.onSave).toHaveBeenCalled();
   expect(native.generate).not.toHaveBeenCalled();
   ui.unmount();
+});
+
+test("discard then new audio survives unmount and restores naming and review without jumping to trim", async () => {
+  const p = props();
+  let ui = render(<NoteRecorderModal {...p} />);
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-tts")); });
+  fireEvent.change(ui.getByTestId("note-tts-text"), { target: { value: "discarded" } });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-tts-generate")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-discard")); });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-tts")); });
+  fireEvent.change(ui.getByTestId("note-tts-text"), { target: { value: "kept" } });
+  await act(async () => { fireEvent.click(ui.getByTestId("note-tts-generate")); });
+  for (let i = 0; i < 2; i++) await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  fireEvent.change(ui.getByTestId("note-recorder-name"), { target: { value: "Kept after discard" } });
+  ui.unmount();
+  await act(async () => { await Promise.resolve(); });
+  ui = render(<NoteRecorderModal {...p} />);
+  await waitFor(() => expect((ui.getByTestId("note-recorder-name") as HTMLInputElement).value).toBe("Kept after discard"));
+  await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-setup-next")); });
+  expect(ui.getByTestId("note-recorder-setup-complete")).toBeTruthy();
+  ui.unmount();
+  await act(async () => { await Promise.resolve(); });
+  ui = render(<NoteRecorderModal {...p} />);
+  await waitFor(() => expect(ui.getByTestId("note-recorder-setup-complete")).toBeTruthy());
+  expect(p.onSave).not.toHaveBeenCalled();
 });

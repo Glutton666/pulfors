@@ -1,0 +1,200 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { useMediaSetupPreview } from "@/hooks/useMediaSetupPreview";
+import { activeStorageProfile } from "@/lib/profile-storage";
+import { discardUncommittedNoteVideo, pickNoteMedia } from "@/lib/note-video-files";
+import { formatVideoPosition, getNoteMediaVolume, INITIAL_VIDEO_READING, isNoteAudioSource, isNoteVideoAssetId,
+  parseVideoPosition, parseYouTubeVideo, readNoteVideo, type NoteVideoAttachment, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
+import type { PracticeEntry } from "@/lib/storage";
+import { SetupWizard } from "./setup/SetupWizard";
+import { SettingsGroup } from "./setup/SettingsGroup";
+import { Button, MediaVolumeControl, OpenYouTube, Timeline, useVideoText } from "./NoteVideoControls";
+import { NoteVideoPlayer } from "./NoteVideoPlayer";
+
+type MediaDraft = {
+  source?: NoteVideoSource; link: string; start: string; first: string;
+  count: number; offset: string; volume: number; metronomeVolume: number; step: number; assets: string[];
+};
+function isDraft(value: unknown): value is MediaDraft {
+  if (!value || typeof value !== "object") return false;
+  const d = value as MediaDraft;
+  return [d.link, d.start, d.first, d.offset].every(s => typeof s === "string") &&
+    Number.isInteger(d.step) && d.step >= 0 && d.step <= 2 &&
+    Number.isInteger(d.count) && d.count >= 0 && d.count <= 16 &&
+    [d.volume, d.metronomeVolume].every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
+    Array.isArray(d.assets) && d.assets.every(isNoteVideoAssetId) &&
+    (!d.source || !!readNoteVideo({ source: d.source, startSeconds: 0, firstBeatSeconds: 0, countInMeasures: 0, offsetMs: 0 }));
+}
+export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "classic", masterVolume = 1, denominator = 4, onClose, onSave }: {
+  label: string; video?: NoteVideoAttachment; entry: PracticeEntry; draftId: string;
+  soundSet?: string; masterVolume?: number; denominator?: 2 | 4 | 8;
+  onClose: () => void; onSave: (video?: NoteVideoAttachment) => void;
+}) {
+  const tr = useVideoText(), { colors: C } = useTheme();
+  const { height } = useWindowDimensions();
+  const [draft, setDraft] = useState<MediaDraft>(() => ({
+    source: video?.source, link: video?.source.kind === "youtube" ? `https://www.youtube.com/watch?v=${video.source.videoId}` : "",
+    start: formatVideoPosition(video?.startSeconds ?? 0), first: formatVideoPosition(video?.firstBeatSeconds ?? 0),
+    count: video?.countInMeasures ?? 0, offset: String(video?.offsetMs ?? 0),
+    volume: getNoteMediaVolume(video?.volume), metronomeVolume: getNoteMediaVolume(video?.metronomeVolume), step: 0, assets: [],
+  }));
+  const [reading, setReading] = useState<VideoReading>(INITIAL_VIDEO_READING);
+  const [picking, setPicking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
+  const driver = useRef<VideoDriver | null>(null), mounted = useRef(true);
+  const profile = useRef(activeStorageProfile());
+  const persistence = useSetupDraft({ id: `note-media:${draftId}`, snapshot: draft, restore: setDraft, validate: isDraft });
+  const preview = useMediaSetupPreview(entry, soundSet, denominator, masterVolume, draft.metronomeVolume);
+  const { stop: stopPreview, onDriver: registerDriver, onReading: registerReading } = preview;
+  const stop = useCallback(() => { stopPreview(); driver.current?.pause(); }, [stopPreview]);
+  const onDriver = useCallback((handle: VideoDriver | null) => {
+    driver.current = handle; registerDriver(handle);
+  }, [registerDriver]);
+  const onReading = useCallback((state: VideoReading) => {
+    setReading(state); registerReading(state);
+  }, [registerReading]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; driver.current?.pause(); }; }, []);
+  const change = (patch: Partial<MediaDraft>) => setDraft(d => ({ ...d, ...patch }));
+  const source = draft.source;
+  const start = parseVideoPosition(draft.start), first = parseVideoPosition(draft.first);
+  const linkId = draft.link.trim() ? parseYouTubeVideo(draft.link) : null;
+  const validSource = !!source && (!draft.link.trim() || source.kind === "youtube" && source.videoId === linkId);
+  const positionValid = validSource && start !== null && first !== null &&
+    (!reading.duration || start < reading.duration && first < reading.duration);
+  const offsetValid = /^[+-]?\d{1,3}$/.test(draft.offset.trim()) && Math.abs(Number(draft.offset)) <= 500;
+  const attachment = (): NoteVideoAttachment | undefined => positionValid && offsetValid ? readNoteVideo({
+    source, startSeconds: start, firstBeatSeconds: first, countInMeasures: draft.count,
+    offsetMs: Number(draft.offset), volume: draft.volume, metronomeVolume: draft.metronomeVolume,
+  }) : undefined;
+  const changeSource = (next: NoteVideoSource) => {
+    stop(); setReading(INITIAL_VIDEO_READING); setError("");
+    setDraft(d => ({ ...d, source: next, assets: next.kind === "file" && !d.assets.includes(next.assetId) ? [...d.assets, next.assetId] : d.assets }));
+  };
+  const pick = async (kind: "video" | "audio") => {
+    stop(); setPicking(true);
+    try {
+      const file = await pickNoteMedia(kind);
+      if (file) {
+        if (!mounted.current) await discardUncommittedNoteVideo(file.assetId, profile.current);
+        else { changeSource(file); change({ link: "" }); }
+      }
+    } catch { setError(tr("파일을 불러오지 못했어요. 지원 형식과 150 MB 제한을 확인하세요.", "Could not import. Check the file format and 150 MB limit.")); }
+    finally { if (mounted.current) setPicking(false); }
+  };
+  const run = async (action: () => Promise<void>) => {
+    stop(); setBusy(true); setError("");
+    try { await action(); }
+    catch { if (mounted.current) setError(tr("변경을 보관하지 못했어요. 다시 시도하세요.", "Could not retain your changes. Try again.")); }
+    finally { if (mounted.current) setBusy(false); }
+  };
+  const close = () => { if (!picking && !busy) void run(async () => { await persistence.flush(); onClose(); }); };
+  const clearUnused = async (keep?: string) => {
+    for (const asset of draft.assets) if (asset !== keep && !(video?.source.kind === "file" && asset === video.source.assetId)) {
+      await discardUncommittedNoteVideo(asset, profile.current);
+    }
+  };
+  const commit = () => {
+    const next = attachment();
+    if (!next) { setError(tr("첨부와 위치·보정값을 확인하세요.", "Check the attachment, positions and offset.")); return; }
+    void run(async () => {
+      await clearUnused(next.source.kind === "file" ? next.source.assetId : undefined);
+      await persistence.clear();
+      onSave(next);
+    });
+  };
+  const input = { color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 8,
+    paddingHorizontal: 10, minHeight: 44, fontSize: 14 } as const;
+  const field = (title: string, value: string, property: "start" | "first", id: string) => <View style={{ gap: 5 }}>
+    <Text style={{ color: C.textSecondary }}>{title}</Text>
+    <TextInput testID={id} accessibilityLabel={title} value={value} editable={persistence.ready}
+      onChangeText={value => { stop(); change({ [property]: value }); }} style={input} placeholder="0:42" placeholderTextColor={C.textTertiary} />
+    <Button text={property === "start" ? tr("현재 위치를 연습 시작으로", "Use current time as start") : tr("현재 위치를 첫 박으로", "Use current time as first beat")}
+      disabled={!reading.duration} onPress={() => { stop(); change({ [property]: formatVideoPosition(reading.seconds) }); }} />
+  </View>;
+  return <Modal visible transparent animationType="fade" onRequestClose={close}>
+    <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
+      style={{ flex: 1, backgroundColor: "#0009", padding: 12, justifyContent: "center", alignItems: "center" }}>
+      <View style={{ height: "96%", width: "100%", maxWidth: 560, minHeight: 0, backgroundColor: C.background,
+        borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.text, fontSize: 19, fontWeight: "700" }}>{tr("영상·음원 첨부", "Video and audio attachment")}</Text>
+            <Text style={{ color: C.textSecondary }} numberOfLines={1}>{label}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr("닫기", "Close")} onPress={close}
+            disabled={busy || picking} style={{ minWidth: 44, minHeight: 44, justifyContent: "center", alignItems: "center" }}>
+            <Ionicons name="close" size={24} color={C.textSecondary} />
+          </Pressable>
+        </View>
+        {source?.kind === "file" && !isNoteAudioSource(source) && <Text numberOfLines={1} style={{ color: C.textSecondary }}>{source.name}</Text>}
+        {source && <View style={{ height: isNoteAudioSource(source) ? 65 : Math.min(180, height * 0.22) }}>
+          <NoteVideoPlayer source={source} volume={draft.volume} onDriver={onDriver} onReading={onReading} />
+        </View>}
+        <SetupWizard testID="note-media-setup" step={draft.step}
+          draftLoadFailed={persistence.error === "draft-load"}
+          busy={!persistence.ready || picking || busy || preview.preparing}
+          onStepChange={step => { stop(); change({ step }); setError(""); }}
+          error={error || (persistence.error ? tr("임시 입력을 보관하지 못했어요. 다시 열거나 재시도하세요.", "Could not retain the draft. Reopen or retry.") :
+            preview.failed ? tr("미리듣기 소리를 준비하지 못했어요. 다시 시도하세요.", "Could not prepare preview audio. Try again.") : "")}
+          onComplete={commit} completeLabel={tr("큐에 적용", "Apply to queue")}
+          onDiscard={() => { void run(async () => { await persistence.clear(); await clearUnused(); onClose(); }); }}
+          review={video ? <Button text={tr("첨부 제거", "Remove attachment")} onPress={() => {
+            void run(async () => { await persistence.clear(); await clearUnused(); onSave(undefined); });
+          }} /> : undefined}
+          steps={[
+            { id: "positions", title: tr("미디어와 시작 위치", "Media and positions"), valid: positionValid,
+              summary: `${source?.kind === "file" ? source.name : draft.link}\n${draft.start} → ${draft.first}`, content: <>
+                <TextInput testID="note-video-link" accessibilityLabel={tr("유튜브 링크", "YouTube link")} value={draft.link}
+                  onChangeText={link => change({ link })} editable={persistence.ready} autoCapitalize="none" autoCorrect={false}
+                  placeholder={tr("유튜브 링크", "YouTube link")} placeholderTextColor={C.textTertiary} style={input} />
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  <Button text={tr("링크 미리보기", "Preview link")} testID="note-video-preview-link" disabled={!persistence.ready}
+                    onPress={() => { if (linkId) changeSource({ kind: "youtube", videoId: linkId }); else setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link.")); }} />
+                  <Button text={tr("영상 파일 선택", "Choose video file")} testID="note-video-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("video"); }} />
+                  <Button text={tr("음원 파일 선택", "Choose audio file")} testID="note-audio-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("audio"); }} />
+                </View>
+                {source && <>
+                  <Button text={reading.phase === "playing" ? tr("미리듣기 일시정지", "Pause preview") : tr("미리듣기", "Preview sound")}
+                    testID="note-media-preview" disabled={["loading", "buffering", "error"].includes(reading.phase)}
+                    onPress={() => { if (reading.phase === "playing") driver.current?.pause(); else driver.current?.play(); }} />
+                  <Timeline reading={reading} seek={sec => driver.current?.seek(sec)} />
+                  {source.kind === "youtube" && <OpenYouTube source={source} />}
+                  {source.kind === "file" && <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                    {tr("이 파일은 이 기기에만 저장되며 백업에 포함되지 않아요.", "This file stays on this device and is not included in backups.")}</Text>}
+                </>}
+                {field(tr("연습 시작", "Practice start"), draft.start, "start", "note-video-start")}
+                {field(tr("첫 박", "First beat"), draft.first, "first", "note-video-first-beat")}
+                {!positionValid && <Text style={{ color: C.textSecondary }}>{tr("미디어와 재생 길이 안의 두 위치를 지정하세요.", "Choose media and both positions within its duration.")}</Text>}
+              </> },
+            { id: "balance", title: tr("예비박과 소리 균형", "Count-in and balance"), valid: offsetValid,
+              summary: `${draft.count} ${tr("마디", "bars")} · ${Math.round(draft.volume * 100)}% / ${Math.round(draft.metronomeVolume * 100)}% · ${draft.offset} ms`, content: <>
+                <Text style={{ color: C.text }}>{entry.bpm} BPM · {tr("큐 항목의 리듬으로 미리듣습니다.", "Preview uses this queue item's rhythm.")}</Text>
+                <Text style={{ color: C.textSecondary }}>{tr("미디어 재생 전 예비박", "Count-in before media")}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {[0, 1, 2, 4].map(count => <Button key={count} testID={`note-video-count-${count}`} text={count ? tr(`${count}마디`, `${count} bars`) : tr("끔", "Off")}
+                    selected={draft.count === count} onPress={() => { stop(); change({ count }); }} />)}
+                  <TextInput testID="note-video-count-input" accessibilityLabel={tr("예비박 마디 수", "Count-in measures")} value={String(draft.count)} keyboardType="number-pad"
+                    onChangeText={value => { if (/^\d{0,2}$/.test(value)) { stop(); change({ count: Math.max(0, Math.min(16, Number(value))) }); } }} style={[input, { width: 60 }]} />
+                </View>
+                <MediaVolumeControl volume={draft.volume} onChange={volume => change({ volume })} />
+                <MediaVolumeControl metronome volume={draft.metronomeVolume} onChange={metronomeVolume => change({ metronomeVolume })} />
+                <Button testID="note-media-mixed-preview" selected={!!preview.session}
+                  text={preview.preparing ? tr("준비 중…", "Preparing…") : preview.session ? tr("미리듣기 정지", "Stop preview") : tr("메트로놈과 함께 미리듣기", "Preview with metronome")}
+                  disabled={preview.preparing || !positionValid || !offsetValid || ["loading", "error", "buffering"].includes(reading.phase)}
+                  onPress={() => { if (preview.session) stop(); else { const config = attachment(); if (config) void preview.start(config); } }} />
+                {preview.session?.countBeat != null && <Text style={{ color: C.accent }}>{tr("예비박", "Count-in")} {preview.session.countBeat}</Text>}
+                {(reading.phase === "blocked" || reading.phase === "error") && <Text accessibilityRole="alert" style={{ color: C.danger }}>
+                  {tr("재생이 제한되었습니다. 플레이어에서 재생하거나 다른 파일을 선택하세요.", "Playback is restricted. Play directly in the player or choose another file.")}</Text>}
+                <SettingsGroup title={tr("클릭 보정", "Click offset")} summary={`${draft.offset} ms`} testID="note-media-advanced">
+                  <Text style={{ color: C.textSecondary }}>{tr("음수는 앞당김, 양수는 늦춤 · −500~+500 ms", "Negative earlier, positive later · −500 to +500 ms")}</Text>
+                  <TextInput testID="note-video-offset" accessibilityLabel={tr("클릭 보정", "Click offset")} value={draft.offset}
+                    onChangeText={offset => { stop(); change({ offset }); }} keyboardType="numbers-and-punctuation" style={input} />
+                </SettingsGroup>
+              </> },
+          ]} />
+      </View>
+    </KeyboardAvoidingView>
+  </Modal>;
+}

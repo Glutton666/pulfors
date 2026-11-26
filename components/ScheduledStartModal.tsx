@@ -3,7 +3,6 @@ import {
   View,
   Text,
   Pressable,
-  ScrollView,
   StyleSheet,
   Platform,
 } from "react-native";
@@ -11,11 +10,11 @@ import { AnimatedSlideModal } from "@/components/AnimatedModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
-import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useScale } from "@/lib/scale";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { getScheduledPreparationDelay } from "@/lib/scheduled-start";
+import { SetupWizard } from "@/components/setup/SetupWizard";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
 
 export interface ScheduledStartModalProps {
   visible: boolean;
@@ -144,7 +143,6 @@ export function ScheduledStartModal({
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const insets = useSafeAreaInsets();
-  const S = useScale();
   const styles = useMemo(() => makeStyles(C), [C]);
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
@@ -155,9 +153,25 @@ export function ScheduledStartModal({
   const [offsetMs, setOffsetMs] = useState(0);
   const [nowStr, setNowStr] = useState("");
   const [pastError, setPastError] = useState(false);
-
   const [counting, setCounting] = useState(false);
   const [countdownMs, setCountdownMs] = useState(0);
+  const [wizardStep, setWizardStep] = useState(0);
+  const restoredDraft = useRef(false);
+  const scheduleDraft = useSetupDraft<{ h: number; m: number; s: number; offset: number; step?: number }>({
+    id: "scheduled-start",
+    enabled: visible && !counting,
+    snapshot: { h: targetH, m: targetM, s: targetS, offset: offsetMs, step: wizardStep },
+    restore: value => {
+      restoredDraft.current = true;
+      setTargetH(value.h); setTargetM(value.m); setTargetS(value.s); setOffsetMs(value.offset);
+      setWizardStep(value.step === 1 ? 1 : 0);
+    },
+    validate: (value): value is { h: number; m: number; s: number; offset: number } =>
+      !!value && typeof value === "object" && Number.isInteger((value as {h?: number}).h) && (value as {h:number}).h >= 0 && (value as {h:number}).h <= 23 &&
+      Number.isInteger((value as {m?: number}).m) && (value as {m:number}).m >= 0 && (value as {m:number}).m <= 59 &&
+      Number.isInteger((value as {s?: number}).s) && (value as {s:number}).s >= 0 && (value as {s:number}).s <= 59 &&
+      Number.isInteger((value as {offset?: number}).offset) && Math.abs((value as {offset:number}).offset) <= OFFSET_MAX,
+  });
 
   const clockTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -181,12 +195,15 @@ export function ScheduledStartModal({
 
   useEffect(() => {
     if (visible && !counting) {
-      const def = getDefaultTarget();
-      setTargetH(def.h);
-      setTargetM(def.m);
-      setTargetS(def.s);
-      setOffsetMs(0);
+      if (!restoredDraft.current) {
+        const def = getDefaultTarget();
+        setTargetH(def.h);
+        setTargetM(def.m);
+        setTargetS(def.s);
+        setOffsetMs(0);
+      }
       setPastError(false);
+      setWizardStep(0);
       updateNow();
       clockTimerRef.current = setInterval(updateNow, 1000);
     }
@@ -195,6 +212,7 @@ export function ScheduledStartModal({
       setCounting(false);
       setCountdownMs(0);
       setPastError(false);
+      restoredDraft.current = false;
     }
     return () => {
       if (clockTimerRef.current) { clearInterval(clockTimerRef.current); clockTimerRef.current = null; }
@@ -303,9 +321,22 @@ export function ScheduledStartModal({
     setOffsetMs(0);
     setPastError(false);
   }, []);
+  const requestClose = useCallback(async () => {
+    if (counting) { handleCancel(); return; }
+    try { await scheduleDraft.flush(); onClose(); }
+    catch { setPastError(true); }
+  }, [counting, handleCancel, scheduleDraft, onClose]);
+  const finishSchedule = useCallback(async () => {
+    if (!computeFireAt()) { setPastError(true); return; }
+    try {
+      await scheduleDraft.clear();
+      setWizardStep(0);
+      handleStart();
+    } catch { setPastError(true); }
+  }, [scheduleDraft, handleStart, computeFireAt]);
 
   return (
-    <AnimatedSlideModal visible={visible} transparent onRequestClose={counting ? handleCancel : onClose}>
+    <AnimatedSlideModal visible={visible} transparent onRequestClose={() => void requestClose()}>
       <View style={styles.overlay}>
         <View
           style={[
@@ -322,7 +353,7 @@ export function ScheduledStartModal({
             <View style={{ width: 26 }} />
             <Text style={[styles.headerTitle, { color: C.text }]}>{t("scheduledStart", "title")}</Text>
             <Pressable
-              onPress={counting ? handleCancel : onClose}
+              onPress={() => void requestClose()}
               hitSlop={10}
               accessibilityRole="button"
               accessibilityLabel={counting ? t("scheduledStart", "cancel") : t("scheduledStart", "close")}
@@ -336,13 +367,36 @@ export function ScheduledStartModal({
 
           <View style={styles.body}>
             {!counting ? (
-              <>
-                <ScrollView
-                  style={styles.scroll}
-                  contentContainerStyle={styles.scrollContent}
-                  showsVerticalScrollIndicator={false}
-                  keyboardShouldPersistTaps="handled"
-                >
+              <SetupWizard
+                draftLoadFailed={scheduleDraft.error === "draft-load"}
+                testID="scheduled-start-wizard"
+                step={wizardStep}
+                steps={[{
+                  id: "schedule",
+                  title: t("scheduledStart", "targetTimeLabel"),
+                  summary: `${pad2(targetH)}:${pad2(targetM)}:${pad2(targetS)} · ${formatOffset(offsetMs)}`,
+                  content: null,
+                }]}
+                onStepChange={setWizardStep}
+                onComplete={() => void finishSchedule()}
+                onDiscard={async () => {
+                  try { await scheduleDraft.clear(); setWizardStep(0); onClose(); }
+                  catch { setPastError(true); }
+                }}
+                busy={!scheduleDraft.ready || !!scheduleDraft.error}
+                error={pastError ? t("scheduledStart", "pastTimeError") : scheduleDraft.error ? t("scheduledStart", "pastTimeError") : undefined}
+                completeLabel={t("scheduledStart", "start")}
+                review={<View style={{ gap: Spacing.md }}>
+                  <Text style={{ color: C.text, fontFamily: "SpaceMono_400Regular", fontSize: 30, textAlign: "center" }}>
+                    {pad2(targetH)}:{pad2(targetM)}:{pad2(targetS)}
+                  </Text>
+                  <Text style={{ color: C.textSecondary, textAlign: "center" }}>
+                    {formatOffset(offsetMs)} · {t("scheduledStart", "settingsSummary").replace("%bpm", String(bpm)).replace("%meter", String(beatsPerMeasure))}
+                  </Text>
+                  {!!pastError && <Text accessibilityRole="alert" style={{ color: C.danger }}>{t("scheduledStart", "pastTimeError")}</Text>}
+                </View>}
+              >
+                <View style={styles.scrollContent} pointerEvents={scheduleDraft.ready && !scheduleDraft.error ? "auto" : "none"}>
                   <View style={styles.nowRow}>
                     <Text style={[styles.nowLabel, { color: C.textTertiary }]}>{t("scheduledStart", "nowLabel")}</Text>
                     <Text style={[styles.nowTime, { color: C.textSecondary }]}>{nowStr}</Text>
@@ -434,18 +488,8 @@ export function ScheduledStartModal({
                       .replace("%bpm", String(bpm))
                       .replace("%meter", String(beatsPerMeasure))}
                   </Text>
-                </ScrollView>
-
-                <View style={[styles.bottomBar, { borderTopColor: C.border }]}>
-                  <Pressable
-                    style={({ pressed }) => [styles.primaryBtn, { backgroundColor: C.accent }, pressed && { opacity: 0.85 }]}
-                    onPress={handleStart}
-                    testID="scheduled-start-fire"
-                  >
-                    <Text style={[styles.primaryBtnText, { color: onAccentColor(C.accent) }]}>{t("scheduledStart", "start")}</Text>
-                  </Pressable>
                 </View>
-              </>
+              </SetupWizard>
             ) : (
               <View style={styles.countdownBox}>
                 <Text style={[styles.countdownLabel, { color: C.textSecondary }]}>

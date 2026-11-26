@@ -5,9 +5,10 @@ import {
   StyleSheet,
   Pressable,
   Platform,
-  ScrollView,
   TextInput,
+  KeyboardAvoidingView,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Alert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { confirmDestructive } from "@/lib/confirm";
@@ -22,17 +23,27 @@ import {
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 import { ensurePermission } from "@/lib/permissions";
-import { saveCustomSoundSets, BUILTIN_SOUND_SETS } from "@/lib/storage";
+import { loadCustomSoundSets, saveCustomSoundSets, BUILTIN_SOUND_SETS } from "@/lib/storage";
 import type { BuiltinSoundSet, SoundRole, CustomSoundSetConfig, CustomSoundSample } from "@/lib/storage";
 import { soundSets } from "@/lib/metronome-engine";
 import { useTheme } from "@/contexts/ThemeContext";
-import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { safePlay } from "@/lib/audio-utils";
 import { logger } from "@/lib/logger";
 import { useScale } from "@/lib/scale";
-import { FontSize } from "@/constants/tokens";
 import Colors from "@/constants/colors";
+import { SetupWizard } from "@/components/setup/SetupWizard";
+import { SettingsGroup } from "@/components/setup/SettingsGroup";
+import { useSetupDraft } from "@/hooks/useSetupDraft";
+import { setupValuesMatch } from "@/lib/setup-drafts";
+import {
+  cleanupSetupDraftFiles,
+  isSetupDraftFileToken,
+  promoteSetupDraftFile,
+  releaseSetupDraftFileLease,
+  resolveSetupDraftFile,
+  storeSetupDraftFile,
+} from "@/lib/setup-draft-files";
 
 interface CustomSoundSetEditorProps {
   visible: boolean;
@@ -56,6 +67,8 @@ const ROLE_OPTIONS: { value: SoundRole; label: string }[] = [
   { value: "high", label: "ACCENT" },
   { value: "low", label: "NORMAL" },
 ];
+type SampleSlot = "strong" | "accent" | "normal";
+type DraftSampleTokens = Record<SampleSlot, string | null>;
 
 /**
  * 이 편집기는 Bar 모드 하단 패널에 항상 마운트돼 있고 `visible`은 모달 표시만
@@ -90,7 +103,8 @@ function CustomSoundSetEditorBody({
   onClose,
 }: CustomSoundSetEditorProps) {
   const { colors: C } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
+  const insets = useSafeAreaInsets();
   const S = useScale();
   const ms = S.ms;
 
@@ -98,11 +112,93 @@ function CustomSoundSetEditorBody({
   const [customStrong, setCustomStrong] = useState<CustomSoundSample>(defaultSample("strong"));
   const [customAccent, setCustomAccent] = useState<CustomSoundSample>(defaultSample("high"));
   const [customNormal, setCustomNormal] = useState<CustomSoundSample>(defaultSample("low"));
+  const [wizardStep, setWizardStep] = useState(0);
+  const [previewBpm, setPreviewBpm] = useState(100);
+  const [draftError, setDraftError] = useState("");
+  const [audioPreparing, setAudioPreparing] = useState(false);
+  const [draftTokens, setDraftTokens] = useState<DraftSampleTokens>({ strong: null, accent: null, normal: null });
+  const [draftAudioFiles, setDraftAudioFiles] = useState<string[]>([]);
+  const draftTokensRef = useRef(draftTokens);
+  draftTokensRef.current = draftTokens;
+  const restoreEpochRef = useRef(0);
+  const activeSlotRef = useRef(slot);
   const [recordingSlot, setRecordingSlot] = useState<"strong" | "accent" | "normal" | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [recordDuration, setRecordDuration] = useState(0);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const measureTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const customPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const toDraftSample = (sample: CustomSoundSample, role: SampleSlot): CustomSoundSample =>
+    draftTokens[role] ? { ...sample, sampleUri: draftTokens[role]! } : sample;
+  const draftSnapshot = {
+    name: customName,
+    strong: toDraftSample(customStrong, "strong"),
+    accent: toDraftSample(customAccent, "accent"),
+    normal: toDraftSample(customNormal, "normal"),
+    audioFiles: draftAudioFiles,
+    previewBpm,
+    step: wizardStep,
+  };
+  const setupDraft = useSetupDraft({
+    id: `custom-sound-set-${slot ?? "new"}`,
+    enabled: visible && !!slot,
+    snapshot: draftSnapshot,
+    validate: (value: unknown): value is typeof draftSnapshot => {
+      if (!value || typeof value !== "object") return false;
+      const draft = value as typeof draftSnapshot;
+      return typeof draft.name === "string" && !!draft.strong && !!draft.accent && !!draft.normal
+        && (draft.step === undefined || (Number.isInteger(draft.step) && draft.step >= 0 && draft.step <= 5))
+        && typeof draft.previewBpm === "number" && draft.previewBpm >= 30 && draft.previewBpm <= 300
+        && Array.isArray(draft.audioFiles) && draft.audioFiles.every(isSetupDraftFileToken)
+        && [draft.strong, draft.accent, draft.normal].every(sample =>
+          (!sample.sampleUri || typeof sample.sampleUri === "string")
+          && (!isSetupDraftFileToken(sample.sampleUri) || draft.audioFiles.includes(sample.sampleUri)));
+    },
+    restore: async value => {
+      const epoch = ++restoreEpochRef.current;
+      const tokens: DraftSampleTokens = {
+        strong: isSetupDraftFileToken(value.strong.sampleUri) ? value.strong.sampleUri : null,
+        accent: isSetupDraftFileToken(value.accent.sampleUri) ? value.accent.sampleUri : null,
+        normal: isSetupDraftFileToken(value.normal.sampleUri) ? value.normal.sampleUri : null,
+      };
+      setAudioPreparing(true);
+      const samples = {
+        strong: tokens.strong ? { ...value.strong, sampleUri: undefined } : value.strong,
+        accent: tokens.accent ? { ...value.accent, sampleUri: undefined } : value.accent,
+        normal: tokens.normal ? { ...value.normal, sampleUri: undefined } : value.normal,
+      };
+      setCustomName(value.name);
+      setCustomStrong(samples.strong);
+      setCustomAccent(samples.accent);
+      setCustomNormal(samples.normal);
+      setPreviewBpm(value.previewBpm);
+      setWizardStep(value.step ?? 0);
+      setDraftTokens(tokens);
+      draftTokensRef.current = tokens;
+      setDraftAudioFiles(value.audioFiles);
+      const tokenEntries = (Object.keys(tokens) as SampleSlot[]).filter(role => !!tokens[role]);
+      const resolved: (readonly [SampleSlot, string])[] = [];
+      try {
+        for (const role of tokenEntries) resolved.push([role, await resolveSetupDraftFile(tokens[role]!)]);
+      } catch (error) {
+        tokenEntries.forEach(role => releaseSetupDraftFileLease(tokens[role]!));
+        setAudioPreparing(false);
+        throw error;
+      }
+      if (epoch !== restoreEpochRef.current) {
+        tokenEntries.forEach(role => releaseSetupDraftFileLease(tokens[role]!));
+        return;
+      }
+      const resolvedByRole = Object.fromEntries(resolved) as Partial<Record<SampleSlot, string>>;
+      if (resolvedByRole.strong) setCustomStrong({ ...samples.strong, sampleUri: resolvedByRole.strong });
+      if (resolvedByRole.accent) setCustomAccent({ ...samples.accent, sampleUri: resolvedByRole.accent });
+      if (resolvedByRole.normal) setCustomNormal({ ...samples.normal, sampleUri: resolvedByRole.normal });
+      setAudioPreparing(false);
+    },
+  });
+  const clearSetupDraft = setupDraft.clear;
+  const flushSetupDraft = setupDraft.flush;
 
   // 빌트인 미리듣기 플레이어 (21개)
   const classicStrong = useAudioPlayer(soundSets.classic.strong);
@@ -152,6 +248,8 @@ function CustomSoundSetEditorBody({
     marimba:   [marimbaStrong, marimbaHigh, marimbaLow],
     stick:     [stickStrong, stickHigh, stickLow],
   };
+  const previewPlayersRef = useRef(previewPlayers);
+  previewPlayersRef.current = previewPlayers;
 
   const sampleRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const sampleRecorderRef = useRef(sampleRecorder);
@@ -160,6 +258,14 @@ function CustomSoundSetEditorBody({
 
   useEffect(() => {
     return () => {
+      if (recordTimerRef.current) clearInterval(recordTimerRef.current);
+      if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
+      measureTimersRef.current.forEach(timer => clearTimeout(timer));
+      try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
+      Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
+      Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
+        try { player.pause(); } catch {}
+      }));
       if (sampleRecordingActiveRef.current) {
         sampleRecordingActiveRef.current = false;
         try { void sampleRecorderRef.current.stop(); } catch {}
@@ -169,7 +275,32 @@ function CustomSoundSetEditorBody({
   }, []);
 
   useEffect(() => {
+    if (visible) return;
+    ++restoreEpochRef.current;
+    measureTimersRef.current.forEach(timer => clearTimeout(timer));
+    measureTimersRef.current = [];
+    if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
+    previewStopTimerRef.current = null;
+    try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
+    customPreviewRef.current = null;
+    Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
+    Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
+      try { player.pause(); } catch {}
+    }));
+  }, [visible]);
+
+  useEffect(() => {
     if (!visible || !slot) return;
+    if (activeSlotRef.current !== slot) {
+      activeSlotRef.current = slot;
+      ++restoreEpochRef.current;
+      setDraftTokens({ strong: null, accent: null, normal: null });
+      draftTokensRef.current = { strong: null, accent: null, normal: null };
+      setDraftAudioFiles([]);
+      setAudioPreparing(false);
+    }
+    setWizardStep(0);
+    setDraftError("");
     const existing = customSoundSets[slot];
     if (existing) {
       setCustomName(existing.name);
@@ -192,10 +323,13 @@ function CustomSoundSetEditorBody({
       previewStopTimerRef.current = null;
     }
     try {
+      try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
       const player = createAudioPlayer({ uri });
+      customPreviewRef.current = player;
       safePlay(player, "cse.previewCustomUri");
       previewStopTimerRef.current = setTimeout(() => {
         try { player.pause(); player.remove(); } catch {}
+        if (customPreviewRef.current === player) customPreviewRef.current = null;
         previewStopTimerRef.current = null;
       }, Math.max(150, duration * 1000));
     } catch (e) {
@@ -203,13 +337,37 @@ function CustomSoundSetEditorBody({
     }
   }, []);
 
+  const stopAllPreviews = useCallback(() => {
+    measureTimersRef.current.forEach(timer => clearTimeout(timer));
+    measureTimersRef.current = [];
+    if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
+    previewStopTimerRef.current = null;
+    try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
+    customPreviewRef.current = null;
+    Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
+      try { player.pause(); } catch {}
+    }));
+  }, []);
+
   const previewBuiltin = useCallback((sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => {
-    const players = previewPlayers[sourceSet];
+    const players = previewPlayersRef.current[sourceSet];
     if (!players) return;
     const idx = sourceRole === "strong" ? 0 : sourceRole === "high" ? 1 : 2;
     try { players[idx].seekTo(0); } catch {}
     safePlay(players[idx], "cse.previewBuiltin");
-  }, [previewPlayers]);
+  }, []);
+
+  const playMeasure = useCallback(() => {
+    stopAllPreviews();
+    const order = [customStrong, customNormal, customAccent, customNormal];
+    const pulse = 60000 / Math.max(30, Math.min(300, previewBpm));
+    order.forEach((sample, index) => {
+      measureTimersRef.current.push(setTimeout(() => {
+        if (sample.type === "custom" && sample.sampleUri) void playCustomSampleUri(sample.sampleUri, sample.duration);
+        else previewBuiltin(sample.sourceSet || "classic", sample.sourceRole || (index === 0 ? "strong" : index === 2 ? "high" : "low"));
+      }, pulse * index));
+    });
+  }, [stopAllPreviews, customStrong, customNormal, customAccent, playCustomSampleUri, previewBuiltin, previewBpm]);
 
   const probeUriDuration = useCallback(async (uri: string): Promise<number> => {
     return new Promise((resolve) => {
@@ -229,6 +387,50 @@ function CustomSoundSetEditorBody({
       }, 80);
     });
   }, []);
+
+  const installDraftSample = useCallback(async (slt: SampleSlot, sample: CustomSoundSample, mimeType?: string) => {
+    const epoch = restoreEpochRef.current;
+    const replacedToken = draftTokensRef.current[slt];
+    stopAllPreviews();
+    setAudioPreparing(true);
+    let token: string | null = null;
+    try {
+      if (!sample.sampleUri) throw new Error("Audio source is empty");
+      token = await storeSetupDraftFile(sample.sampleUri, mimeType, { cleanupSource: true });
+      if (epoch !== restoreEpochRef.current) {
+        await cleanupSetupDraftFiles([token]);
+        return;
+      }
+      setDraftAudioFiles(current => current.includes(token!) ? current : [...current, token!]);
+      const tokens = { ...draftTokensRef.current, [slt]: token };
+      draftTokensRef.current = tokens;
+      setDraftTokens(tokens);
+      if (replacedToken) releaseSetupDraftFileLease(replacedToken);
+      const pendingSample = { ...sample, sampleUri: undefined };
+      if (slt === "strong") setCustomStrong(pendingSample);
+      else if (slt === "accent") setCustomAccent(pendingSample);
+      else setCustomNormal(pendingSample);
+      const playableUri = await resolveSetupDraftFile(token);
+      if (epoch !== restoreEpochRef.current) {
+        releaseSetupDraftFileLease(token);
+        await cleanupSetupDraftFiles([token]);
+        return;
+      }
+      const playableSample = { ...sample, sampleUri: playableUri };
+      if (slt === "strong") setCustomStrong(playableSample);
+      else if (slt === "accent") setCustomAccent(playableSample);
+      else setCustomNormal(playableSample);
+      setAudioPreparing(false);
+    } catch (cause) {
+      if (token && !draftTokensRef.current[slt]) {
+        await cleanupSetupDraftFiles([token]).catch(() => {});
+        setDraftAudioFiles(current => current.filter(item => item !== token));
+      }
+      setAudioPreparing(false);
+      setDraftError(language === "ko" ? "오디오 임시본을 안전하게 보관하지 못했습니다." : "Could not safely preserve this audio draft.");
+      throw cause;
+    }
+  }, [language, stopAllPreviews]);
 
   const startSampleRecording = useCallback(async (slt: "strong" | "accent" | "normal") => {
     const ok = await ensurePermission("mic", t);
@@ -260,6 +462,7 @@ function CustomSoundSetEditorBody({
   const stopSampleRecording = useCallback(async (slt: "strong" | "accent" | "normal") => {
     if (recordTimerRef.current) { clearInterval(recordTimerRef.current); recordTimerRef.current = null; }
     if (!sampleRecordingActiveRef.current) { setIsRecording(false); setRecordingSlot(null); return; }
+    setAudioPreparing(true);
     try {
       try { await sampleRecorderRef.current.stop(); }
       finally { sampleRecordingActiveRef.current = false; await releaseAudioSession("cseRec"); }
@@ -268,15 +471,14 @@ function CustomSoundSetEditorBody({
         const rawDur = await probeUriDuration(uri);
         const dur = rawDur > 0 ? Math.min(3.0, Math.round(rawDur * 10) / 10) : 0.5;
         const sample: CustomSoundSample = { type: "custom", sampleUri: uri, sampleName: t("customSoundSet", "record"), duration: dur };
-        if (slt === "strong") setCustomStrong(sample);
-        else if (slt === "accent") setCustomAccent(sample);
-        else setCustomNormal(sample);
+        await installDraftSample(slt, sample);
         if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }
     } catch (e) { logger.error("CSE stop recording failed:", e); }
     setIsRecording(false);
     setRecordingSlot(null);
-  }, [t, probeUriDuration]);
+    setAudioPreparing(false);
+  }, [t, probeUriDuration, installDraftSample]);
 
   const importSampleFile = useCallback(async (slt: "strong" | "accent" | "normal") => {
     try {
@@ -289,48 +491,112 @@ function CustomSoundSetEditorBody({
       const dur = rawDur > 0 ? Math.min(3.0, Math.round(rawDur * 10) / 10) : 0.5;
       const name = asset.name ? asset.name.replace(/\.[^.]+$/, "").substring(0, 12) : t("customSoundSet", "import");
       const sample: CustomSoundSample = { type: "custom", sampleUri: asset.uri, sampleName: name, duration: dur };
-      if (slt === "strong") setCustomStrong(sample);
-      else if (slt === "accent") setCustomAccent(sample);
-      else setCustomNormal(sample);
+      await installDraftSample(slt, sample, asset.mimeType ?? undefined);
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e) {
       logger.error("CSE import failed:", e);
       Alert.alert(t("customSoundSet", "importError"));
     }
-  }, [t, probeUriDuration]);
+  }, [t, probeUriDuration, installDraftSample]);
 
   const handleSave = useCallback(() => {
     if (!slot) return;
-    const updated = {
-      ...customSoundSets,
-      [slot]: {
-        name: customName || t("customSoundSet", "namePlaceholder"),
-        strong: customStrong,
-        accent: customAccent,
-        normal: customNormal,
-      },
-    };
-    onCustomSoundSetsChange(updated);
-    saveCustomSoundSets(updated);
+    stopAllPreviews();
+    void (async () => {
+      setAudioPreparing(true);
+      try {
+        const persistSample = async (sample: CustomSoundSample, role: SampleSlot): Promise<CustomSoundSample> => {
+          const token = draftTokensRef.current[role];
+          if (sample.type !== "custom" || !token) return sample;
+          const durableUri = await promoteSetupDraftFile(token);
+          return { ...sample, sampleUri: durableUri };
+        };
+        const [strong, accent, normal] = await Promise.all([
+          persistSample(customStrong, "strong"),
+          persistSample(customAccent, "accent"),
+          persistSample(customNormal, "normal"),
+        ]);
+        const updated = {
+          ...customSoundSets,
+          [slot]: {
+            name: customName || t("customSoundSet", "namePlaceholder"),
+            strong,
+            accent,
+            normal,
+          },
+        };
+        await saveCustomSoundSets(updated);
+        const verified = await loadCustomSoundSets();
+        if (!setupValuesMatch(verified[slot], updated[slot])) {
+          throw new Error("Sound set save could not be verified");
+        }
+        onCustomSoundSetsChange(updated);
+        await clearSetupDraft();
+        await cleanupSetupDraftFiles(draftAudioFiles);
+        setDraftAudioFiles([]);
+        setDraftTokens({ strong: null, accent: null, normal: null });
+        draftTokensRef.current = { strong: null, accent: null, normal: null };
+        setAudioPreparing(false);
+        onClose();
+      } catch {
+        setAudioPreparing(false);
+        setDraftError(language === "ko" ? "저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save. Your draft is preserved.");
+      }
+    })();
+  }, [slot, customName, customStrong, customAccent, customNormal, customSoundSets, onCustomSoundSetsChange, t, onClose, clearSetupDraft, draftAudioFiles, language, stopAllPreviews]);
+
+  const closeWithDraft = useCallback(async () => {
+    if (audioPreparing) {
+      setDraftError(language === "ko" ? "오디오 임시본을 준비 중입니다. 잠시 후 닫아 주세요." : "Audio is still being preserved. Close again in a moment.");
+      return;
+    }
+    if (recordingSlot && sampleRecordingActiveRef.current) {
+      await stopSampleRecording(recordingSlot);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    }
+    stopAllPreviews();
+    try { await flushSetupDraft(); }
+    catch {
+      setDraftError(language === "ko" ? "임시본을 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
+      return;
+    }
+    ++restoreEpochRef.current;
     onClose();
-  }, [slot, customName, customStrong, customAccent, customNormal, customSoundSets, onCustomSoundSetsChange, t, onClose]);
+  }, [flushSetupDraft, language, onClose, recordingSlot, stopSampleRecording, stopAllPreviews, audioPreparing]);
 
   const handleDelete = useCallback(() => {
     if (!slot) return;
+    stopAllPreviews();
     confirmDestructive(t("customSoundSet", "deleteConfirm"), {
       title: t("customSoundSet", "deleteTitle"),
       confirmText: t("customSoundSet", "delete"),
       cancelText: t("customSoundSet", "cancel"),
-      onConfirm: () => {
+       onConfirm: () => {
+         void (async () => {
+          setAudioPreparing(true);
+          try {
         const updated = { ...customSoundSets };
         delete updated[slot];
+         await saveCustomSoundSets(updated);
+         const verified = await loadCustomSoundSets();
+         if (verified[slot]) throw new Error("Sound set deletion could not be verified");
         onCustomSoundSetsChange(updated);
-        saveCustomSoundSets(updated);
+         await clearSetupDraft();
+         await cleanupSetupDraftFiles(draftAudioFiles);
+         setDraftAudioFiles([]);
+         setDraftTokens({ strong: null, accent: null, normal: null });
+         draftTokensRef.current = { strong: null, accent: null, normal: null };
         if (currentSoundSet === slot) onSoundSetChange?.("classic");
+         setAudioPreparing(false);
         onClose();
+          } catch {
+            setAudioPreparing(false);
+            setDraftError(language === "ko" ? "삭제를 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the deletion. Please try again.");
+          }
+         })();
       },
     });
-  }, [slot, customSoundSets, onCustomSoundSetsChange, currentSoundSet, onSoundSetChange, t, onClose]);
+  }, [slot, customSoundSets, onCustomSoundSetsChange, currentSoundSet, onSoundSetChange, t, onClose, clearSetupDraft, draftAudioFiles, language, stopAllPreviews]);
 
   const styles = makeStyles(C);
 
@@ -340,23 +606,110 @@ function CustomSoundSetEditorBody({
     { label: t("customSoundSet", "normalSample"), state: customNormal, setter: setCustomNormal, slot: "normal" },
   ];
 
+  const discardDraft = useCallback(async () => {
+    const hadLoadError = !!setupDraft.error;
+    try {
+      ++restoreEpochRef.current;
+      stopAllPreviews();
+      if (recordingSlot && sampleRecordingActiveRef.current) {
+        await stopSampleRecording(recordingSlot);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+      await clearSetupDraft({ resume: !hadLoadError });
+      await cleanupSetupDraftFiles([...new Set([
+        ...draftAudioFiles,
+        ...Object.values(draftTokensRef.current).filter(isSetupDraftFileToken),
+      ])]);
+      setDraftAudioFiles([]);
+      setDraftTokens({ strong: null, accent: null, normal: null });
+      draftTokensRef.current = { strong: null, accent: null, normal: null };
+      setCustomName(t("customSoundSet", "namePlaceholder"));
+      setCustomStrong(defaultSample("strong"));
+      setCustomAccent(defaultSample("high"));
+      setCustomNormal(defaultSample("low"));
+      setWizardStep(0);
+      setAudioPreparing(false);
+      if (hadLoadError) await closeWithDraft();
+    } catch {
+      setDraftError(language === "ko" ? "임시본을 버리지 못했습니다." : "Could not discard the draft.");
+    }
+  }, [clearSetupDraft, draftAudioFiles, stopAllPreviews, t, language, setupDraft.error, closeWithDraft, recordingSlot, stopSampleRecording]);
+
   if (!slot) return null;
   const isExisting = !!customSoundSets[slot];
 
   return (
-    <AnimatedModal visible={visible} onRequestClose={onClose} transparent>
+    <AnimatedModal visible={visible} onRequestClose={() => { void closeWithDraft(); }} transparent>
+      <View style={{
+        flex: 1,
+        backgroundColor: "rgba(10, 15, 18, 0.56)",
+        paddingHorizontal: 12,
+        paddingTop: Math.max(insets.top, 12),
+        paddingBottom: Math.max(insets.bottom, 12),
+      }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={language === "ko" ? "사운드 편집기 닫기" : "Close sound editor"}
+        onPress={() => { void closeWithDraft(); }}
+        style={StyleSheet.absoluteFill}
+      />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={{ flex: 1, width: "100%", alignItems: "center", justifyContent: "center" }}
+      >
+      <View style={{
+        width: "100%",
+        maxWidth: 640,
+        maxHeight: 900,
+        flex: 1,
+        minHeight: 0,
+        padding: 16,
+        borderRadius: 18,
+        borderWidth: StyleSheet.hairlineWidth,
+        borderColor: C.border,
+        backgroundColor: C.surface,
+        overflow: "hidden",
+      }}>
       <View style={styles.header}>
         <Text style={styles.title}>{t("customSoundSet", "title")}</Text>
-        <Pressable onPress={onClose} hitSlop={10}>
+        <Pressable testID="custom-sound-close" accessibilityRole="button"
+          accessibilityLabel={language === "ko" ? "사운드 편집기 닫기" : "Close sound editor"}
+          onPress={() => { void closeWithDraft(); }} hitSlop={10}>
           <Ionicons name="close" size={ms(20, 0.4)} color={C.textSecondary} />
         </Pressable>
       </View>
 
-      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <View style={{ minHeight: 0, flex: 1, opacity: setupDraft.ready && !audioPreparing ? 1 : 0.5 }}>
+      <View pointerEvents={(setupDraft.ready && !audioPreparing) || !!setupDraft.error ? "auto" : "none"} style={{ flex: 1, minHeight: 0 }}>
+      <SetupWizard
+        draftLoadFailed={setupDraft.error === "draft-load"}
+        testID="custom-sound-setup"
+        step={wizardStep}
+        onStepChange={next => {
+          stopAllPreviews();
+          if (recordingSlot) void stopSampleRecording(recordingSlot);
+          setWizardStep(next);
+        }}
+        onComplete={handleSave}
+        onDiscard={() => { void discardDraft(); }}
+        busy={audioPreparing || !setupDraft.ready}
+        error={draftError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save this draft.") : undefined)}
+        completeLabel={t("customSoundSet", "save")}
+        steps={[
+          { id: "name", title: language === "ko" ? "이름" : "Name", valid: !!customName.trim(), summary: customName || "—", content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "사운드 세트 이름을 정하세요." : "Give this sound set a name."}</Text> },
+          { id: "strong", title: t("customSoundSet", "strongSample"), valid: customStrong.type === "builtin" || !!customStrong.sampleUri, summary: customStrong.type === "custom" ? customStrong.sampleName : `${customStrong.sourceSet ?? "classic"} / ${customStrong.sourceRole ?? "strong"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "강박 소스를 고르거나 녹음·파일을 사용하세요." : "Choose the downbeat source, or record/import your own."}</Text> },
+          { id: "accent", title: t("customSoundSet", "accentSample"), valid: customAccent.type === "builtin" || !!customAccent.sampleUri, summary: customAccent.type === "custom" ? customAccent.sampleName : `${customAccent.sourceSet ?? "classic"} / ${customAccent.sourceRole ?? "high"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "악센트 소리를 설정하세요." : "Set the accent sound."}</Text> },
+          { id: "normal", title: t("customSoundSet", "normalSample"), valid: customNormal.type === "builtin" || !!customNormal.sampleUri, summary: customNormal.type === "custom" ? customNormal.sampleName : `${customNormal.sourceSet ?? "classic"} / ${customNormal.sourceRole ?? "low"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "약박 소리를 설정하고 이어서 실제 박자를 들어보세요." : "Set the remaining beat and audition the complete pattern."}</Text> },
+          { id: "preview", title: language === "ko" ? "리듬 미리듣기" : "Rhythm preview", summary: `${previewBpm} BPM`, content: null },
+        ]}
+        review={<Text style={{ color: C.textSecondary }}>{[customStrong, customAccent, customNormal].map(sample => sample.type === "custom" ? sample.sampleName : sample.sourceSet).join("  /  ")}</Text>}
+      >
+      <View style={{ gap: 12 }}>
         {/* 이름 */}
-        <View style={styles.nameRow}>
+        {wizardStep === 0 && <View style={styles.nameRow}>
           <Text style={styles.fieldLabel}>{t("customSoundSet", "name")}</Text>
           <TextInput
+            testID="custom-sound-name"
             style={styles.nameInput}
             value={customName}
             onChangeText={setCustomName}
@@ -364,14 +717,20 @@ function CustomSoundSetEditorBody({
             placeholderTextColor={C.textTertiary}
             maxLength={12}
           />
-        </View>
+          {isExisting && <Pressable testID="custom-sound-delete-existing" style={styles.deleteBtn} onPress={handleDelete}>
+            <Ionicons name="trash-outline" size={ms(14, 0.4)} color="#F85149" />
+            <Text style={styles.deleteBtnText}>{t("customSoundSet", "delete")}</Text>
+          </Pressable>}
+        </View>}
 
         {/* STRONG / ACCENT / NORMAL */}
-        {items.map((item) => {
+        {items.filter((_, index) => wizardStep === index + 1).map((item) => {
           const sampleType = item.state.type || "builtin";
           const isRecordingThis = recordingSlot === item.slot && isRecording;
           return (
-            <View key={item.slot} style={styles.sampleSection}>
+            <SettingsGroup key={item.slot} testID={`sound-role-${item.slot}`} initiallyOpen title={item.label}
+              summary={item.state.type === "custom" ? item.state.sampleName : `${item.state.sourceSet ?? "classic"} · ${item.state.sourceRole ?? item.slot}`}>
+            <View style={styles.sampleSection}>
               <View style={styles.sampleHeader}>
                 <Text style={styles.sampleTitle}>{item.label}</Text>
                 <Pressable
@@ -464,7 +823,12 @@ function CustomSoundSetEditorBody({
                         {item.state.sampleName || t("customSoundSet", "sampleLoaded")}
                       </Text>
                       <Pressable
-                        onPress={() => { item.setter({ ...item.state, sampleUri: undefined, sampleName: undefined }); }}
+                        onPress={() => {
+                          item.setter({ ...item.state, sampleUri: undefined, sampleName: undefined });
+                          const tokens = { ...draftTokensRef.current, [item.slot]: null };
+                          draftTokensRef.current = tokens;
+                          setDraftTokens(tokens);
+                        }}
                       >
                         <Ionicons name="close-circle" size={ms(16, 0.4)} color="#F85149" />
                       </Pressable>
@@ -524,23 +888,47 @@ function CustomSoundSetEditorBody({
                 </Pressable>
               </View>
             </View>
+            </SettingsGroup>
           );
         })}
 
-        {/* 액션 버튼 */}
-        <View style={styles.actions}>
-          {isExisting && (
-            <Pressable style={styles.deleteBtn} onPress={handleDelete}>
-              <Ionicons name="trash-outline" size={ms(14, 0.4)} color="#F85149" />
-              <Text style={styles.deleteBtnText}>{t("customSoundSet", "delete")}</Text>
+        {wizardStep === 4 && (
+          <View style={[styles.sampleSection, { paddingVertical: 12 }]}>
+            <Text style={styles.sampleTitle}>{language === "ko" ? "한 마디 미리듣기" : "Audition one full measure"}</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+              <Pressable style={styles.durationBtn} onPress={() => setPreviewBpm(value => Math.max(30, value - 1))} accessibilityLabel={language === "ko" ? "미리듣기 템포 낮추기" : "Decrease preview tempo"}>
+                <Ionicons name="remove" size={ms(12, 0.4)} color={C.text} />
+              </Pressable>
+              <TextInput
+                accessibilityLabel={language === "ko" ? "미리듣기 BPM" : "Preview BPM"}
+                value={String(previewBpm)}
+                onChangeText={text => {
+                  const value = Number(text.replace(/[^0-9]/g, ""));
+                  if (Number.isFinite(value)) setPreviewBpm(Math.max(30, Math.min(300, value || 30)));
+                }}
+                keyboardType="number-pad"
+                style={[styles.nameInput, { flex: 0, width: 72, textAlign: "center" }]}
+                returnKeyType="done"
+              />
+              <Text style={styles.chipText}>BPM</Text>
+              <Pressable style={styles.durationBtn} onPress={() => setPreviewBpm(value => Math.min(300, value + 1))} accessibilityLabel={language === "ko" ? "미리듣기 템포 높이기" : "Increase preview tempo"}>
+                <Ionicons name="add" size={ms(12, 0.4)} color={C.text} />
+              </Pressable>
+            </View>
+            <Pressable style={styles.previewBtn} onPress={playMeasure} accessibilityRole="button">
+              <Ionicons name="play" size={ms(14, 0.4)} color={C.accent} />
+              <Text style={styles.chipText}>{language === "ko" ? "강박 → 약박 → 악센트 → 약박" : "Strong → normal → accent → normal"}</Text>
             </Pressable>
-          )}
-          <Pressable style={[styles.saveBtn, { backgroundColor: C.accent, flex: 1 }]} onPress={handleSave}>
-            <Ionicons name="checkmark" size={ms(14, 0.4)} color={onAccentColor(C.accent)} />
-            <Text style={[styles.saveBtnText, { color: onAccentColor(C.accent) }]}>{t("customSoundSet", "save")}</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
+          </View>
+        )}
+
+      </View>
+      </SetupWizard>
+      </View>
+      </View>
+      </View>
+      </KeyboardAvoidingView>
+      </View>
     </AnimatedModal>
   );
 }
