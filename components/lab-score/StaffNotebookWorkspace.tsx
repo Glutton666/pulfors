@@ -155,6 +155,12 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const percussionFocus = useRef<PercussionTarget | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
   const [feedback, setFeedback] = useState("");
+  const [mergedNoteIds, setMergedNoteIds] = useState<string[]>([]);
+  useEffect(() => {
+    if (!mergedNoteIds.length) return;
+    const timer = setTimeout(() => setMergedNoteIds([]), 900);
+    return () => clearTimeout(timer);
+  }, [mergedNoteIds]);
   const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (feedbackTimer.current) clearTimeout(feedbackTimer.current); }, []);
   const notify = (message: string) => {
@@ -881,7 +887,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       const result = transformSelection(source, picked, delta, copy && !paste, () => id("object"), editingNote);
       const anchor = result.page.stamps?.find((s) => result.selection.stampIds.includes(s.id) && isNotebookNote(s.glyph))
         ?? result.page.stamps?.find((s) => result.selection.stampIds.includes(s.id));
-      const doCommit = (next: StaffPage) => {
+      const doCommit = (next: StaffPage, mergedIds?: string[]) => {
         if (settings.autoSpacing && (copy || paste)) next = insertSelectionBeforeFollowing(next, result.selection);
         const at = anchor && next.stamps?.find((s) => s.id === anchor.id);
         commitDocument(pageDocument(pageIndex, { ...next, anchor: at ? { x: at.x, y: at.y } : page.anchor }, at && isNotebookNote(at.glyph) ? notebookSourceId(at) : undefined),
@@ -891,7 +897,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             const section = anchor?.sectionStart && current?.stamps?.find((s) => s.id === anchor.id);
             if (section) setSectionTarget({ pageId: current.id, point: { x: section.x, y: section.y } });
             setSelection({ strokeIds: result.selection.strokeIds, stampIds: (current?.stamps ?? []).filter((s) => sources.has(notebookSourceId(s))).map((s) => s.id) });
-            setDragDraft(null); if (detached.length) notify(ko ? "연결 해제 ↗" : "Attachment released ↗");
+            setDragDraft(null);
+            if (mergedIds) setMergedNoteIds(mergedIds);
+            if (detached.length) notify(ko ? "연결 해제 ↗" : "Attachment released ↗");
           });
       };
       const movedNote = result.page.stamps?.find((s) => result.selection.stampIds.includes(s.id) && isNotebookNote(s.glyph));
@@ -910,12 +918,11 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             ? { ...g, stampIds: [...g.stampIds, movedNote!.id], ratio: standardTupletRatio(g.stampIds.length + 1) } : g) }) },
         ]);
       } else if (overlap && movedNote) {
-        Alert.alert(ko ? "동시에 연주하는 음표인가요?" : "Are these simultaneous notes?", undefined, [
-          { text: t.cancel, style: "cancel" },
-          { text: ko ? "순서대로" : "Sequential", onPress: () => doCommit(result.page) },
-          { text: ko ? "동시음" : "Together", onPress: () => { const chordId = overlap.chordId ?? id("chord");
-            doCommit({ ...result.page, stamps: result.page.stamps?.map((s) => s.id === movedNote.id || s.id === overlap.id ? { ...s, chordId, x: overlap.x } : s) }); } },
-        ]);
+        const chordId = overlap.chordId ?? id("chord");
+        const merged = result.page.stamps?.map((s) => s.id === movedNote.id || s.id === overlap.id
+          ? { ...s, chordId, x: overlap.x } : s);
+        doCommit({ ...result.page, stamps: merged },
+          (merged ?? []).filter((s) => s.chordId === chordId).map(notebookSourceId));
       } else doCommit(result.page);
     }, copy);
   };
@@ -1195,6 +1202,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             paddingBottom: following ? viewport.height / 2 : 148 }]}
           nestedScrollEnabled showsVerticalScrollIndicator={false}>
           <NotebookPaper
+            mergedNoteIds={mergedNoteIds}
             settings={settings}
             externalTieIds={externalTieIds}
             page={paperPage} width={PAPER_WIDTH * paperScale * (projection ? Math.max(1, zoom) : zoom)} height={((paperPage.staffCount ?? 7) * ROW_HEIGHT +
