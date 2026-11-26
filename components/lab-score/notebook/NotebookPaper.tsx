@@ -18,12 +18,14 @@ import type { NotebookMeasureRegion } from "@/lib/notebook-measures";
 import { flamPosition, type NotebookFlam, type PercussionTarget } from "@/lib/notebook-percussion";
 import { NotebookFlamGlyph, NotebookStickingGlyph } from "./NotebookPercussionGlyphs";
 import { notebookNoteHeadAt } from "@/lib/notebook-notehead-rules";
+import { notebookSourceId } from "@/lib/notebook-splits";
 
 type Props = {
   page: StaffPage; width: number; height: number; paperScale: number; zoom: number;
   offset: StaffPoint; tool: "pen" | "erase" | "move" | "select"; lineWidth: number;
   drawing: StaffPoint[]; pendingGlyph: string | null; preview: StaffPoint | null;
   selectedStampId?: string | null; selection?: NotebookSelection; selectionBox?: NotebookBounds | null;
+  mergedNoteIds?: readonly string[];
   openTupletIds?: string[]; pendingRole?: "normal" | "ghost" | "strong"; pendingDotted?: boolean;
   settings?: Partial<NotebookSettings>;
   externalTieIds?: ReadonlySet<string>;
@@ -39,7 +41,7 @@ type Props = {
   onTouch?: (point: StaffPoint, phase: "start" | "move" | "end" | "cancel") => void;
 };
 
-export function NotebookPaper({ page, width, height, paperScale, zoom, offset, tool, lineWidth, lineColor = "#111111", drawing, pendingGlyph, preview, selectedStampId, selection, selectionBox, openTupletIds, pendingRole, pendingDotted, settings, externalTieIds, onTouch, onPan, onZoomBy, layoutScaleOverride, displayRegions, inheritedClefs, keyboardCursor, percussionTarget, flamDraft }: Props) {
+export function NotebookPaper({ page, width, height, paperScale, zoom, offset, tool, lineWidth, lineColor = "#111111", drawing, pendingGlyph, preview, selectedStampId, selection, selectionBox, mergedNoteIds, openTupletIds, pendingRole, pendingDotted, settings, externalTieIds, onTouch, onPan, onZoomBy, layoutScaleOverride, displayRegions, inheritedClefs, keyboardCursor, percussionTarget, flamDraft }: Props) {
   const surface = useRef<View>(null);
   const zoomCallback = useRef({ tool, onZoomBy });
   zoomCallback.current = { tool, onZoomBy };
@@ -124,6 +126,10 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
                && span.left <= x && x <= span.right ? Math.max(bottom, (span.numberY ?? span.y) + span.fontSize * .7) : bottom, 0);
              return (
             <G key={stamp.id} testID={`notebook-stamp-${stamp.id}`}>
+                {mergedNoteIds?.includes(notebookSourceId(stamp)) && <Ellipse
+                  testID="notebook-note-merge-feedback" pointerEvents="none"
+                  cx={stamp.x} cy={stamp.y} rx={stamp.size * 0.9} ry={stamp.size * 0.65}
+                  fill="#e0b34d" fillOpacity={0.28} stroke="#b5852b" strokeWidth={2} />}
                 {selected && isNotebookNote(stamp.glyph)
                   ? <Ellipse testID="notebook-selected-note-highlight" cx={stamp.x} cy={stamp.y}
                     rx={stamp.size * 0.34} ry={stamp.size * 0.25} transform={`rotate(-24 ${stamp.x} ${stamp.y})`}

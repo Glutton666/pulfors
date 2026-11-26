@@ -6,6 +6,37 @@ if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 }
 
+test("overlapping notebook notes merge without a question and briefly highlight both notes", async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 1024 });
+  await page.addInitScript((defaults) => localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([{
+    id: "merge-notes", title: "Merge notes", updatedAt: 1,
+    settings: { ...defaults, autoSpacing: false, snap: false, rowsPerPage: 4 },
+    pages: [{ id: "merge-page", staffCount: 4, strokes: [], stamps: [
+      { id: "merge-a", glyph: "quarter", x: 200, y: 102, size: 26 },
+      { id: "merge-b", glyph: "quarter", x: 300, y: 90, size: 26 },
+    ] }],
+  }])), DEFAULT_NOTEBOOK_SETTINGS);
+  await openNotebook(page);
+  await openSettings(page);
+  await openSaved(page, "Merge notes");
+  await page.getByTestId("notebook-panel-close").click();
+  await chooseMode(page, "select");
+  await paperDrag(page, { x: 300, y: 90 }, { x: 200, y: 90 });
+  await page.getByTestId("notebook-drop-move").click();
+  await expect(page.getByTestId("web-alert")).toHaveCount(0);
+  await expect(page.getByTestId("notebook-note-merge-feedback")).toHaveCount(2);
+  await expect(page.getByTestId("notebook-note-merge-feedback")).toHaveCount(0);
+  await openSettings(page);
+  await page.getByTestId("notebook-save").click();
+  await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
+  const saved = await latestSavedNotebook(page);
+  const a = saved.pages[0].stamps!.find((s) => s.id === "merge-a")!;
+  const b = saved.pages[0].stamps!.find((s) => s.id === "merge-b")!;
+  expect(a.chordId).toBeTruthy();
+  expect(b.chordId).toBe(a.chordId);
+  expect(b.x).toBe(a.x);
+});
+
 test("notebook keyboard writes once, moves across displayed rows, and uses the notebook clipboard", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page);
