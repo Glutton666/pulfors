@@ -4,6 +4,7 @@ import { ALL_INSTR_SYMBOLS, ARTICULATIONS } from "@/components/ScorePalette";
 import { NotebookNoteGlyph, notebookNoteTop, type NotebookNoteDuration } from "./NotebookNoteGlyph";
 import type { NotebookNoteRole } from "@/lib/staff-notebook";
 import type { NotebookBeamStem } from "@/lib/notebook-beaming";
+import type { NoteHeadType } from "@/lib/score-types";
 import { BRAVURA_CLEF_OUTLINES } from "./BravuraClefOutlines";
 import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
 
@@ -19,7 +20,7 @@ const typography: Record<string, string> = {
   da_capo: "D.C.", dal_segno: "D.S.", dal_segno_coda: "D.S. al Coda", da_capo_coda: "D.C. al Coda", fine: "Fine", volta1: "1.", volta2: "2.",
 };
 
-export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean }) {
+export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType }) {
   const meter = /^time-(\d+)-(\d+)$/.exec(glyph);
   if (meter) return <G testID="notebook-meter-glyph" transform={`translate(${x} ${y}) scale(${size / 26})`}>
     <SvgText x={0} y={-3} textAnchor="middle" fontFamily="serif" fontWeight="bold" fontSize={25} fill="#111">{meter[1]}</SvgText>
@@ -42,7 +43,7 @@ export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = fal
     // a presumed stem tip; cap the gap even in enlarged picker glyphs.
     const accentBottom = notebookNoteTop(duration, y, scale, beam) - Math.min(3.5, 3.5 / scale);
     return <G>
-      <NotebookNoteGlyph duration={duration} x={x} y={y} size={size} beam={beam} />
+      <NotebookNoteGlyph duration={duration} x={x} y={y} size={size} beam={beam} noteHead={noteHead} />
       <G transform={`translate(${x} ${y}) scale(${scale})`}>
         {role === "ghost" && <Path testID="notebook-ghost-mark" d="M-12 -9 Q-18 0 -12 9 M12 -9 Q18 0 12 9" fill="none" stroke="#111" strokeWidth={1.4} />}
         {role === "strong" && <Path testID="notebook-strong-mark" d={`M-7 -7 L7 -3.5 L-7 0`}
@@ -86,9 +87,9 @@ export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = fal
   return <SvgText x={x} y={y + size * 0.32} textAnchor="middle" fill="#111111" fontSize={Math.max(8, size * 0.85)} fontFamily="serif">{typography[glyph] ?? [...ALL_INSTR_SYMBOLS, ...ARTICULATIONS].find((item) => item.id === glyph)?.symbol ?? glyph}</SvgText>;
 }
 
-export function NotebookGlyphPreview({ glyph, size = 26, role, dotted }: { glyph: string; size?: number; role?: NotebookNoteRole; dotted?: boolean }) {
+export function NotebookGlyphPreview({ glyph, size = 26, role, dotted, noteHead }: { glyph: string; size?: number; role?: NotebookNoteRole; dotted?: boolean; noteHead?: NoteHeadType }) {
   if (noteDenominator[glyph]) {
-    return <Svg width={size + 28} height={size + 38} viewBox="0 0 90 90"><NotebookGlyph glyph={glyph} x={45} y={53} size={size} role={role} dotted={dotted} /></Svg>;
+    return <Svg width={size + 28} height={size + 38} viewBox="0 0 90 90"><NotebookGlyph glyph={glyph} x={45} y={53} size={size} role={role} dotted={dotted} noteHead={noteHead} /></Svg>;
   }
   if (glyph.startsWith("clef-")) {
     const y = glyph === "clef-treble" ? 40 : glyph === "clef-bass" ? 21 : 29;

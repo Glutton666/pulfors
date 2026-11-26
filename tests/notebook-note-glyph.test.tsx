@@ -148,6 +148,19 @@ test.each(["normal", "ghost", "strong"] as const)("%s role and dot remain explic
   expect(view.getByTestId("notebook-dot")).toBeTruthy();
 });
 
+test.each([
+  ["cross", "notebook-note-head-cross"],
+  ["cross_open", "notebook-note-head-cross-open"],
+  ["open_circle", "notebook-note-head-open-circle"],
+  ["diamond", "notebook-note-head-diamond"],
+  ["triangle", "notebook-note-head-triangle"],
+  ["slash", "notebook-note-head-slash"],
+] as const)("notebook notehead style %s renders on a placed note", (noteHead, testID) => {
+  const view = render(<svg><NotebookGlyph glyph="quarter" x={80} y={50} size={26} noteHead={noteHead} /></svg>);
+  expect(view.getByTestId(testID)).toBeTruthy();
+  expect(view.getByTestId("notebook-note-stem")).toBeTruthy();
+});
+
 test.each([22, 26, 42, 52])("a strong whole note has a small, bounded head-to-accent gap at size %i", (size) => {
   const view = render(<NotebookGlyphPreview glyph="whole" role="strong" size={size} />);
   const mark = view.getByTestId("notebook-strong-mark");

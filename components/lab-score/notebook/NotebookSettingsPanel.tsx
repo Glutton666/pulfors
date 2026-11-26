@@ -3,6 +3,9 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-
 import { Ionicons } from "@expo/vector-icons";
 import type { NotebookSettings, StaffNotebook } from "@/lib/staff-notebook";
 import type { PracticeEntry } from "@/lib/storage";
+import type { NoteHeadType } from "@/lib/score-types";
+import { NOTE_HEAD_TYPES, noteheadStepLabel } from "@/lib/notebook-notehead-rules";
+import { NotebookGlyphPreview } from "./NotebookGlyph";
 
 type Props = {
   ko: boolean;
@@ -43,6 +46,7 @@ export function NotebookSettingsPanel(props: Props) {
   const [zoomDraft, setZoomDraft] = useState(String(Math.round(props.scale * 100)));
   const zoomSubmitted = useRef(false);
   const [beatsDraft, setBeatsDraft] = useState(String(meter.beats));
+  const [noteheadStep, setNoteheadStep] = useState(4);
 
   useEffect(() => setRowsDraft(String(currentRows)), [currentRows, note.id]);
   useEffect(() => setZoomDraft(String(Math.round(props.scale * 100))), [props.scale]);
@@ -83,6 +87,20 @@ export function NotebookSettingsPanel(props: Props) {
     setBeatsDraft(String(beats));
     if (beats !== meter.beats) props.onSettings({ notationMeter: { beats, unit: meter.unit } });
   };
+  const noteheadOptions: { value: NoteHeadType; ko: string; en: string }[] = [
+    { value: "normal", ko: "기본", en: "Normal" },
+    { value: "cross", ko: "X형", en: "Cross" },
+    { value: "cross_open", ko: "오픈 X", en: "Open cross" },
+    { value: "open_circle", ko: "빈 원", en: "Open circle" },
+    { value: "diamond", ko: "마름모", en: "Diamond" },
+    { value: "triangle", ko: "삼각형", en: "Triangle" },
+    { value: "slash", ko: "사선", en: "Slash" },
+  ];
+  const setNotehead = (value: NoteHeadType) => props.onSettings({
+    noteheadByStaffStep: { ...(settings.noteheadByStaffStep ?? {}), [noteheadStep]: value },
+  });
+  const positionNoteheadsEnabled = settings.noteheadByStaffPositionEnabled ?? false;
+  const selectedNotehead = settings.noteheadByStaffStep?.[noteheadStep] ?? "normal";
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
@@ -184,6 +202,59 @@ export function NotebookSettingsPanel(props: Props) {
       {toggle(ko ? "자동 크기 조정" : "Automatic scaling", settings.autoScale ?? false, (autoScale) => props.onSettings({ autoScale }), "notebook-auto-scale")}
       {toggle(ko ? "마디선 표시" : "Show barlines", settings.showBarlines ?? false, (showBarlines) => props.onSettings({ showBarlines }), "notebook-show-barlines")}
       <Text style={styles.meta}>{ko ? "마디선을 숨겨도 마디 계산은 계속됩니다." : "Hiding barlines leaves measure calculations intact."}</Text>
+      <View style={styles.rule} />
+      <Text style={styles.eyebrow}>{ko ? "타악기 기보" : "PERCUSSION NOTATION"}</Text>
+      <Text style={styles.sectionTitle}>{ko ? "위치별 음표머리" : "Noteheads by staff position"}</Text>
+      {toggle(ko ? "오선 위치에 맞춰 음표머리 적용" : "Apply noteheads by staff position",
+        positionNoteheadsEnabled,
+        (noteheadByStaffPositionEnabled) => props.onSettings({ noteheadByStaffPositionEnabled }),
+        "notebook-notehead-position-enabled")}
+      <Text style={styles.meta}>{ko
+        ? "켜면 기존·새 음표 모두 각 오선 줄의 같은 높이에 지정한 머리로 표시합니다. 끄면 일반 음표머리로 돌아갑니다."
+        : "When on, existing and new notes use the selected head at that position on every staff. Turn it off to show normal heads."}</Text>
+      {positionNoteheadsEnabled ? (
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{ko ? "음표머리를 지정할 오선 위치" : "Choose a staff position"}</Text>
+          <Pressable testID="notebook-notehead-staff-picker" accessibilityRole="button"
+            accessibilityLabel={ko ? `${noteheadStepLabel(noteheadStep, true)} 위치 선택` : `Select ${noteheadStepLabel(noteheadStep, false)}`}
+            accessibilityHint={ko ? "오선의 선이나 칸을 눌러 위치를 고릅니다." : "Tap a line or space on the staff."}
+            onPress={(event) => {
+              const y = event.nativeEvent.locationY;
+              if (Number.isFinite(y)) setNoteheadStep(Math.max(0, Math.min(8, Math.round((y - 30) / 6))));
+            }}
+            style={styles.staffPositionPicker}>
+            {[0, 1, 2, 3, 4].map((line) => <View key={line} pointerEvents="none"
+              style={[styles.staffPositionLine, { top: 30 + line * 12 }]} />)}
+            <View pointerEvents="none" testID="notebook-notehead-position-marker"
+              style={[styles.staffPositionMarker, { top: 30 + noteheadStep * 6 - 8 }]} />
+          </Pressable>
+          <View style={styles.noteheadPositionLabel}>
+            <Pressable testID="notebook-notehead-step-down" accessibilityRole="button"
+              accessibilityLabel={ko ? "음표 위치 아래로" : "Move note position down"} disabled={noteheadStep >= 8}
+              onPress={() => setNoteheadStep((step) => Math.min(8, step + 1))} style={[styles.positionArrow, noteheadStep >= 8 && styles.disabled]}>
+              <Ionicons name="chevron-down" size={16} color="#665b4d" />
+            </Pressable>
+            <Text testID="notebook-notehead-position-label" style={styles.positionName}>{noteheadStepLabel(noteheadStep, ko)}</Text>
+            <Pressable testID="notebook-notehead-step-up" accessibilityRole="button"
+              accessibilityLabel={ko ? "음표 위치 위로" : "Move note position up"} disabled={noteheadStep <= 0}
+              onPress={() => setNoteheadStep((step) => Math.max(0, step - 1))} style={[styles.positionArrow, noteheadStep <= 0 && styles.disabled]}>
+              <Ionicons name="chevron-up" size={16} color="#665b4d" />
+            </Pressable>
+          </View>
+          <Text style={[styles.fieldLabel, { marginTop: 10, marginBottom: 6 }]}>{ko ? "이 위치의 음표머리" : "Notehead for this position"}</Text>
+          <View style={styles.noteheadOptions}>
+            {noteheadOptions.filter((option) => NOTE_HEAD_TYPES.includes(option.value)).map((option) => (
+              <Pressable key={option.value} testID={`notebook-notehead-style-${option.value}`}
+                accessibilityRole="button" accessibilityState={{ selected: selectedNotehead === option.value }}
+                onPress={() => setNotehead(option.value)}
+                style={[styles.noteheadOption, selectedNotehead === option.value && styles.noteheadOptionSelected]}>
+                <NotebookGlyphPreview glyph="quarter" size={15} noteHead={option.value} />
+                <Text numberOfLines={1} style={styles.noteheadOptionText}>{ko ? option.ko : option.en}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
       <View style={styles.pageControls}>
         <Pressable accessibilityRole="button" accessibilityLabel={ko ? "이전 페이지" : "Previous page"} onPress={() => props.onPage(Math.max(0, props.pageIndex - 1))} disabled={props.pageIndex <= 0} style={[styles.pageArrow, props.pageIndex <= 0 && styles.disabled]}><Ionicons name="chevron-back" size={18} color="#665b4d" /></Pressable>
         <Text style={styles.pageCounter}>{t.page} {props.pageIndex + 1} / {Math.max(1, note.pages.length)}</Text>
@@ -316,6 +387,16 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.38 },
   pageAdd: { minHeight: 37, borderRadius: 8, backgroundColor: "#f4f0e8", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 6, paddingHorizontal: 9 },
   fieldGroup: { paddingVertical: 11 },
+  staffPositionPicker: { height: 108, marginTop: 8, borderRadius: 10, borderWidth: 1, borderColor: "#ded6c9", backgroundColor: "#fffdf8", overflow: "hidden" },
+  staffPositionLine: { position: "absolute", left: 13, right: 13, height: 1, backgroundColor: "#655f57" },
+  staffPositionMarker: { position: "absolute", left: "50%", marginLeft: -20, width: 40, height: 16, borderRadius: 10, borderWidth: 2, borderColor: "#a57839", backgroundColor: "rgba(231, 202, 146, 0.55)" },
+  noteheadPositionLabel: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 8, marginTop: 6 },
+  positionArrow: { width: 30, height: 28, borderRadius: 8, alignItems: "center", justifyContent: "center", backgroundColor: "#f1ede6" },
+  positionName: { minWidth: 125, textAlign: "center", color: "#574a38", fontSize: 11, fontWeight: "700" },
+  noteheadOptions: { flexDirection: "row", flexWrap: "wrap", gap: 5 },
+  noteheadOption: { width: "30%", minHeight: 49, borderRadius: 8, borderWidth: 1, borderColor: "#e1d9cd", backgroundColor: "#fffdf8", alignItems: "center", justifyContent: "center", paddingHorizontal: 4, paddingVertical: 2 },
+  noteheadOptionSelected: { borderColor: "#8f7756", backgroundColor: "#f2ece2" },
+  noteheadOptionText: { color: "#5b5144", fontSize: 9, fontWeight: "600" },
   meterSection: { paddingVertical: 9, paddingHorizontal: 10, marginBottom: 8, borderRadius: 10, backgroundColor: "#f5f1e9" },
   meterFraction: { marginTop: 8, flexDirection: "row", alignItems: "center", gap: 8 },
   beatsInput: { width: 54, height: 31, borderRadius: 7, borderWidth: 1, borderColor: "#dfd5c6", backgroundColor: "#fffdf8", textAlign: "center", padding: 0, color: "#51412e", fontSize: 12, fontWeight: "800" },
