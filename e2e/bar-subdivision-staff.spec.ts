@@ -24,6 +24,22 @@ test(`Bar subdivision staff=${staffNotation} follows Bar's setting in portrait a
   await expect(page.getByTestId("beat-indicator-bar-mode")).toBeVisible();
   await expect(page.getByTestId("subdivision-staff-notation")).toHaveCount(staffNotation ? 1 : 0);
   await expect(page.getByTestId("subdivision-cell-0")).toBeVisible();
+  const source = await page.getByTestId("subdivision-cells").boundingBox();
+  const target = await page.getByTestId("bar-mode-drop-area").boundingBox();
+  if (!source || !target) throw new Error("Bar pattern drop geometry is missing");
+  await page.mouse.move(source.x + source.width / 2, source.y + source.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(source.x + source.width / 2, source.y - 30, { steps: 3 });
+  await page.mouse.move(target.x + target.width / 2, target.y + target.height / 2, { steps: 12 });
+  await page.mouse.up();
+  const row = page.getByTestId("bar-row-0");
+  await expect(row).toBeVisible();
+  if (staffNotation) {
+    await expect(row).toHaveCSS("height", "72px");
+    await expect(page.getByTestId("bar-staff-0")).toBeVisible();
+  } else {
+    await expect(row).toHaveCSS("height", "44px");
+  }
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.getByTestId("subdivision-staff-notation")).toHaveCount(staffNotation ? 1 : 0);
   await expect(page.getByTestId("subdivision-cell-0")).toBeVisible();

@@ -61,7 +61,6 @@ export function SimplifiedStaffNotation({
         activeBeat={isCurrentBeat ? beat : -1}
         activeSubNote={activeSubNote}
         lastRow
-        compact
         testID={`bar-staff-svg-${beat}`}
         testIDPrefix={`bar-${beat}`}
         highlightBeatBackground={false}
