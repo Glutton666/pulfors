@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 export type NotebookMode = "ink" | "notes" | "select" | "settings";
@@ -8,6 +8,7 @@ type Props = {
   ko: boolean;
   mode: NotebookMode;
   onMode: (mode: NotebookMode) => void;
+  onLibrary: () => void;
 };
 
 const options: { id: NotebookMode; icon: keyof typeof Ionicons.glyphMap; ko: string; en: string }[] = [
@@ -17,7 +18,7 @@ const options: { id: NotebookMode; icon: keyof typeof Ionicons.glyphMap; ko: str
   { id: "settings", icon: "options-outline", ko: "설정", en: "Settings" },
 ];
 
-export function NotebookModeMenu({ ko, mode, onMode }: Props) {
+export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
   return (
     <View style={styles.menu} accessibilityRole="menu">
       {options.map((option) => {
@@ -37,6 +38,16 @@ export function NotebookModeMenu({ ko, mode, onMode }: Props) {
           </Pressable>
         );
       })}
+      <Pressable
+        testID="notebook-mode-library"
+        accessibilityRole="menuitem"
+        accessibilityLabel={ko ? "오선노트 보관함" : "Staff notebook library"}
+        onPress={onLibrary}
+        style={styles.libraryOption}
+      >
+        <Ionicons name="book-outline" size={19} color="#746a5b" />
+        <Text numberOfLines={1} style={styles.libraryLabel}>{ko ? "보관함" : "Library"}</Text>
+      </Pressable>
     </View>
   );
 }
@@ -59,4 +70,6 @@ const styles = StyleSheet.create({
   option: { width: 46, height: 46, borderRadius: 11, alignItems: "center", justifyContent: "center", position: "relative" },
   optionActive: { backgroundColor: "#eee5d7" },
   selectedMark: { position: "absolute", bottom: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: "#8c7049" },
+  libraryOption: { width: 70, height: 46, borderRadius: 11, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 4, paddingHorizontal: 4 },
+  libraryLabel: { color: "#746a5b", fontSize: 9, fontWeight: "700" },
 });

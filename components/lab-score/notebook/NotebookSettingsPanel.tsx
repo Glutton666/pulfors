@@ -6,6 +6,7 @@ import type { PracticeEntry } from "@/lib/storage";
 import type { NoteHeadType } from "@/lib/score-types";
 import { NOTE_HEAD_TYPES, noteheadStepLabel } from "@/lib/notebook-notehead-rules";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
+import { NotebookLibraryContent } from "./NotebookLibraryContent";
 
 type Props = {
   ko: boolean;
@@ -336,21 +337,11 @@ export function NotebookSettingsPanel(props: Props) {
         <View><Text style={styles.eyebrow}>{ko ? "보관함" : "LIBRARY"}</Text><Text style={styles.sectionTitle}>{t.notes}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={props.onRefresh} style={styles.refresh}><Ionicons name="refresh" size={17} color="#795c3e" /></Pressable>
       </View>
-      <View style={styles.libraryActions}>
-        <Pressable accessibilityRole="button" onPress={props.onNew} style={styles.outlineButtonCompact}><Ionicons name="add" size={17} color="#5f5346" /><Text style={styles.buttonText}>{t.fresh}</Text></Pressable>
-        <Pressable testID="notebook-save" accessibilityRole="button" onPress={props.onSave} style={styles.saveButton}><Ionicons name="save-outline" size={15} color="#fffaf2" /><Text style={styles.saveText}>{t.save}</Text></Pressable>
-      </View>
-      <TextInput value={note.title} onChangeText={props.onTitle} placeholder={t.title} placeholderTextColor="#a69b8c" accessibilityLabel={t.title} style={styles.titleInput} />
-      {props.error ? <Text style={styles.error}>{props.error}</Text> : null}
-      {!notebooks.length ? (
-        <View style={styles.emptyLibrary}><Ionicons name="book-outline" size={19} color="#aa9b84" /><Text style={styles.muted}>{t.nothing}</Text></View>
-      ) : notebooks.map((saved) => (
-        <View key={saved.id} style={styles.savedRow}>
-          <View style={{ flex: 1 }}><Text numberOfLines={1} style={styles.rowLabel}>{saved.title}</Text><Text style={styles.meta}>{saved.pages.length} {ko ? "페이지" : "pages"}</Text></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? `${saved.title} 열기` : `Open ${saved.title}`} onPress={() => props.onLoad(saved)} style={styles.rowIcon}><Ionicons name="folder-open-outline" size={18} color="#795c3e" /></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? `${saved.title} 삭제` : `Delete ${saved.title}`} onPress={() => props.onDelete(saved)} style={styles.rowIcon}><Ionicons name="trash-outline" size={17} color="#897e6f" /></Pressable>
-        </View>
-      ))}
+      <NotebookLibraryContent
+        ko={ko} t={t} note={note} notebooks={notebooks} error={props.error}
+        onNew={props.onNew} onSave={props.onSave} onLoad={props.onLoad}
+        onDelete={props.onDelete} onTitle={props.onTitle}
+      />
     </ScrollView>
   );
 }
@@ -429,12 +420,4 @@ const styles = StyleSheet.create({
   zoomFill: { height: 4, backgroundColor: "#967b56", borderRadius: 5 },
   sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   refresh: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#f4f0e8" },
-  libraryActions: { flexDirection: "row", gap: 7 },
-  outlineButtonCompact: { flex: 1, minHeight: 39, borderWidth: 1, borderColor: "#ded6c9", borderRadius: 9, alignItems: "center", flexDirection: "row", gap: 5, paddingHorizontal: 9 },
-  saveButton: { minWidth: 87, minHeight: 39, paddingHorizontal: 10, borderRadius: 9, backgroundColor: "#765d3e", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 5 },
-  saveText: { color: "#fffaf2", fontSize: 10, fontWeight: "700" },
-  titleInput: { minHeight: 39, borderWidth: 1, borderColor: "#e1d9cd", borderRadius: 8, marginTop: 8, paddingHorizontal: 10, paddingVertical: 7, color: "#302b25", fontSize: 12, backgroundColor: "#fffdf8" },
-  savedRow: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#e6dfd5", gap: 8 },
-  rowIcon: { width: 34, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 8 },
-  emptyLibrary: { flexDirection: "row", alignItems: "center", gap: 7 },
 });
