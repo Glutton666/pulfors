@@ -32,6 +32,7 @@ import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/Notebook
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { defaultFlam, flamPosition, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
+import { resolveNotebookPlacementTarget } from "@/lib/notebook-placement";
 
 type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
@@ -728,19 +729,27 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
     const targetIndex = isAttachedMark(choice.glyph) && note.lastNote ? editingNote.pages.findIndex((p) => p.id === note.lastNote!.pageId) : pageIndex;
     const targetPage = editingNote.pages[targetIndex] ?? page;
     const attached = attachedPosition(targetPage, choice.glyph, note.lastNote?.stampId);
-    const writingTail = !caret && !attached && isTupletMember(choice.glyph) ? notebookWritingTail(editingNote, pageIndex) : undefined;
+    const selectedPoint = sectionTarget?.pageId === page.id ? sectionTarget.point : undefined;
+    const selectedStamp = selectedPoint
+      ? page.stamps?.find((s) => selection.stampIds.includes(s.id) && !s.attachTo && (isNotebookNote(s.glyph) || isNotebookRest(s.glyph)))
+      : undefined;
+    const placement = resolveNotebookPlacementTarget({ caret, sectionPoint: selectedPoint, selectedStamp });
+    const writingTail = !placement.explicit && !caret && !attached && isTupletMember(choice.glyph)
+      ? notebookWritingTail(editingNote, pageIndex) : undefined;
     const index = attached && targetIndex >= 0 ? targetIndex : writingTail?.pageIndex ?? pageIndex;
     const destination = attached ? targetPage : editingNote.pages[index] ?? page;
     // Change pages only after the edit commits so undo restores the prior cursor.
-    const point = (barPoint || attached?.point) ?? (caret && !caret.id ? caret.point : stampPosition(destination, { ...settings, snap: isTupletMember(choice.glyph) && settings.snap }, caret?.point ?? writingTail?.stamp));
+    const point = (barPoint || attached?.point) ?? placement.directPoint ??
+      stampPosition(destination, { ...settings, snap: isTupletMember(choice.glyph) && settings.snap },
+        caret?.point ?? placement.afterStamp ?? writingTail?.stamp);
     const anchor = constrainStaffPoint(destination, point, isTupletMember(choice.glyph) && settings.snap);
     const stamp: StaffStamp = { id: id("stamp"), glyph: choice.glyph, ...anchor, size: 26,
       role: isNotebookNote(choice.glyph) ? choice.role : undefined, dotted: isTupletMember(choice.glyph) ? choice.dotted : undefined, attachTo: attached?.attachTo };
     const nextOpen = tupletIds !== null && isTupletMember(stamp.glyph) ? [...tupletIds, stamp.id] : undefined;
     const stamps = [...(destination.stamps ?? [])];
-    const previous = caret ? stamps.find((s) => s.id === caret.id && !s.attachTo)
-      : writingTail?.stamp ?? (destination.anchor ? stamps.find((s) => !s.attachTo && Math.abs(s.x - destination.anchor!.x) < 1 && Math.abs(s.y - destination.anchor!.y) < 1)
-      : note.lastNote && stamps.find((s) => s.id === note.lastNote!.stampId));
+    const previous = caret?.id ? stamps.find((s) => s.id === caret.id && !s.attachTo)
+      : placement.afterStamp ?? (placement.explicit ? undefined : writingTail?.stamp ?? (destination.anchor ? stamps.find((s) => !s.attachTo && Math.abs(s.x - destination.anchor!.x) < 1 && Math.abs(s.y - destination.anchor!.y) < 1)
+      : note.lastNote && stamps.find((s) => s.id === note.lastNote!.stampId)));
     if (!attached && previous && isMusic(stamp) && (settings.autoSpacing || rowAt(anchor.y, destination.staffCount ?? 7) === rowAt(previous.y, destination.staffCount ?? 7))) {
       const sourceRow = rowAt(previous.y, destination.staffCount ?? 7);
       const next = stamps.filter((s) => rowAt(s.y, destination.staffCount ?? 7) === sourceRow && s.x > previous.x && !s.attachTo && !s.generated).sort((a, b) => a.x - b.x)[0];
