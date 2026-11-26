@@ -1,6 +1,7 @@
 import React from "react";
-import Svg, { Ellipse, G, Path } from "react-native-svg";
+import Svg, { Circle, Ellipse, G, Line, Path } from "react-native-svg";
 import type { NotebookBeamStem } from "@/lib/notebook-beaming";
+import type { NoteHeadType } from "@/lib/score-types";
 import { BRAVURA_FLAG_OUTLINES } from "@/components/lab-score/notebook/BravuraFlagOutlines";
 import { NOTEBOOK_WHOLE_NOTE_OUTLINE } from "@/components/lab-score/notebook/NotebookWholeNoteOutline";
 
@@ -21,6 +22,7 @@ export interface NotebookNoteGlyphProps {
   size: number;
   color?: string;
   beam?: RenderedBeamStem;
+  noteHead?: NoteHeadType;
 }
 
 const flagCountByDuration: Record<NotebookNoteDuration, number> = {
@@ -50,6 +52,7 @@ export function NotebookNoteGlyph({
   size,
   color = "#111111",
   beam,
+  noteHead = "normal",
 }: NotebookNoteGlyphProps) {
   const isWhole = duration === "whole";
   const isOpen = isWhole || duration === "half";
@@ -60,6 +63,46 @@ export function NotebookNoteGlyph({
   const beamedStemEnd = beam ? (beam.stemY - y) / scale : STEM_TOP;
   // Bravura's 32nd flag origin is below its top; align that top to the stem.
   const flagTop = STEM_TOP + (duration === "thirty_second" ? 215 * 0.025 : 0);
+  const head = noteHead === "normal" ? (isWhole ? (
+    <Path
+      testID="notebook-note-head"
+      d={NOTEBOOK_WHOLE_NOTE_OUTLINE}
+      fill={color}
+      fillRule="evenodd"
+    />
+  ) : (
+    <Ellipse
+      testID="notebook-note-head"
+      cx={0}
+      cy={0}
+      rx={5.8}
+      ry={NOTE_HEAD_RADIUS_Y}
+      transform="rotate(-24 0 0)"
+      fill={isOpen ? "none" : color}
+      stroke={color}
+      strokeWidth={isOpen ? 1.45 : 0}
+    />
+  )) : noteHead === "cross" ? (
+    <Path testID="notebook-note-head-cross" d="M-5.8 -4 L5.8 4 M-5.8 4 L5.8 -4"
+      fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+  ) : noteHead === "cross_open" ? (
+    <G testID="notebook-note-head-cross-open">
+      <Path d="M-5.8 -4 L5.8 4 M-5.8 4 L5.8 -4" fill="none" stroke={color} strokeWidth={1.7} strokeLinecap="round" />
+      <Circle cx={0} cy={-8.2} r={2} fill="none" stroke={color} strokeWidth={1.1} />
+    </G>
+  ) : noteHead === "open_circle" ? (
+    <Ellipse testID="notebook-note-head-open-circle" cx={0} cy={0} rx={4.8} ry={4.8}
+      fill="none" stroke={color} strokeWidth={1.45} />
+  ) : noteHead === "diamond" ? (
+    <Path testID="notebook-note-head-diamond" d="M0 -6 L5.8 0 L0 6 L-5.8 0 Z"
+      fill={isOpen ? "none" : color} stroke={color} strokeWidth={1.2} />
+  ) : noteHead === "triangle" ? (
+    <Path testID="notebook-note-head-triangle" d="M0 -5.8 L5.8 4.2 L-5.8 4.2 Z"
+      fill={isOpen ? "none" : color} stroke={color} strokeWidth={1.2} />
+  ) : (
+    <Line testID="notebook-note-head-slash" x1={-6} y1={3.8} x2={6} y2={-3.8}
+      stroke={color} strokeWidth={2.2} strokeLinecap="round" />
+  );
 
   return (
     <G
@@ -87,26 +130,7 @@ export function NotebookNoteGlyph({
           strokeLinejoin="round"
         />
       )}
-      {isWhole ? (
-        <Path
-          testID="notebook-note-head"
-          d={NOTEBOOK_WHOLE_NOTE_OUTLINE}
-          fill={color}
-          fillRule="evenodd"
-        />
-      ) : (
-        <Ellipse
-          testID="notebook-note-head"
-          cx={0}
-          cy={0}
-          rx={5.8}
-          ry={NOTE_HEAD_RADIUS_Y}
-          transform="rotate(-24 0 0)"
-          fill={isOpen ? "none" : color}
-          stroke={color}
-          strokeWidth={isOpen ? 1.45 : 0}
-        />
-      )}
+      {head}
     </G>
   );
 }

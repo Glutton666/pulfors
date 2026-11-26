@@ -1,6 +1,8 @@
 import AsyncStorage from "@/lib/profile-storage";
 import type { PracticeEntry } from "./storage";
 import { validNotebookFlam, validNotebookSticking, type NotebookFlam, type NotebookSticking } from "./notebook-percussion";
+import { isNoteHeadType } from "./notebook-notehead-rules";
+import type { NoteHeadType } from "./score-types";
 
 export type StaffPoint = { x: number; y: number };
 /** Erasure coordinates are local to the object (stamp size / ink width units).
@@ -44,12 +46,15 @@ export type NotebookSettings = {
   randomSigns?: boolean;
   randomInside?: boolean;
   randomSeed?: number;
+  noteheadByStaffPositionEnabled?: boolean;
+  noteheadByStaffStep?: Partial<Record<number, NoteHeadType>>;
 };
 export const DEFAULT_NOTEBOOK_SETTINGS: NotebookSettings = {
   follow: false, lineUnit: "measure", playbackZoom: 1, bpm: 84,
   random: false, offsetX: 0, offsetY: 0, snap: true, beatsPerMeasure: 1, followSymbols: false,
   autoSpacing: false, autoScale: false, showBarlines: false, minScale: 0.65,
   randomUnit: "row", randomSigns: false, randomInside: false, randomSeed: 1,
+  noteheadByStaffPositionEnabled: false, noteheadByStaffStep: {},
 };
 export type StaffNotebook = { id: string; title: string; updatedAt: number; pages: StaffPage[]; settings?: NotebookSettings; lastNote?: { pageId: string; stampId: string } };
 
@@ -81,6 +86,10 @@ export function isNotebook(value: unknown): value is StaffNotebook {
     settings.minScale !== undefined && (!Number.isFinite(settings.minScale) || settings.minScale < 0.2 || settings.minScale > 1) ||
     settings.randomUnit !== undefined && !["measure", "row"].includes(settings.randomUnit) ||
     settings.randomSeed !== undefined && (!Number.isInteger(settings.randomSeed) || settings.randomSeed < 0))) return false;
+  if (settings && (settings.noteheadByStaffPositionEnabled !== undefined && typeof settings.noteheadByStaffPositionEnabled !== "boolean" ||
+    settings.noteheadByStaffStep !== undefined && (!settings.noteheadByStaffStep || typeof settings.noteheadByStaffStep !== "object" ||
+      Array.isArray(settings.noteheadByStaffStep) || Object.entries(settings.noteheadByStaffStep).some(([step, head]) =>
+        !/^(?:[0-8])$/.test(step) || !isNoteHeadType(head))))) return false;
   return typeof note.id === "string" && typeof note.title === "string" && Number.isFinite(note.updatedAt) &&
     Array.isArray(note.pages) && note.pages.length > 0 && note.pages.every((page) => !!page && typeof page === "object" &&
       (page.anchor === undefined || !!page.anchor && Number.isFinite(page.anchor.x) && Number.isFinite(page.anchor.y)) &&

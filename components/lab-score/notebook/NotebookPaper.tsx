@@ -16,6 +16,7 @@ import { naturalPaperWidth, notebookMeasureRegions } from "@/lib/notebook-music-
 import type { NotebookMeasureRegion } from "@/lib/notebook-measures";
 import { flamPosition, type NotebookFlam, type PercussionTarget } from "@/lib/notebook-percussion";
 import { NotebookFlamGlyph, NotebookStickingGlyph } from "./NotebookPercussionGlyphs";
+import { notebookNoteHeadAt } from "@/lib/notebook-notehead-rules";
 
 type Props = {
   page: StaffPage; width: number; height: number; paperScale: number; zoom: number;
@@ -122,7 +123,10 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
             <G key={stamp.id} testID={`notebook-stamp-${stamp.id}`}>
                {(activePart === "note" || !percussionTarget && (selection?.stampIds.includes(stamp.id) || stamp.id === selectedStampId)) && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5} width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3} stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
               <NotebookObjectMask cuts={paperErasures(stamp)}>
-                <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted} beam={beaming.stems.get(stamp.id) ?? bracketStems.get(stamp.id)} />
+                 <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted}
+                   noteHead={/^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph)
+                     ? notebookNoteHeadAt(stamp.y, staffCount, settings) : undefined}
+                   beam={beaming.stems.get(stamp.id) ?? bracketStems.get(stamp.id)} />
               </NotebookObjectMask>
                {flam && <NotebookFlamGlyph stamp={stamp} flam={flam} width={paperWidth} pending={editingFlam} active={activePart === "flam"} />}
                {stamp.sticking && <NotebookStickingGlyph stamp={stamp} value={stamp.sticking} x={stamp.x} count={staffCount} bracketBottom={below(stamp.x)} part="note" />}
