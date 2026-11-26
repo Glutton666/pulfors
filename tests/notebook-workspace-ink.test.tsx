@@ -3,13 +3,14 @@ import React from "react";
 import { act, render, cleanup } from "@testing-library/react";
 import { StaffNotebookWorkspace } from "../components/lab-score/StaffNotebookWorkspace";
 import { erasedAt } from "../lib/notebook-ink";
+import { rowAt } from "../lib/staff-notebook-layout";
 
-let mockPaper: any, mockTools: any;
+let mockPaper: any, mockTools: any, mockInitialNote: any = null;
 jest.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ colors: {} }) }));
 jest.mock("@/contexts/LanguageContext", () => ({ useLanguage: () => ({ language: "ko" }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/hooks/useLabScoreNotebook", () => ({
-  useLabScoreNotebook: () => ({ notebooks: [], create: () => require("../lib/staff-notebook").createStaffNotebook(), save: jest.fn(), remove: jest.fn(), refresh: jest.fn() }),
+  useLabScoreNotebook: () => ({ notebooks: [], create: () => mockInitialNote ?? require("../lib/staff-notebook").createStaffNotebook(), save: jest.fn(), remove: jest.fn(), refresh: jest.fn() }),
 }));
 jest.mock("@/hooks/useNotebookPlayback", () => {
   const stop = jest.fn();
@@ -21,7 +22,7 @@ jest.mock("@/components/lab-score/notebook/NotebookBottomTools", () => ({ Notebo
 jest.mock("@/components/lab-score/notebook/NotebookPlaybackBar", () => ({ NotebookPlaybackBar: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookSettingsPanel", () => ({ NotebookSettingsPanel: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookModeMenu", () => ({ NotebookModeMenu: () => null }));
-afterEach(cleanup);
+afterEach(() => { cleanup(); mockInitialNote = null; });
 const originalMeasure = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "measureInWindow");
 beforeAll(() => Object.defineProperty(HTMLElement.prototype, "measureInWindow", {
   configurable: true,
@@ -104,4 +105,22 @@ test("spacing joins the preceding input in undo/redo; repeat and empty spacing a
   act(() => mockTools.onUndo());
   act(() => mockTools.onUndo());
   expect(mockPaper.page.stamps).toHaveLength(1);
+});
+
+test("selecting a note in another staff row continues input after that note on its row", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook();
+  mockInitialNote.pages[0] = { ...mockInitialNote.pages[0], staffCount: 2, stamps: [
+    { id: "first-row", glyph: "quarter", x: 100, y: 102, size: 26 },
+    { id: "second-row", glyph: "quarter", x: 100, y: 257, size: 26 },
+  ] };
+  await mount();
+  act(() => mockTools.onTool("select"));
+  touch(100, 257, "start");
+  touch(100, 257, "end");
+  expect(mockPaper.selection.stampIds).toContain("second-row");
+  act(() => mockTools.onChoose({ glyph: "quarter", role: "normal", dotted: false }));
+
+  const continued = mockPaper.page.stamps.find((stamp: any) => !["first-row", "second-row"].includes(stamp.id));
+  expect(rowAt(continued.y, mockPaper.page.staffCount)).toBe(1);
+  expect(continued.x).toBeGreaterThan(100);
 });

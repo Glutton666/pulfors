@@ -16,7 +16,7 @@ export function resolveNotebookPlacementTarget(input: {
       ? { afterStamp: input.selectedStamp, explicit: true }
       : { directPoint: input.caret.point, explicit: true };
   }
-  if (input.sectionPoint && input.selectedStamp) {
+  if (input.selectedStamp) {
     return { afterStamp: input.selectedStamp, explicit: true };
   }
   if (input.sectionPoint) return { directPoint: input.sectionPoint, explicit: true };

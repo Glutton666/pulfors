@@ -81,6 +81,15 @@ test.each([true, false])("add/move/delete uses the same regions for layout, sele
   }
 });
 
+test("selected notes highlight the notehead instead of drawing an ambiguous selection box", () => {
+  const note = fixture(null, false);
+  const view = render(<NotebookPaper page={note.pages[0]} settings={note.settings} width={900} height={155}
+    paperScale={1} zoom={1} offset={{ x: 0, y: 0 }} tool="select" lineWidth={2}
+    drawing={[]} pendingGlyph={null} preview={null} selection={{ stampIds: ["a"], strokeIds: [] }} />);
+  expect(view.getByTestId("notebook-selected-note-highlight")).toBeTruthy();
+  expect(view.queryByTestId("notebook-selection-highlight")).toBeNull();
+});
+
 test.each(["row", "measure"] as const)("random %s preserves all content, boundaries and total playback time", (unit) => {
   const note = fixture(300, false);
   note.pages[0].staffCount = 2;
