@@ -184,6 +184,7 @@ export function MetronomeScreenUI(props: Props) {
     setNotePlayMode,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue, handleNoteInsertNext,
     handleNoteTogglePlay, handleNoteManualNext, handleNoteManualNextImmediate,
+    noteNextPending,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange, noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
     handleNoteQueueNotebookLayout, queueNotebookView,
@@ -1416,6 +1417,11 @@ export function MetronomeScreenUI(props: Props) {
         ]}
       >
         {noteMode ? (
+          <View style={{ flex: 1, minHeight: 0 }}>
+          {noteNextPending && <Text testID="note-next-pending" accessibilityLiveRegion="polite"
+            style={{ color: C.accent, textAlign: "center", paddingVertical: 6 }}>
+            {language === "ko" ? "마디 끝에 이동" : "Next at measure end"}
+          </Text>}
           <NoteModeView
             queue={noteQueue}
             barEntries={noteBarEntries}
@@ -1452,6 +1458,7 @@ export function MetronomeScreenUI(props: Props) {
             onSourceSelectionChange={handleNoteSourceSelectionChange}
             onOpenSettings={() => openScopedSettings("note")}
           />
+          </View>
         ) : (
         <>
         <View

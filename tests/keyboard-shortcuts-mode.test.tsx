@@ -196,6 +196,22 @@ describe("mode-specific keyboard shortcuts", () => {
     unmount();
   });
 
+  it("note next accepts distinct presses but ignores held-key and OS repeats", () => {
+    const state = makeTestState();
+    state.barMode.current = false;
+    state.noteMode.current = true;
+    const { unmount } = renderShortcuts(state);
+    press("Enter");
+    press("Enter");
+    press("Enter", { repeat: true });
+    expect(state.noteNext).toHaveBeenCalledTimes(1);
+    act(() => window.dispatchEvent(new KeyboardEvent("keyup", { code: "Enter" })));
+    press("Enter", { repeat: true });
+    expect(state.noteNext).toHaveBeenCalledTimes(1);
+    press("Enter");
+    expect(state.noteNext).toHaveBeenCalledTimes(2);
+    unmount();
+  });
   it("adds subdivision cells in bar mode and ignores the removed Shift variants", () => {
     const state = makeTestState();
     const { unmount } = renderShortcuts(state);

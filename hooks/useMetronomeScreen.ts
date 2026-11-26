@@ -77,6 +77,7 @@ import { defaultBeatTypes, hydrateDialConfigFromSettings, createShuffledIndices 
 import { noteQueueEntryRepeats, serializeNoteQueueEntries, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
 import { resumeNoteVideoAudio, startNoteVideoOutput, useNoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { useNoteQueueNotebookPlayback } from "@/hooks/useNoteQueueNotebookPlayback";
+import { createNoteNextShortcut } from "@/lib/note-next-shortcut";
 import { readNoteVideo } from "@/lib/note-video";
 import {
   type ActiveModal,
@@ -309,6 +310,8 @@ export function useMetronomeScreen() {
   const [scoreEditorDoc, setScoreEditorDoc] = useState<ScoreDocument | null>(null);
   const noteStartPlayingEntryRef = useRef<(index: number, shouldPlay?: boolean) => Promise<void>>(async () => {});
   const finishNoteQueuePlaybackRef = useRef<(reason?: "manual" | "measure_complete") => void>(() => {});
+  const [noteNextPendingEpoch, setNoteNextPendingEpoch] = useState<number | null>(null);
+  const noteNextShortcut = useRef(createNoteNextShortcut());
   const {
     noteQueue, setNoteQueue, noteQueueRef,
     notePlayMode, setNotePlayMode, notePlayModeRef, handleNotePlayModeChange,
@@ -329,7 +332,7 @@ export function useMetronomeScreen() {
     seek: seekNoteVideo, onDriver: onNoteVideoDriver, onReading: onNoteVideoReading, requestNext: requestNoteVideoNext,
     capturePlayer: captureNoteVideoPlayer, dispatch: dispatchNoteVideoClick, pausePlayers: pauseNoteVideoPlayers,
   } = useNoteVideoPlayback();
-  const { startQueueNotebook, stopQueueMedia, ...queueNotebookView } = useNoteQueueNotebookPlayback(stopNoteVideo);
+  const { startQueueNotebook, stopQueueMedia, requestStopAfterMeasure: requestQueueNotebookNext, ...queueNotebookView } = useNoteQueueNotebookPlayback(stopNoteVideo);
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [settingsLoadError, setSettingsLoadError] = useState<Error | null>(null);
@@ -3632,7 +3635,24 @@ export function useMetronomeScreen() {
   const handleNoteKeyboardNext = useCallback(() => {
     const q = noteQueueRef.current;
     if (q.length === 0) return;
-    if (noteIsPlayingRef.current) {
+    const epoch = noteEntryTransitionEpochRef.current;
+    const action = noteNextShortcut.current({ epoch, playing: noteIsPlayingRef.current }, performance.now());
+    if (action === "ignore") return;
+    if (action === "schedule") {
+      let scheduled = false;
+      if (q[noteCurrentIndexRef.current]?.queueNotebook) {
+        scheduled = requestQueueNotebookNext();
+      } else if (noteVideoSession) {
+        scheduled = requestNoteVideoNext();
+      } else if (engineRef.current?.getIsRunning()) {
+        engineRef.current.requestStopAfterMeasure();
+        scheduled = true;
+      }
+      if (scheduled) setNoteNextPendingEpoch(epoch);
+      return;
+    }
+    setNoteNextPendingEpoch(null);
+    if (action === "immediate") {
       const engine = engineRef.current;
       if (!engine) return;
       stopPlaybackAudio();
@@ -3661,7 +3681,7 @@ export function useMetronomeScreen() {
     if (nextIndex >= 0) {
       void noteStartPlayingEntry(nextIndex, false);
     }
-  }, [createShuffledIndices, noteStartPlayingEntry]);
+  }, [createShuffledIndices, noteStartPlayingEntry, noteVideoSession, requestNoteVideoNext, requestQueueNotebookNext]);
 
   useEffect(() => {
     noteNextRef.current = handleNoteKeyboardNext;
@@ -4110,6 +4130,7 @@ export function useMetronomeScreen() {
     handleNoteTogglePlay,
     handleNoteManualNext,
     handleNoteManualNextImmediate,
+    noteNextPending: noteMode && noteIsPlaying && noteNextPendingEpoch === noteEntryTransitionEpochRef.current,
     handleNoteSave,
     handleNoteReset: resetNoteQueue,
     handleNoteQueueItemImageChange,

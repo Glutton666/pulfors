@@ -35,5 +35,6 @@ export function useNoteQueueNotebookPlayback(stopVideo: () => void) {
     position: player.position,
     measure: player.measure,
     preparing: player.preparing,
+    requestStopAfterMeasure: player.requestStopAfterMeasure,
   };
 }

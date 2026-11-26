@@ -283,10 +283,9 @@ export function useNoteVideoPlayback() {
   const requestNext = useCallback(() => {
     const item = active.current;
     if (!item) return false;
-    if (item.phase !== "media" || item.reading.phase !== "playing") return false;
     const position = item.reading.seconds * 1000;
     const start = Math.max(0, item.video.firstBeatSeconds * 1000 + item.video.offsetMs);
-    item.advanceAt = position < start ? position : start + (Math.floor((position - start) / item.durationMs) + 1) * item.durationMs;
+    item.advanceAt ??= position < start ? start + item.durationMs : start + (Math.floor((position - start) / item.durationMs) + 1) * item.durationMs;
     return true;
   }, []);
 

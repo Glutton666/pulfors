@@ -122,8 +122,10 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     let barDurationDigits = "";
     let pendingBlockStart: number | null = null;
     let previousBarMode = barModeRef.current;
+    let noteNextHeldCode = "";
 
     const clearRepeat = () => {
+      noteNextHeldCode = "";
       if (repeatTimerRef.current) { clearInterval(repeatTimerRef.current); repeatTimerRef.current = null; }
       heldKeyRef.current = "";
       repeatCountRef.current = 0;
@@ -230,6 +232,8 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       if (inNoteMode) {
         if (matchesBinding(e, b.noteNext)) {
           e.preventDefault();
+          if (e.repeat || noteNextHeldCode === e.code) return;
+          noteNextHeldCode = e.code;
           noteNextRef.current();
         }
         return;
@@ -669,6 +673,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     };
 
     const handleKeyUp = (e: NormalizedKeyEvent) => {
+      if (e.code === noteNextHeldCode) noteNextHeldCode = "";
       if (e.code === heldKeyRef.current) clearRepeat();
     };
 
