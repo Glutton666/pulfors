@@ -1048,6 +1048,10 @@ test("notebook mode dial opens in place and is the only header mode-navigation c
   const dial = page.getByTestId("mode-dial-touch-frame");
   const paper = page.getByTestId("notebook-drawing");
 
+  await expect(trigger).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(trigger).toHaveCSS("border-top-width", "0px");
+  await expect(trigger).toHaveCSS("min-height", "44px");
+  await expect(trigger).toHaveCSS("padding-left", "16px");
   await expect(page.getByTestId("notebook-close")).toHaveCount(0);
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.click();

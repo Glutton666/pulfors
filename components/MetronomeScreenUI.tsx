@@ -772,16 +772,16 @@ export function MetronomeScreenUI(props: Props) {
             position: "absolute",
             top: 0,
             alignSelf: "center" as const,
-            minHeight: labScoreTab === "notebook" ? 48 : 44,
+            minHeight: 44,
             zIndex: 99999,
-            paddingHorizontal: labScoreTab === "notebook" ? 14 : 16,
+            paddingHorizontal: 16,
             paddingVertical: 8,
             borderRadius: 28,
             flexDirection: "row" as const,
             alignItems: "center" as const,
             gap: 8,
-            backgroundColor: labScoreTab === "notebook" ? C.surface : "transparent",
-            borderWidth: labScoreTab === "notebook" ? 1 : 0,
+            backgroundColor: "transparent",
+            borderWidth: 0,
             borderColor: C.border,
           }}
           hitSlop={labScoreTab === "notebook" ? 8 : 0}
@@ -811,7 +811,6 @@ export function MetronomeScreenUI(props: Props) {
             {labScoreTab === "notebook" ? (language === "ko" ? "오선 노트" : "Staff notebook")
               : t("switcher", currentMode as "beat" | "bar" | "score" | "note" | "practice" | "stage")}
           </Text>
-          {labScoreTab === "notebook" ? <Ionicons name="chevron-down" size={15} color={C.accent} /> : null}
         </Pressable>
       )}
         </View>
