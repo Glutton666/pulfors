@@ -1567,6 +1567,8 @@ export function MetronomeScreenUI(props: Props) {
             subdivisionBarElement={barMode ? (
               <SubdivisionBar
                 pattern={subdivisionPattern}
+                staffNotation={barStaffNotation}
+                beatDenominator={beatDenominator}
                 onPatternChange={(...args) => {
                   if (!playbackEditsLocked) handlePatternChange(...args);
                 }}
