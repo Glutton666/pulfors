@@ -28,6 +28,7 @@ import {
   nearestModeDialSnapTarget,
   shortestModeDialTarget,
   modeDialSessionForMode,
+  shouldRenderModeSwitcherDial,
   snapModeDialPosition,
   wrapModeDialPosition,
 } from "../lib/mode-dial-logic";
@@ -119,6 +120,42 @@ describe("modeDialSessionForMode", () => {
     const reopened = modeDialSessionForMode("bar");
     assert.deepEqual(reopened, current);
     assert.equal(reopened.scrollPosition, MODE_DIAL_SLOTS.indexOf("bar"));
+  });
+});
+
+describe("shouldRenderModeSwitcherDial", () => {
+  test("오선노트에서는 보관된 악보 화면 상태와 무관하게 다이얼을 마운트한다", () => {
+    assert.equal(shouldRenderModeSwitcherDial({
+      practiceBookOpen: false,
+      scoreMode: "editor",
+      labScoreTab: "notebook",
+    }), true);
+    assert.equal(shouldRenderModeSwitcherDial({
+      practiceBookOpen: false,
+      scoreMode: "list",
+      labScoreTab: "notebook",
+    }), true);
+  });
+
+  test("일반 악보 화면에서는 기존처럼 다이얼을 숨긴다", () => {
+    assert.equal(shouldRenderModeSwitcherDial({
+      practiceBookOpen: false,
+      scoreMode: "editor",
+      labScoreTab: null,
+    }), false);
+    assert.equal(shouldRenderModeSwitcherDial({
+      practiceBookOpen: false,
+      scoreMode: null,
+      labScoreTab: null,
+    }), true);
+  });
+
+  test("연습장 모달이 열리면 현재 모드와 관계없이 다이얼을 유지한다", () => {
+    assert.equal(shouldRenderModeSwitcherDial({
+      practiceBookOpen: true,
+      scoreMode: "editor",
+      labScoreTab: "rhythm",
+    }), true);
   });
 });
 

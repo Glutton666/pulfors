@@ -10,6 +10,20 @@ export type ModeSlot =
 
 export type ModeDialWall = "top" | "right" | "bottom" | "left";
 
+export function shouldRenderModeSwitcherDial({
+  practiceBookOpen,
+  scoreMode,
+  labScoreTab,
+}: {
+  practiceBookOpen: boolean;
+  scoreMode: string | null;
+  labScoreTab: string | null;
+}): boolean {
+  return practiceBookOpen
+    || labScoreTab === "notebook"
+    || (scoreMode === null && labScoreTab === null);
+}
+
 export const MODE_DIAL_FAN_RADIUS = 140;
 export const MODE_DIAL_ICON_SIZE = 52;
 
