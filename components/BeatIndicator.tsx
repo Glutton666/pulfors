@@ -44,7 +44,6 @@ import { useCircularSubdivision } from "@/hooks/useCircularSubdivision";
 import { CircularSubdivisionOverlay } from "./CircularSubdivisionOverlay";
 import { BlockPill } from "./BlockPill";
 import { BarPlayButton } from "./BarPlayButton";
-import { BeatStepperButton } from "./BeatStepperButton";
 import { LoopBlockStripCompact } from "./LoopBlockStripCompact";
 import { LoopBlockStripDetailed } from "./LoopBlockStripDetailed";
 import { BlockEditPanel } from "./BlockEditPanel";
@@ -364,20 +363,6 @@ export function BeatIndicator({
   useEffect(() => {
     onEasterEggTriggerRef.current = onEasterEggTrigger;
   }, [onEasterEggTrigger]);
-
-  const handleBeatsDecrement = useCallback(() => {
-    if (beatsPerMeasure > MIN_BEATS) {
-      onBeatsChange(beatsPerMeasure - 1);
-      if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
-  }, [beatsPerMeasure, onBeatsChange]);
-
-  const handleBeatsIncrement = useCallback(() => {
-    if (beatsPerMeasure < MAX_BEATS) {
-      onBeatsChange(beatsPerMeasure + 1);
-      if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    }
-  }, [beatsPerMeasure, onBeatsChange]);
 
   const resetVisuals = useCallback(() => {
     swipeProgress.value = withTiming(0, { duration: 200 });
@@ -1579,30 +1564,6 @@ export function BeatIndicator({
             <Text style={[styles.centerDropLabel, { color: C.accent }]}>ALL</Text>
           )}
         </View>
-      </View>
-
-      <View testID="circular-beat-count-controls" style={styles.beatCountControls}>
-        <BeatStepperButton
-          direction="minus"
-          onPress={handleBeatsDecrement}
-          disabled={beatsPerMeasure <= MIN_BEATS || isPlaying || isPreparing}
-          iconSize={18}
-          iconColor={C.textSecondary}
-          baseStyle={styles.barTimeSigBtn}
-          testID="beat-count-decrease"
-          t={t}
-        />
-        <Text testID="beat-count-value" style={styles.beatCountValue}>{beatsPerMeasure}</Text>
-        <BeatStepperButton
-          direction="plus"
-          onPress={handleBeatsIncrement}
-          disabled={beatsPerMeasure >= MAX_BEATS || isPlaying || isPreparing}
-          iconSize={18}
-          iconColor={C.textSecondary}
-          baseStyle={styles.barTimeSigBtn}
-          testID="beat-count-increment"
-          t={t}
-        />
       </View>
 
     </View>
