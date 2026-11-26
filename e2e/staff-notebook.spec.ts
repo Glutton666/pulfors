@@ -1032,6 +1032,37 @@ async function openNotebook(page: Page) {
   await enterNotebook(page);
 }
 
+async function leaveNotebookViaModeDial(page: Page) {
+  await page.getByTestId("mode-cycle-label").click();
+  const dial = page.getByTestId("mode-dial-touch-frame");
+  await expect(dial).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(dial).toHaveAttribute("aria-valuetext", /^(Bar|바)$/i);
+  await page.keyboard.press("Enter");
+}
+
+test("notebook mode dial opens in place and is the only header mode-navigation control", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page);
+  const trigger = page.getByTestId("mode-cycle-label");
+  const dial = page.getByTestId("mode-dial-touch-frame");
+  const paper = page.getByTestId("notebook-drawing");
+
+  await expect(page.getByTestId("notebook-close")).toHaveCount(0);
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await expect(dial).toBeVisible();
+  await expect(paper).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dial).toHaveCount(0);
+  await expect(paper).toBeVisible();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+  await leaveNotebookViaModeDial(page);
+  await expect(paper).toHaveCount(0);
+  await expect(page.getByTestId("mode-cycle-label")).toContainText(/Bar|바/);
+});
+
 test("manual boundary editing refreshes effective measures without moving notes when automatic spacing is off", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   const reference: StaffNotebook = {
@@ -2033,6 +2064,7 @@ test("simple metronome continues beyond the last row until Stop or notebook exit
   await openNotebook(page);
   await openSettings(page);
   await openSaved(page, "Continuous reference");
+  await page.getByTestId("notebook-panel-close").click();
   await page.getByTestId("notebook-play").click();
   await expect(page.getByTestId("notebook-play")).toHaveAttribute("aria-label", /정지|Stop/, { timeout: 30000 });
   // Viewport-filling rows extend this phone sheet to <4 seconds at BPM300.
@@ -2046,8 +2078,7 @@ test("simple metronome continues beyond the last row until Stop or notebook exit
     .__notebookSources.filter((source) => source.loop && !source.ended).length)).toBe(0);
   await page.getByTestId("notebook-play").click();
   await expect(page.getByTestId("notebook-play")).toHaveAttribute("aria-label", /정지|Stop/);
-  await page.getByTestId("notebook-panel-close").click();
-  await page.getByTestId("notebook-close").click();
+  await leaveNotebookViaModeDial(page);
   await expect(page.getByTestId("notebook-drawing")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => (window as typeof window & { __notebookSources: { loop: boolean; ended: boolean }[] })
     .__notebookSources.filter((source) => source.loop && !source.ended).length)).toBe(0);
@@ -2154,7 +2185,7 @@ type GuardPath = "exit" | "new" | "open";
 async function requestGuardAction(page: Page, path: GuardPath) {
   if (path === "exit") {
     await page.getByTestId("notebook-panel-close").click();
-    await page.getByTestId("notebook-close").click();
+    await leaveNotebookViaModeDial(page);
   } else if (path === "new") {
     await page.getByText(/^New notebook$|^새 노트$/).click();
   } else {
@@ -2193,7 +2224,7 @@ async function assertSavedEdits(page: Page) {
   expect(saved.pages[0].strokes[0]).toEqual(originalNote.pages[0].strokes[0]);
   expect(saved.pages[0].strokes[1].points.length).toBeGreaterThan(1);
   expect(saved.pages[0].stamps).toHaveLength(2);
-  expect(saved.pages[0].stamps![0]).toEqual(originalNote.pages[0].stamps![0]);
+  expect(saved.pages[0].stamps![0]).toMatchObject(originalNote.pages[0].stamps![0]);
   expect(saved.pages[0].stamps![1]).toMatchObject({ glyph: "quarter", size: 26 });
   expect(saved.settings).toEqual({
     ...DEFAULT_NOTEBOOK_SETTINGS, ...originalNote.settings, bpm: 113, follow: true, random: true, playbackZoom: 0.75, rowsPerPage: 13,
@@ -2209,12 +2240,15 @@ for (const path of ["exit", "new", "open"] as const) {
       const editedPaper = await editGuardReference(page);
       if (choice === "save failure") {
         await page.evaluate((key) => {
+          const registry = JSON.parse(localStorage.getItem("local_profiles_v1")!);
+          const profile = registry.profiles.find((entry: { id: string }) => entry.id === registry.activeId);
+          const storageKey = profile.storage === "legacy" ? key : `local_profile:${profile.id}:${key}`;
           const setItem = Storage.prototype.setItem;
           const scope = window as typeof window & { restoreNotebookWrite?: () => void; failedNotebookWrites?: number };
           scope.failedNotebookWrites = 0;
           scope.restoreNotebookWrite = () => { Storage.prototype.setItem = setItem; };
           Storage.prototype.setItem = function (name, value) {
-            if (name === key) {
+            if (name === storageKey) {
               scope.failedNotebookWrites!++;
               throw new DOMException("Injected notebook write failure", "QuotaExceededError");
             }

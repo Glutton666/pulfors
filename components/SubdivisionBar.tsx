@@ -764,8 +764,8 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   },
   staffCellsContainer: {
     backgroundColor: "#fffcf5",
-    borderRadius: 8,
-    paddingHorizontal: 4,
+    borderRadius: Radius.md,
+    paddingHorizontal: Spacing.xs,
     overflow: "hidden",
   },
   staffPatternArea: {

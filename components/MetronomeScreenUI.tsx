@@ -62,6 +62,7 @@ import {
   closeTuningGuide,
   type SgTgState,
 } from "@/lib/modal-routing";
+import { shouldRenderModeSwitcherDial } from "@/lib/mode-dial-logic";
 import { loadPracticeBook, type FadeOutSettings, type SoundSet } from "@/lib/storage";
 import {
   applyEntryToEngine as applyEntryToEngineCore,
@@ -478,7 +479,11 @@ export function MetronomeScreenUI(props: Props) {
 
   // Native Modals own a separate presentation layer. Host the dial inside the
   // practice book while it is open, rather than closing the book to expose it.
-  const modeSwitcherDial = (showPracticeBook || scoreMode === null && (labScoreTab === null || labScoreTab === "notebook")) ? (
+  const modeSwitcherDial = shouldRenderModeSwitcherDial({
+    practiceBookOpen: showPracticeBook,
+    scoreMode,
+    labScoreTab,
+  }) ? (
     <ModeSwitcherDial
       ref={modeSwitcherDialRef}
       currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
@@ -753,17 +758,6 @@ export function MetronomeScreenUI(props: Props) {
         </Pressable>
       )}
 
-      {labScoreTab === "notebook" && (
-        <Pressable testID="notebook-close" accessibilityRole="button"
-          accessibilityLabel={language === "ko" ? "오선노트 닫기" : "Close staff notebook"}
-          style={{ position: "absolute", left: 0, top: 0, zIndex: 99999, padding: 12 }}
-          onPress={() => {
-            const leave = () => { setLabScoreTab(null); setLabRhythmDocument(undefined); void switchToMode("bar", "left"); };
-            if (notebookExitRef.current) notebookExitRef.current(leave); else leave();
-          }}>
-          <Ionicons name="chevron-back" size={22} color={C.text} />
-        </Pressable>
-      )}
       {(showMainModeHeader || labScoreTab === "notebook") && (
         <Pressable
           ref={modeDialTriggerRef}
@@ -775,15 +769,19 @@ export function MetronomeScreenUI(props: Props) {
             position: "absolute",
             top: 0,
             alignSelf: "center" as const,
-            minHeight: 44,
+            minHeight: labScoreTab === "notebook" ? 48 : 44,
             zIndex: 99999,
-            paddingHorizontal: 16,
+            paddingHorizontal: labScoreTab === "notebook" ? 14 : 16,
             paddingVertical: 8,
             borderRadius: 28,
             flexDirection: "row" as const,
             alignItems: "center" as const,
             gap: 8,
+            backgroundColor: labScoreTab === "notebook" ? C.surface : "transparent",
+            borderWidth: labScoreTab === "notebook" ? 1 : 0,
+            borderColor: C.border,
           }}
+          hitSlop={labScoreTab === "notebook" ? 8 : 0}
           accessibilityRole="button"
           accessibilityLabel={Platform.OS === "web"
             ? `${t("switcher", "openDial")}: ${t("switcher", labScoreTab === "notebook" ? "notebook" : currentMode)}`
@@ -810,6 +808,7 @@ export function MetronomeScreenUI(props: Props) {
             {labScoreTab === "notebook" ? (language === "ko" ? "오선 노트" : "Staff notebook")
               : t("switcher", currentMode as "beat" | "bar" | "score" | "note" | "practice" | "stage")}
           </Text>
+          {labScoreTab === "notebook" ? <Ionicons name="chevron-down" size={15} color={C.accent} /> : null}
         </Pressable>
       )}
         </View>
