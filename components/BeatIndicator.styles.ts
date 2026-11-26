@@ -16,6 +16,19 @@ const _make_styles_inner = (C: typeof Colors, S: ScaleValues) => StyleSheet.crea
     cursor: "grab" as any,
     userSelect: "none" as any,
   },
+  beatCountControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  beatCountValue: {
+    minWidth: 22,
+    textAlign: "center",
+    fontFamily: "SpaceGrotesk_700Bold",
+    fontSize: S.ms(14, 0.4),
+    color: C.textSecondary,
+  },
   dialContainer: {
     width: S.dialSize,
     height: S.dialSize,

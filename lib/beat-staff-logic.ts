@@ -3,6 +3,9 @@ import type { BeatType } from "@/lib/metronome-engine";
 export type BeatStaffLayout = number[][];
 export type BeatStaffCellRects = Record<number, { x: number; y: number; w: number; h: number }>;
 
+export const MIN_BEATS = 1;
+export const MAX_BEATS = 16;
+
 export function findBeatStaffCellTarget(pageX: number, pageY: number, rects: BeatStaffCellRects): number | null {
   for (const [key, rect] of Object.entries(rects)) {
     if (pageX >= rect.x && pageX <= rect.x + rect.w && pageY >= rect.y && pageY <= rect.y + rect.h) return Number(key);
@@ -34,7 +37,7 @@ export function getBeatStaffCellHeight(
 }
 
 export function nextBeatCountForStaffAdd(count: number): number | null {
-  return count >= 1 && count < 8 ? count + 1 : null;
+  return count >= MIN_BEATS && count < MAX_BEATS ? count + 1 : null;
 }
 
 export function addBeatStaffBeat(
@@ -42,7 +45,7 @@ export function addBeatStaffBeat(
   beatTypes: BeatType[],
   beatSubdivisions: Record<string, BeatType[]>,
 ) {
-  if (beatsPerMeasure >= 8) return { beatsPerMeasure, beatTypes, beatSubdivisions };
+  if (beatsPerMeasure >= MAX_BEATS) return { beatsPerMeasure, beatTypes, beatSubdivisions };
   return {
     beatsPerMeasure: beatsPerMeasure + 1,
     beatTypes: [...beatTypes, "normal" as BeatType],

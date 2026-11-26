@@ -38,6 +38,78 @@ test("first launch offers Ring and Staff; Staff saves and the existing settings 
   await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
 });
 
+test("beat count can reach sixteen in staff and circular displays", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_language", "en");
+    localStorage.setItem("metronome_settings", JSON.stringify({
+      bpm: 60,
+      beatsPerMeasure: 15,
+      beatTypes: Array(15).fill("normal"),
+      subdivisions: 1,
+      beatSubdivisions: {},
+      subdivisionPattern: [],
+      modeSettings: { beat: { beatStaffNotation: true } },
+    }));
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("beat-staff-area")).toBeVisible({ timeout: 40_000 });
+  await page.getByTestId("beat-staff-add").click();
+  await expect(page.getByTestId("beat-staff-cell-15")).toBeVisible();
+
+  await page.getByTestId("open-beat-settings").click();
+  const staffSwitch = page.getByRole("switch", { name: /Beat staff|Show Staff and Notes|비트 오선 표시/, checked: true });
+  await staffSwitch.click();
+  await page.getByTestId("settings-close").click();
+  await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
+  await expect(page.getByTestId("dial-beat-15")).toBeVisible();
+
+  await page.getByTestId("beat-count-decrease").click();
+  await expect(page.getByTestId("dial-beat-14")).toBeVisible();
+  await expect(page.getByTestId("dial-beat-15")).toHaveCount(0);
+  await page.getByTestId("beat-count-increment").click();
+  await expect(page.getByTestId("dial-beat-15")).toBeVisible();
+  await expect(page.getByTestId("beat-count-value")).toHaveText("16");
+});
+
+test("Bar Mode keeps a separate Beat-style staff for each bar", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(() => {
+    localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_language", "en");
+    localStorage.setItem("metronome_settings", JSON.stringify({
+      bpm: 96,
+      beatsPerMeasure: 4,
+      beatTypes: ["strong", "normal", "accent", "mute"],
+      subdivisions: 1,
+      beatSubdivisions: {
+        "0": ["strong", "normal", "accent", "mute"],
+        "1": ["normal", "normal"],
+        "2": ["accent", "normal", "normal"],
+        "3": ["mute"],
+      },
+      subdivisionPattern: [],
+      barStaffNotation: true,
+    }));
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByTestId("open-bar-mode").click({ timeout: 40_000 });
+  const barMode = page.getByTestId("beat-indicator-bar-mode");
+  await expect(barMode).toBeVisible();
+  await page.getByTestId("open-bar-settings").click();
+  const staffToggle = page.getByRole("switch", { name: /Show Staff and Notes/ });
+  await expect(staffToggle).toBeChecked();
+  await page.getByTestId("settings-close").click();
+  for (const beat of [0, 1, 2, 3]) {
+    await expect(page.getByTestId(`bar-staff-${beat}`)).toBeVisible();
+    await expect(page.getByTestId(`bar-staff-svg-${beat}`)).toBeVisible();
+  }
+  await page.screenshot({ path: "generated-artifacts/bar-mode-beat-style-staff.png" });
+});
+
 test("legacy Flow migrates to a continuous staff with fixed notes and exactly one highlighted beat", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {

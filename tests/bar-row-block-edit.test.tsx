@@ -270,13 +270,12 @@ describe("SwipeableBarRow block editing", () => {
     );
 
     expect(getByTestId("bar-staff-2")).toBeTruthy();
-    expect(getByTestId("bar-note-strong-0")).toBeTruthy();
-    expect(getByTestId("bar-note-accent-1")).toBeTruthy();
-    expect(getByTestId("bar-note-normal-2")).toBeTruthy();
-    expect(getByTestId("bar-note-mute-3")).toBeTruthy();
-    expect(getByTestId("bar-rest-short-3")).toBeTruthy();
-    expect(getByTestId("bar-note-mute-3").children).not.toHaveLength(0);
-    const strongStrike = getByTestId("bar-note-strong-strike-0");
+    expect(getByTestId("bar-2-note-strong-0")).toBeTruthy();
+    expect(getByTestId("bar-2-note-accent-1")).toBeTruthy();
+    expect(getByTestId("bar-2-note-normal-2")).toBeTruthy();
+    expect(getByTestId("bar-2-note-mute-3")).toBeTruthy();
+    expect(getByTestId("bar-2-note-mute-3").children).not.toHaveLength(0);
+    const strongStrike = getByTestId("bar-2-note-strong-strike-0");
     expect(strongStrike.getAttribute("y1")).toBe(strongStrike.getAttribute("y2"));
     const staffSvg = getByTestId("bar-staff-2").querySelector("svg");
     expect(staffSvg?.getAttribute("preserveAspectRatio")).toBe("xMidYMid meet");
@@ -321,11 +320,10 @@ describe("SwipeableBarRow block editing", () => {
     );
 
     for (let index = 0; index < 4; index++) {
-      expect(getByTestId(`bar-note-mute-${index}`)).toBeTruthy();
-      expect(getByTestId(`bar-rest-short-${index}`)).toBeTruthy();
+      expect(getByTestId(`bar-3-note-mute-${index}`)).toBeTruthy();
     }
-    expect(getByTestId("bar-rhythm-beam-0")).toBeTruthy();
-    expect(getByTestId("bar-rhythm-beam-1")).toBeTruthy();
+    expect(getByTestId("bar-3-rhythm-beam-0")).toBeTruthy();
+    expect(getByTestId("bar-3-rhythm-beam-1")).toBeTruthy();
   });
 
   it("adds a distinct start marker only to direct sample cells", () => {
@@ -364,12 +362,12 @@ describe("SwipeableBarRow block editing", () => {
     expect(getByTestId("bar-sample-start-marker-0-0")).toBeTruthy();
     expect(queryByTestId("bar-sample-start-marker-0-1")).toBeNull();
     expect(queryByTestId("bar-sample-start-marker-0-2")).toBeNull();
-    expect(getByTestId("bar-tuplet-3")).toBeTruthy();
-    expect(getByTestId("bar-tuplet-number-3").textContent).toBe("3");
-    expect(getByTestId("bar-rhythm-beam-0")).toBeTruthy();
-    expect(getByTestId("bar-rhythm-beam-0").getAttribute("stroke")).toBe(colors.accent);
-    expect(getByTestId("bar-tuplet-number-3").getAttribute("fill")).toBe(colors.accent);
-    expect(getByTestId("bar-note-normal-0").querySelector("ellipse")?.getAttribute("stroke")).toBe(colors.accent);
+    expect(getByTestId("bar-0-tuplet-3")).toBeTruthy();
+    expect(getByTestId("bar-0-tuplet-number-3").textContent).toBe("3");
+    expect(getByTestId("bar-0-rhythm-beam-0")).toBeTruthy();
+    expect(getByTestId("bar-0-rhythm-beam-0").getAttribute("stroke")).toBe("#24211e");
+    expect(getByTestId("bar-0-tuplet-number-3").getAttribute("fill")).toBe("#24211e");
+    expect(getByTestId("bar-0-note-normal-0").querySelector("ellipse")?.getAttribute("stroke")).toBe("#24211e");
   });
 
   it("does not render sample markers or a coverage overlay for an empty row", () => {
@@ -508,7 +506,7 @@ describe("SwipeableBarRow block editing", () => {
         />,
       );
 
-      expect(getByTestId(`bar-note-${type}-0`).querySelector("ellipse")?.getAttribute("fill")).toBe("none");
+      expect(getByTestId(`bar-0-note-${type}-0`).querySelector("ellipse")?.getAttribute("fill")).toBe("none");
     },
   );
 

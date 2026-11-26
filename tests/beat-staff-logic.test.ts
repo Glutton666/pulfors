@@ -19,27 +19,29 @@ describe("beat staff presentation logic", () => {
     ]);
   });
 
-  test("adds at eight and deletes with subdivision index shifting", () => {
+  test("adds through sixteen and deletes with subdivision index shifting", () => {
     const added = addBeatStaffBeat(4, ["strong", "normal", "accent", "normal"], { "2": ["accent", "normal"] });
     expect(added.beatsPerMeasure).toBe(5);
     expect(added.beatTypes).toHaveLength(5);
     const deleted = deleteBeatStaffBeat(1, added.beatTypes, { "0": ["strong"], "2": ["accent"], "4": ["normal"] });
     expect(deleted.beatTypes).toEqual(["strong", "accent", "normal", "normal"]);
     expect(deleted.beatSubdivisions).toEqual({ "0": ["strong"], "1": ["accent"], "3": ["normal"] });
-    expect(addBeatStaffBeat(8, [], {}).beatsPerMeasure).toBe(8);
+    expect(addBeatStaffBeat(16, Array(16).fill("normal"), {}).beatsPerMeasure).toBe(16);
+    expect(addBeatStaffBeat(16, Array(16).fill("normal"), {}).beatTypes).toHaveLength(16);
   });
 
-  test("never resets or truncates an existing meter at the staff add cap", () => {
+  test("never resets or truncates an existing meter at the sixteen-beat staff cap", () => {
     expect(nextBeatCountForStaffAdd(7)).toBe(8);
-    expect(nextBeatCountForStaffAdd(8)).toBeNull();
-    expect(nextBeatCountForStaffAdd(12)).toBeNull();
+    expect(nextBeatCountForStaffAdd(15)).toBe(16);
+    expect(nextBeatCountForStaffAdd(16)).toBeNull();
+    expect(nextBeatCountForStaffAdd(12)).toBe(13);
   });
 
-  test("adds and deletes every editable meter size from one through eight", () => {
-    for (let count = 1; count < 8; count += 1) {
+  test("adds and deletes every editable meter size from one through sixteen", () => {
+    for (let count = 1; count < 16; count += 1) {
       expect(nextBeatCountForStaffAdd(count)).toBe(count + 1);
     }
-    for (let count = 2; count <= 8; count += 1) {
+    for (let count = 2; count <= 16; count += 1) {
       const beatTypes = Array.from({ length: count }, (_, index) =>
         index === 0 ? "strong" as const : "normal" as const,
       );
