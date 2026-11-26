@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import { getWebAlert } from "@/lib/alert";
 import {
   matchesBinding,
@@ -382,7 +382,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       }
 
       // Enter — confirm timer input if active, otherwise tap tempo
-      if (matchesBinding(e, b.tapTempo)) {
+      if (!inBarMode && matchesBinding(e, b.tapTempo)) {
         const swRef = stopwatchTimerRef.current || stopwatchTimerLandscapeRef.current;
         if (swRef?.isTimerInputActive()) {
           e.preventDefault();
@@ -677,18 +677,31 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         if (!e.defaultPrevented && !getWebAlert()) handleKeyDown(e);
       };
       const webKeyUp = (e: KeyboardEvent) => handleKeyUp(e);
+      const visibilityChanged = () => {
+        if (document.visibilityState !== "visible") clearRepeat();
+      };
       window.addEventListener("keydown", webKeyDown);
       window.addEventListener("keyup", webKeyUp);
+      window.addEventListener("blur", clearRepeat);
+      window.addEventListener("pagehide", clearRepeat);
+      document.addEventListener("visibilitychange", visibilityChanged);
       return () => {
         clearRepeat();
         window.removeEventListener("keydown", webKeyDown);
         window.removeEventListener("keyup", webKeyUp);
+        window.removeEventListener("blur", clearRepeat);
+        window.removeEventListener("pagehide", clearRepeat);
+        document.removeEventListener("visibilitychange", visibilityChanged);
       };
     } else {
       nativeKbDownRef.current = handleKeyDown;
       nativeKbUpRef.current = handleKeyUp;
+      const subscription = AppState.addEventListener("change", (state) => {
+        if (state !== "active") clearRepeat();
+      });
       return () => {
         clearRepeat();
+        subscription.remove();
         nativeKbDownRef.current = null;
         nativeKbUpRef.current = null;
       };

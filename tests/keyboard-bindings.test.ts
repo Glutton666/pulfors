@@ -194,6 +194,17 @@ test("applyRebinding: 서로 다른 모드의 Enter 기본값은 충돌하지 �
   assert.equal(result.conflict, null);
 });
 
+test("scoped rebinding ignores inactive actions but protects active inherited actions", () => {
+  const n = { code: "KeyN", label: "N" };
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "noteNext", n, "note").conflict, null);
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "playPause", n, "note").conflict, null);
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "playPause", n, "beat").conflict, "addBeatNormal");
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "playPause", n).conflict, "addBeatNormal");
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "noteNext", DEFAULT_BINDINGS.playPause, "note").conflict, "playPause");
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "noteNext", DEFAULT_BINDINGS.escape, "note").conflict, "escape");
+  assert.equal(applyRebinding(DEFAULT_BINDINGS, "barNext", DEFAULT_BINDINGS.openPracticeBook, "bar").conflict, "openPracticeBook");
+});
+
 test("mode bindings: changed bar actions do not freeze inherited global keys", async () => {
   await AsyncStorage.removeItem("metronome_keyboard_bindings_v1");
   await AsyncStorage.removeItem("metronome_keyboard_bindings_by_mode_v1");
