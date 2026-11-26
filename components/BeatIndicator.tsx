@@ -460,8 +460,9 @@ export function BeatIndicator({
 
   useEffect(() => {
     if (Platform.OS !== "web") return;
-    // barMode 에서는 dial 컨테이너가 언마운트되어 containerRef 가 null 이므로 스킵
-    if (barMode || !easterEggEnabled) return;
+    // Both alternate displays unmount the circular container. Reattach when
+    // returning to the ring, rather than retaining listeners on the old node.
+    if (barMode || beatStaffNotation || !easterEggEnabled) return;
 
     // 원의 중심과 시작점을 저장하고 각도 차이로 처리
     const getCenter = (el: HTMLElement) => {
@@ -578,7 +579,7 @@ export function BeatIndicator({
         resetVisuals();
       }
     };
-  }, [processMoveByAngle, resetVisuals, barMode, easterEggEnabled, isLandscape]);
+  }, [processMoveByAngle, resetVisuals, barMode, beatStaffNotation, easterEggEnabled, isLandscape]);
 
   const panResponder = useRef(
     Platform.OS !== "web"
