@@ -47,11 +47,12 @@ const withDefaults = (note: StaffNotebook): StaffNotebook => ({
 
 type Props = {
   active?: boolean;
+  initialNotebook?: StaffNotebook;
   keyboardObscured?: boolean;
   onRegisterExit?: (handler: ((next: () => void) => void) | null) => void;
 };
 
-export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegisterExit }: Props) {
+export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboardObscured, onRegisterExit }: Props) {
   const { colors: C } = useTheme();
   const { language } = useLanguage();
   const ko = language === "ko";
@@ -77,7 +78,7 @@ export function StaffNotebookWorkspace({ active = true, keyboardObscured, onRegi
     playbackError: "Playback could not start.", pageCount: "Staves",
   }, [ko]);
   const { notebooks, error, refresh, save, remove, create } = useLabScoreNotebook();
-  const [note, setNote] = useState<StaffNotebook>(() => withDefaults(create()));
+  const [note, setNote] = useState<StaffNotebook>(() => withDefaults(initialNotebook ?? create()));
   const [tool, setTool] = useState<Tool>("pen");
   const [keyboardCursor, setKeyboardCursor] = useState<KeyboardCursor | null>(null);
   const [keyboardDialog, setKeyboardDialog] = useState<"guide" | "edit" | null>(null);

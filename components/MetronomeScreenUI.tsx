@@ -85,6 +85,7 @@ import { usesSharedEasterEggGesture } from "@/lib/easter-egg-gesture";
 import { saveModeKeyBindings } from "@/lib/keyboard-bindings";
 import { MODE_TUTORIALS_ENABLED } from "@/lib/tutorial-config";
 import type { PracticeBookMode } from "@/lib/practice-book-filter";
+import type { StaffNotebook } from "@/lib/staff-notebook";
 
 type Props = ReturnType<typeof useMetronomeScreen>;
 
@@ -106,6 +107,7 @@ export function MetronomeScreenUI(props: Props) {
     notebookExitRef.current = handler;
   }, []);
   const [labRhythmDocument, setLabRhythmDocument] = useState<RhythmDocument>();
+  const [labNotebookDocument, setLabNotebookDocument] = useState<StaffNotebook>();
   const rhythmReturnToBookRef = useRef(false);
   const [practiceBookFilter, setPracticeBookFilter] = useState<PracticeBookMode | undefined>(undefined);
   const practiceBookReturnRef = useRef<"score" | null>(null);
@@ -313,6 +315,7 @@ export function MetronomeScreenUI(props: Props) {
       setPracticeBookFilter(undefined);
       clearMenuItemReturn();
       setLabRhythmDocument(undefined);
+      setLabNotebookDocument(undefined);
       rhythmReturnToBookRef.current = false;
       setLabScoreTab("notebook");
       return switchToMode("beat", direction);
@@ -517,7 +520,7 @@ export function MetronomeScreenUI(props: Props) {
           paddingTop: labScoreTab === "notebook" ? Math.max(insets.top, 12) + 56 : insets.top,
           paddingBottom: insets.bottom,
         }]}>
-          <LabScoreWorkspace initialTab={labScoreTab} initialDocument={labRhythmDocument}
+          <LabScoreWorkspace initialTab={labScoreTab} initialDocument={labRhythmDocument} initialNotebook={labNotebookDocument}
             notebookKeyboardObscured={isModeDialOpen || (activeModal !== null && activeModal !== "menu") || showKbShortcuts}
             onTabChange={setLabScoreTab} onRegisterNotebookExit={registerNotebookExit} onClose={() => {
             setLabScoreTab(null);
@@ -1104,6 +1107,7 @@ export function MetronomeScreenUI(props: Props) {
         onLoad={(entry) => {
           if (entry.mode === "rhythm") {
             try {
+              setLabNotebookDocument(undefined);
               setLabRhythmDocument(rhythmDocumentFromPracticeEntry(entry));
               rhythmReturnToBookRef.current = true;
               setLabScoreTab("rhythm");
@@ -1116,6 +1120,17 @@ export function MetronomeScreenUI(props: Props) {
           recordTutorialAction("practice_load");
         }}
         onSetGoal={handleSetPracticeNoteGoal}
+        onOpenNotebook={(notebook) => {
+          practiceBookReturnRef.current = null;
+          setPracticeBookFilter(undefined);
+          clearMenuItemReturn();
+          setLabRhythmDocument(undefined);
+          rhythmReturnToBookRef.current = false;
+          setLabNotebookDocument(notebook);
+          setLabScoreTab("notebook");
+          setActiveModal(null);
+          recordTutorialAction("practice_load");
+        }}
         currentConfig={currentBarConfig}
         username={username}
         onOpenScore={(scoreId) => {

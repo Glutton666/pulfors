@@ -6,7 +6,6 @@ import {
   Pressable,
   FlatList,
   TextInput,
-  Platform,
   Animated,
   PanResponder,
   Dimensions,
@@ -33,9 +32,14 @@ import { ExportEntryModal } from "@/components/ExportEntryModal";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
   filterPracticeBookEntries,
+  practiceBookItems,
   type PracticeBookFilter,
+  type PracticeBookItem,
   type PracticeBookMode,
 } from "@/lib/practice-book-filter";
+import { useLabScoreNotebook } from "@/hooks/useLabScoreNotebook";
+import type { StaffNotebook } from "@/lib/staff-notebook";
+import { NotebookEntryCard } from "@/components/practice-book/NotebookEntryCard";
 
 interface PracticeBookModalProps {
   visible: boolean;
@@ -48,6 +52,7 @@ interface PracticeBookModalProps {
   currentConfig: Omit<PracticeEntry, "id" | "label" | "createdAt"> | null;
   username?: string;
   onOpenScore?: (scoreId: string) => void;
+  onOpenNotebook?: (notebook: StaffNotebook) => void;
   fixedFilter?: PracticeBookMode;
   embedded?: boolean;
 }
@@ -539,6 +544,7 @@ export function PracticeBookModal({
   currentConfig,
   username,
   onOpenScore,
+  onOpenNotebook,
   fixedFilter,
   embedded = false,
 }: PracticeBookModalProps) {
@@ -547,8 +553,9 @@ export function PracticeBookModal({
   const S = useScale();
   const styles = make_styles(C);
   const gridStyles = make_gridStyles(C);
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [entries, setEntries] = useState<PracticeEntry[]>([]);
+  const { notebooks, error: notebookError, refresh: refreshNotebooks } = useLabScoreNotebook();
   const [showSaveInput, setShowSaveInput] = useState(false);
   const [saveLabel, setSaveLabel] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -578,12 +585,13 @@ export function PracticeBookModal({
   useEffect(() => {
     if (visible) {
       loadPracticeBook().then(setEntries);
+      void refreshNotebooks();
       setFilterMode(fixedFilter ?? "all");
       setShowSaveInput(false);
       setEditingId(null);
       setOpenItemId(null);
     }
-  }, [visible, fixedFilter]);
+  }, [visible, fixedFilter, refreshNotebooks]);
 
   const handleSave = useCallback(async () => {
     if (!currentConfig || !saveLabel.trim()) return;
@@ -695,20 +703,18 @@ export function PracticeBookModal({
   }, []);
 
   const visibleEntries = entries.filter((entry) => !entry.scoreId && entry.mode !== "score" && entry.mode !== "notebook");
-  const filteredEntries = filterPracticeBookEntries(visibleEntries, fixedFilter ?? filterMode);
+  const libraryItems = practiceBookItems(visibleEntries, onOpenNotebook ? notebooks : [], fixedFilter ?? filterMode);
   const canSaveCurrent = !!currentConfig
     && (!fixedFilter || currentConfig.mode === fixedFilter);
 
   const modeCounts = {
-    all: visibleEntries.length,
+    all: visibleEntries.length + (onOpenNotebook ? notebooks.length : 0),
     beat: filterPracticeBookEntries(visibleEntries, "beat").length,
     bar: filterPracticeBookEntries(visibleEntries, "bar").length,
     note: filterPracticeBookEntries(visibleEntries, "note").length,
     rhythm: filterPracticeBookEntries(visibleEntries, "rhythm").length,
+    notebook: onOpenNotebook ? notebooks.length : 0,
   };
-
-  const webTopInset = Platform.OS === "web" ? 67 : 0;
-  const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
   if (exportEntry) {
     return (
@@ -742,6 +748,12 @@ export function PracticeBookModal({
       setOpenItemId={setOpenItemId}
     />
   );
+  const renderLibraryItem = ({ item }: { item: PracticeBookItem }) => item.kind === "notebook"
+    ? <NotebookEntryCard notebook={item.notebook} grid={viewMode === "grid"} onOpen={(notebook) => onOpenNotebook?.(notebook)} />
+    : viewMode === "grid"
+      ? <GridItem item={item.entry} onLoad={handleLoad} onDelete={handleDelete} onShare={handleShare}
+          onExport={handleExport} onOpenScore={handleOpenScore} accentColor={C.accent} />
+      : renderItem({ item: item.entry });
 
   const content = (
       <View
@@ -749,8 +761,8 @@ export function PracticeBookModal({
         style={[
           styles.container,
           {
-            paddingTop: embedded ? 0 : (insets.top || webTopInset) + 8,
-            paddingBottom: embedded ? 0 : (insets.bottom || webBottomInset) + 8,
+            paddingTop: embedded ? 0 : insets.top + 8,
+            paddingBottom: embedded ? 0 : insets.bottom + 8,
             backgroundColor: embedded ? C.surface : C.background,
           },
         ]}
@@ -762,6 +774,7 @@ export function PracticeBookModal({
             disabled={!onOpenDial}
             style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: S.ms(8, 0.3) }}
             accessibilityRole={onOpenDial ? "button" : undefined}
+            accessibilityLabel={t("practiceBook", "title")}
           >
             <MaterialCommunityIcons
               name="notebook-outline"
@@ -771,19 +784,8 @@ export function PracticeBookModal({
             <Text style={[styles.title, { color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }]}>
               {t("practiceBook", "title")}
             </Text>
+            {onOpenDial ? <Ionicons name="chevron-down" size={15} color={C.accent} /> : null}
           </Pressable>
-          {!embedded ? (
-            <Pressable
-              onPress={onClose}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel={t("a11y", "closeModal")}
-              testID="practice-book-back"
-              style={{ padding: Spacing.sm }}
-            >
-              <Ionicons name="close" size={22} color={C.textSecondary} />
-            </Pressable>
-          ) : null}
           <Pressable
             onPress={toggleViewMode}
             testID="practice-view-toggle"
@@ -797,6 +799,35 @@ export function PracticeBookModal({
             />
           </Pressable>
         </View>
+
+        {!fixedFilter && (
+          <View style={styles.tabBar} accessibilityRole="tablist">
+            {(["all", "beat", "bar", "notebook", "note"] as const).map((mode) => {
+              const isActive = filterMode === mode;
+              const label = mode === "all" ? t("practiceBook", "tabAll")
+                : mode === "beat" ? t("practiceBook", "tabBeat")
+                : mode === "bar" ? t("practiceBook", "tabBar")
+                : mode === "notebook" ? (language === "ko" ? "오선" : "Staff")
+                : t("practiceBook", "tabNote");
+              const count = modeCounts[mode];
+              return (
+                <Pressable
+                  key={mode}
+                  testID={`practice-tab-${mode}`}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: isActive }}
+                  aria-selected={isActive}
+                  onPress={() => { setFilterMode(mode); setOpenItemId(null); }}
+                  style={[styles.tabItem, isActive && { borderBottomColor: C.accent, borderBottomWidth: 2 }]}
+                >
+                  <Text style={[styles.tabText, isActive && { color: C.accent }]} numberOfLines={1}>
+                    {label}{count > 0 ? ` (${count})` : ""}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
         {canSaveCurrent && currentConfig && (
           <View style={styles.saveSection}>
@@ -836,6 +867,7 @@ export function PracticeBookModal({
             ) : (
               <View style={{ flexDirection: "row", gap: Spacing.sm }}>
                 <Pressable
+                  testID="practice-save-current"
                   style={[styles.saveButton, { borderColor: C.accent, flex: 1 }]}
                   onPress={() => setShowSaveInput(true)}
                 >
@@ -845,6 +877,9 @@ export function PracticeBookModal({
                   </Text>
                 </Pressable>
                 <Pressable
+                  testID="practice-import"
+                  accessibilityRole="button"
+                  accessibilityLabel={t("practiceBook", "importEntry")}
                   style={[styles.saveButton, { borderColor: C.accentDim, paddingHorizontal: 12 }]}
                   onPress={handleImportEntry}
                 >
@@ -854,40 +889,18 @@ export function PracticeBookModal({
             )}
           </View>
         )}
-
-        {entries.length > 0 && !fixedFilter && (
-          <View style={styles.tabBar}>
-            {(["all", "beat", "bar", "note", "rhythm"] as const).map((mode) => {
-              const isActive = filterMode === mode;
-              const label = mode === "all" ? t("practiceBook", "tabAll")
-                : mode === "beat" ? t("practiceBook", "tabBeat")
-                : mode === "bar" ? t("practiceBook", "tabBar")
-                : mode === "note" ? t("practiceBook", "tabNote")
-                : mode === "rhythm" ? t("practiceBook", "tabRhythm")
-                : t("practiceBook", "tabScore");
-              const count = modeCounts[mode];
-              return (
-                <Pressable
-                  key={mode}
-                  onPress={() => setFilterMode(mode)}
-                  style={[
-                    styles.tabItem,
-                    isActive && { borderBottomColor: C.accent, borderBottomWidth: 2 },
-                  ]}
-                >
-                  <Text style={[
-                    styles.tabText,
-                    isActive && { color: C.accent },
-                  ]}>
-                    {label} {count > 0 ? `(${count})` : ""}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+        {!canSaveCurrent && !embedded && (
+          <Pressable testID="practice-import" accessibilityRole="button" accessibilityLabel={t("practiceBook", "importEntry")}
+            onPress={handleImportEntry} style={[styles.saveButton, { borderColor: C.border, marginHorizontal: 20, marginVertical: Spacing.sm }]}>
+            <Ionicons name="download-outline" size={18} color={C.accent} />
+            <Text style={styles.saveButtonText}>{t("practiceBook", "importEntry")}</Text>
+          </Pressable>
         )}
 
-        {filteredEntries.length === 0 ? (
+        {notebookError && (filterMode === "all" || filterMode === "notebook") && !fixedFilter ? (
+          <Text accessibilityRole="alert" style={{ color: C.danger, paddingHorizontal: 20, paddingVertical: Spacing.sm }}>{notebookError}</Text>
+        ) : null}
+        {libraryItems.length === 0 ? (
           <View style={styles.emptyState}>
             <MaterialCommunityIcons
               name="notebook-outline"
@@ -896,41 +909,33 @@ export function PracticeBookModal({
             />
             <Text style={styles.emptyText}>{t("practiceBook", "emptyTitle")}</Text>
             <Text style={styles.emptySubtext}>
-              {t("practiceBook", "emptyHint")}
+              {filterMode === "notebook"
+                ? (language === "ko" ? "오선노트에서 저장한 문서가 여기에 표시됩니다" : "Documents saved in Staff notebook appear here")
+                : t("practiceBook", "emptyHint")}
             </Text>
           </View>
         ) : viewMode === "grid" ? (
           <FlatList
             key={`grid-${filterMode}`}
-            data={filteredEntries}
+            data={libraryItems}
             testID="practice-entry-list"
-            keyExtractor={(item) => item.id}
+            keyExtractor={(item) => item.kind === "practice" ? `practice-${item.entry.id}` : `notebook-${item.notebook.id}`}
             numColumns={2}
             columnWrapperStyle={gridStyles.row}
-            renderItem={({ item }) => (
-              <GridItem
-                item={item}
-                onLoad={handleLoad}
-                onDelete={handleDelete}
-                onShare={handleShare}
-                onExport={handleExport}
-                onOpenScore={handleOpenScore}
-                accentColor={C.accent}
-              />
-            )}
+            renderItem={renderLibraryItem}
             contentContainerStyle={gridStyles.list}
-            scrollEnabled={!!filteredEntries.length}
+            scrollEnabled
           />
         ) : (
           <FlatList
             key={`list-${filterMode}`}
-            data={filteredEntries}
+            data={libraryItems}
             testID="practice-entry-list"
-            keyExtractor={(item) => item.id}
-            renderItem={renderItem}
+            keyExtractor={(item) => item.kind === "practice" ? `practice-${item.entry.id}` : `notebook-${item.notebook.id}`}
+            renderItem={renderLibraryItem}
             extraData={editingId}
             contentContainerStyle={styles.list}
-            scrollEnabled={!!filteredEntries.length}
+            scrollEnabled
           />
         )}
 
@@ -1004,6 +1009,7 @@ export function PracticeBookModal({
 const make_styles = (C: typeof Colors) => StyleSheet.create({
   container: {
     flex: 1,
+    minHeight: 0,
     backgroundColor: C.background,
   },
   header: {
@@ -1011,7 +1017,7 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },
@@ -1041,12 +1047,14 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
   tabBar: {
     flexDirection: "row",
     flexWrap: "wrap",
-    paddingHorizontal: 20,
+    paddingHorizontal: 12,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },
   tabItem: {
     flex: 1,
+    minHeight: 44,
+    justifyContent: "center",
     alignItems: "center",
     paddingVertical: 10,
     borderBottomWidth: 2,
@@ -1059,7 +1067,7 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
   },
   saveSection: {
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: Spacing.sm,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },

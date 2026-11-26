@@ -2,6 +2,7 @@ import {
   filterPracticeBookEntries,
   isScorePracticeEntry,
   matchesPracticeBookMode,
+  practiceBookItems,
 } from "../lib/practice-book-filter";
 import type { PracticeEntry } from "../lib/storage";
 
@@ -59,5 +60,19 @@ describe("practice book mode filters", () => {
   test("keeps recorded rhythm distinct from metronome and score entries", () => {
     expect(filterPracticeBookEntries(entries, "rhythm")).toEqual([entries[6]]);
     expect(isScorePracticeEntry(entries[6])).toBe(false);
+  });
+
+  test("combines existing stores only for All and Staff, preserving original references", () => {
+    const notebook = { id: "staff", title: "Staff", updatedAt: 2, pages: [{ id: "p", strokes: [] }] };
+    const all = practiceBookItems(entries, [notebook], "all");
+    expect(all[0]).toEqual({ kind: "notebook", notebook });
+    expect(all.some((item) => item.kind === "practice" && item.entry === entries[6])).toBe(true);
+    expect(practiceBookItems(entries, [notebook], "notebook")).toEqual([{ kind: "notebook", notebook }]);
+    for (const mode of ["beat", "bar", "note"] as const) {
+      const items = practiceBookItems(entries, [notebook], mode);
+      expect(items.every((item) => item.kind === "practice" && matchesPracticeBookMode(item.entry, mode))).toBe(true);
+    }
+    expect(practiceBookItems([], [], "notebook")).toEqual([]);
+    expect(filterPracticeBookEntries(entries, "notebook")).toEqual([]);
   });
 });
