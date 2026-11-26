@@ -123,6 +123,18 @@ export const MODE_KEY_ACTIONS: Record<KeyboardMode, readonly KeyAction[]> = {
   stage: [],
 };
 
+const SHARED_ACTIONS: readonly KeyAction[] = [
+  "toggleStopwatch", "toggleTimer", "openPracticeBook", "showShortcuts", "escape",
+];
+
+/** Include inherited actions that still run even when absent from a scoped editor. */
+export const MODE_ACTIVE_KEY_ACTIONS: Record<KeyboardMode, readonly KeyAction[]> = {
+  beat: [...MODE_KEY_ACTIONS.beat, ...SHARED_ACTIONS, "toggleMenu"],
+  bar: [...MODE_KEY_ACTIONS.bar, ...SHARED_ACTIONS],
+  note: [...MODE_KEY_ACTIONS.note, "escape"],
+  stage: [],
+};
+
 export async function loadKeyBindings(): Promise<KeyBindingsMap> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEY);
@@ -265,61 +277,21 @@ export function nativeKeyImpliesShift(key: string): boolean {
 export function applyRebinding(
   current: KeyBindingsMap,
   action: KeyAction,
-  newBinding: KeyBinding
+  newBinding: KeyBinding,
+  mode?: KeyboardMode,
 ): { updated: KeyBindingsMap; conflict: KeyAction | null } {
   for (const [act, binding] of Object.entries(current) as [KeyAction, KeyBinding][]) {
     if (
       act !== action &&
       isConflicting(binding, newBinding) &&
-      !areModeExclusiveActions(act, action)
+      (mode
+        ? MODE_ACTIVE_KEY_ACTIONS[mode].includes(act) && MODE_ACTIVE_KEY_ACTIONS[mode].includes(action)
+        : Object.values(MODE_ACTIVE_KEY_ACTIONS).some((actions) => actions.includes(act) && actions.includes(action)))
     ) {
       return { updated: current, conflict: act };
     }
   }
   return { updated: { ...current, [action]: newBinding }, conflict: null };
-}
-
-const BEAT_ONLY_ACTIONS = new Set<KeyAction>([
-  "tapTempo",
-  "toggleMenu",
-  "removeBeat",
-  "addSubNormal",
-  "addSubAccent",
-  "addSubStrong",
-  "addSubMute",
-  "removeSub",
-  "cycleBeatTypes",
-  "applySubdivision",
-]);
-
-const BAR_ONLY_ACTIONS = new Set<KeyAction>([
-  "loopToggle",
-  "blockPlayModeNext",
-  "barPrevious",
-  "barNext",
-  "barBlock",
-  "barRepeat",
-  "barJumpFrom",
-  "barJumpTo",
-  "barVolta",
-  "barEnd",
-  "barCopy",
-  "barPaste",
-  "barRepeatMode",
-  "barAddLayer",
-  "barQuickSave",
-  "barOpenAudio",
-  "barRemoveSubdivision",
-  "barConfirm",
-]);
-
-const NOTE_ONLY_ACTIONS = new Set<KeyAction>(["noteNext"]);
-
-function areModeExclusiveActions(a: KeyAction, b: KeyAction): boolean {
-  const groups = [BEAT_ONLY_ACTIONS, BAR_ONLY_ACTIONS, NOTE_ONLY_ACTIONS];
-  const aGroup = groups.findIndex((group) => group.has(a));
-  const bGroup = groups.findIndex((group) => group.has(b));
-  return aGroup >= 0 && bGroup >= 0 && aGroup !== bGroup;
 }
 
 /** Side-effect callbacks injected into executeRebind for testability. */
@@ -332,6 +304,7 @@ export interface RebindFx {
   conflictMessage: string;
   /** Scoped editors persist through their owner and must not overwrite legacy bindings. */
   persistLegacy?: boolean;
+  mode?: KeyboardMode;
 }
 
 /**
@@ -347,7 +320,7 @@ export function executeRebind(
   newBinding: KeyBinding,
   fx: RebindFx
 ): boolean {
-  const { updated, conflict } = applyRebinding(current, action, newBinding);
+  const { updated, conflict } = applyRebinding(current, action, newBinding, fx.mode);
   if (conflict) {
     fx.setRebindConflict(fx.conflictMessage);
     return false;

@@ -49,6 +49,7 @@ function makeTestState(): TestState {
 function renderShortcuts(state: TestState) {
   const keyBindingsRef = { current: DEFAULT_BINDINGS as KeyBindingsMap };
   const noopRef = { current: jest.fn() };
+  const updateBeats = jest.fn();
   const stateSetter = jest.fn();
   const barKeyboardActions: BarKeyboardActions = {
     selectAdjacent: jest.fn(),
@@ -72,7 +73,7 @@ function renderShortcuts(state: TestState) {
       updateBpmRef: noopRef,
       handleBarBpmChangeRef: noopRef,
       beatsPerMeasureRef: { current: 4 },
-      updateTimeSignatureRef: noopRef,
+      updateTimeSignatureRef: { current: updateBeats },
       barModeRef: state.barMode,
       barStartBeatRef: state.barStartBeat,
       noteModeRef: state.noteMode,
@@ -114,7 +115,7 @@ function renderShortcuts(state: TestState) {
       } as never,
     }),
   );
-  return { ...hook, barKeyboardActions };
+  return { ...hook, barKeyboardActions, updateBeats, updateBpm: noopRef.current, keyBindingsRef };
 }
 
 function press(code: string, init: KeyboardEventInit = {}) {
@@ -140,6 +141,59 @@ describe("mode-specific keyboard shortcuts", () => {
 
   afterEach(() => {
     Platform.OS = originalPlatform;
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  it.each(["blur", "pagehide", "visibilitychange"])("stops held-key repeats on %s and accepts a fresh press", (eventName) => {
+    jest.useFakeTimers();
+    const state = makeTestState();
+    state.barMode.current = false;
+    const { unmount, updateBeats } = renderShortcuts(state);
+    press("ArrowUp");
+    act(() => jest.advanceTimersByTime(300));
+    expect(updateBeats).toHaveBeenCalledTimes(3);
+    act(() => {
+      if (eventName === "visibilitychange") {
+        jest.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        document.dispatchEvent(new Event(eventName));
+      } else window.dispatchEvent(new Event(eventName));
+    });
+    act(() => jest.advanceTimersByTime(1000));
+    expect(updateBeats).toHaveBeenCalledTimes(3);
+    jest.restoreAllMocks();
+    press("ArrowUp");
+    act(() => jest.advanceTimersByTime(150));
+    expect(updateBeats).toHaveBeenCalledTimes(5);
+    unmount();
+    act(() => jest.advanceTimersByTime(1000));
+    expect(updateBeats).toHaveBeenCalledTimes(5);
+  });
+
+  it("also stops BPM repeats on window blur", () => {
+    jest.useFakeTimers();
+    const state = makeTestState();
+    state.barMode.current = false;
+    const { unmount, updateBpm } = renderShortcuts(state);
+    press("ArrowRight");
+    act(() => jest.advanceTimersByTime(240));
+    expect(updateBpm).toHaveBeenCalledTimes(3);
+    act(() => window.dispatchEvent(new Event("blur")));
+    act(() => jest.advanceTimersByTime(1000));
+    expect(updateBpm).toHaveBeenCalledTimes(3);
+    unmount();
+  });
+
+  it("allows a note-mode-only binding to reuse an inactive beat key", () => {
+    const state = makeTestState();
+    state.barMode.current = false;
+    state.noteMode.current = true;
+    const { unmount, keyBindingsRef } = renderShortcuts(state);
+    keyBindingsRef.current = { ...DEFAULT_BINDINGS, noteNext: { code: "KeyN", label: "N" } };
+    press("KeyN");
+    expect(state.noteNext).toHaveBeenCalledTimes(1);
+    expect(state.appendBarSubdivision).not.toHaveBeenCalled();
+    unmount();
   });
 
   it("adds subdivision cells in bar mode and ignores the removed Shift variants", () => {

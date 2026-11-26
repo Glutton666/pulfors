@@ -211,6 +211,7 @@ export function SettingsKeyboardTab({
       showKbSaved,
       conflictMessage: t("keyboard", "conflict"),
       persistLegacy: scope === "global",
+      mode: scope === "global" ? undefined : scope,
     });
   };
 
