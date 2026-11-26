@@ -50,7 +50,7 @@ import { LoopBlockStripDetailed } from "./LoopBlockStripDetailed";
 import { BlockEditPanel } from "./BlockEditPanel";
 import { BarModeView } from "./BarModeView";
 import { BeatStaffMode } from "./BeatStaffMode";
-import type { BeatStaffCellRects } from "@/lib/beat-staff-logic";
+import { MAX_BEATS, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import type { BeatType, BarRepeat, LoopBlock } from "./beat-indicator.types";
 
 // DialBeatDot 컴포넌트는 components/DialBeatDot.tsx 로 분리되었습니다.
@@ -66,9 +66,6 @@ export type { BeatType, BarRepeat, LoopBlock } from "./beat-indicator.types";
 const DIAL_SIZE = 300;
 const DIAL_RADIUS = DIAL_SIZE / 2;
 const DOT_RADIUS_FROM_CENTER = DIAL_RADIUS - 30;
-const MIN_BEATS = 1;
-const MAX_BEATS = 16;
-
 export { DIAL_SIZE, DIAL_RADIUS, DOT_RADIUS_FROM_CENTER };
 
 export type { ProgressInfo } from "@/lib/metronome-engine";
@@ -1582,6 +1579,30 @@ export function BeatIndicator({
             <Text style={[styles.centerDropLabel, { color: C.accent }]}>ALL</Text>
           )}
         </View>
+      </View>
+
+      <View testID="circular-beat-count-controls" style={styles.beatCountControls}>
+        <BeatStepperButton
+          direction="minus"
+          onPress={handleBeatsDecrement}
+          disabled={beatsPerMeasure <= MIN_BEATS || isPlaying || isPreparing}
+          iconSize={18}
+          iconColor={C.textSecondary}
+          baseStyle={styles.barTimeSigBtn}
+          testID="beat-count-decrease"
+          t={t}
+        />
+        <Text testID="beat-count-value" style={styles.beatCountValue}>{beatsPerMeasure}</Text>
+        <BeatStepperButton
+          direction="plus"
+          onPress={handleBeatsIncrement}
+          disabled={beatsPerMeasure >= MAX_BEATS || isPlaying || isPreparing}
+          iconSize={18}
+          iconColor={C.textSecondary}
+          baseStyle={styles.barTimeSigBtn}
+          testID="beat-count-increment"
+          t={t}
+        />
       </View>
 
     </View>

@@ -106,17 +106,17 @@ describe("BeatStaffMode native gestures", () => {
     expect(onBeatsChange).not.toHaveBeenCalled();
   });
 
-  it("adds by right swipe and button, and enforces the eight-beat cap", () => {
-    const first = renderStaff({ beatsPerMeasure: 7, beatTypes: Array(7).fill("normal") });
+  it("adds by right swipe and button through sixteen beats, then enforces the cap", () => {
+    const first = renderStaff({ beatsPerMeasure: 15, beatTypes: Array(15).fill("normal") });
     let pan = getLastPanResponderConfig();
     pan.onPanResponderGrant({ nativeEvent: { pageX: 30, pageY: 40 } }, { x0: 30, y0: 40 });
     pan.onPanResponderRelease({}, { dx: 50, dy: 2 });
     fireEvent.click(first.getByTestId("beat-staff-add"));
-    expect(first.onBeatsChange).toHaveBeenNthCalledWith(1, 8);
-    expect(first.onBeatsChange).toHaveBeenNthCalledWith(2, 8);
+    expect(first.onBeatsChange).toHaveBeenNthCalledWith(1, 16);
+    expect(first.onBeatsChange).toHaveBeenNthCalledWith(2, 16);
     first.unmount();
 
-    const capped = renderStaff({ beatsPerMeasure: 8, beatTypes: Array(8).fill("normal") });
+    const capped = renderStaff({ beatsPerMeasure: 16, beatTypes: Array(16).fill("normal") });
     pan = getLastPanResponderConfig();
     pan.onPanResponderGrant({ nativeEvent: { pageX: 30, pageY: 40 } }, { x0: 30, y0: 40 });
     pan.onPanResponderRelease({}, { dx: 50, dy: 2 });

@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
-import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
+import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 
 interface Props {
@@ -149,12 +149,12 @@ export function BeatStaffMode({
           testID="beat-staff-add"
           accessibilityRole="button"
           accessibilityLabel={addText}
-          disabled={beatsPerMeasure >= 8 || isPlaying}
+          disabled={beatsPerMeasure >= MAX_BEATS || isPlaying}
           onPress={() => {
             const nextCount = nextBeatCountForStaffAdd(beatsPerMeasure);
             if (nextCount !== null) onBeatsChange(nextCount);
           }}
-          style={[styles.addButton, { borderColor: C.border, opacity: beatsPerMeasure >= 8 || isPlaying ? 0.45 : 1 }]}
+          style={[styles.addButton, { borderColor: C.border, opacity: beatsPerMeasure >= MAX_BEATS || isPlaying ? 0.45 : 1 }]}
         >
           <Text style={[styles.controlText, { color: C.textSecondary }]}>＋</Text>
         </Pressable>

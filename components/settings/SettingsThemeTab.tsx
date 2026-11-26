@@ -544,6 +544,7 @@ export function SettingsThemeTab({
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barStaffNotation")}</Text>
           <Switch
             testID="bar-staff-notation-toggle"
+            accessibilityLabel={t("settings", "barStaffNotation")}
             value={barStaffNotation}
             onValueChange={(val) => {
               onBarStaffNotationChange(val);
