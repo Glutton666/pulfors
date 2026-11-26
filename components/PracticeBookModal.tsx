@@ -704,7 +704,7 @@ export function PracticeBookModal({
 
   const visibleEntries = entries.filter((entry) => !entry.scoreId && entry.mode !== "score" && entry.mode !== "notebook");
   const libraryItems = practiceBookItems(visibleEntries, onOpenNotebook ? notebooks : [], fixedFilter ?? filterMode);
-  const canSaveCurrent = !!currentConfig
+  const canSaveCurrent = !onOpenDial && !!currentConfig
     && (!fixedFilter || currentConfig.mode === fixedFilter);
 
   const modeCounts = {
@@ -784,8 +784,17 @@ export function PracticeBookModal({
             <Text style={[styles.title, { color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }]}>
               {t("practiceBook", "title")}
             </Text>
-            {onOpenDial ? <Ionicons name="chevron-down" size={15} color={C.accent} /> : null}
           </Pressable>
+          {onOpenDial && <Pressable
+            testID="practice-import"
+            accessibilityRole="button"
+            accessibilityLabel={t("practiceBook", "importEntry")}
+            onPress={handleImportEntry}
+            hitSlop={8}
+            style={styles.viewToggleBtn}
+          >
+            <Ionicons name="download-outline" size={S.ms(20, 0.4)} color={C.accent} />
+          </Pressable>}
           <Pressable
             onPress={toggleViewMode}
             testID="practice-view-toggle"
@@ -889,7 +898,7 @@ export function PracticeBookModal({
             )}
           </View>
         )}
-        {!canSaveCurrent && !embedded && (
+        {!canSaveCurrent && !embedded && !onOpenDial && (
           <Pressable testID="practice-import" accessibilityRole="button" accessibilityLabel={t("practiceBook", "importEntry")}
             onPress={handleImportEntry} style={[styles.saveButton, { borderColor: C.border, marginHorizontal: 20, marginVertical: Spacing.sm }]}>
             <Ionicons name="download-outline" size={18} color={C.accent} />

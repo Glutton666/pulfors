@@ -20,7 +20,9 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
   const abort = useRef<AbortController | null>(null);
   const onInterrupt = useRef<(() => void) | undefined>(undefined);
   const latest = useRef(note); latest.current = note;
+  const requestBoundary = useRef<(() => boolean) | null>(null);
   const stop = useCallback(() => {
+    requestBoundary.current = null;
     owner.current++; abort.current?.abort(); abort.current = null;
     onInterrupt.current = undefined;
     dispose.current(); dispose.current = () => {};
@@ -94,9 +96,23 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
       const release = cleanup;
       let furthestPosition = 0;
       let previousPosition = 0;
+      let stopAt: number | null = null;
+      const ends = plan.chunkEnds ?? plan.chunks.reduce<number[]>((all, chunk) => {
+        all.push((all[all.length - 1] ?? 0) + chunk.endMs - chunk.startMs);
+        return all;
+      }, []);
+      requestBoundary.current = () => {
+        if (!valid()) return false;
+        const at = getPosition();
+        const cycle = continuousClick ? Math.floor(at / durationMs) * durationMs : 0;
+        const within = at - cycle;
+        stopAt ??= cycle + (ends.find((end) => end > within) ?? durationMs);
+        return true;
+      };
       const timer = setInterval(() => {
         if (!valid()) return;
         const at = getPosition();
+        if (stopAt !== null && (at >= stopAt || continuousClick && at < previousPosition)) { complete(); return; }
         // A simple metronome has no natural end. After the last paper row,
         // keep its camera there while audio continues; native loop-position
         // resets must not make the sheet jump back to the beginning.
@@ -138,5 +154,6 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
     if (Platform.OS === "web") document.addEventListener("visibilitychange", hidden);
     return () => { sub.remove(); if (Platform.OS === "web") document.removeEventListener("visibilitychange", hidden); stop(); };
   }, [stop]);
-  return { running, preparing, error, rows, position, measure, start, stop };
+  const requestStopAfterMeasure = useCallback(() => requestBoundary.current?.() ?? false, []);
+  return { running, preparing, error, rows, position, measure, start, stop, requestStopAfterMeasure };
 }

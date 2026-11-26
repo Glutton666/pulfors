@@ -192,6 +192,7 @@ export async function saveModeKeyBindings(mode: KeyboardMode, bindings: KeyBindi
  * Bluetooth-keyboard paths build a plain object that matches it.
  */
 export interface NormalizedKeyEvent {
+  readonly repeat?: boolean;
   readonly code: string;
   readonly key: string;
   readonly shiftKey: boolean;

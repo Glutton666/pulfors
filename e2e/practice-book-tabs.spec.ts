@@ -38,7 +38,7 @@ test("empty practice book retains every mode tab, compact header, dial, save and
     await expect(page.getByTestId(`practice-tab-${mode}`)).toHaveAttribute("aria-selected", "true");
   }
   await expect(page.getByTestId("practice-book-back")).toHaveCount(0);
-  await expect(page.getByTestId("practice-save-current")).toBeVisible();
+  await expect(page.getByTestId("practice-save-current")).toHaveCount(0);
   await expect(page.getByTestId("practice-import")).toBeVisible();
   const header = await page.getByTestId("practice-book-mode-dial").boundingBox();
   expect(header!.y).toBeLessThan(30);
@@ -52,7 +52,7 @@ test("empty practice book retains every mode tab, compact header, dial, save and
     for (const mode of ["all", "beat", "bar", "notebook", "note"]) {
       await expect(page.getByTestId(`practice-tab-${mode}`)).toBeInViewport();
     }
-    await expect(page.getByTestId("practice-save-current")).toBeInViewport();
+    await expect(page.getByTestId("practice-save-current")).toHaveCount(0);
     await expect(page.getByTestId("practice-import")).toBeInViewport();
   }
 });
@@ -90,13 +90,10 @@ test("tabs filter presets, All retains rhythms, and Staff opens the original sav
   expect(stored[0].id).toBe("book-staff");
 });
 
-test("saving settings and importing a preset still work after switching tabs", async ({ page }) => {
+test("dial library hides save-current and keeps importing available after switching tabs", async ({ page }) => {
   await openBook(page);
   await page.getByTestId("practice-tab-beat").click();
-  await page.getByTestId("practice-save-current").click();
-  await page.getByPlaceholder(/Enter a name/).fill("New beat preset");
-  await page.getByText("Save", { exact: true }).click();
-  await expect(page.getByText("New beat preset", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("practice-save-current")).toHaveCount(0);
   await page.getByTestId("practice-tab-all").click();
   const fileChooser = page.waitForEvent("filechooser");
   await page.getByTestId("practice-import").click();

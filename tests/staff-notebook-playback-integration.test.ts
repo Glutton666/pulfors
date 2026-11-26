@@ -171,6 +171,23 @@ beforeEach(() => {
   random = jest.spyOn(Math, "random").mockReturnValue(0);
 });
 
+test("queue notebook can reserve the next measure boundary and releases it on stop", async () => {
+  const note = makeNote("measure", 3);
+  const complete = jest.fn(), interrupt = jest.fn();
+  const { result } = renderHook(() => useNotebookPlayback(note, true));
+  await act(async () => { await result.current.start(note, { onComplete: complete, onInterrupt: interrupt }); });
+  act(() => { presentedMs = 1000; });
+  expect(result.current.requestStopAfterMeasure()).toBe(true);
+  act(() => { presentedMs = 1999; jest.advanceTimersByTime(30); });
+  expect(complete).not.toHaveBeenCalled();
+  act(() => { presentedMs = 2001; jest.advanceTimersByTime(30); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(stopOutput).toHaveBeenCalledTimes(1);
+  expect(result.current.requestStopAfterMeasure()).toBe(false);
+  act(() => jest.advanceTimersByTime(300));
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
 test.each([1, 4] as const)("simple 3/4 meter drives actual PCM and %s-measure row timing", async (perRow) => {
   const note = makeNote(perRow === 4 ? "phrase" : "measure", 2);
   note.settings = { ...DEFAULT_NOTEBOOK_SETTINGS, bpm: 120, beatsPerMeasure: 3, notationMeter: { beats: 3, unit: 4 }, lineUnit: perRow === 4 ? "phrase" : "measure" };

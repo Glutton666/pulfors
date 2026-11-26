@@ -714,7 +714,7 @@ export function NoteModeView({
               <View style={[styles.playingImageArea, { flex: 0, height: S.ms(140, 0.35) }]}>
                 <View style={styles.playingImagePlaceholder}>
                   <Ionicons name="musical-notes" size={S.ms(36, 0.4)} color={C.textTertiary} />
-                  <Text style={[styles.playingImagePlaceholderText, { fontSize: S.ms(14, 0.3) }]}>{currentEntry?.label}</Text>
+                  <Text testID="note-playing-title" style={[styles.playingImagePlaceholderText, { fontSize: S.ms(14, 0.3) }]}>{currentEntry?.label}</Text>
                 </View>
               </View>
             )}
@@ -802,7 +802,7 @@ export function NoteModeView({
               <View style={[styles.noPhotoIcon, { backgroundColor: C.accent + "18" }]}>
                 <Ionicons name="musical-notes" size={S.ms(24, 0.4)} color={C.accent} />
               </View>
-              <Text style={styles.playingImagePlaceholderText} numberOfLines={2}>{currentEntry?.label}</Text>
+              <Text testID="note-playing-title" style={styles.playingImagePlaceholderText} numberOfLines={2}>{currentEntry?.label}</Text>
               <Text style={styles.nowPlayingBpm}>{currentEntry?.bpm} BPM</Text>
               {renderBeatProgress()}
             </View>
