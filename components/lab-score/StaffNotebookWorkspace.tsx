@@ -1228,7 +1228,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         {panel === "menu" ? (
           <View style={[StyleSheet.absoluteFill, { zIndex: 35 }]} pointerEvents="box-none">
             <Pressable testID="notebook-panel-close" style={styles.dismissSurface} onPress={closePanel} accessibilityLabel={t.close} />
-            <View style={[styles.modePopover, { top: Math.max(8, Math.min(viewport.height - 58, viewport.height * 0.45)), right: 40 }]} pointerEvents="box-none">
+            <View style={[styles.modePopover, { top: 8, bottom: 8, right: 40, justifyContent: "center" }]} pointerEvents="box-none">
               <NotebookModeMenu ko={ko} mode={mode} onMode={changeMode} onLibrary={() => setPanel("library")} />
             </View>
           </View>
