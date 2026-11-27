@@ -31,12 +31,15 @@ export function projectNotebookPortrait(page: StaffPage, settings: Partial<Noteb
     const col = row.length;
     row.push(index);
     const clef = col === 0 ? region.clef : region.clefChange?.glyph;
-    const marks = Number(!!clef) + Number(!!region.meterChange);
+    const meter = col === 0 ? region.meterGlyph : region.meterChange?.glyph;
+    const marks = Number(!!clef) + Number(!!meter);
     const sourceSpan = naturalPaperWidth(page) - NOTEBOOK_LEFT * 2;
     const width = keepRows ? (region.right - region.left) * span / sourceSpan : cellWidth;
     const left = keepRows ? NOTEBOOK_LEFT + (region.left - NOTEBOOK_LEFT) * span / sourceSpan : NOTEBOOK_LEFT + col * cellWidth;
-    const pad = Math.min(marks * 32, width * .52);
-    return { row: displayRows.length - 1, col, left, width, clef, marks, pad };
+    // Independent slots plus a trailing gap keep heads, rests and accidentals
+    // out of the header, including two-digit signatures and enlarged clefs.
+    const pad = Math.min(marks ? marks * 48 + 12 : 0, width * .65);
+    return { row: displayRows.length - 1, col, left, width, clef, meter, marks, pad };
   });
   const rows = displayRows.length;
   const displayedRegions = regions.map((r, i): SectionMeasure => ({
@@ -81,11 +84,16 @@ export function projectNotebookPortrait(page: StaffPage, settings: Partial<Noteb
   };
   const headerPoint = (index: number, glyph: string) => {
     const c = cells[index];
-    return { x: c.left + c.pad / Math.max(1, c.marks) * (sectionKind(glyph) === "meter" && c.clef ? 1.5 : .5),
-      y: sectionStaffY(glyph, c.row), size: Math.min(26, c.pad / Math.max(1, c.marks) * .86) };
+    const slot = c.pad / (Math.max(1, c.marks) + .25);
+    return { x: c.left + slot * (sectionKind(glyph) === "meter" && c.clef ? 1.5 : .5),
+      y: sectionStaffY(glyph, c.row), size: Math.min(26, slot * .6) };
   };
-  const inheritedClefs = regions.flatMap((region, i) =>
-    cells[i].clef && !region.clefChange ? [{ glyph: cells[i].clef!, ...headerPoint(i, cells[i].clef!) }] : []);
+  // Kept under the existing API name: these display-only headers now include
+  // inherited time signatures as well as clefs. Never save duplicate stamps.
+  const inheritedClefs = regions.flatMap((region, i) => [
+    ...(cells[i].clef && !region.clefChange ? [{ glyph: cells[i].clef!, ...headerPoint(i, cells[i].clef!) }] : []),
+    ...(cells[i].meter && !region.meterChange ? [{ glyph: cells[i].meter!, ...headerPoint(i, cells[i].meter!) }] : []),
+  ]);
   const strokeOwners = new Map<string, string>();
   // Split only the displayed path at fold boundaries. The original stroke,
   // including its id, masks, and coordinates, remains untouched in the document.

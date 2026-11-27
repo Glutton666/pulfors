@@ -2,7 +2,7 @@ import type { NotebookSettings, StaffNotebook, StaffPage, StaffStamp, StaffTuple
 import { ROW_HEIGHT, rowAt, inkInRow } from "./staff-notebook-layout";
 import { NOTEBOOK_LEFT, NOTEBOOK_SPAN, isManualBar, measuresInRow, naturalPaperWidth, notebookMeasureRegions } from "./notebook-measures";
 import { assertNotebookSplitsReflowable, identifyLegacyNotebookSplits, indexNotebookSplits, NOTEBOOK_VALUES as values, notebookSourceId, restoreNotebookStamp } from "./notebook-splits";
-import { defaultNotationMeter, meterLength, notebookSections, placeSectionStamp, type SectionMeasure } from "./notebook-sections";
+import { defaultNotationMeter, meterLength, notebookSections, placeSectionStamp, sectionKind, type SectionMeasure } from "./notebook-sections";
 export { NOTEBOOK_LEFT, NOTEBOOK_SPAN, isManualBar, measuresInRow, naturalPaperWidth, notebookMeasureRegions } from "./notebook-measures";
 export type { NotebookMeasureRegion } from "./notebook-measures";
 export { notebookStampMeasure as notebookMeasureAt } from "./notebook-measures";
@@ -50,7 +50,7 @@ function envelope(s: StaffStamp, attachments: StaffStamp[]) {
     const half = Math.max(15, a.glyph.length > 12 ? 40 : 15) * a.size / 26;
     left = Math.max(left, s.x - a.x + half); right = Math.max(right, a.x - s.x + half);
   }
-  if (!isMusic(s)) left = right = Math.max(15, /^(da_|dal_)/.test(s.glyph) ? 55 : 18) * scale;
+  if (!isMusic(s)) left = right = Math.max(15, /^(da_|dal_)/.test(s.glyph) ? 55 : sectionKind(s.glyph) ? 30 : 18) * scale;
   return { left, right };
 }
 function unitWidth(unit: Unit, attachments: StaffStamp[]) {
@@ -227,6 +227,11 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
     const marks = [s.clefChange, s.meterChange].filter((v): v is StaffStamp => !!v);
     if (marks.length) sectionChanges.set(`${r}:${m}`, marks);
   }));
+  const headerWidth = (r: number, m: number, regionWidth: number) =>
+    Math.max(0, ...(sectionChanges.get(`${r}:${m}`) ?? []).map((mark) => {
+      const positioned = placeSectionStamp(mark, { row: 0, index: m, left: 0, right: regionWidth });
+      return positioned.x + 30 * mark.size / 26 + 12;
+    }));
   const regionFraction = (r: number, m: number) => {
     const bounds = manualRows.get(r)?.bounds;
     return bounds ? bounds[m + 1] - bounds[m] : 1 / (rowCounts.get(r) ?? perRow);
@@ -275,7 +280,7 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
       };
       for (let m = 0; m < maxBars; m++) {
         const bar = entries.filter((e) => e.measure === m);
-        const width = bar.reduce((sum, e) => sum + unitWidth(e.unit, attachments), 0) + 24;
+        const width = bar.reduce((sum, e) => sum + unitWidth(e.unit, attachments), 0) + 24 + headerWidth(oldRow, m, available);
         if (width > available) return { note: source, reason: "crowded", requiredScale: NOTEBOOK_SPAN / width };
         const fraction = manual ? regionFraction(oldRow, m) : 1;
         const segment = manual ? manual.bounds[m + 1] - manual.bounds[firstMeasure] : bars + 1;
@@ -343,7 +348,8 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
     let needed = 1;
     for (let r = pi * rowsPerPage; r < (pi + 1) * rowsPerPage; r++) for (let m = 0; m < (rowCounts.get(r) ?? perRow); m++) {
       const entries = placed.filter((x) => x.row === r && x.measure === m);
-      const width = entries.reduce((sum, x) => sum + unitWidth(x.unit, attachments), 0) + 24;
+      const width = entries.reduce((sum, x) => sum + unitWidth(x.unit, attachments), 0) + 24 +
+        headerWidth(r, m, NOTEBOOK_SPAN * regionFraction(r, m));
       needed = Math.min(needed, NOTEBOOK_SPAN * regionFraction(r, m) / Math.max(1, width));
     }
     requiredScale = Math.min(requiredScale, needed);
@@ -352,7 +358,8 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
   });
   const crowded = layouts.some((p, pi) => {
     for (let r = pi * rowsPerPage; r < (pi + 1) * rowsPerPage; r++) for (let m = 0; m < (rowCounts.get(r) ?? perRow); m++) {
-      const width = placed.filter((x) => x.row === r && x.measure === m).reduce((s, x) => s + unitWidth(x.unit, attachments), 0) + 24;
+      const width = placed.filter((x) => x.row === r && x.measure === m).reduce((s, x) => s + unitWidth(x.unit, attachments), 0) + 24 +
+        headerWidth(r, m, NOTEBOOK_SPAN / p.layoutScale * regionFraction(r, m));
       if (width > NOTEBOOK_SPAN / p.layoutScale * regionFraction(r, m) + EPS) return true;
     }
     return false;
@@ -373,10 +380,11 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
       })));
       const entries = placed.filter((x) => x.row === r && x.measure === m).sort((a, b) => a.start - b.start);
       const widths = entries.map((e) => unitWidth(e.unit, attachments));
-      const slack = Math.max(0, regionWidth - 24 - widths.reduce((a, b) => a + b, 0));
+      const leading = headerWidth(r, m, regionWidth);
+      const slack = Math.max(0, regionWidth - leading - 24 - widths.reduce((a, b) => a + b, 0));
       const weights = entries.map((e) => e.duration > 0 ? Math.sqrt(e.duration) : .25);
       const totalWeight = weights.reduce((a, b) => a + b, 0) || 1;
-      let cursor = regionLeft + 12;
+      let cursor = regionLeft + leading + 12;
       entries.forEach((entry, index) => {
         const unit = entry.unit;
         const units = new Map<string, StaffStamp[]>();
