@@ -63,7 +63,11 @@ function renderShortcuts(state: TestState) {
     addLayer: jest.fn(),
     quickSave: jest.fn(),
     openAudio: jest.fn(),
+    deleteSelected: jest.fn(),
+    insertAfterSelected: jest.fn(),
+    moveSelected: jest.fn(),
   };
+  const beatEditActions = { quickSave: jest.fn(), denominator: jest.fn(), reset: jest.fn() };
 
   const hook = renderHook(() =>
     useKeyboardShortcuts({
@@ -94,6 +98,7 @@ function renderShortcuts(state: TestState) {
       appendBarSubdivisionRef: { current: state.appendBarSubdivision },
       removeBarSubdivisionRef: { current: state.removeBarSubdivision },
       barKeyboardActionsRef: { current: barKeyboardActions },
+      beatEditActionsRef: { current: beatEditActions },
       noteNextRef: { current: state.noteNext },
       recorderKeyboardActionsRef: state.recorderKeyboard,
       setNoteMode: stateSetter,
@@ -115,7 +120,7 @@ function renderShortcuts(state: TestState) {
       } as never,
     }),
   );
-  return { ...hook, barKeyboardActions, updateBeats, updateBpm: noopRef.current, keyBindingsRef };
+  return { ...hook, barKeyboardActions, beatEditActions, updateBeats, updateBpm: noopRef.current, keyBindingsRef };
 }
 
 function press(code: string, init: KeyboardEventInit = {}) {
@@ -133,6 +138,92 @@ function press(code: string, init: KeyboardEventInit = {}) {
 }
 
 describe("mode-specific keyboard shortcuts", () => {
+  it("keeps Delete separate from Backspace and moves only via Ctrl arrows", () => {
+    const state = makeTestState();
+    const { unmount, barKeyboardActions } = renderShortcuts(state);
+    press("Delete");
+    expect(barKeyboardActions.deleteSelected).toHaveBeenCalledTimes(1);
+    expect(state.removeBarSubdivision).not.toHaveBeenCalled();
+    press("ArrowLeft", { ctrlKey: true });
+    press("ArrowRight", { ctrlKey: true });
+    expect(barKeyboardActions.moveSelected).toHaveBeenNthCalledWith(1, -1);
+    expect(barKeyboardActions.moveSelected).toHaveBeenNthCalledWith(2, 1);
+    state.engine.current = { getIsRunning: () => true };
+    press("Delete");
+    press("ArrowRight", { ctrlKey: true });
+    expect(barKeyboardActions.deleteSelected).toHaveBeenCalledTimes(1);
+    expect(barKeyboardActions.moveSelected).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
+  it("clears bar selection on the first Escape instead of leaving the mode", () => {
+    const state = makeTestState();
+    const { unmount, updateBpm: exitMode } = renderShortcuts(state);
+    press("Escape");
+    expect(state.barStartBeat.current).toBeNull();
+    expect(state.setBarStartBeat).toHaveBeenCalledWith(null);
+    expect(exitMode).not.toHaveBeenCalled();
+    press("Escape");
+    expect(exitMode).toHaveBeenCalledWith(false);
+    unmount();
+  });
+  it("handles Enter before a focused RN Web bar row can toggle its selection", () => {
+    const state = makeTestState();
+    const { unmount, barKeyboardActions } = renderShortcuts(state);
+    const row = document.createElement("button");
+    row.dataset.testid = "bar-row-2";
+    const rowPress = jest.fn();
+    row.addEventListener("keydown", rowPress);
+    document.body.appendChild(row);
+    act(() => row.dispatchEvent(new KeyboardEvent("keydown", {
+      code: "Enter", key: "Enter", bubbles: true, cancelable: true,
+    })));
+    expect(barKeyboardActions.insertAfterSelected).toHaveBeenCalledTimes(1);
+    expect(rowPress).not.toHaveBeenCalled();
+    row.remove();
+    unmount();
+  });
+
+  it("adds beat save, denominator changes and the alternating reset without changing BPM", () => {
+    const state = makeTestState();
+    state.barMode.current = false;
+    const { unmount, beatEditActions, updateBpm } = renderShortcuts(state);
+    press("KeyS", { ctrlKey: true });
+    press("PageUp");
+    press("PageDown");
+    expect(beatEditActions.quickSave).toHaveBeenCalledTimes(1);
+    expect(beatEditActions.denominator.mock.calls).toEqual([[1], [-1]]);
+    for (const code of ["ArrowLeft", "ArrowRight", "ArrowLeft"]) press(code, { ctrlKey: true });
+    expect(beatEditActions.reset).not.toHaveBeenCalled();
+    press("ArrowRight", { ctrlKey: true, repeat: true });
+    expect(beatEditActions.reset).not.toHaveBeenCalled();
+    press("ArrowRight", { ctrlKey: true });
+    expect(beatEditActions.reset).toHaveBeenCalledTimes(1);
+    expect(updateBpm).not.toHaveBeenCalled();
+    act(() => window.dispatchEvent(new Event("blur")));
+    press("ArrowLeft", { ctrlKey: true });
+    expect(beatEditActions.reset).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+
+  it("does not apply new editing shortcuts while a modal, text field or playback owns input", () => {
+    const state = makeTestState();
+    state.barMode.current = false;
+    const { unmount, beatEditActions } = renderShortcuts(state);
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    act(() => input.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyS", ctrlKey: true, bubbles: true })));
+    state.modalOpen.current = true;
+    press("PageUp");
+    state.modalOpen.current = false;
+    state.engine.current = { getIsRunning: () => true };
+    press("KeyS", { ctrlKey: true });
+    press("PageDown");
+    expect(beatEditActions.quickSave).not.toHaveBeenCalled();
+    expect(beatEditActions.denominator).not.toHaveBeenCalled();
+    input.remove();
+    unmount();
+  });
   const originalPlatform = Platform.OS;
 
   beforeEach(() => {
@@ -236,12 +327,13 @@ describe("mode-specific keyboard shortcuts", () => {
     unmount();
   });
 
-  it("adds a bar with Enter when none is selected and finishes editing otherwise", () => {
+  it("inserts after the selected bar with Enter and appends when none is selected", () => {
     const state = makeTestState();
-    const { unmount } = renderShortcuts(state);
+    const { unmount, barKeyboardActions } = renderShortcuts(state);
 
     press("Enter");
-    expect(state.setBarStartBeat).toHaveBeenCalledWith(null);
+    expect(barKeyboardActions.insertAfterSelected).toHaveBeenCalledTimes(1);
+    expect(state.setBarStartBeat).not.toHaveBeenCalled();
     expect(state.addBar).not.toHaveBeenCalled();
     expect(state.tapTempo).not.toHaveBeenCalled();
 

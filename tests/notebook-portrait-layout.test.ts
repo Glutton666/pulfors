@@ -2,6 +2,7 @@ import { notebookPortraitPolicy, projectNotebookPortrait } from "../lib/notebook
 import { naturalPaperWidth, notebookMeasureRegions } from "../lib/notebook-measures";
 import { createNotebookPaperGesture } from "../lib/notebook-paper-gesture";
 import type { StaffPage } from "../lib/staff-notebook";
+import { notebookStampEnvelope } from "../lib/notebook-music-layout";
 
 const page = (): StaffPage => ({
   id: "page", staffCount: 2,
@@ -75,4 +76,20 @@ test("pinching cancels ink once and stays navigation-only until all fingers leav
   gesture.update([{ pageX: 0, pageY: 0 }], { x: 10, y: 10 }, "move");
   gesture.update([], { x: 10, y: 10 }, "end");
   expect(edit.mock.calls.map(([, phase]) => phase)).toEqual(["start", "cancel"]);
+});
+
+test("dense folded notation never overlaps and does not resize the stored notes", () => {
+  const source: StaffPage = { id: "dense", staffCount: 1, strokes: [],
+    stamps: Array.from({ length: 16 }, (_, i) => ({
+      id: `n${i}`, glyph: "sixteenth", x: 60 + i * 48, y: 102, size: 26, dotted: true,
+    })) };
+  const before = JSON.stringify(source);
+  const view = projectNotebookPortrait(source, { measuresPerRow: 1 }, 1, 1, 900 / 390);
+  const stamps = view.page.stamps!;
+  stamps.slice(1).forEach((s, i) => expect(s.x - notebookStampEnvelope(s).left)
+    .toBeGreaterThan(stamps[i].x + notebookStampEnvelope(stamps[i]).right));
+  expect(JSON.stringify(source)).toBe(before);
+  expect(stamps[0].size).toBeLessThan(26);
+  const sparse = projectNotebookPortrait({ ...source, stamps: [source.stamps![0]] }, { measuresPerRow: 1 }, 1, 1, 900 / 390);
+  expect(sparse.page.stamps![0].size).toBe(26);
 });

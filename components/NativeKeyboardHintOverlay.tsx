@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, Pressable, StyleSheet } from "react-native";
+import { View, Text, Pressable, StyleSheet, ScrollView } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -23,6 +23,13 @@ const HINT_ROWS: HintRow[] = [
   { action: "toggleMenu",  labelKey: "actionToggleMenu" },
   { action: "openPracticeBook", labelKey: "actionOpenBook" },
   { action: "escape",      labelKey: "actionEscape" },
+  { action: "beatQuickSave", labelKey: "actionBeatQuickSave" },
+  { action: "denominatorUp", labelKey: "actionDenominatorUp" },
+  { action: "denominatorDown", labelKey: "actionDenominatorDown" },
+  { action: "barDelete", labelKey: "actionBarDelete" },
+  { action: "barMoveLeft", labelKey: "actionBarMoveLeft" },
+  { action: "barMoveRight", labelKey: "actionBarMoveRight" },
+  { action: "barConfirm", labelKey: "actionBarConfirm" },
 ];
 
 interface Props {
@@ -57,6 +64,8 @@ export function NativeKeyboardHintOverlay({ visible, onClose, bindings }: Props)
           </Pressable>
         </View>
 
+        <ScrollView style={{ maxHeight: 420 }}>
+        <Text style={{ color: C.textSecondary, lineHeight: 21, paddingVertical: 10 }}>{t("keyboard", "fixedShortcutHelp")}</Text>
         {HINT_ROWS.map((row) => {
           const binding = bindings[row.action];
           return (
@@ -80,6 +89,7 @@ export function NativeKeyboardHintOverlay({ visible, onClose, bindings }: Props)
             </View>
           );
         })}
+        </ScrollView>
       </Pressable>
     </Pressable>
   );

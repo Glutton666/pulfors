@@ -38,6 +38,14 @@ test.each([
   [key("KeyZ", { metaKey: true, shiftKey: true }), "redo"],
   [key("KeyS", { ctrlKey: true }), "save"],
   [key("KeyS"), "strong"],
+  [key("KeyA", { altKey: true }), "new"],
+  [key("KeyL", { altKey: true }), "autoSpace"],
+  [key("PageUp"), "pagePrevious"],
+  [key("PageDown"), "pageNext"],
+  [key("ArrowUp", { ctrlKey: true }), "meterUp"],
+  [key("ArrowDown", { ctrlKey: true }), "meterDown"],
+  [key("ArrowLeft", { ctrlKey: true }), "bpmDown"],
+  [key("ArrowRight", { ctrlKey: true }), "bpmUp"],
 ])("matches only one notebook action for $code", (event, action) => {
   expect(notebookKeyAction(event, defaultNotebookBindings)).toBe(action);
 });

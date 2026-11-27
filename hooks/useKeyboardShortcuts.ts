@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { AppState, Platform } from "react-native";
+import { AppState, Platform, TextInput } from "react-native";
 import { getWebAlert } from "@/lib/alert";
 import {
   matchesBinding,
@@ -16,6 +16,7 @@ import type { ActiveModal } from "@/lib/modal-routing";
 import type { DebouncedPersister } from "@/lib/persist";
 import type { MetronomeSettings } from "@/lib/storage";
 import type { DialConfig } from "@/lib/index.helpers";
+import { createBeatResetShortcut } from "@/lib/beat-reset-shortcut";
 
 export interface UseKeyboardShortcutsResult {
   /** 네이티브 뷰의 onKeyDown 이벤트에 연결할 핸들러 */
@@ -38,6 +39,9 @@ export interface BarKeyboardActions {
   addLayer: () => void;
   quickSave: () => void;
   openAudio: () => void;
+  deleteSelected?: () => void;
+  insertAfterSelected?: () => void;
+  moveSelected?: (direction: -1 | 1) => void;
 }
 
 interface UseKeyboardShortcutsParams {
@@ -60,6 +64,11 @@ interface UseKeyboardShortcutsParams {
   handleNoteTogglePlayRef: React.MutableRefObject<(() => void) | null>;
   anyModalOpenRef: React.MutableRefObject<boolean>;
   notebookOwnsKeyboardRef?: React.MutableRefObject<boolean>;
+  beatEditActionsRef?: React.MutableRefObject<{
+    quickSave: () => void;
+    denominator: (direction: -1 | 1) => void;
+    reset: () => void;
+  }>;
   showKbShortcutsRef: React.MutableRefObject<boolean>;
   showNativeKbHintRef: React.MutableRefObject<boolean>;
   engineRef: React.MutableRefObject<MetronomeEngine | null>;
@@ -103,7 +112,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     beatsPerMeasureRef, updateTimeSignatureRef,
     barModeRef, barStartBeatRef, noteModeRef, stopwatchTimerRef, stopwatchTimerLandscapeRef,
     subdivisionPatternRef, beatTypesRef, dialConfigRef, handleNoteTogglePlayRef, anyModalOpenRef,
-    showKbShortcutsRef, showNativeKbHintRef, engineRef, isPreparingRef, notebookOwnsKeyboardRef,
+    showKbShortcutsRef, showNativeKbHintRef, engineRef, isPreparingRef, notebookOwnsKeyboardRef, beatEditActionsRef,
     togglePlayPauseRef, setNoteMode, handleBarModeChangeRef, setShowKbShortcuts, setShowNativeKbHint,
     handleAddBarRef, applyCurrentBeatSubdivisionRef, appendBarSubdivisionRef, removeBarSubdivisionRef,
     barKeyboardActionsRef, noteNextRef, recorderKeyboardActionsRef,
@@ -123,8 +132,10 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     let pendingBlockStart: number | null = null;
     let previousBarMode = barModeRef.current;
     let noteNextHeldCode = "";
+    const resetShortcut = createBeatResetShortcut();
 
     const clearRepeat = () => {
+      resetShortcut.clear();
       noteNextHeldCode = "";
       if (repeatTimerRef.current) { clearInterval(repeatTimerRef.current); repeatTimerRef.current = null; }
       heldKeyRef.current = "";
@@ -173,7 +184,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         recorderKeyboard.cancel();
         return;
       }
-      if (isEditableTarget(e)) return;
+      if (isEditableTarget(e)) { resetShortcut.clear(); return; }
 
       const b = kb();
       const inNoteMode = noteModeRef.current;
@@ -201,11 +212,18 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
       // Escape — priority: note mode → bar mode → shortcut modal → native hint → other modals
       if (matchesBinding(e, b.escape)) {
+        if (e.repeat) { e.preventDefault(); return; }
+        const hadBarSelection = barStartBeatRef.current !== null || pendingBlockStart !== null;
         barDurationDigits = "";
         pendingBlockStart = null;
         if (inNoteMode) { e.preventDefault(); setNoteMode(false); return; }
         if (inBarMode) {
           e.preventDefault();
+          if (hadBarSelection) {
+            barStartBeatRef.current = null;
+            setBarStartBeat(null);
+            return;
+          }
           handleBarModeChangeRef.current(false);
           return;
         }
@@ -215,7 +233,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         return;
       }
 
-      if (modalOpen) return;
+      if (modalOpen) { resetShortcut.clear(); return; }
 
       // Space — play/pause (note mode: toggle note playback)
       if (matchesBinding(e, b.playPause)) {
@@ -230,6 +248,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
       // Note mode: Space and next-queue are the only active shortcuts.
       if (inNoteMode) {
+        resetShortcut.clear();
         if (matchesBinding(e, b.noteNext)) {
           e.preventDefault();
           if (e.repeat || noteNextHeldCode === e.code) return;
@@ -241,7 +260,36 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
       const playbackEditLocked = isPlaybackEditLocked();
       const playing = engineRef.current?.getIsRunning() ?? false;
+      if (!inBarMode) {
+        if (matchesBinding(e, b.beatQuickSave)) {
+          e.preventDefault();
+          if (!e.repeat && !playbackEditLocked) beatEditActionsRef?.current.quickSave();
+          return;
+        }
+        if (matchesBinding(e, b.denominatorUp) || matchesBinding(e, b.denominatorDown)) {
+          e.preventDefault();
+          if (!playbackEditLocked) beatEditActionsRef?.current.denominator(matchesBinding(e, b.denominatorUp) ? 1 : -1);
+          return;
+        }
+        if (e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey &&
+            ["ArrowLeft", "ArrowRight"].includes(e.code)) {
+          e.preventDefault();
+          if (playbackEditLocked) { resetShortcut.clear(); return; }
+          if (resetShortcut.press(e.code, performance.now(), e.repeat)) {
+            beatEditActionsRef?.current.reset();
+          }
+          return;
+        }
+        resetShortcut.clear();
+      }
       if (inBarMode && !playing) {
+        if (matchesBinding(e, b.barDelete) || matchesBinding(e, b.barMoveLeft) || matchesBinding(e, b.barMoveRight)) {
+          e.preventDefault();
+          if (playbackEditLocked || e.repeat) return;
+          if (matchesBinding(e, b.barDelete)) barKeyboardActionsRef.current.deleteSelected?.();
+          else barKeyboardActionsRef.current.moveSelected?.(matchesBinding(e, b.barMoveLeft) ? -1 : 1);
+          return;
+        }
         if (matchesBinding(e, b.barPrevious) || matchesBinding(e, b.barNext)) {
           e.preventDefault();
           barKeyboardActionsRef.current.selectAdjacent(
@@ -363,8 +411,8 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         return;
       }
 
-      // Enter — add a new bar when no bar is selected, or finish editing the
-      // selected bar. Keep timer input confirmation ahead of this mode action.
+      // Enter — append with no selection, otherwise insert after the selected
+      // bar. Keep timer input confirmation ahead of this mode action.
       if (inBarMode && matchesBinding(e, b.barConfirm)) {
         const swRef = stopwatchTimerRef.current || stopwatchTimerLandscapeRef.current;
         if (swRef?.isTimerInputActive()) {
@@ -374,11 +422,11 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         }
         e.preventDefault();
         if (isPlaybackEditLocked() && barStartBeatRef.current === null) return;
+        if (e.repeat) return;
         if (barStartBeatRef.current === null) {
           handleAddBarRef.current();
         } else {
-          barStartBeatRef.current = null;
-          setBarStartBeat(null);
+          if (!isPlaybackEditLocked() && !e.repeat) barKeyboardActionsRef.current.insertAfterSelected?.();
         }
         barDurationDigits = "";
         pendingBlockStart = null;
@@ -642,7 +690,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       }
 
       // Digit keys — forward to active timer input only
-      if (/^Digit[0-9]$/.test(e.code)) {
+      if (/^Digit[0-9]$/.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         const swRef = stopwatchTimerRef.current || stopwatchTimerLandscapeRef.current;
         if (swRef?.isTimerInputActive()) {
           const digit = e.code.slice(5);
@@ -673,11 +721,22 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     };
 
     const handleKeyUp = (e: NormalizedKeyEvent) => {
+      if (["ControlLeft", "ControlRight", "MetaLeft", "MetaRight"].includes(e.code)) resetShortcut.clear();
       if (e.code === noteNextHeldCode) noteNextHeldCode = "";
       if (e.code === heldKeyRef.current) clearRepeat();
     };
 
     if (Platform.OS === "web") {
+      // RN Web Pressable consumes Enter on a focused row before a bubbling
+      // listener sees it. Own this one editing key before it toggles selection.
+      const selectedRowEnter = (e: KeyboardEvent) => {
+        if (e.defaultPrevented || !barModeRef.current || anyModalOpenRef.current ||
+            isEditableTarget(e) || !matchesBinding(e, kb().barConfirm)) return;
+        const target = e.target as HTMLElement | null;
+        if (!target?.closest?.('[data-testid^="bar-row-"]')) return;
+        handleKeyDown(e);
+        if (e.defaultPrevented) e.stopImmediatePropagation();
+      };
       const webKeyDown = (e: KeyboardEvent) => {
         if (!e.defaultPrevented && !getWebAlert()) handleKeyDown(e);
       };
@@ -686,6 +745,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
         if (document.visibilityState !== "visible") clearRepeat();
       };
       window.addEventListener("keydown", webKeyDown);
+      window.addEventListener("keydown", selectedRowEnter, true);
       window.addEventListener("keyup", webKeyUp);
       window.addEventListener("blur", clearRepeat);
       window.addEventListener("pagehide", clearRepeat);
@@ -693,6 +753,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       return () => {
         clearRepeat();
         window.removeEventListener("keydown", webKeyDown);
+        window.removeEventListener("keydown", selectedRowEnter, true);
         window.removeEventListener("keyup", webKeyUp);
         window.removeEventListener("blur", clearRepeat);
         window.removeEventListener("pagehide", clearRepeat);
@@ -724,6 +785,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     metaKey?: boolean;
   }) => {
     if (!nativeKbDownRef.current) return;
+    if (TextInput.State?.currentlyFocusedInput?.()) return;
     const e: NormalizedKeyEvent = {
       code: nativeKeyToCode(nativeEvent.key),
       key: nativeEvent.key,

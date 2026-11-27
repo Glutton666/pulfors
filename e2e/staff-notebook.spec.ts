@@ -73,7 +73,7 @@ test("notebook keyboard writes once, moves across displayed rows, and uses the n
   await expect(stamps).toHaveCount(4);
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowRight");
-  await expect(stamps.first().getByTestId("notebook-selection-highlight")).toBeVisible();
+  await expect(stamps.first().getByTestId("notebook-selected-note-highlight")).toBeVisible();
   await page.keyboard.press("Control+c");
   await page.keyboard.press("Backspace");
   await expect(stamps).toHaveCount(3);

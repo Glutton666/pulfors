@@ -39,7 +39,7 @@ function sameLayout(a: unknown, b: unknown): boolean {
     Object.keys(right).every((key) => right[key] === undefined || Object.hasOwn(left, key));
 }
 
-function envelope(s: StaffStamp, attachments: StaffStamp[]) {
+export function notebookStampEnvelope(s: StaffStamp, attachments: StaffStamp[] = []) {
   const scale = s.size / 26;
   let left = 12 * scale, right = (s.dotted || s.role === "ghost" ? 29 : 23) * scale;
   if (s.flam) {
@@ -57,7 +57,7 @@ function unitWidth(unit: Unit, attachments: StaffStamp[]) {
   const chords = new Map<string, StaffStamp[]>();
   for (const s of unit.stamps) { const key = s.chordId ?? s.id; chords.set(key, [...(chords.get(key) ?? []), s]); }
   return [...chords.values()].reduce((sum, members) => sum + Math.max(...members.map((s) => {
-    const e = envelope(s, attachments); return e.left + e.right + 12;
+    const e = notebookStampEnvelope(s, attachments); return e.left + e.right + 12;
   })), 0);
 }
 function fragmentGlyph(duration: number, rest: boolean) {
@@ -393,7 +393,7 @@ export function layoutNotebookMusic(source: StaffNotebook, options: MusicLayoutO
         const weightSum = durationWeight.reduce((a, b) => a + b, 0);
         const extra = slack * weights[index] / totalWeight;
         [...units.values()].forEach((members, memberIndex) => {
-          const ink = members.map((s) => envelope(s, attachments));
+          const ink = members.map((s) => notebookStampEnvelope(s, attachments));
           const left = Math.max(...ink.map((e) => e.left)), right = Math.max(...ink.map((e) => e.right));
           const x = cursor + left;
           members.forEach((s) => {

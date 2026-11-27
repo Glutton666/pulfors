@@ -48,6 +48,7 @@ import { ModeIcon } from "@/components/ModeIcon";
 import { MenuScreen } from "@/components/MenuScreen";
 import { PolygonModeView } from "@/components/PolygonModeView";
 import { usePolygonMode } from "@/hooks/usePolygonMode";
+import { useModeNavigationShortcuts } from "@/hooks/useModeNavigationShortcuts";
 import { DrumKitModal } from "@/components/DrumKitModal";
 import { ScheduledStartModal } from "@/components/ScheduledStartModal";
 import { FadeOutModal } from "@/components/FadeOutModal";
@@ -441,6 +442,11 @@ export function MetronomeScreenUI(props: Props) {
     if (labScoreTab !== "notebook") clearMenuItemReturn();
     modeSwitcherDialRef.current?.open();
   };
+  const handleNativeModeNavigation = useModeNavigationShortcuts({
+    blocked: isPreparing || (activeModal !== null && !["menu", "practiceBook"].includes(activeModal)),
+    openDial: openModeDial,
+    selectMode: (mode) => tutorialSwitchToMode(mode, "right"),
+  });
 
   // ── 폴리곤 메트로놈 상태 ──────────────────────────────────────────────────
   const polygonMode = usePolygonMode({
@@ -507,7 +513,9 @@ export function MetronomeScreenUI(props: Props) {
       ref={rootViewRef}
       style={styles.screen}
       focusable={Platform.OS !== "web" ? true : undefined}
-      onKeyDown={Platform.OS !== "web" && labScoreTab === null ? (e) => handleNativeKeyDown(e.nativeEvent) : undefined}
+      onKeyDown={Platform.OS !== "web" ? (e) => {
+        if (!handleNativeModeNavigation(e.nativeEvent) && labScoreTab === null) handleNativeKeyDown(e.nativeEvent);
+      } : undefined}
       onKeyUp={Platform.OS !== "web" && labScoreTab === null ? (e) => handleNativeKeyUp(e.nativeEvent) : undefined}
       {...easterEggGestureHandlers}
     >

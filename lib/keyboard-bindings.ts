@@ -43,6 +43,12 @@ export type KeyAction =
   | "barOpenAudio"
   | "barRemoveSubdivision"
   | "barConfirm"
+  | "beatQuickSave"
+  | "denominatorUp"
+  | "denominatorDown"
+  | "barDelete"
+  | "barMoveLeft"
+  | "barMoveRight"
   | "noteNext";
 
 export interface KeyBinding {
@@ -99,6 +105,12 @@ export const DEFAULT_BINDINGS: KeyBindingsMap = {
   barRemoveSubdivision: { code: "Backspace", label: "Backspace" },
   barConfirm:       { code: "Enter",      label: "Enter" },
   noteNext:         { code: "Enter",      label: "Enter" },
+  beatQuickSave:    { code: "KeyS", ctrl: true, label: "Ctrl+S" },
+  denominatorUp:   { code: "PageUp", label: "PageUp" },
+  denominatorDown: { code: "PageDown", label: "PageDown" },
+  barDelete:       { code: "Delete", label: "Delete" },
+  barMoveLeft:     { code: "ArrowLeft", ctrl: true, label: "Ctrl+←" },
+  barMoveRight:    { code: "ArrowRight", ctrl: true, label: "Ctrl+→" },
 };
 
 const STORAGE_KEY = "metronome_keyboard_bindings_v1";
@@ -106,12 +118,14 @@ const MODE_STORAGE_KEY = "metronome_keyboard_bindings_by_mode_v1";
 export type KeyboardMode = "beat" | "bar" | "note" | "stage";
 export const MODE_KEY_ACTIONS: Record<KeyboardMode, readonly KeyAction[]> = {
   beat: [
+    "beatQuickSave", "denominatorUp", "denominatorDown",
     "playPause", "tapTempo", "bpmUp", "bpmDown", "bpmLeft", "bpmRight",
     "addBeatNormal", "addBeatAccent", "addBeatStrong", "addBeatMute",
     "removeBeat", "cycleBeatTypes", "addSubNormal", "addSubAccent",
     "addSubStrong", "addSubMute", "removeSub", "applySubdivision",
   ],
   bar: [
+    "barDelete", "barMoveLeft", "barMoveRight",
     "playPause", "bpmUp", "bpmDown", "bpmLeft", "bpmRight",
     "addBeatNormal", "addBeatAccent", "addBeatStrong", "addBeatMute",
     "loopToggle", "blockPlayModeNext", "barPrevious", "barNext", "barBlock",
@@ -250,6 +264,8 @@ export function nativeKeyToCode(key: string): string {
     "ArrowLeft": "ArrowLeft", "ArrowRight": "ArrowRight",
     "Enter": "Enter", "Escape": "Escape", "Tab": "Tab",
     "Backspace": "Backspace", "Delete": "Delete",
+    "Home": "Home", "PageUp": "PageUp", "PageDown": "PageDown",
+    "Control": "ControlLeft", "ControlLeft": "ControlLeft", "ControlRight": "ControlRight",
     "?": "Slash", "/": "Slash", "`": "Backquote",
     "-": "Minus", "_": "Minus", "=": "Equal", "+": "Equal",
     "[": "BracketLeft", "{": "BracketLeft",
@@ -281,6 +297,15 @@ export function applyRebinding(
   newBinding: KeyBinding,
   mode?: KeyboardMode,
 ): { updated: KeyBindingsMap; conflict: KeyAction | null } {
+  // Navigation stays common to all modes; the Beat reset gesture owns Ctrl+←→.
+  if ((!newBinding.ctrl && !newBinding.shift && (
+      (!newBinding.alt && newBinding.code === "Home") ||
+      (newBinding.alt && /^Digit[1-6]$/.test(newBinding.code)))) ||
+      ((mode ? mode === "beat" : MODE_ACTIVE_KEY_ACTIONS.beat.includes(action)) &&
+        newBinding.ctrl && !newBinding.alt && !newBinding.shift &&
+        ["ArrowLeft", "ArrowRight"].includes(newBinding.code))) {
+    return { updated: current, conflict: action };
+  }
   for (const [act, binding] of Object.entries(current) as [KeyAction, KeyBinding][]) {
     if (
       act !== action &&
