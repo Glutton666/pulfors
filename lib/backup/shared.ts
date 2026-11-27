@@ -1,4 +1,4 @@
-import { readNoteVideo } from "../note-video";
+import { parseYouTubeVideo, readNoteVideo } from "../note-video";
 import { readQueueNotebook } from "../note-queue-notebook";
 import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
@@ -30,6 +30,7 @@ export const ALL_KEYS = [
   "metronome_theme_color",
   "metronome_custom_hex",
   "metronome_hub_images",
+  "metronome_hub_media",
   "metronome_language",
   "metronome_activity_log",
   "metronome_activity_settings",
@@ -596,6 +597,33 @@ export function sanitizeBackupData(
       logger.warn("[Backup] metronome_hub_images JSON parse failed, resetting to []:", err);
     }
     result["metronome_hub_images"] = JSON.stringify(safeImages);
+  }
+
+  if (result["metronome_hub_media"] !== undefined) {
+    let safeMedia: Record<string, unknown> | null = null;
+    try {
+      const parsed: unknown = JSON.parse(result["metronome_hub_media"] ?? "null");
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        const media = parsed as Record<string, unknown>;
+        const source = media.source as Record<string, unknown> | null;
+        // Only link IDs are portable. Picked files live in the active profile's
+        // private media store and are intentionally not embedded in backups.
+        if (source?.kind === "youtube" && typeof source.videoId === "string") {
+          const videoId = parseYouTubeVideo(`https://youtu.be/${source.videoId}`);
+          const volume = media.volume;
+          if (videoId && typeof volume === "number" && Number.isFinite(volume) && volume >= 0 && volume <= 1) {
+            safeMedia = {
+              source: { kind: "youtube", videoId },
+              volume,
+              syncWithMetronome: media.syncWithMetronome === true,
+            };
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn("[Backup] metronome_hub_media JSON parse failed, resetting to empty:", err);
+    }
+    result["metronome_hub_media"] = JSON.stringify(safeMedia);
   }
 
   if (result["practice_book"] !== undefined) {

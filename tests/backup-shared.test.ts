@@ -636,6 +636,39 @@ test("sanitizeBackupData: metronome_hub_images 원격 URI 제거", () => {
   assert.equal(parsed[1].uri, "");
 });
 
+test("sanitizeBackupData: 허브 YouTube 링크는 보존하고 로컬 미디어 파일은 내보내지 않음", () => {
+  const youtube = sanitizeBackupData({
+    metronome_hub_media: JSON.stringify({
+      source: { kind: "youtube", videoId: "abcdefghijk" },
+      volume: 0.4,
+      syncWithMetronome: true,
+    }),
+  });
+  assert.deepEqual(JSON.parse(youtube.metronome_hub_media!), {
+    source: { kind: "youtube", videoId: "abcdefghijk" },
+    volume: 0.4,
+    syncWithMetronome: true,
+  });
+
+  const file = sanitizeBackupData({
+    metronome_hub_media: JSON.stringify({
+      source: { kind: "file", assetId: "00000000-0000-4000-8000-000000000000.mp3", name: "practice.mp3" },
+      volume: 1,
+      syncWithMetronome: false,
+    }),
+  });
+  assert.equal(JSON.parse(file.metronome_hub_media!), null);
+
+  const invalid = sanitizeBackupData({
+    metronome_hub_media: JSON.stringify({
+      source: { kind: "youtube", videoId: "https://attacker.example" },
+      volume: 4,
+      syncWithMetronome: true,
+    }),
+  });
+  assert.equal(JSON.parse(invalid.metronome_hub_media!), null);
+});
+
 test("collectAllImageUris: 허브와 중첩 큐 사진을 모두 수집", () => {
   const data = {
     metronome_hub_images: JSON.stringify([{ id: "h", uri: "file:///photos/hub.png" }]),

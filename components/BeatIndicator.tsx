@@ -57,6 +57,8 @@ import type { BeatType, BarRepeat, LoopBlock } from "./beat-indicator.types";
 
 // BarRepeat/LoopBlock/BeatType 은 ./beat-indicator.types 에서 re-export (위 라인 참조).
 import { onAccentColor } from "@/lib/color-contrast";
+import type { VideoDriver } from "@/lib/note-video";
+import { HubMediaCenter } from "@/components/HubMediaCenter";
 
 export type { BeatType, BarRepeat, LoopBlock } from "./beat-indicator.types";
 
@@ -170,6 +172,8 @@ interface BeatIndicatorProps {
   onEasterEggTrigger?: (isHighRange: boolean) => void;
   easterEggEnabled?: boolean;
   onOpenSettings?: () => void;
+  hubMediaDriverRef?: React.MutableRefObject<VideoDriver | null>;
+  onHubMediaDriverChange?: (driver: VideoDriver | null) => void;
 }
 
 // BlockPill 컴포넌트는 components/BlockPill.tsx 로 분리되었습니다.
@@ -267,14 +271,19 @@ export function BeatIndicator({
   onEasterEggTrigger,
   easterEggEnabled = true,
   onOpenSettings,
+  hubMediaDriverRef,
+  onHubMediaDriverChange,
 }: BeatIndicatorProps) {
   playbackVisual = usePlaybackVisual(isPlaying) ?? playbackVisual;
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
-  const { colors: C, getImageForBeatType, hubImages } = useTheme();
+  const { colors: C, getImageForBeatType, hubImages, hubMedia } = useTheme();
   const { t } = useLanguage();
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
+  const localHubMediaDriverRef = useRef<VideoDriver | null>(null);
+  const activeHubMediaDriverRef = hubMediaDriverRef ?? localHubMediaDriverRef;
+
 
   // 원형 다이얼 — 각도 기반 threshold (45°)
   const ANGLE_THRESHOLD = 45;
@@ -1469,7 +1478,10 @@ export function BeatIndicator({
 
 
         <View style={[styles.centerArea, circular.draft && { opacity: 0 }]} pointerEvents={circular.draft ? "none" : "box-none"}>
-          {hubImages.length > 0 && (() => {
+          {hubMedia ? (
+            <HubMediaCenter media={hubMedia} driverRef={activeHubMediaDriverRef}
+              onDriverChange={onHubMediaDriverChange} isPlaying={isPlaying} />
+          ) : hubImages.length > 0 && (() => {
             const currentBeatType = isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] || "normal") : (beatTypes[0] || "normal");
             const activeUri = getImageForBeatType(currentBeatType);
             return (
