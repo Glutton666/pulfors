@@ -1,5 +1,5 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 
 export type NotebookMode = "ink" | "notes" | "select" | "settings";
@@ -20,7 +20,14 @@ const options: { id: NotebookMode; icon: keyof typeof Ionicons.glyphMap; ko: str
 
 export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
   return (
-    <View style={styles.menu} accessibilityRole="menu">
+    <ScrollView
+      testID="notebook-mode-menu"
+      style={styles.menu}
+      contentContainerStyle={styles.items}
+      accessibilityRole="menu"
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
       {options.map((option) => {
         const selected = mode === option.id && option.id !== "settings";
         return (
@@ -48,16 +55,15 @@ export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
         <Ionicons name="book-outline" size={19} color="#746a5b" />
         <Text numberOfLines={1} style={styles.libraryLabel}>{ko ? "보관함" : "Library"}</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   menu: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    padding: 4,
+    maxHeight: "100%",
+    flexGrow: 0,
+    flexShrink: 1,
     borderRadius: 15,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: "#ded6c9",
@@ -67,6 +73,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.17,
     shadowRadius: 12,
   },
+  items: { flexDirection: "column", alignItems: "center", gap: 2, padding: 4 },
   option: { width: 46, height: 46, borderRadius: 11, alignItems: "center", justifyContent: "center", position: "relative" },
   optionActive: { backgroundColor: "#eee5d7" },
   selectedMark: { position: "absolute", bottom: 5, width: 4, height: 4, borderRadius: 2, backgroundColor: "#8c7049" },
