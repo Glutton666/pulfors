@@ -2,6 +2,7 @@ import type { NotebookSettings, StaffPage, StaffPoint, StaffStamp } from "./staf
 import { PAPER_WIDTH, ROW_HEIGHT, rowAt } from "./staff-notebook-layout";
 import { NOTEBOOK_LEFT, NOTEBOOK_SPAN, naturalPaperWidth } from "./notebook-measures";
 import { notebookSections, placeSectionStamp, sectionKind, sectionStaffY, type SectionMeasure } from "./notebook-sections";
+import { isMusic, notebookStampEnvelope } from "./notebook-music-layout";
 
 /** A view projection only: resizing never rewrites the saved score or its meter. */
 export function notebookPortraitPolicy(width: number, height: number, requestedZoom: number) {
@@ -59,6 +60,33 @@ export function projectNotebookPortrait(page: StaffPage, settings: Partial<Noteb
     };
   };
   const forward = (point: StaffPoint) => inCell(point, sourceIndex(point));
+  const horizontalScaleAt = (point: StaffPoint) => {
+    const index = sourceIndex(point), cell = cells[index], region = regions[index];
+    return (cell.width - cell.pad) / (region.right - region.left);
+  };
+  // Folding narrows x coordinates, not the staff spacing. Keep ordinary notes
+  // readable; only dense cells need smaller glyphs to preserve visible gaps.
+  const notationScales = cells.map(() => 1);
+  const musicByCell = new Map<number, StaffStamp[]>();
+  const attachments = (page.stamps ?? []).filter(s => s.attachTo);
+  for (const stamp of page.stamps ?? []) {
+    if (!isMusic(stamp) || stamp.attachTo) continue;
+    const index = sourceIndex(stamp), group = musicByCell.get(index) ?? [];
+    group.push(stamp); musicByCell.set(index, group);
+  }
+  for (const [index, members] of musicByCell) {
+    const groups: { x: number; left: number; right: number }[] = [];
+    for (const stamp of members.sort((a, b) => a.x - b.x)) {
+      const ink = notebookStampEnvelope(stamp, attachments), last = groups.at(-1);
+      if (last && Math.abs(last.x - stamp.x) < .001) {
+        last.left = Math.max(last.left, ink.left); last.right = Math.max(last.right, ink.right);
+      } else groups.push({ x: stamp.x, ...ink });
+    }
+    for (let i = 1; i < groups.length; i++) {
+      const gap = (groups[i].x - groups[i - 1].x) * horizontalScaleAt(members[0]);
+      notationScales[index] = Math.min(notationScales[index], gap / (groups[i - 1].right + groups[i].left + 12));
+    }
+  }
   const displayIndex = (point: StaffPoint) => {
     const row = Math.max(0, Math.min(rows - 1, Math.floor(point.y / ROW_HEIGHT)));
     return displayRows[row].find((i) => point.x < cells[i].left + cells[i].width) ?? displayRows[row].at(-1)!;
@@ -141,11 +169,11 @@ export function projectNotebookPortrait(page: StaffPage, settings: Partial<Noteb
       const i = sourceIndex(s), cell = cells[i];
       const pos = s.sectionStart && cell.pad ? headerPoint(i, s.glyph)
         : s.glyph === "barline" || s.glyph === "bar_line" ? { ...forward(s), x: forward(s).x - cell.pad } : forward(s);
-      return { ...s, ...pos, measure: cell.col };
+      return { ...s, ...pos, size: s.size * (isMusic(s) || s.attachTo ? notationScales[i] : 1), measure: cell.col };
     }),
     anchor: page.anchor && forward(page.anchor),
     measureCounts: displayRows.map((row) => row.length),
   };
-  return { page: projected, forward, inverse, sectionDrag, inheritedClefs, regions: displayedRegions, strokeOwners,
+  return { page: projected, forward, inverse, horizontalScaleAt, sectionDrag, inheritedClefs, regions: displayedRegions, strokeOwners,
     firstMeasureInRow(point: StaffPoint) { return regions[displayRows[cells[sourceIndex(point)].row][0]]; } };
 }

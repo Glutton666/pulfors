@@ -33,7 +33,7 @@ import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/Notebook
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { defaultFlam, flamPosition, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
-import { resolveNotebookPlacementTarget } from "@/lib/notebook-placement";
+import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
 
 type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
@@ -808,11 +808,13 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const previous = caret?.id ? stamps.find((s) => s.id === caret.id && !s.attachTo)
       : placement.afterStamp ?? (placement.explicit ? undefined : writingTail?.stamp ?? (destination.anchor ? stamps.find((s) => !s.attachTo && Math.abs(s.x - destination.anchor!.x) < 1 && Math.abs(s.y - destination.anchor!.y) < 1)
       : note.lastNote && stamps.find((s) => s.id === note.lastNote!.stampId)));
-    if (!attached && previous && isMusic(stamp) && (settings.autoSpacing || rowAt(anchor.y, destination.staffCount ?? 7) === rowAt(previous.y, destination.staffCount ?? 7))) {
-      const sourceRow = rowAt(previous.y, destination.staffCount ?? 7);
-      const next = stamps.filter((s) => rowAt(s.y, destination.staffCount ?? 7) === sourceRow && s.x > previous.x && !s.attachTo && !s.generated).sort((a, b) => a.x - b.x)[0];
-      stamp.x = next ? (previous.x + next.x) / 2 : previous.x + 28;
-      stamp.y = previous.y; anchor.x = stamp.x; anchor.y = stamp.y;
+    let needsSpacing = false;
+    if (!attached && previous && isMusic(stamp)) {
+      const position = sequentialNotebookPosition(destination, previous, stamp,
+        index === pageIndex ? inputProjection?.horizontalScaleAt(previous) : undefined);
+      stamp.x = position.x; stamp.y = position.y;
+      anchor.x = stamp.x; anchor.y = stamp.y;
+      needsSpacing = position.needsLayout;
     }
     if (isNotebookRest(stamp.glyph)) {
       // A rest starts at the staff's neutral position rather than inheriting
@@ -825,7 +827,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       const updated: StaffPage = { ...destination, anchor: nextAnchor, stamps: [...stamps, stamp] };
       const priorRow = destination.anchor && rowAt(destination.anchor.y, destination.staffCount ?? 7), newRow = rowAt(stamp.y, destination.staffCount ?? 7);
       if (!attached && settings.autoSpacing && priorRow !== undefined && priorRow !== newRow) updated.completedRows = [...new Set([...(destination.completedRows ?? []), priorRow])];
-      commitDocument(pageDocument(index, updated, isNotebookNote(stamp.glyph) ? stamp.id : undefined), !!settings.autoSpacing, (result) => {
+      commitDocument(pageDocument(index, updated, isNotebookNote(stamp.glyph) ? stamp.id : undefined), !!settings.autoSpacing || needsSpacing, (result) => {
         if (nextOpen) setTupletIds(nextOpen);
         const p = result.pages.find((p) => p.stamps?.some((s) => s.id === stamp.id)) ?? updated;
         const targetIndex = result.pages.findIndex((p) => p.stamps?.some((s) => s.id === stamp.id));
