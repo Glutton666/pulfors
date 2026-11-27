@@ -186,6 +186,15 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const paperScroll = useRef<ScrollView>(null);
   const horizontalScroll = useRef<ScrollView>(null);
   const paperScrollOffset = useRef({ x: 0, y: 0 });
+  const paperContentSize = useRef({ width: 0, height: 0 });
+  const panPaper = useCallback((delta: StaffPoint) => {
+    const current = paperScrollOffset.current;
+    const x = Math.max(0, Math.min(paperContentSize.current.width - viewport.width, current.x - delta.x));
+    const y = Math.max(0, Math.min(paperContentSize.current.height - viewport.height, current.y - delta.y));
+    paperScrollOffset.current = { x, y };
+    horizontalScroll.current?.scrollTo({ x, animated: false });
+    paperScroll.current?.scrollTo({ y, animated: false });
+  }, [viewport.width, viewport.height]);
   useEffect(() => {
     const frame = requestAnimationFrame(() => paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y)));
     return () => cancelAnimationFrame(frame);
@@ -203,7 +212,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const spacingMayJoinInput = useRef<StaffNotebook | null>(null);
   const savedSnapshot = useRef(JSON.stringify(note));
   const selectionGesture = useRef<{ kind: "box" | "drag"; start: StaffPoint; selection: NotebookSelection; base: StaffPage; hitId?: string } | null>(null);
-  const panStart = useRef<{ point: StaffPoint; offset: StaffPoint } | null>(null);
+  const panStart = useRef<{ point: StaffPoint } | null>(null);
   useEffect(() => { if (pageIndex >= note.pages.length) setPageIndex(Math.max(0, note.pages.length - 1)); }, [pageIndex, note.pages.length]);
   const settings = note.settings!;
   const paperScale = viewport.width > 0 ? viewport.width / PAPER_WIDTH : 1;
@@ -662,7 +671,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       return;
     }
     if (phase === "start") {
-      if (tool === "move") { panStart.current = { point: screen, offset }; return; }
+      if (tool === "move") {
+        panStart.current = { point: { x: screen.x - paperScrollOffset.current.x, y: screen.y - paperScrollOffset.current.y } };
+        return;
+      }
       if (tool === "pen") { drawingRef.current = [doc]; setDrawing([doc]); setSelection(emptySelection()); return; }
       if (tool === "select") {
         const hit = sectionGesture.current ? { kind: "stamp" as const, id: sectionGesture.current.id } : hitObject(page, doc);
@@ -706,7 +718,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     if (phase === "move" && tool === "pen" && drawingRef.current.length) { drawingRef.current = [...drawingRef.current, doc]; setDrawing(drawingRef.current); }
     if (phase === "move" && tool === "move" && panStart.current) {
-      setOffset({ x: panStart.current.offset.x + (screen.x - panStart.current.point.x) / paperScale, y: panStart.current.offset.y + (screen.y - panStart.current.point.y) / paperScale });
+      const point = { x: screen.x - paperScrollOffset.current.x, y: screen.y - paperScrollOffset.current.y };
+      panPaper({ x: point.x - panStart.current.point.x, y: point.y - panStart.current.point.y });
+      panStart.current.point = point;
     }
     const gesture = selectionGesture.current;
     if ((phase === "move" || phase === "end") && tool === "select" && gesture) {
@@ -1192,15 +1206,17 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       }}>
         <ScrollView testID="notebook-horizontal-scroll" ref={horizontalScroll} horizontal style={styles.paperScroll}
           disableScrollViewPanResponder scrollEnabled={Platform.OS === "web" || playback.running}
+          onContentSizeChange={(width) => { paperContentSize.current.width = width; }}
           scrollEventThrottle={16} onScroll={(event) => { paperScrollOffset.current.x = event.nativeEvent.contentOffset.x; }}
           contentContainerStyle={{ minWidth: "100%" }}
           showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <ScrollView testID="notebook-vertical-scroll" ref={paperScroll} style={{ height: viewport.height, width: Math.max(viewport.width, PAPER_WIDTH * paperScale * zoom) }}
           disableScrollViewPanResponder scrollEnabled={Platform.OS === "web" || playback.running}
+          onContentSizeChange={(_width, height) => { paperContentSize.current.height = height; }}
           scrollEventThrottle={16} onScroll={(event) => { paperScrollOffset.current.y = event.nativeEvent.contentOffset.y; }}
           contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 72,
             paddingBottom: following ? viewport.height / 2 : 148 }]}
-          nestedScrollEnabled showsVerticalScrollIndicator={false}>
+          nestedScrollEnabled showsVerticalScrollIndicator>
           <NotebookPaper
             mergedNoteIds={mergedNoteIds}
             settings={settings}
@@ -1221,7 +1237,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             })() : selectionBox}
             openTupletIds={tupletIds ?? undefined}
             onTouch={toolPopup || panel || dockMoving || decision || objectEditor ? undefined : onPaperTouch}
-            onPan={(delta) => setOffset((old) => ({ x: old.x + delta.x / paperScale, y: old.y + delta.y / paperScale }))}
+            onPan={panPaper}
             onZoomBy={toolPopup || panel || dockMoving || decision || objectEditor ? undefined : (ratio) => changeZoom((current) => current * ratio)}
           />
         </ScrollView></ScrollView>
