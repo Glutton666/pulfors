@@ -19,6 +19,10 @@ jest.mock("@/components/settings/SettingsStageSection", () => ({
   SettingsStageSection: () => null,
 }));
 
+jest.mock("@/components/NoteVideoPlayer", () => ({
+  NoteVideoPlayer: () => null,
+}));
+
 jest.mock("@/components/AnimatedModal", () => ({
   AnimatedModal: () => null,
 }));

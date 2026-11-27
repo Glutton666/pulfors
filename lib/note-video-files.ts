@@ -69,12 +69,17 @@ export async function resolveNoteVideoFile(assetId: string): Promise<{ uri: stri
   return { uri, release() {} };
 }
 
-/** Only used for files created by an editor that did not commit them. */
-export async function discardUncommittedNoteVideo(assetId: string, profile: string) {
+/** Delete an asset only after every player and persistent reference has been detached. */
+export async function deleteStoredNoteMedia(assetId: string, profile: string) {
   if (!isNoteVideoAssetId(assetId)) return;
   if (Platform.OS === "web") {
     await webVideoTransaction("readwrite", (store) => store.delete(`${profile}:${assetId}`));
   } else {
     await FileSystem.deleteAsync(`${nativeDirectory(profile)}${assetId}`, { idempotent: true });
   }
+}
+
+/** Only used for files created by an editor that did not commit them. */
+export async function discardUncommittedNoteVideo(assetId: string, profile: string) {
+  return deleteStoredNoteMedia(assetId, profile);
 }

@@ -30,6 +30,7 @@ import { HelpIcon } from "@/components/HelpIcon";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import type { SettingsScope } from "@/components/SettingsModal";
 import { SettingsStageSection } from "@/components/settings/SettingsStageSection";
+import { HubMediaSettings } from "@/components/settings/HubMediaSettings";
 
 interface SettingsThemeTabProps {
   scope: SettingsScope;
@@ -372,7 +373,7 @@ export function SettingsThemeTab({
       <View style={[styles.divider, { backgroundColor: C.border }]} />
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
-          <Ionicons name="image-outline" size={S.ms(18, 0.4)} color={C.accent} />
+          <Ionicons name="images-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hubImages")}</Text>
         </View>
         <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hubImagesHint")}</Text>
@@ -428,6 +429,14 @@ export function SettingsThemeTab({
             </Text>
           </Pressable>
         )}
+        <View style={[styles.divider, { backgroundColor: C.border, marginVertical: Spacing.sm }]} />
+        <View style={styles.sectionHeader}>
+          <Ionicons name="play-circle-outline" size={S.ms(18, 0.4)} color={C.accent} />
+          <Text style={[styles.sectionLabel, { color: C.text }]}>
+            {language === "ko" ? "허브 영상·음원" : "Hub video and audio"}
+          </Text>
+        </View>
+        <HubMediaSettings />
       </View>
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />

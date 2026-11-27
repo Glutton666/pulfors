@@ -4,10 +4,12 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, runOnJS
 import AsyncStorage from "@/lib/profile-storage";
 import Colors, { getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
 import { Duration } from "@/constants/tokens";
+import { isNoteVideoAssetId, parseYouTubeVideo, type NoteVideoSource } from "@/lib/note-video";
 
 const THEME_KEY = "metronome_theme_color";
 const CUSTOM_HEX_KEY = "metronome_custom_hex";
 const HUB_IMAGES_KEY = "metronome_hub_images";
+const HUB_MEDIA_KEY = "metronome_hub_media";
 const THEME_MODE_KEY = "metronome_theme_mode";
 
 export type BeatTypeKey = "normal" | "accent" | "strong";
@@ -16,6 +18,12 @@ export interface HubImage {
   id: string;
   uri: string;
   beatTypes: BeatTypeKey[];
+}
+
+export interface HubMedia {
+  source: NoteVideoSource;
+  volume: number;
+  syncWithMetronome: boolean;
 }
 
 interface ThemeContextValue {
@@ -31,6 +39,8 @@ interface ThemeContextValue {
   removeHubImage: (id: string) => void;
   updateHubImageBeatTypes: (id: string, beatTypes: BeatTypeKey[]) => void;
   getImageForBeatType: (beatType: string) => string | null;
+  hubMedia: HubMedia | null;
+  setHubMedia: (media: HubMedia | null) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -40,21 +50,50 @@ function genId() {
   return `hub_${Date.now()}_${nextId++}`;
 }
 
+function readHubMedia(raw: string | null): HubMedia | null {
+  if (!raw) return null;
+  try {
+    const value = JSON.parse(raw) as Partial<HubMedia> | null;
+    if (!value || typeof value !== "object" || !value.source || typeof value.source !== "object") return null;
+    let source: NoteVideoSource | null = null;
+    if (value.source.kind === "youtube" && typeof value.source.videoId === "string") {
+      const videoId = parseYouTubeVideo(`https://youtu.be/${value.source.videoId}`);
+      if (videoId) source = { kind: "youtube", videoId };
+    } else if (value.source.kind === "file" && isNoteVideoAssetId(value.source.assetId) &&
+      typeof value.source.name === "string") {
+      source = { kind: "file", assetId: value.source.assetId, name: value.source.name.slice(0, 200) };
+    }
+    if (!source) return null;
+    return {
+      source,
+      volume: typeof value.volume === "number" && Number.isFinite(value.volume)
+        ? Math.max(0, Math.min(1, value.volume)) : 1,
+      syncWithMetronome: value.syncWithMetronome === true,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeColor, setThemeColorState] = useState<ThemeColor>("gold");
   const [customHex, setCustomHexState] = useState<string>("#D4A846");
   const [themeMode, setThemeModeState] = useState<ThemeMode>("night");
   const [hubImages, setHubImagesState] = useState<HubImage[]>([]);
+  const [hubMedia, setHubMediaState] = useState<HubMedia | null>(null);
   const beatTypeCycleRef = useRef<Record<string, number>>({});
+  const pendingHubMediaRef = useRef<HubMedia | null | undefined>(undefined);
+  const hubMediaPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     (async () => {
       try {
-        const [saved, savedHex, savedImages, savedMode] = await Promise.all([
+        const [saved, savedHex, savedImages, savedMode, savedMedia] = await Promise.all([
           AsyncStorage.getItem(THEME_KEY),
           AsyncStorage.getItem(CUSTOM_HEX_KEY),
           AsyncStorage.getItem(HUB_IMAGES_KEY),
           AsyncStorage.getItem(THEME_MODE_KEY),
+          AsyncStorage.getItem(HUB_MEDIA_KEY),
         ]);
         if (saved) setThemeColorState(saved as ThemeColor);
         if (savedHex) setCustomHexState(savedHex);
@@ -65,6 +104,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
             if (Array.isArray(parsed)) setHubImagesState(parsed);
           } catch {}
         }
+        setHubMediaState(readHubMedia(savedMedia));
       } catch {}
     })();
   }, []);
@@ -124,6 +164,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return matches[idx].uri;
   }, [hubImages]);
 
+  const flushHubMediaPersist = useCallback(() => {
+    if (hubMediaPersistTimerRef.current !== null) clearTimeout(hubMediaPersistTimerRef.current);
+    hubMediaPersistTimerRef.current = null;
+    const pending = pendingHubMediaRef.current;
+    pendingHubMediaRef.current = undefined;
+    if (pending === undefined) return;
+    if (pending) AsyncStorage.setItem(HUB_MEDIA_KEY, JSON.stringify(pending)).catch(() => {});
+    else AsyncStorage.removeItem(HUB_MEDIA_KEY).catch(() => {});
+  }, []);
+
+  const setHubMedia = useCallback((media: HubMedia | null) => {
+    setHubMediaState(media);
+    pendingHubMediaRef.current = media;
+    if (hubMediaPersistTimerRef.current !== null) clearTimeout(hubMediaPersistTimerRef.current);
+    hubMediaPersistTimerRef.current = setTimeout(flushHubMediaPersist, 180);
+  }, [flushHubMediaPersist]);
+
+  useEffect(() => () => flushHubMediaPersist(), [flushHubMediaPersist]);
+
   const colors = useMemo(() => getColors(themeColor, customHex, themeMode), [themeColor, customHex, themeMode]);
 
   // 테마 전환 페이드 오버레이: themeMode 가 바뀔 때 짧게 화면을 덮어 색상 점프를 부드럽게.
@@ -151,9 +210,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => ({
       themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
+      hubMedia, setHubMedia,
     }),
     [themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
-     hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType]
+      hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
+      hubMedia, setHubMedia]
   );
 
   return (

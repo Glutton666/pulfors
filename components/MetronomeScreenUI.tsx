@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -34,6 +34,9 @@ import { StageModeOverlay } from "@/components/StageModeOverlay";
 import { StageEmptyPerformanceDisplay } from "@/components/StageEmptyPerformanceDisplay";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
+import type { VideoDriver } from "@/lib/note-video";
+import { followHubMediaPlayback, toggleHubMediaWithMetronome } from "@/lib/hub-media-playback";
+import { useTheme } from "@/contexts/ThemeContext";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { ScoreListScreen } from "@/components/ScoreListScreen";
 import { ScoreEditorScreen } from "@/components/ScoreEditorScreen";
@@ -92,6 +95,9 @@ type Props = ReturnType<typeof useMetronomeScreen>;
 
 export function MetronomeScreenUI(props: Props) {
   const modeSwitcherDialRef = useRef<ModeSwitcherDialHandle>(null);
+  const hubMediaDriverRef = useRef<VideoDriver | null>(null);
+  const [hubMediaDriverRevision, setHubMediaDriverRevision] = useState(0);
+  const { hubMedia } = useTheme();
   const [mainHeaderHeight, setMainHeaderHeight] = useState(0);
   const [tuningCaptureRequest, setTuningCaptureRequest] = useState<{
     id: number; label: string; onCaptured: (frequency: number) => Promise<void>;
@@ -303,9 +309,18 @@ export function MetronomeScreenUI(props: Props) {
     handleEasterEggGuess(guess);
   }, [handleEasterEggGuess, isPlaying, isPreparing, noteIsPlaying]);
   const tutorialTogglePlay = useCallback(() => {
+    toggleHubMediaWithMetronome(hubMedia?.syncWithMetronome === true, props.isPlaying, hubMediaDriverRef.current);
     togglePlayPause();
     recordTutorialAction("toggle_play");
-  }, [recordTutorialAction, togglePlayPause]);
+  }, [hubMedia?.syncWithMetronome, props.isPlaying, recordTutorialAction, togglePlayPause]);
+  const registerHubMediaDriver = useCallback((driver: VideoDriver | null) => {
+    hubMediaDriverRef.current = driver;
+    setHubMediaDriverRevision((revision) => revision + 1);
+  }, []);
+  useEffect(() => {
+    const driver = hubMediaDriverRef.current;
+    followHubMediaPlayback(hubMedia?.syncWithMetronome === true, props.isPlaying, driver);
+  }, [hubMedia?.syncWithMetronome, props.isPlaying, hubMediaDriverRevision]);
   const tutorialNotePlay = useCallback(() => {
     handleNoteTogglePlay();
     recordTutorialAction("note_play");
@@ -1502,6 +1517,8 @@ export function MetronomeScreenUI(props: Props) {
             isPreparing={isPreparing}
             onBeatsChange={guardedTimeSignatureChange}
             onTogglePlay={tutorialTogglePlay}
+            hubMediaDriverRef={hubMediaDriverRef}
+            onHubMediaDriverChange={registerHubMediaDriver}
             onPlayLongPress={scoreMode === null && !barMode ? handleBeatQuickSaveOpen : undefined}
             beatTypes={beatTypes}
             onBeatTypeChange={(index, type) => {
