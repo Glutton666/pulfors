@@ -43,6 +43,8 @@ test("returning from staff reconnects ring gestures and keeps playback animated"
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("beat-staff-area")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("beat-staff-play-toggle")).toHaveAccessibleName("Play");
+  await page.screenshot({ path: "generated-artifacts/beat-staff-classic-play-button.png" });
   await toggleStaff(page);
   await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
   await swipeRing(page, 1);
@@ -53,6 +55,7 @@ test("returning from staff reconnects ring gestures and keeps playback animated"
   for (let pass = 0; pass < 2; pass++) {
     await toggleStaff(page);
     await page.getByTestId("beat-staff-play-toggle").click();
+    await expect(page.getByTestId("beat-staff-play-toggle")).toHaveAccessibleName("Stop");
     await expect(page.getByTestId("beat-staff-current")).toBeVisible();
     await page.getByTestId("beat-staff-play-toggle").click();
     await expect(page.getByTestId("beat-staff-current")).toHaveCount(0);
