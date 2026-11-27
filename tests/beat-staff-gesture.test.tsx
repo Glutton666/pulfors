@@ -7,6 +7,8 @@ import { BeatStaffMode } from "@/components/BeatStaffMode";
 import { useBeatStaffControls } from "@/hooks/useBeatStaffControls";
 import { findBeatStaffCellTarget, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+
 const getLastPanResponderConfig = (
   ReactNative as unknown as { __getLastPanResponderConfig: () => any }
 ).__getLastPanResponderConfig;

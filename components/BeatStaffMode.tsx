@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
 import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
+import { onAccentColor } from "@/lib/color-contrast";
 
 interface Props {
   beatsPerMeasure: number;
@@ -141,9 +143,11 @@ export function BeatStaffMode({
           accessibilityLabel={isPlaying ? stopText : playText}
           disabled={isPreparing}
           onPress={onTogglePlay}
-          style={[styles.controlButton, { borderColor: C.accent, opacity: isPreparing ? 0.55 : 1 }]}
+          style={[styles.controlButton, { backgroundColor: C.accent, opacity: isPreparing ? 0.55 : 1 }]}
         >
-          <Text style={[styles.controlText, { color: C.accent }]}>{isPlaying ? stopText : playText}</Text>
+          {isPreparing
+            ? <ActivityIndicator size="small" color={onAccentColor(C.accent)} />
+            : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
         <Pressable
           testID="beat-staff-add"
@@ -172,7 +176,7 @@ const styles = StyleSheet.create({
   cell: { flex: 1 },
   settings: { minHeight: 30, justifyContent: "center", paddingHorizontal: 8 },
   controls: { flexDirection: "row", alignItems: "center", gap: 8 },
-  controlButton: { minWidth: 92, minHeight: 40, borderWidth: 1, borderRadius: 20, alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
+  controlButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   addButton: { width: 40, height: 40, borderWidth: 1, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   controlText: { fontSize: 14, fontWeight: "700" },
   hint: { fontSize: 11, marginTop: 3 },
