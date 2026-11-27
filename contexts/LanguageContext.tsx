@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, ReactNode } from "react";
 import AsyncStorage from "@/lib/profile-storage";
 import { type Language, createT, type TranslationFn, isLanguageCode, detectDeviceLanguage } from "@/lib/i18n";
 
@@ -15,12 +15,22 @@ const LanguageContext = createContext<LanguageContextValue | null>(null);
 export function LanguageProvider({ children }: { children: ReactNode }) {
   // 초기값은 디바이스 로케일에서 추정한다. 저장된 사용자 선택이 있으면 useEffect에서 덮어쓴다.
   const [language, setLanguageState] = useState<Language>(() => detectDeviceLanguage());
+  const explicitlySelected = useRef(false);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    document.documentElement.lang = language;
+    // The app already supplies its own translations. Ask browser translators
+    // not to rewrite labels (or user-entered notebook content) a second time.
+    document.documentElement.setAttribute("translate", "no");
+    document.documentElement.classList.add("notranslate");
+  }, [language]);
 
   useEffect(() => {
     (async () => {
       try {
         const saved = await AsyncStorage.getItem(LANGUAGE_KEY);
-        if (isLanguageCode(saved)) {
+        if (!explicitlySelected.current && isLanguageCode(saved)) {
           setLanguageState(saved);
         }
       } catch {}
@@ -28,6 +38,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setLanguage = useCallback((lang: Language) => {
+    explicitlySelected.current = true;
     setLanguageState(lang);
     AsyncStorage.setItem(LANGUAGE_KEY, lang).catch(() => {});
   }, []);

@@ -6,25 +6,12 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { translations as catalog } from "../lib/i18n.data";
 
 const ROOT = path.resolve(__dirname, "..");
-const I18N_FILE = path.join(ROOT, "lib", "i18n.ts");
 
 function loadTranslations(): Record<string, Set<string>> {
-  const src = fs.readFileSync(I18N_FILE, "utf8");
-  const result: Record<string, Set<string>> = {};
-  const lines = src.split("\n");
-  let currentNs: string | null = null;
-  for (const line of lines) {
-    const nsMatch = /^ {2}([a-zA-Z][\w]*):\s*\{\s*$/.exec(line);
-    if (nsMatch) { currentNs = nsMatch[1]; result[currentNs] = new Set(); continue; }
-    if (/^ {2}\},?\s*$/.test(line)) { currentNs = null; continue; }
-    if (currentNs) {
-      const keyMatch = /^ {4}([a-zA-Z][\w]*):\s*\{/.exec(line);
-      if (keyMatch) result[currentNs].add(keyMatch[1]);
-    }
-  }
-  return result;
+  return Object.fromEntries(Object.entries(catalog).map(([ns, entries]) => [ns, new Set(Object.keys(entries))]));
 }
 
 function walk(dir: string, out: string[]): void {
@@ -41,6 +28,8 @@ function main(): void {
   const files: string[] = [];
   walk(path.join(ROOT, "app"), files);
   walk(path.join(ROOT, "components"), files);
+  walk(path.join(ROOT, "hooks"), files);
+  walk(path.join(ROOT, "lib"), files);
 
   const missing: { file: string; line: number; ns: string; key: string }[] = [];
   const callRegex = /\bt\(\s*"([a-zA-Z][\w]*)"\s*,\s*"([a-zA-Z][\w]*)"\s*\)/g;
