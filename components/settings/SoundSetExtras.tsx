@@ -154,7 +154,7 @@ export function VoiceCountControl({
         </Text>
         <Text style={{ color: C.textSecondary, fontSize: 11, lineHeight: 16 }}>
           {ko
-            ? "첫 분할은 기본 박 번호, 그 뒤는 분할 번호입니다: 일·둘·삼·넷 / 둘·둘·삼·넷. 10은 공, 12는 둘, 14는 넷, 16은 육. 강·중·약은 각 칸의 설정을 따르며 무음 칸은 건너뛰어도 번호가 밀리지 않습니다."
+            ? "첫 분할은 기본 박 번호, 그 뒤는 분할 번호입니다: 일·둘·삼·넷 / 둘·둘·삼·넷. 10은 공, 12는 둘, 14는 넷, 16은 육. 스트롱·악센트·노멀은 각 칸의 설정을 따르며 무음 칸은 건너뛰어도 번호가 밀리지 않습니다."
             : "First subdivision: beat number; later subdivisions: subdivision number (one-two-three-four / two-two-three-four). Korean uses the ones digit: 10 공, 12 둘, 14 넷, 16 육. Emphasis follows each slot; muted slots never renumber later counts."}
         </Text>
         <Text style={{ color: C.textTertiary, fontSize: 10, lineHeight: 15 }}>
