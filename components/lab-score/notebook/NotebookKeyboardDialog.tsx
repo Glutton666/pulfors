@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { buildLabel, isConflicting } from "@/lib/keyboard-bindings";
 import { defaultNotebookBindings, notebookBindingProblem, notebookShortcutRows, type NotebookBindings } from "@/lib/notebook-keyboard";
+import { modeNavigationHelp } from "@/lib/mode-navigation-shortcuts";
 
 export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, onSave }: {
   ko: boolean; edit: boolean; bindings: NotebookBindings; loaded: boolean;
@@ -56,6 +57,7 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
         {message ? <Text testID="notebook-keyboard-message" accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
         {action ? <Text testID="notebook-keyboard-listening" accessibilityLiveRegion="polite" style={styles.hint}>{ko ? "새 키를 누르세요. Esc로 취소합니다." : "Press the new key. Escape cancels."}</Text> : null}
         <ScrollView style={styles.list}>
+          <Text style={styles.hint}>{modeNavigationHelp[ko ? "ko" : "en"]}</Text>
           {notebookShortcutRows.map(({ id, ko: labelKo, en, binding }) => {
             const label = (isConflicting(bindings[id], binding) ? binding.label : buildLabel(bindings[id]))
               + (id === "symbols" ? (ko ? " / 한자" : " / Hanja") : id === "delete" ? " / Backspace" : "");

@@ -49,6 +49,9 @@ const SECTIONS: { titleKey: KbSectionKey; rows: ShortcutRow[] }[] = [
       { action: "removeBeat",     labelKey: "actionRemoveBeat" },
       { action: "cycleBeatTypes", labelKey: "actionCycleBeat" },
       { action: "applySubdivision", labelKey: "actionApplySubdivision" },
+      { action: "beatQuickSave", labelKey: "actionBeatQuickSave" },
+      { action: "denominatorUp", labelKey: "actionDenominatorUp" },
+      { action: "denominatorDown", labelKey: "actionDenominatorDown" },
     ],
   },
   {
@@ -82,6 +85,9 @@ const SECTIONS: { titleKey: KbSectionKey; rows: ShortcutRow[] }[] = [
       { action: "barOpenAudio", labelKey: "actionBarOpenAudio" },
       { action: "barRemoveSubdivision", labelKey: "actionBarRemoveSubdivision" },
       { action: "barConfirm", labelKey: "actionBarConfirm" },
+      { action: "barDelete", labelKey: "actionBarDelete" },
+      { action: "barMoveLeft", labelKey: "actionBarMoveLeft" },
+      { action: "barMoveRight", labelKey: "actionBarMoveRight" },
     ],
   },
   {
@@ -120,6 +126,7 @@ export function KeyboardShortcutsModal({ visible, onClose, bindings }: Props) {
           </View>
 
           <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false}>
+            <Text style={{ color: C.textSecondary, padding: 12, lineHeight: 21 }}>{t("keyboard", "fixedShortcutHelp")}</Text>
             {SECTIONS.map((section) => (
               <View key={section.titleKey} style={s.section}>
                 <Text style={[s.sectionTitle, { color: C.textSecondary }]}>

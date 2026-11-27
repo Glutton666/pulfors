@@ -65,6 +65,7 @@ import {
 } from "@/lib/bar-random-session";
 import { NEUTRAL, type TonePosition } from "@/lib/metronome-tone-dsp";
 import type { BarRepeat, LoopBlock } from "@/components/BeatIndicator";
+import { EMPTY_BAR_KEYBOARD_ACTIONS, createBarKeyboardHelpers, createBeatEditingKeyboardActions } from "@/hooks/metronome-keyboard-actions";
 import { clampLoopBlocksToMeter } from "@/lib/bar-config-helpers";
 import type { StopwatchTimerHandle } from "@/components/StopwatchTimer";
 import { type TempoTrainerBindings } from "@/lib/tempo-trainer";
@@ -2234,40 +2235,13 @@ export function useMetronomeScreen() {
   const removeBarSubdivisionRef = useRef<() => boolean>(() => false);
   const noteNextRef = useRef<() => void>(() => {});
   const recorderKeyboardActionsRef = useRef<RecorderKeyboardActions | null>(null);
-  const barKeyboardActionsRef = useRef<BarKeyboardActions>({
-    selectAdjacent: () => {},
-    completeBlock: () => {},
-    applySymbol: () => {},
-    copy: () => {},
-    paste: () => {},
-    toggleRepeatMode: () => {},
-    getRepeatMode: () => "count",
-    setRepeatValue: () => {},
-    addLayer: () => {},
-    quickSave: () => {},
-    openAudio: () => {},
-  });
-
-  const getKeyboardTargetRepeat = () => {
-    const selected = barStartBeatRef.current;
-    return selected === null
-      ? barKeyboardDraftRepeatRef.current
-      : (barRepeats[selected] ?? { type: "count" as const, value: 1 });
-  };
-  const setKeyboardTargetRepeat = (repeat: BarRepeat) => {
-    const selected = barStartBeatRef.current;
-    if (selected === null) {
-      barKeyboardDraftRepeatRef.current = repeat;
-    } else {
-      handleBarRepeatChange(selected, repeat);
-    }
-  };
-  const setKeyboardSelectedBar = (beat: number | null) => {
-    barStartBeatRef.current = beat;
-    setBarStartBeat(beat);
-  };
+  const barKeyboardActionsRef = useRef<BarKeyboardActions>(EMPTY_BAR_KEYBOARD_ACTIONS);
+  const { getRepeat: getKeyboardTargetRepeat, setRepeat: setKeyboardTargetRepeat, setSelected: setKeyboardSelectedBar, structureActions } =
+    createBarKeyboardHelpers({ barStartBeatRef, beatsPerMeasureRef, barRepeats, draftRef: barKeyboardDraftRepeatRef,
+      setBarStartBeat, handleBarRepeatChange, handleDeleteBar, handleInsertBarAfter, handleReorderBar });
 
   barKeyboardActionsRef.current = {
+    ...structureActions,
     selectAdjacent: (direction) => {
       const count = beatsPerMeasureRef.current;
       if (count <= 0) return;
@@ -2376,7 +2350,16 @@ export function useMetronomeScreen() {
     },
   };
 
-  // handleNativeKeyDown / handleNativeKeyUp — useKeyboardShortcuts 내부에서 생성돼 반환된다.
+  const beatEditActionsRef = useRef({
+    quickSave: () => {}, denominator: (_direction: -1 | 1) => {}, reset: () => {},
+  });
+  beatEditActionsRef.current = createBeatEditingKeyboardActions({
+    quickSave: handleBeatQuickSaveOpen,
+    denominatorRef: beatDenominatorRef, setDenominator: setBeatDenominator, bpmRef, engineRef, persistSettings,
+    reset: () => handleReset(),
+  });
+
+  // Hardware keyboard handlers.
   const { handleNativeKeyDown, handleNativeKeyUp } = useKeyboardShortcuts({
     keyBindingsRef, bpmRef, barBpmRef, updateBpmRef, handleBarBpmChangeRef,
     beatsPerMeasureRef, updateTimeSignatureRef,
@@ -2389,6 +2372,7 @@ export function useMetronomeScreen() {
     appendBarSubdivisionRef,
     removeBarSubdivisionRef,
     barKeyboardActionsRef,
+    beatEditActionsRef,
     noteNextRef,
     recorderKeyboardActionsRef,
     setBarStartBeat,

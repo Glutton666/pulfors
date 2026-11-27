@@ -1153,6 +1153,27 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (action === "help") { openKeyboardDialog("guide"); return; }
     if (action === "play") { void togglePlayback(); return; }
     if (action === "save") { void saveNow(); return; }
+    if (action === "new") { if (!playback.running && !playback.preparing) fresh(); return; }
+    if (action === "pagePrevious" || action === "pageNext") {
+      if (playback.running || playback.preparing || dragDraft || flam.draft || sticking) return;
+      resetTransient();
+      setPageIndex(Math.max(0, Math.min(note.pages.length - 1, pageIndex + (action === "pageNext" ? 1 : -1))));
+      setOffset({ x: 0, y: 0 });
+      return;
+    }
+    if (action === "autoSpace") {
+      if (!playback.running && !playback.preparing && !dragDraft) autoSpace();
+      return;
+    }
+    if (["meterUp", "meterDown", "bpmUp", "bpmDown"].includes(action)) {
+      if (playback.running || playback.preparing || settings.source) return;
+      if (action.startsWith("meter")) {
+        updateSettings({ beatsPerMeasure: Math.max(1, Math.min(12, (settings.beatsPerMeasure ?? 1) + (action === "meterUp" ? 1 : -1))) });
+      } else {
+        updateSettings({ bpm: Math.max(20, Math.min(300, settings.bpm + (action === "bpmUp" ? 1 : -1))) });
+      }
+      return;
+    }
     if (action === "copy") { if (!dragDraft) saveClipboard(); return; }
     if (dragDraft || dockMoving) return;
     if (action === "undo") { undo(); return; }
@@ -1199,7 +1220,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
   };
   return (
-    <View testID="notebook-workspace" style={[styles.root, { backgroundColor: "#ffffff" }]}>
+    <View testID="notebook-workspace"
+      dataSet={(keyboardDialog || decision || objectEditor || panel || toolPopup || flam.draft || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
+      style={[styles.root, { backgroundColor: "#ffffff" }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
         paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y));

@@ -6,11 +6,19 @@ export const NOTEBOOK_KEYBOARD_STORAGE_KEY = "lab_notebook_keyboard_v1";
 export const symbolCategories = ["clef", "meter", "accidental", "articulation", "navigation", "instrument"] as const;
 export type NotebookSymbolCategory = typeof symbolCategories[number];
 
-const row = (id: string, code: string, ko: string, en: string, modifiers: Pick<KeyBinding, "shift" | "ctrl"> = {}, label?: string) => ({
+const row = (id: string, code: string, ko: string, en: string, modifiers: Pick<KeyBinding, "shift" | "ctrl" | "alt"> = {}, label?: string) => ({
   id, ko, en, binding: { code, ...modifiers, label: label ?? buildLabel({ code, ...modifiers }) },
 });
 const durationLabels = [["온", "Whole"], ["2분", "Half"], ["4분", "Quarter"], ["8분", "Eighth"], ["16분", "16th"], ["32분", "32nd"]];
 export const notebookShortcutRows = [
+  row("new", "KeyA", "새 오선노트", "New notebook", { alt: true }),
+  row("pagePrevious", "PageUp", "이전 페이지", "Previous page"),
+  row("pageNext", "PageDown", "다음 페이지", "Next page"),
+  row("autoSpace", "KeyL", "음표 간격 균등 정리", "Space notes evenly", { alt: true }),
+  row("meterUp", "ArrowUp", "재생 박 수 늘리기", "Increase playback beats", { ctrl: true }),
+  row("meterDown", "ArrowDown", "재생 박 수 줄이기", "Decrease playback beats", { ctrl: true }),
+  row("bpmUp", "ArrowRight", "BPM 1 증가", "Increase BPM by 1", { ctrl: true }),
+  row("bpmDown", "ArrowLeft", "BPM 1 감소", "Decrease BPM by 1", { ctrl: true }),
   row("tool", "Backquote", "펜 → 지우개 → 화면 이동 → 선택", "Cycle pen, eraser, pan and selection"),
   row("strong", "KeyS", "스트롱 음표", "Strong note"),
   row("ghost", "KeyA", "고스트 음표", "Ghost note"),
@@ -59,6 +67,8 @@ export function notebookKeyAction(e: NotebookKey, bindings: NotebookBindings) {
 }
 
 export function notebookBindingProblem(bindings: NotebookBindings, action: string, binding: KeyBinding): "reserved" | "conflict" | null {
+  if ((!binding.ctrl && !binding.shift && !binding.alt && binding.code === "Home") ||
+      (!binding.ctrl && !binding.shift && binding.alt && /^Digit[1-6]$/.test(binding.code))) return "reserved";
   if (!binding.code || /^(Unidentified|Escape|Tab|Enter|Lang[12]|Hanja|Control|Meta|Shift|Alt|OS|F\d+)/.test(binding.code) ||
       (!binding.ctrl && !binding.alt && isConflicting(binding, aliases.backspace))) return "reserved";
   if (notebookShortcutRows.some(({ id }) => id !== action && isConflicting(bindings[id], binding))) return "conflict";
