@@ -61,8 +61,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     page: "페이지", addPage: "페이지 추가", addStaff: "오선 추가", save: "저장", undo: "실행 취소", redo: "다시 실행",
     close: "패널 닫기", left: "노트와 재생", right: "필기 도구", confirm: "이 노트의 저장하지 않은 변경을 버릴까요?",
     discard: "버리기", cancel: "취소", loading: "불러오는 중", error: "연습장을 불러오지 못했습니다.",
-    start: "재생", stop: "정지", bpm: "BPM", source: "재생 소스", click: "단순 1/4박자", loaded: "불러온 패턴",
-    follow: "재생 따라가기", measure: "한 마디", phrase: "한 박자 (4마디)", zoom: "재생 확대", random: "줄 순서 섞기",
+    start: "재생", stop: "정지", bpm: "BPM", source: "재생 소스", click: "기본 4분음표 클릭", loaded: "불러온 패턴",
+    follow: "재생 따라가기", measure: "한 마디", phrase: "네 마디", zoom: "재생 확대", random: "줄 순서 섞기",
     unsupported: "이 항목은 이 화면에서 재생할 수 없습니다.", selectPattern: "연습장 패턴", noPatterns: "저장된 패턴이 없습니다.",
     settings: "노트 설정", patterns: "패턴 불러오기", notes: "내 노트", nothing: "아직 저장된 노트가 없습니다.",
     playbackError: "재생을 시작할 수 없습니다.", pageCount: "오선 수",
@@ -78,7 +78,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     playbackError: "Playback could not start.", pageCount: "Staves",
   }, [ko]);
   const { notebooks, error, refresh, save, remove, create } = useLabScoreNotebook();
-  const [note, setNote] = useState<StaffNotebook>(() => withDefaults(initialNotebook ?? create()));
+  const [note, setNote] = useState<StaffNotebook>(() => withDefaults(initialNotebook ?? create(ko ? "제목 없는 노트" : "Untitled notebook")));
   const [tool, setTool] = useState<Tool>("pen");
   const [keyboardCursor, setKeyboardCursor] = useState<KeyboardCursor | null>(null);
   const [keyboardDialog, setKeyboardDialog] = useState<"guide" | "edit" | null>(null);
@@ -329,7 +329,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           } },
           { label: ko ? "넘치는 부분 다음 줄로" : "Move overflow to next row", action: () => {
             const spilled = layoutNotebookMusic(candidate, { openGroup, spillVisual: true });
-            if (spilled.reason === "crowded") { Alert.alert(ko ? "한 마디 안의 간격이 부족합니다" : "A single bar is crowded", ko ? "묶음을 마디 경계에서 나눌 수 없습니다. 추가 축소나 기보 수정을 선택해 주세요." : "A tuplet cannot cross its bar. Shrink further or edit the notation."); return; }
+            if (spilled.reason === "crowded") { Alert.alert(ko ? "한 마디 안의 간격이 부족합니다" : "A single bar is crowded", ko ? "잇단음표는 마디 경계에서 나눌 수 없습니다. 더 축소하거나 기보 내용을 수정해 주세요." : "A tuplet cannot cross its bar. Shrink further or edit the notation."); return; }
             commit(spilled.note);
           } },
         ] });
@@ -360,7 +360,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           if (!result.crossesInk) { apply(); return; }
           setDecision({
             title: ko ? "마디선을 가로지르는 필기가 있습니다" : "Handwriting crosses this barline",
-            message: ko ? "선택한 마디 안의 필기만 지우고 바깥 부분은 남깁니다." : "Only the parts inside the selected measure are removed. The rest stays.",
+            message: ko ? "선택한 마디 안의 필기만 지우고 나머지 필기는 남깁니다." : "Only the parts inside the selected measure are removed. The rest stays.",
             options: [{ label: ko ? "이 마디 삭제" : "Delete this measure", action: apply }],
           });
         },
@@ -498,7 +498,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     ]);
   };
   const makeFreshNotebook = (afterCreate?: () => void) => confirmReplace(() => {
-    const next = withDefaults(create());
+    const next = withDefaults(create(ko ? "제목 없는 노트" : "Untitled notebook"));
     setNote(next);
     savedSnapshot.current = JSON.stringify(next);
     setPageIndex(0);

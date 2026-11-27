@@ -1639,7 +1639,7 @@ export function BeatIndicator({
               testID="open-bar-mode"
               hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
               accessibilityRole="button"
-              accessibilityLabel="Open bar mode"
+              accessibilityLabel={t("a11y", "openBarMode")}
             >
               <Ionicons name="reorder-three" size={S.ms(16, 0.4)} color={C.textTertiary} />
             </Pressable>
@@ -1659,7 +1659,7 @@ export function BeatIndicator({
                 testID="open-note-mode"
                 hitSlop={{ top: 6, bottom: 6, left: 10, right: 10 }}
                 accessibilityRole="button"
-                accessibilityLabel="Open note mode"
+                accessibilityLabel={t("a11y", "openNoteMode")}
               >
                 <Ionicons name="musical-notes-outline" size={S.ms(14, 0.4)} color={C.textTertiary} />
               </Pressable>

@@ -123,3 +123,4 @@
 - [허브 미디어 연동](hub-media-sync.md) — 허브 사진은 유지하고 미디어는 하나만 선택한다. 메트로놈 연동은 선택 사항이며 로컬 파일 참조는 백업에서 제외한다.
 - [오선노트 분할 음표의 원본](notebook-split-ownership.md) — 표시 조각은 독립 입력이 아니다. 편집·복사·재배치는 원본을 사용하고, 불명확한 예전 연결은 추측하지 않는다.
 - [오선노트 구간과 표시 배율](notebook-section-layout.md) — 기보 박자와 클릭 박자를 분리하고, 화면에 접힌 줄이 아니라 원본 마디에 구간을 연결한다.
+- [Web language boundary](web-language-boundary.md) — verify rendered Korean before blaming browser translation; Expo single-page output uses the public HTML template.

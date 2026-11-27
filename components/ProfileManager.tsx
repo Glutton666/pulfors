@@ -164,7 +164,7 @@ export function ProfileManager({
           }), "profile-save")}
           {button(ko ? "취소" : "Cancel", () => { setDraft(null); setError(""); }, "profile-cancel")}
         </View>
-        <Text style={{ color: C.textSecondary }}>{ko ? "저장 전에는 다른 프로필의 내용이 변경되지 않습니다." : "Other profiles are never changed by this draft."}</Text>
+        <Text style={{ color: C.textSecondary }}>{ko ? "이 프로필의 편집 내용은 다른 프로필에 영향을 주지 않습니다." : "Other profiles are never changed by this draft."}</Text>
       </> : <>
         <Text style={{ color: C.textSecondary }}>{ko ? "프로필별 연습 데이터와 설정은 이 기기에 따로 저장됩니다." : "Each profile keeps separate practice data and settings on this device."}</Text>
         {profiles.map(profile => <View key={profile.id} testID={`profile-row-${profile.id}`}

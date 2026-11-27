@@ -227,7 +227,7 @@ export function SoundSetOverlayPicker({
       <View style={styles.backdrop}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close sound overlay picker"
+          accessibilityLabel={ko ? "추가 사운드 선택 닫기" : "Close sound overlay picker"}
           testID="sound-overlay-close-backdrop"
           onPress={onClose}
           style={StyleSheet.absoluteFill}

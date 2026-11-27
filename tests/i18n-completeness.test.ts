@@ -38,6 +38,16 @@ test("모든 정의 키는 createT로 모든 지원 언어에서 조회된다", 
   }
 });
 
+test("모든 번역은 같은 치환 변수를 유지한다", () => {
+  const placeholders = (value: string) =>
+    (value.match(/\{[a-zA-Z_]\w*\}|%[a-zA-Z]+/g) ?? []).sort();
+  for (const [section, entries] of Object.entries(translations)) {
+    for (const [key, leaf] of Object.entries(entries)) {
+      assert.deepEqual(placeholders(leaf.ko), placeholders(leaf.en), `${section}.${key}`);
+    }
+  }
+});
+
 test("정의되지 않은 키는 키 문자열로 fallback (회귀 가드)", () => {
   const originalWarn = console.warn;
   console.warn = () => {};
