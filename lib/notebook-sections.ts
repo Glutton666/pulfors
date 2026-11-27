@@ -22,6 +22,8 @@ export function sectionStaffY(glyph: string, row: number) {
 export type SectionMeasure = NotebookMeasureRegion & {
   clef?: string;
   meter: NotebookMeter;
+  /** The last explicitly authored signature; defaults alone need no printed header. */
+  meterGlyph?: string;
   clefChange?: StaffStamp;
   meterChange?: StaffStamp;
 };
@@ -29,6 +31,7 @@ export type SectionMeasure = NotebookMeasureRegion & {
 export function notebookSections(note: StaffNotebook) {
   let meter = note.settings?.notationMeter ?? defaultNotationMeter;
   let clef: string | undefined;
+  let meterGlyph: string | undefined;
   return note.pages.map((page) => {
     const regions = notebookMeasureRegions(page, note.settings);
     const changes = new Map<string, Partial<Record<SectionKind, StaffStamp>>>();
@@ -43,8 +46,11 @@ export function notebookSections(note: StaffNotebook) {
     return regions.map((region): SectionMeasure => {
       const next = changes.get(`${region.row}:${region.index}`);
       if (next?.clef) clef = next.clef.glyph;
-      if (next?.meter) meter = meterFromGlyph(next.meter.glyph)!;
-      return { ...region, clef, meter, clefChange: next?.clef, meterChange: next?.meter };
+      if (next?.meter) {
+        meter = meterFromGlyph(next.meter.glyph)!;
+        meterGlyph = next.meter.glyph;
+      }
+      return { ...region, clef, meter, meterGlyph, clefChange: next?.clef, meterChange: next?.meter };
     });
   });
 }
@@ -118,7 +124,7 @@ export function materializedNotebookSections(note: StaffNotebook, rows: Notebook
   return visible.map((r): SectionMeasure => {
     const row = rows[r.row];
     const value = row && authored[row.pageIndex].get(row.rowIndex)?.[r.index];
-    return { ...r, meter: value?.meter ?? note.settings?.notationMeter ?? defaultNotationMeter, clef: value?.clef,
+    return { ...r, meter: value?.meter ?? note.settings?.notationMeter ?? defaultNotationMeter, meterGlyph: value?.meterGlyph, clef: value?.clef,
       clefChange: value?.clefChange && marks.get(`${r.row}:${value.clefChange.id}`),
       meterChange: value?.meterChange && marks.get(`${r.row}:${value.meterChange.id}`) };
   });

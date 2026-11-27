@@ -105,7 +105,7 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
            {settings?.showBarlines && (displayRegions ?? notebookMeasureRegions(page, settings)).filter((r) => r.index > 0 &&
             !(page.stamps ?? []).some((s) => /^(barline|bar_line)$/.test(s.glyph) && Math.abs(s.x - r.left) < 1 && Math.floor(s.y / ROW_HEIGHT) === r.row))
             .map((r) => <Line testID="notebook-auto-barline" key={`${r.row}:${r.index}`} x1={r.left} x2={r.left} y1={r.row * ROW_HEIGHT + STAFF_TOP} y2={r.row * ROW_HEIGHT + STAFF_TOP + STAFF_GAP * 4} stroke="#333" strokeWidth={1} />)}
-           {inheritedClefs?.map((mark) => <G key={`clef:${mark.y}`} testID="notebook-inherited-clef"><NotebookGlyph {...mark} /></G>)}
+           {inheritedClefs?.map((mark) => <G key={`header:${mark.glyph}:${mark.x}:${mark.y}`} testID={mark.glyph.startsWith("time-") ? "notebook-inherited-meter" : "notebook-inherited-clef"}><NotebookGlyph {...mark} /></G>)}
           {keyboardCursor && <Rect testID="notebook-writing-cursor" x={keyboardCursor.x - 1} y={keyboardCursor.y - 23}
             width={2} height={46} fill="#9b6e33" />}
           {(page.strokes ?? []).map((stroke) => <G key={stroke.id} testID={`notebook-ink-${stroke.id}`}>

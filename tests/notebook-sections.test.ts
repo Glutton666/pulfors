@@ -17,6 +17,69 @@ const sample = (): StaffNotebook => ({
   ],
 });
 
+test("automatic spacing reserves the ink of authored clefs and signatures", () => {
+  for (const size of [26, 52]) {
+    const note: StaffNotebook = {
+      id: "header-space", title: "", updatedAt: 0,
+      settings: { ...DEFAULT_NOTEBOOK_SETTINGS, rowsPerPage: 2 },
+      pages: [{ id: "p", staffCount: 2, strokes: [], stamps: [
+        { ...symbol("clef", "clef-percussion", 0, true), size },
+        { ...symbol("meter", "time-12-8", 0, true), size },
+        symbol("whole", "whole", 0, false, 62),
+      ] }],
+    };
+    const result = layoutNotebookMusic(note);
+    expect(result.reason).not.toBe("crowded");
+    const stamps = result.note.pages[0].stamps!;
+    const first = stamps.find((s) => s.id === "whole")!;
+    for (const header of stamps.filter((s) => s.sectionStart)) {
+      expect(first.x - 12).toBeGreaterThan(header.x + 30 * header.size / 26);
+    }
+    // Repeated spacing must not push the same music farther right each time.
+    expect(layoutNotebookMusic(result.note).note).toEqual(result.note);
+  }
+});
+
+test("authored meter continues musically and visibly onto later rows and pages", () => {
+  const note: StaffNotebook = {
+    id: "meter-carry", title: "", updatedAt: 0,
+    settings: { ...DEFAULT_NOTEBOOK_SETTINGS, rowsPerPage: 2 },
+    pages: [
+      { id: "p", staffCount: 2, strokes: [], stamps: [
+        symbol("clef", "clef-percussion", 0, true),
+        symbol("seven", "time-7-8", 0, true),
+        ...Array.from({ length: 8 }, (_, i) => symbol(`e${i}`, "eighth", 0, false, 120 + i * 60)),
+      ] },
+      { id: "p2", staffCount: 2, strokes: [], stamps: [symbol("three", "time-3-4", 1, true)] },
+    ],
+  };
+  const laid = layoutNotebookMusic(note).note;
+  const regions = notebookSections(laid);
+  expect(regions.flat().map((r) => r.meter)).toEqual([
+    { beats: 7, unit: 8 }, { beats: 7, unit: 8 },
+    { beats: 7, unit: 8 }, { beats: 3, unit: 4 },
+  ]);
+  const plan = buildNotebookNotationPlan(laid);
+  expect(plan.chunks[1].endMs - plan.chunks[1].startMs).toBeCloseTo(3.5 * 60000 / laid.settings!.bpm);
+  expect(laid.pages[0].stamps!.find((s) => s.id === "e7")!.y).toBeGreaterThan(155);
+  const before = JSON.stringify(laid);
+  for (const columns of [1, 2, 4]) {
+    const views = laid.pages.map((p, i) => projectNotebookPortrait(p, laid.settings!, columns, 1, 1, regions[i]));
+    const inherited = views.flatMap((v) => v.inheritedClefs).filter((s) => s.glyph.startsWith("time-"));
+    expect(inherited.some((s) => s.glyph === "time-7-8")).toBe(true);
+    for (const view of views) {
+      const headers = [...view.inheritedClefs, ...view.page.stamps!.filter((s) => s.sectionStart)];
+      for (const music of view.page.stamps!.filter((s) => /^(rest-)?(eighth|quarter|half|whole)$/.test(s.glyph))) {
+        const rowHeaders = headers.filter((s) => Math.floor(s.y / 155) === Math.floor(music.y / 155) && s.x < music.x);
+        for (const header of rowHeaders) expect(music.x - 12).toBeGreaterThan(header.x + header.size * .7);
+      }
+    }
+  }
+  expect(JSON.stringify(laid)).toBe(before);
+  const projected = projectNotebookPortrait(laid.pages[1], laid.settings!, 1, 1, 1, regions[1]);
+  expect(projected.inheritedClefs.filter((s) => s.glyph.startsWith("time-")).map((s) => s.glyph)).toEqual(["time-7-8"]);
+});
+
 test("authored changes persist independently across pages; legacy stamps have no effect", () => {
   const note = sample();
   expect(notebookSections(JSON.parse(JSON.stringify(note))).flat().map(({ clef, meter }) => [clef, meter.beats, meter.unit])).toEqual([
