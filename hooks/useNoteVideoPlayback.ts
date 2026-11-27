@@ -8,6 +8,7 @@ import type { PracticeEntry } from "@/lib/storage";
 
 interface Request {
   video: NoteVideoAttachment;
+  waitForOutput?: boolean;
   ticks: ScheduledTick[];
   durationMs: number;
   beats: number;
@@ -27,6 +28,8 @@ interface Active extends Request {
   cursor: number | null;
   count?: { next: number; total: number; at: number };
   seekTo: number | null;
+  outputReady: boolean;
+  bufferWaitUntil: number | null;
   deadline: number;
   observedAt: number;
   advanceAt: number | null;
@@ -39,7 +42,11 @@ export interface NoteVideoPlayback {
   reading: VideoReading;
   paused: boolean;
   countBeat: number | null;
+  preparingBuffer: boolean;
 }
+
+const MIN_START_BUFFER_SECONDS = 0.9;
+const MAX_START_BUFFER_WAIT_MS = 1200;
 
 export function resumeNoteVideoAudio() {
   if (Platform.OS !== "web") return;
@@ -48,7 +55,8 @@ export function resumeNoteVideoAudio() {
 }
 
 export async function startNoteVideoOutput(options: {
-  begin: (request: Request) => void;
+  begin: (request: Request) => number;
+  releaseOutput: (key: number) => void;
   engine: MetronomeEngine;
   entry: PracticeEntry;
   video: NoteVideoAttachment;
@@ -63,7 +71,19 @@ export async function startNoteVideoOutput(options: {
   silence(): void;
   done(): void;
 }) {
-  const { begin, engine, entry, video, repeat, denominator, isCurrent, onReady, onFailure, dispatch, observe, silence, done } = options;
+  const { begin, releaseOutput, engine, entry, video, repeat, denominator, isCurrent, onReady, onFailure, dispatch, observe, silence, done } = options;
+  if (!isCurrent()) return;
+  engine.setPreRenderedAudio(false);
+  engine.setBaseClickMuted(false);
+  engine.setRepeatUntilSkipped(repeat);
+  const key = begin({
+    video, ...engine.getScheduleInfo(), repeat, beats: Math.max(1, entry.beatsPerMeasure),
+    beatMs: 60000 / toEngineBpm(entry.bpm, denominator),
+    fire: (tick) => { dispatch(() => engine.emitVideoClick(tick)); if (tick.layerIndex === 0) observe(tick); },
+    cue: (beat) => dispatch(() => engine.emitVideoCountIn(beat)),
+    silence, done: () => { if (isCurrent()) done(); },
+    waitForOutput: true,
+  });
   if (Platform.OS === "web") {
     resumeNoteVideoAudio();
     try {
@@ -77,16 +97,7 @@ export async function startNoteVideoOutput(options: {
   }
   if (!isCurrent()) return;
   onReady();
-  engine.setPreRenderedAudio(false);
-  engine.setBaseClickMuted(false);
-  engine.setRepeatUntilSkipped(repeat);
-  begin({
-    video, ...engine.getScheduleInfo(), repeat, beats: Math.max(1, entry.beatsPerMeasure),
-    beatMs: 60000 / toEngineBpm(entry.bpm, denominator),
-    fire: (tick) => { dispatch(() => engine.emitVideoClick(tick)); if (tick.layerIndex === 0) observe(tick); },
-    cue: (beat) => dispatch(() => engine.emitVideoCountIn(beat)),
-    silence, done: () => { if (isCurrent()) done(); },
-  });
+  releaseOutput(key);
 }
 
 export function useNoteVideoPlayback() {
@@ -109,6 +120,28 @@ export function useNoteVideoPlayback() {
     clickPlayers.current.clear();
   }, []);
 
+  const maybeStartAfterBuffer = useCallback((item: Active, now = performance.now()) => {
+    if (active.current !== item || item.phase !== "setup" || !item.outputReady || !item.driver || item.seekTo !== null) return;
+    if (!["ready", "paused", "playing"].includes(item.reading.phase)) return;
+    const bufferReady = item.bufferWaitUntil === null ||
+      (item.reading.bufferedAheadSeconds ?? 0) >= MIN_START_BUFFER_SECONDS ||
+      now >= item.bufferWaitUntil;
+    if (!bufferReady) return;
+    item.bufferWaitUntil = null;
+    if (item.count) {
+      item.phase = "count-in";
+      item.driver.pause();
+      item.count.at = now;
+      setSession((state) => state?.key === item.key
+        ? { ...state, preparingBuffer: false, countBeat: null } : state);
+    } else {
+      item.phase = "media";
+      item.driver.play();
+      setSession((state) => state?.key === item.key
+        ? { ...state, preparingBuffer: false } : state);
+    }
+  }, []);
+
   const stop = useCallback(() => {
     const previous = active.current;
     active.current = null;
@@ -129,22 +162,24 @@ export function useNoteVideoPlayback() {
       ...request, key, driver: null, phase: "setup", reading: INITIAL_VIDEO_READING,
       count: request.video.countInMeasures > 0
         ? { next: 0, total: request.video.countInMeasures * request.beats, at: 0 } : undefined,
-      cursor: null, seekTo: request.video.startSeconds, deadline: now + 20000, observedAt: now, advanceAt: null,
+      cursor: null, seekTo: request.video.startSeconds, outputReady: request.waitForOutput !== true,
+      bufferWaitUntil: null, deadline: now + 20000, observedAt: now, advanceAt: null,
     };
     active.current = item;
-    setSession({ key, video: request.video, reading: item.reading, paused: false, countBeat: null });
+    setSession({ key, video: request.video, reading: item.reading, paused: false, countBeat: null, preparingBuffer: !item.outputReady });
 
     ticker.current = setInterval(() => {
       if (active.current !== item) return;
       const now = performance.now();
-      if (item.phase === "setup" && now > item.deadline) {
+      if (item.phase === "setup" && item.outputReady && now > item.deadline) {
         item.phase = "paused";
         item.invalidPosition = true;
         item.driver?.pause();
         setSession((state) => state?.key === key
-          ? { ...state, paused: true, reading: { ...state.reading, phase: "error" } } : state);
+          ? { ...state, paused: true, preparingBuffer: false, reading: { ...state.reading, phase: "error" } } : state);
         return;
       }
+      if (item.phase === "setup") maybeStartAfterBuffer(item, now);
       if (item.phase === "count-in" && item.count && now >= item.count.at) {
         if (item.count.next < item.count.total) {
           const beat = item.count.next % item.beats;
@@ -179,7 +214,7 @@ export function useNoteVideoPlayback() {
       if (end.stopAfterThis && !item.repeat) item.advanceAt = next.atMs + (end.endBarOffsetMs ?? item.beatMs);
     }, 12);
     return key;
-  }, [stop]);
+  }, [maybeStartAfterBuffer, stop]);
 
   const onDriver = useCallback((key: number, driver: VideoDriver | null) => {
     if (active.current?.key === key) active.current.driver = driver;
@@ -207,7 +242,8 @@ export function useNoteVideoPlayback() {
     if (before.phase === "playing" && reading.phase !== "playing") item.silence();
     if (reading.phase === "error" || reading.phase === "blocked") {
       item.phase = "paused";
-      setSession((state) => state?.key === key && !state.paused ? { ...state, paused: true, countBeat: null } : state);
+      setSession((state) => state?.key === key && !state.paused
+        ? { ...state, paused: true, countBeat: null, preparingBuffer: false } : state);
       return;
     }
     if (item.phase === "paused" && reading.phase === "playing" && before.phase === "blocked") {
@@ -223,19 +259,13 @@ export function useNoteVideoPlayback() {
           item.phase = "paused";
           item.invalidPosition = true;
           item.driver.pause();
-          setSession((state) => state?.key === key ? { ...state, paused: true, reading: { ...reading, phase: "error" } } : state);
+          setSession((state) => state?.key === key
+            ? { ...state, paused: true, preparingBuffer: false, reading: { ...reading, phase: "error" } } : state);
           return;
         }
         if (Math.abs(reading.seconds - seek) > 0.025) { item.driver.seek(seek); return; }
       }
-      if (item.count) {
-        item.phase = "count-in";
-        item.driver.pause();
-        item.count.at = performance.now();
-      } else {
-        item.phase = "media";
-        item.driver.play();
-      }
+      maybeStartAfterBuffer(item);
     } else if (item.phase === "media" && reading.phase === "ended") {
       if (!item.repeat) { stop(); item.done(); }
       else {
@@ -247,7 +277,18 @@ export function useNoteVideoPlayback() {
         item.driver?.seek(item.video.startSeconds);
       }
     }
-  }, [stop]);
+  }, [maybeStartAfterBuffer, stop]);
+
+  const releaseOutput = useCallback((key: number) => {
+    const item = active.current;
+    if (!item || item.key !== key) return;
+    item.outputReady = true;
+    const now = performance.now();
+    item.deadline = now + 20000;
+    item.bufferWaitUntil = now + MAX_START_BUFFER_WAIT_MS;
+    setSession((state) => state?.key === key ? { ...state, preparingBuffer: true } : state);
+    maybeStartAfterBuffer(item, now);
+  }, [maybeStartAfterBuffer]);
 
   const toggle = useCallback(() => {
     const item = active.current;
@@ -311,5 +352,5 @@ export function useNoteVideoPlayback() {
       stop();
     };
   }, [stop, toggle]);
-  return { session, begin, stop, toggle, seek, onDriver, onReading, requestNext, capturePlayer, dispatch, pausePlayers, getClickGain };
+  return { session, begin, stop, toggle, seek, onDriver, onReading, releaseOutput, requestNext, capturePlayer, dispatch, pausePlayers, getClickGain };
 }

@@ -667,11 +667,14 @@ export function NoteModeView({
   }
 
   if (videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek) {
+    const preparing = videoSession.preparingBuffer;
     const paused = videoSession.paused || (videoSession.reading.phase === "paused" && videoSession.countBeat === null);
     const audioOnly = isNoteAudioSource(videoSession.video.source);
-    const label = audioOnly
-      ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
-      : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
+    const label = preparing
+      ? videoText("미디어 준비 취소", "Cancel media preparation")
+      : audioOnly
+        ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
+        : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
     return <View style={styles.container}>
       <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
         <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
@@ -683,7 +686,7 @@ export function NoteModeView({
             <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
               disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}
               style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
-              <Ionicons name={paused ? "play" : "pause"} size={23} color={C.background} />
+              <Ionicons name={preparing ? "stop" : paused ? "play" : "pause"} size={23} color={C.background} />
             </Pressable>
             {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button"
               accessibilityLabel={t("noteMode", "nextBeat")} onPress={onManualNext} onLongPress={onManualNextImmediate} style={{ padding: 9 }}>

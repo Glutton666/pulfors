@@ -109,6 +109,7 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     : phase === "blocked" ? tr("재생이 차단됐어요. 재생 버튼이나 영상의 ▶를 눌러 주세요.", "Playback was blocked. Press play here or in the video.")
     : phase === "error" ? tr("재생할 수 없어요. 첨부 파일·링크·시작 위치를 확인하세요.", "Could not play the attachment. Check the source and start time.")
     : phase === "loading" || phase === "buffering" || phase === "seeking" ? (audioOnly ? tr("음원 준비 중…", "Waiting for audio…") : tr("영상 준비 중…", "Waiting for video…"))
+    : session.preparingBuffer ? (audioOnly ? tr("음원 시작 구간을 준비 중…", "Preparing the audio start…") : tr("영상 시작 구간을 미리 불러오는 중…", "Preloading the video start…"))
     : session.paused || phase === "paused" ? tr("일시정지", "Paused") : null;
   const statusInline = compact && phase !== "error" && phase !== "blocked";
   const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite"

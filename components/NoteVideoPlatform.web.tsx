@@ -20,10 +20,22 @@ export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: 
   useEffect(() => {
     const element = ref.current!;
     let phase: VideoPhase = "loading";
-    const sample = () => reading.current({
-      phase, seconds: element.currentTime || 0,
-      duration: Number.isFinite(element.duration) ? element.duration : 0, rate: element.playbackRate,
-    });
+    const sample = () => {
+      const seconds = element.currentTime || 0;
+      let bufferedAheadSeconds = 0;
+      for (let i = 0; i < element.buffered.length; i++) {
+        if (element.buffered.start(i) <= seconds + 0.05 && element.buffered.end(i) >= seconds) {
+          bufferedAheadSeconds = Math.max(0, element.buffered.end(i) - seconds);
+          break;
+        }
+      }
+      reading.current({
+        phase, seconds,
+        duration: Number.isFinite(element.duration) ? element.duration : 0,
+        rate: element.playbackRate,
+        bufferedAheadSeconds,
+      });
+    };
     const events = {
       loadedmetadata: "ready", playing: "playing", pause: "paused", waiting: "buffering",
       seeking: "seeking", seeked: null, canplay: null, ended: "ended", error: "error",
