@@ -48,6 +48,16 @@ test("모든 번역은 같은 치환 변수를 유지한다", () => {
   }
 });
 
+test("S·A·N 소리 이름은 스트롱·악센트·노멀로 통일한다", () => {
+  assert.equal(translations.beatTypes.strong.ko, "스트롱");
+  assert.equal(translations.beatTypes.accent.ko, "악센트");
+  assert.equal(translations.beatTypes.normal.ko, "노멀");
+  assert.equal(translations.customSoundSet.roleStrong.ko, "스트롱");
+  assert.equal(translations.customSoundSet.roleAccent.ko, "악센트");
+  assert.equal(translations.customSoundSet.roleNormal.ko, "노멀");
+  assert.equal(translations.polygon.strong.ko, "스트롱");
+});
+
 test("정의되지 않은 키는 키 문자열로 fallback (회귀 가드)", () => {
   const originalWarn = console.warn;
   console.warn = () => {};

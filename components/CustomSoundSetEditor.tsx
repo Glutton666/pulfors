@@ -697,9 +697,9 @@ function CustomSoundSetEditorBody({
         completeLabel={t("customSoundSet", "save")}
         steps={[
           { id: "name", title: language === "ko" ? "이름" : "Name", valid: !!customName.trim(), summary: customName || "—", content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "사운드 세트 이름을 정하세요." : "Give this sound set a name."}</Text> },
-          { id: "strong", title: t("customSoundSet", "strongSample"), valid: customStrong.type === "builtin" || !!customStrong.sampleUri, summary: customStrong.type === "custom" ? customStrong.sampleName : `${customStrong.sourceSet ?? "classic"} / ${customStrong.sourceRole ?? "strong"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "강박 소스를 고르거나 녹음·파일을 사용하세요." : "Choose the downbeat source, or record/import your own."}</Text> },
+          { id: "strong", title: t("customSoundSet", "strongSample"), valid: customStrong.type === "builtin" || !!customStrong.sampleUri, summary: customStrong.type === "custom" ? customStrong.sampleName : `${customStrong.sourceSet ?? "classic"} / ${customStrong.sourceRole ?? "strong"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "스트롱 소리를 고르거나 녹음·파일을 사용하세요." : "Choose the strong sound, or record/import your own."}</Text> },
           { id: "accent", title: t("customSoundSet", "accentSample"), valid: customAccent.type === "builtin" || !!customAccent.sampleUri, summary: customAccent.type === "custom" ? customAccent.sampleName : `${customAccent.sourceSet ?? "classic"} / ${customAccent.sourceRole ?? "high"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "악센트 소리를 설정하세요." : "Set the accent sound."}</Text> },
-          { id: "normal", title: t("customSoundSet", "normalSample"), valid: customNormal.type === "builtin" || !!customNormal.sampleUri, summary: customNormal.type === "custom" ? customNormal.sampleName : `${customNormal.sourceSet ?? "classic"} / ${customNormal.sourceRole ?? "low"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "약박 소리를 설정한 뒤 전체 리듬을 미리 들어보세요." : "Set the remaining beat and audition the complete pattern."}</Text> },
+          { id: "normal", title: t("customSoundSet", "normalSample"), valid: customNormal.type === "builtin" || !!customNormal.sampleUri, summary: customNormal.type === "custom" ? customNormal.sampleName : `${customNormal.sourceSet ?? "classic"} / ${customNormal.sourceRole ?? "low"}`, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "노멀 소리를 설정한 뒤 전체 리듬을 미리 들어보세요." : "Set the normal sound and audition the complete pattern."}</Text> },
           { id: "preview", title: language === "ko" ? "리듬 미리듣기" : "Rhythm preview", summary: `${previewBpm} BPM`, content: null },
         ]}
         review={<Text style={{ color: C.textSecondary }}>{[customStrong, customAccent, customNormal].map(sample => sample.type === "custom" ? sample.sampleName : sample.sourceSet).join("  /  ")}</Text>}
@@ -917,7 +917,7 @@ function CustomSoundSetEditorBody({
             </View>
             <Pressable style={styles.previewBtn} onPress={playMeasure} accessibilityRole="button">
               <Ionicons name="play" size={ms(14, 0.4)} color={C.accent} />
-              <Text style={styles.chipText}>{language === "ko" ? "강박 → 약박 → 악센트 → 약박" : "Strong → normal → accent → normal"}</Text>
+              <Text style={styles.chipText}>{language === "ko" ? "스트롱 → 노멀 → 악센트 → 노멀" : "Strong → normal → accent → normal"}</Text>
             </Pressable>
           </View>
         )}
