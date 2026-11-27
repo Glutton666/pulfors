@@ -24,10 +24,16 @@ export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: 
     let ended = false;
     const sample = (override?: VideoPhase) => {
       if (!active) return;
+      const seconds = player.currentTime || 0;
+      const bufferedPosition = player.bufferedPosition;
       const phase: VideoPhase = override ?? (player.status === "error" ? "error" :
         ended ? "ended" : player.status === "loading" ? "buffering" :
         player.status === "idle" ? "loading" : player.playing ? "playing" : "paused");
-      receive.current({ phase, seconds: player.currentTime || 0, duration: player.duration || 0, rate: player.playbackRate || 1 });
+      receive.current({
+        phase, seconds, duration: player.duration || 0, rate: player.playbackRate || 1,
+        bufferedAheadSeconds: Number.isFinite(bufferedPosition) && bufferedPosition >= seconds
+          ? bufferedPosition - seconds : 0,
+      });
     };
     let seekUntil = 0;
     const samplePlayer = () => Date.now() < seekUntil ? sample("seeking") : sample();

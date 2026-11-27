@@ -92,7 +92,14 @@ export function formatVideoPosition(seconds: number): string {
 }
 
 export type VideoPhase = "loading" | "ready" | "playing" | "paused" | "seeking" | "buffering" | "ended" | "blocked" | "error";
-export interface VideoReading { phase: VideoPhase; seconds: number; duration: number; rate: number }
+export interface VideoReading {
+  phase: VideoPhase;
+  seconds: number;
+  duration: number;
+  rate: number;
+  /** Best-effort playable media buffered ahead of the current position. */
+  bufferedAheadSeconds?: number;
+}
 export const INITIAL_VIDEO_READING: VideoReading = { phase: "loading", seconds: 0, duration: 0, rate: 1 };
 export interface VideoDriver { play(): void; pause(): void; seek(seconds: number): void }
 
@@ -103,7 +110,14 @@ export function readVideoReading(value: unknown): VideoReading | null {
       !["loading", "ready", "playing", "paused", "seeking", "buffering", "ended", "blocked", "error"].includes(state.phase) ||
       !bounded(state.seconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(state.duration, 0, MAX_NOTE_VIDEO_SECONDS) || !bounded(state.rate, 0.1, 4)) return null;
-  return { phase: state.phase, seconds: state.seconds, duration: state.duration, rate: state.rate };
+  return {
+    phase: state.phase,
+    seconds: state.seconds,
+    duration: state.duration,
+    rate: state.rate,
+    ...(bounded(state.bufferedAheadSeconds, 0, MAX_NOTE_VIDEO_SECONDS)
+      ? { bufferedAheadSeconds: state.bufferedAheadSeconds } : {}),
+  };
 }
 
 /** The video owns time. Use actual schedule times, including Bar subdivisions and repeats. */

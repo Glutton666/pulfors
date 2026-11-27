@@ -330,7 +330,8 @@ export function useMetronomeScreen() {
   });
   const {
     session: noteVideoSession, begin: beginNoteVideo, stop: stopNoteVideo, toggle: toggleNoteVideo,
-    seek: seekNoteVideo, onDriver: onNoteVideoDriver, onReading: onNoteVideoReading, requestNext: requestNoteVideoNext,
+    seek: seekNoteVideo, onDriver: onNoteVideoDriver, onReading: onNoteVideoReading, releaseOutput: releaseNoteVideoOutput,
+    requestNext: requestNoteVideoNext,
     capturePlayer: captureNoteVideoPlayer, dispatch: dispatchNoteVideoClick, pausePlayers: pauseNoteVideoPlayers, getClickGain: getNoteVideoClickGain,
   } = useNoteVideoPlayback();
   const { startQueueNotebook, stopQueueMedia, requestStopAfterMeasure: requestQueueNotebookNext, ...queueNotebookView } = useNoteQueueNotebookPlayback(stopNoteVideo);
@@ -3213,7 +3214,7 @@ export function useMetronomeScreen() {
 
     const ownsEntry = () => transitionEpoch === noteEntryTransitionEpochRef.current;
     if (video) return startNoteVideoOutput({
-      begin: beginNoteVideo, engine, entry, video, repeat: repeatEntry,
+      begin: beginNoteVideo, releaseOutput: releaseNoteVideoOutput, engine, entry, video, repeat: repeatEntry,
       denominator: beatDenominatorRef.current, soundSet: soundSetRef.current,
       isCurrent: () => ownsEntry() && noteModeRef.current,
       onReady: () => {
@@ -3242,7 +3243,8 @@ export function useMetronomeScreen() {
     if (started) warmNextNoteQueueEntry(q, index, notePlayModeRef.current,
       noteShuffledIndicesRef.current[noteShuffledPosRef.current + 1], getSamplePCMs, ownsEntry);
   }, [beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
-    captureAudioToneSnapshot, setActiveAudioToneSnapshot, invalidateAudioStartupProbe, clearRealtimeWebAudio, clearSamplePlayStates, showRecoveryToast, dispatchNoteVideoClick, pauseNoteVideoPlayers, resetPlaybackVisuals]);
+    releaseNoteVideoOutput, captureAudioToneSnapshot, setActiveAudioToneSnapshot, invalidateAudioStartupProbe, clearRealtimeWebAudio,
+    clearSamplePlayStates, showRecoveryToast, dispatchNoteVideoClick, pauseNoteVideoPlayers, resetPlaybackVisuals]);
 
   const createShuffledIndices = useCallback((length: number) => createShuffledIndicesPure(length), []);
 

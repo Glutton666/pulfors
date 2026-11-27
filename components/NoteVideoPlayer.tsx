@@ -18,7 +18,10 @@ function frameHtml(id: string, origin: string) {
   </head><body><div id="player"></div><script>
   let p, failed='', ready=false, wasPlaying=false, seeking=false;
   const send=(phase)=>{
-    const data={phase,seconds:Number(p?.getCurrentTime?.())||0,duration:Number(p?.getDuration?.())||0,rate:Number(p?.getPlaybackRate?.())||1};
+    const seconds=Number(p?.getCurrentTime?.())||0;
+    const duration=Number(p?.getDuration?.())||0;
+    const loaded=duration*(Number(p?.getVideoLoadedFraction?.())||0);
+    const data={phase,seconds,duration,rate:Number(p?.getPlaybackRate?.())||1,bufferedAheadSeconds:Math.max(0,loaded-seconds)};
     if(window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(data));
     else window.parent.postMessage(data,${JSON.stringify(origin)});
   };
