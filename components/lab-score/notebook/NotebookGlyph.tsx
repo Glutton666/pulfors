@@ -1,5 +1,5 @@
 import React from "react";
-import Svg, { Circle, G, Line, Path, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, G, Image as SvgImage, Line, Path, Text as SvgText } from "react-native-svg";
 import { ALL_INSTR_SYMBOLS, ARTICULATIONS } from "@/components/ScorePalette";
 import { NotebookNoteGlyph, notebookNoteTop, type NotebookNoteDuration } from "./NotebookNoteGlyph";
 import type { NotebookNoteRole } from "@/lib/staff-notebook";
@@ -20,7 +20,13 @@ const typography: Record<string, string> = {
   da_capo: "D.C.", dal_segno: "D.S.", dal_segno_coda: "D.S. al Coda", da_capo_coda: "D.C. al Coda", fine: "Fine", volta1: "1.", volta2: "2.",
 };
 
-export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType }) {
+export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number }) {
+  if (glyph === "photo" && imageUri && imageAspectRatio) {
+    const width = size * Math.min(1, imageAspectRatio);
+    const height = size * Math.min(1, 1 / imageAspectRatio);
+    return <SvgImage testID="notebook-photo" href={imageUri} x={x - width / 2} y={y - height / 2}
+      width={width} height={height} preserveAspectRatio="xMidYMid meet" />;
+  }
   const meter = /^time-(\d+)-(\d+)$/.exec(glyph);
   if (meter) return <G testID="notebook-meter-glyph" transform={`translate(${x} ${y}) scale(${size / 26})`}>
     <SvgText x={0} y={-3} textAnchor="middle" fontFamily="serif" fontWeight="bold" fontSize={25} fill="#111">{meter[1]}</SvgText>

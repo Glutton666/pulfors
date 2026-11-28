@@ -16,12 +16,15 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { PolygonLayer } from "./PolygonTypes";
 import { soundSets } from "@/lib/metronome-engine";
+import { SELECTABLE_SOUND_SETS } from "@/lib/storage";
 
 // 편집 가능한 사운드셋 목록
-const SOUND_SET_KEYS = Object.keys(soundSets) as (keyof typeof soundSets)[];
+const SOUND_SET_KEYS = SELECTABLE_SOUND_SETS;
 
 // 사운드셋 이름 → 표시명
-function soundSetLabel(key: string): string {
+function soundSetLabel(key: string, t: ReturnType<typeof useLanguage>["t"]): string {
+  const translated = ["clearClick", "brightTick", "sparkTap", "crispSnap", "roundTap", "resonantTap", "deepKnock", "drySnap"];
+  if (translated.includes(key)) return t("soundSets", key as any);
   const labels: Record<string, string> = {
     classic: "Classic", metronome: "Metronome", wood: "Wood", bell: "Bell",
     digital: "Digital", voice: "Voice", rimshot: "Rimshot", click: "Click",
@@ -342,7 +345,7 @@ export function PolygonLayerEditor({
                         fontSize: S.ms(11, 0.3),
                         color: active ? "#fff" : C.textSecondary,
                       }}>
-                        {soundSetLabel(key)}
+                        {soundSetLabel(key, t)}
                       </Text>
                     </Pressable>
                   );

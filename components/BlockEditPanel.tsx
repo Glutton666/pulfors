@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, Pressable, TextInput } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { LoopBlock } from "./beat-indicator.types";
-import type { SoundSet } from "@/lib/storage";
+import { SELECTABLE_SOUND_SETS, type SoundSet } from "@/lib/storage";
 import { Radius, FontSize, Spacing } from "@/constants/tokens";
 
 export interface BlockEditPanelColors {
@@ -32,7 +32,7 @@ export interface BlockEditPanelProps {
   onLoopBlocksChange: (blocks: LoopBlock[]) => void;
 }
 
-const SOUND_SETS: readonly SoundSet[] = ["classic", "woodblock", "cowbell", "digital", "jamblock", "sine", "blip", "clave", "cajon", "marimba", "stick"] as const;
+const SOUND_SETS: readonly SoundSet[] = SELECTABLE_SOUND_SETS;
 
 export function BlockEditPanel({
   editingBlockIndex,

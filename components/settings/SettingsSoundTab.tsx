@@ -18,7 +18,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { SoundSet, BuiltinSoundSet, SoundRole, CustomSoundSetConfig } from "@/lib/storage";
-import { BUILTIN_SOUND_SETS } from "@/lib/storage";
+import { SELECTABLE_SOUND_SETS } from "@/lib/storage";
 import { make_styles } from "@/components/SettingsModal.styles";
 import { HelpIcon } from "@/components/HelpIcon";
 import type { SettingsScope } from "@/components/SettingsModal";
@@ -200,11 +200,11 @@ export function SettingsSoundTab({
   const openCustomEditor = onEditCustomSoundSet;
 
   const soundOptions = [
-    ...BUILTIN_SOUND_SETS.map(key => ({ key, label: t("soundSets", key as keyof typeof import("@/lib/i18n.data").translations.soundSets), isCustom: false })),
+    ...SELECTABLE_SOUND_SETS.map(key => ({ key, label: t("soundSets", key as keyof typeof import("@/lib/i18n.data").translations.soundSets), isCustom: false })),
     ...Object.entries(customSoundSets).map(([key, config]) => ({ key: key as SoundSet, label: config.name, isCustom: true })),
   ];
   const overlayPickerOptions = [
-    ...BUILTIN_SOUND_SETS.map(value => ({ value, label: t("soundSets", value as keyof typeof import("@/lib/i18n.data").translations.soundSets) })),
+    ...SELECTABLE_SOUND_SETS.map(value => ({ value, label: t("soundSets", value as keyof typeof import("@/lib/i18n.data").translations.soundSets) })),
     ...soundOptions.filter(option => option.isCustom).map(option => ({ value: option.key, label: option.label })),
   ];
   // Other bases may own their own links; the audio resolver reads only this

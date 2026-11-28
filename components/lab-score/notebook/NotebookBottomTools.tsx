@@ -70,6 +70,7 @@ type Props = {
   symbolRequest?: { group: NotebookSymbolCategory };
   onCloseKeyboardSymbols: () => void;
   onSticking: () => void;
+  onAddPhoto: () => void;
 };
 
 type NotesCategory = "note" | "marks" | null;
@@ -336,6 +337,11 @@ export function NotebookBottomTools(props: Props) {
               <Text style={styles.drawerTitle}>{ko ? "악보 기호" : "Musical marks"}</Text>
               <Pressable accessibilityRole="button" accessibilityLabel={ko ? "도구 닫기" : "Close tools"} onPress={closeMarks} style={styles.drawerClose}><Ionicons name="close" size={17} color="#796b55" /></Pressable>
             </View>
+            <Pressable testID="notebook-add-photo" accessibilityRole="button" onPress={() => { closeMarks(); props.onAddPhoto(); }} style={styles.photoAction}>
+              <Ionicons name="image-outline" size={18} color="#725b3c" />
+              <Text style={styles.photoActionText}>{ko ? "사진에서 악보에 추가" : "Add photo to score"}</Text>
+              <Ionicons name="add" size={18} color="#725b3c" />
+            </Pressable>
             <ScrollView style={[styles.drawerScroll, { flex: 1, minHeight: 0 }]} contentContainerStyle={styles.drawerContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
                {visibleGroups.map((group) => (
                   <View key={group.label} style={styles.drawerMarkGroup}>
@@ -449,6 +455,8 @@ const styles = StyleSheet.create({
   categoryDrawer: { position: "absolute", left: 8, right: 8, bottom: "100%", zIndex: 65, elevation: 18, maxHeight: 350, borderWidth: 1, borderColor: "#e1d7c8", borderRadius: 14, backgroundColor: "#fffdf8", shadowColor: "#403321", shadowOpacity: 0.16, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, overflow: "hidden" },
   drawerHeader: { minHeight: 43, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#eee7dd" },
   drawerTitle: { flex: 1, color: "#564a38", fontSize: 12, fontWeight: "700" },
+  photoAction: { minHeight: 42, marginHorizontal: 10, marginTop: 9, marginBottom: 2, paddingHorizontal: 11, borderRadius: 9, borderWidth: 1, borderColor: "#d9c8a6", backgroundColor: "#f6f0e5", flexDirection: "row", alignItems: "center", gap: 8 },
+  photoActionText: { flex: 1, color: "#5d4b31", fontSize: 12, fontWeight: "700" },
   drawerClose: { width: 33, height: 33, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#f5f0e8" },
   drawerScroll: { maxHeight: 305 },
   drawerContent: { padding: 11, gap: 8 },

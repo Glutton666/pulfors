@@ -138,7 +138,8 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
                     width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3}
                     stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
               <NotebookObjectMask cuts={paperErasures(stamp)}>
-                 <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted}
+                  <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted}
+                    imageUri={stamp.imageUri} imageAspectRatio={stamp.imageAspectRatio}
                    noteHead={/^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph)
                      ? notebookNoteHeadAt(stamp.y, staffCount, settings) : undefined}
                    beam={beaming.stems.get(stamp.id) ?? bracketStems.get(stamp.id)} />

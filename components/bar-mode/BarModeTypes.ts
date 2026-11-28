@@ -51,16 +51,20 @@ export const SYMBOL_INFO: Record<
 export const SOUND_SET_OPTIONS: { key: string; labelKey: BarModeViewKey }[] = [
   { key: "classic",   labelKey: "ssClassic" },
   { key: "tempo",     labelKey: "ssTempo" },
-  { key: "woodblock", labelKey: "ssWoodblock" },
-  { key: "cowbell",   labelKey: "ssCowbell" },
   { key: "digital",   labelKey: "ssDigital" },
   { key: "jamblock",  labelKey: "ssJamblock" },
   { key: "sine",      labelKey: "ssSine" },
   { key: "blip",      labelKey: "ssBlip" },
   { key: "clave",     labelKey: "ssClave" },
   { key: "cajon",     labelKey: "ssCajon" },
-  { key: "marimba",   labelKey: "ssMarimba" },
-  { key: "stick",     labelKey: "ssStick" },
+  { key: "clearClick", labelKey: "ssClearClick" },
+  { key: "brightTick", labelKey: "ssBrightTick" },
+  { key: "sparkTap", labelKey: "ssSparkTap" },
+  { key: "crispSnap", labelKey: "ssCrispSnap" },
+  { key: "roundTap", labelKey: "ssRoundTap" },
+  { key: "resonantTap", labelKey: "ssResonantTap" },
+  { key: "deepKnock", labelKey: "ssDeepKnock" },
+  { key: "drySnap", labelKey: "ssDrySnap" },
 ];
 
 // ─── Layout constants ─────────────────────────────────────────────────────────

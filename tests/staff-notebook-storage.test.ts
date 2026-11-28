@@ -61,6 +61,16 @@ test("legacy ink-only notebooks remain readable and keep their exact points", as
   await saveStaffNotebook({ ...restored[0], settings: { ...DEFAULT_NOTEBOOK_SETTINGS } });
   assert.deepEqual((await listStaffNotebooks())[0].pages, legacy.pages);
 });
+test("inline photos added to a page survive notebook save and reopen", async () => {
+  await AsyncStorage.setItem("lab_staff_notebooks_v1", "[]");
+  const note = createStaffNotebook("Photo mark");
+  note.pages[0].stamps = [{
+    id: "photo", glyph: "photo", x: 120, y: 110, size: 96,
+    imageUri: "data:image/jpeg;base64,ZmFrZQ==", imageAspectRatio: 1.25,
+  }];
+  await saveStaffNotebook(note);
+  assert.deepEqual((await listStaffNotebooks())[0].pages, note.pages);
+});
 test("colored ink, thickness and visual vector/ink cuts survive save/reopen; invalid styles are rejected", async () => {
   await AsyncStorage.setItem("lab_staff_notebooks_v1", "[]");
   const note = createStaffNotebook("Color and cuts");

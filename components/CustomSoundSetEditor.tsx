@@ -23,7 +23,7 @@ import {
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 import { ensurePermission } from "@/lib/permissions";
-import { loadCustomSoundSets, saveCustomSoundSets, BUILTIN_SOUND_SETS } from "@/lib/storage";
+import { loadCustomSoundSets, saveCustomSoundSets, SELECTABLE_SOUND_SETS } from "@/lib/storage";
 import type { BuiltinSoundSet, SoundRole, CustomSoundSetConfig, CustomSoundSample } from "@/lib/storage";
 import { soundSets } from "@/lib/metronome-engine";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -127,6 +127,10 @@ function CustomSoundSetEditorBody({
   const [recordDuration, setRecordDuration] = useState(0);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const builtInPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
+  const builtInPreviewListenerRef = useRef<{ remove: () => void } | null>(null);
+  const builtInPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const builtInPreviewGenerationRef = useRef(0);
   const measureTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const customPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
   const toDraftSample = (sample: CustomSoundSample, role: SampleSlot): CustomSoundSample =>
@@ -228,6 +232,21 @@ function CustomSoundSetEditorBody({
   const cajonStrong = useAudioPlayer(soundSets.cajon.strong);
   const cajonHigh   = useAudioPlayer(soundSets.cajon.high);
   const cajonLow    = useAudioPlayer(soundSets.cajon.low);
+  const clearClickStrong = useAudioPlayer(soundSets.clearClick.strong);
+  const clearClickHigh = useAudioPlayer(soundSets.clearClick.high);
+  const clearClickLow = useAudioPlayer(soundSets.clearClick.low);
+  const brightTickStrong = useAudioPlayer(soundSets.brightTick.strong);
+  const brightTickHigh = useAudioPlayer(soundSets.brightTick.high);
+  const brightTickLow = useAudioPlayer(soundSets.brightTick.low);
+  const sparkTapStrong = useAudioPlayer(soundSets.sparkTap.strong);
+  const sparkTapHigh = useAudioPlayer(soundSets.sparkTap.high);
+  const sparkTapLow = useAudioPlayer(soundSets.sparkTap.low);
+  const crispSnapStrong = useAudioPlayer(soundSets.crispSnap.strong);
+  const crispSnapHigh = useAudioPlayer(soundSets.crispSnap.high);
+  const crispSnapLow = useAudioPlayer(soundSets.crispSnap.low);
+  const roundTapStrong = useAudioPlayer(soundSets.roundTap.strong);
+  const roundTapHigh = useAudioPlayer(soundSets.roundTap.high);
+  const roundTapLow = useAudioPlayer(soundSets.roundTap.low);
   const marimbaStrong = useAudioPlayer(soundSets.marimba.strong);
   const marimbaHigh   = useAudioPlayer(soundSets.marimba.high);
   const marimbaLow    = useAudioPlayer(soundSets.marimba.low);
@@ -245,11 +264,25 @@ function CustomSoundSetEditorBody({
     blip:      [blipStrong, blipHigh, blipLow],
     clave:     [claveStrong, claveHigh, claveLow],
     cajon:     [cajonStrong, cajonHigh, cajonLow],
+    clearClick: [clearClickStrong, clearClickHigh, clearClickLow],
+    brightTick: [brightTickStrong, brightTickHigh, brightTickLow],
+    sparkTap: [sparkTapStrong, sparkTapHigh, sparkTapLow],
+    crispSnap: [crispSnapStrong, crispSnapHigh, crispSnapLow],
+    roundTap: [roundTapStrong, roundTapHigh, roundTapLow],
     marimba:   [marimbaStrong, marimbaHigh, marimbaLow],
     stick:     [stickStrong, stickHigh, stickLow],
   };
   const previewPlayersRef = useRef(previewPlayers);
   previewPlayersRef.current = previewPlayers;
+  const stopOnDemandBuiltinPreview = useCallback(() => {
+    builtInPreviewGenerationRef.current += 1;
+    if (builtInPreviewTimerRef.current) clearTimeout(builtInPreviewTimerRef.current);
+    builtInPreviewTimerRef.current = null;
+    builtInPreviewListenerRef.current?.remove();
+    builtInPreviewListenerRef.current = null;
+    try { builtInPreviewRef.current?.pause(); builtInPreviewRef.current?.remove(); } catch {}
+    builtInPreviewRef.current = null;
+  }, []);
 
   const sampleRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const sampleRecorderRef = useRef(sampleRecorder);
@@ -260,6 +293,7 @@ function CustomSoundSetEditorBody({
     return () => {
       if (recordTimerRef.current) clearInterval(recordTimerRef.current);
       if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
+      stopOnDemandBuiltinPreview();
       measureTimersRef.current.forEach(timer => clearTimeout(timer));
       try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
       Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
@@ -272,7 +306,7 @@ function CustomSoundSetEditorBody({
       }
       void releaseAudioSession("cseRec");
     };
-  }, []);
+  }, [stopOnDemandBuiltinPreview]);
 
   useEffect(() => {
     if (visible) return;
@@ -281,13 +315,14 @@ function CustomSoundSetEditorBody({
     measureTimersRef.current = [];
     if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
     previewStopTimerRef.current = null;
+    stopOnDemandBuiltinPreview();
     try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
     customPreviewRef.current = null;
     Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
     Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
       try { player.pause(); } catch {}
     }));
-  }, [visible]);
+  }, [visible, stopOnDemandBuiltinPreview]);
 
   useEffect(() => {
     if (!visible || !slot) return;
@@ -318,6 +353,7 @@ function CustomSoundSetEditorBody({
   }, [visible, slot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playCustomSampleUri = useCallback(async (uri: string, duration: number) => {
+    stopOnDemandBuiltinPreview();
     if (previewStopTimerRef.current) {
       clearTimeout(previewStopTimerRef.current);
       previewStopTimerRef.current = null;
@@ -335,11 +371,12 @@ function CustomSoundSetEditorBody({
     } catch (e) {
       logger.warn("CSE preview failed:", e);
     }
-  }, []);
+  }, [stopOnDemandBuiltinPreview]);
 
   const stopAllPreviews = useCallback(() => {
     measureTimersRef.current.forEach(timer => clearTimeout(timer));
     measureTimersRef.current = [];
+    stopOnDemandBuiltinPreview();
     if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
     previewStopTimerRef.current = null;
     try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
@@ -347,15 +384,51 @@ function CustomSoundSetEditorBody({
     Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
       try { player.pause(); } catch {}
     }));
-  }, []);
+  }, [stopOnDemandBuiltinPreview]);
 
   const previewBuiltin = useCallback((sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => {
     const players = previewPlayersRef.current[sourceSet];
-    if (!players) return;
     const idx = sourceRole === "strong" ? 0 : sourceRole === "high" ? 1 : 2;
-    try { players[idx].seekTo(0); } catch {}
-    safePlay(players[idx], "cse.previewBuiltin");
-  }, []);
+    if (players?.[idx]) {
+      stopOnDemandBuiltinPreview();
+      try { players[idx].seekTo(0); } catch {}
+      safePlay(players[idx], "cse.previewBuiltin");
+      return;
+    }
+    const source = (soundSets as Partial<Record<BuiltinSoundSet, Partial<Record<SoundRole, number>>>>)[sourceSet]?.[sourceRole];
+    if (source == null) return;
+    stopOnDemandBuiltinPreview();
+    try {
+      const player = createAudioPlayer(source, { updateInterval: 80 });
+      builtInPreviewRef.current = player;
+      const generation = builtInPreviewGenerationRef.current;
+      let started = false;
+      const finish = () => {
+        if (generation !== builtInPreviewGenerationRef.current) {
+          try { player.remove(); } catch {}
+          return;
+        }
+        stopOnDemandBuiltinPreview();
+      };
+      const subscription = player.addListener("playbackStatusUpdate", (status) => {
+        if (generation !== builtInPreviewGenerationRef.current) return;
+        if (!started && status.isLoaded && !status.isBuffering) {
+          started = true;
+          player.play();
+        }
+        if (started && status.didJustFinish) finish();
+      });
+      builtInPreviewListenerRef.current = subscription;
+      builtInPreviewTimerRef.current = setTimeout(finish, 1400);
+      if (player.isLoaded && !player.isBuffering) {
+        started = true;
+        player.play();
+      }
+    } catch (error) {
+      logger.warn("CSE built-in preview failed:", error);
+      stopOnDemandBuiltinPreview();
+    }
+  }, [stopOnDemandBuiltinPreview]);
 
   const playMeasure = useCallback(() => {
     stopAllPreviews();
@@ -774,7 +847,7 @@ function CustomSoundSetEditorBody({
                   <View style={styles.pickerRow}>
                     <Text style={styles.pickerLabel}>{t("customSoundSet", "source")}</Text>
                     <View style={styles.chipRow}>
-                      {BUILTIN_SOUND_SETS.map(bs => {
+                      {SELECTABLE_SOUND_SETS.map(bs => {
                         const active = item.state.sourceSet === bs;
                         return (
                           <Pressable

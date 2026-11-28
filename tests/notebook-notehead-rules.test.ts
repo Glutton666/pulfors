@@ -24,3 +24,15 @@ test("legacy notebooks remain valid and notehead rules reject invalid positions 
   expect(isNotebook(document({ ...DEFAULT_NOTEBOOK_SETTINGS, noteheadByStaffStep: { 9: "cross" as never } }))).toBe(false);
   expect(isNotebook(document({ ...DEFAULT_NOTEBOOK_SETTINGS, noteheadByStaffStep: { 4: "crescent" as never } }))).toBe(false);
 });
+
+test("photo stamps require a bounded inline JPEG and a valid aspect ratio", () => {
+  const base = document(DEFAULT_NOTEBOOK_SETTINGS);
+  const photo = {
+    id: "photo", glyph: "photo", x: 100, y: 102, size: 96,
+    imageUri: "data:image/jpeg;base64,ZmFrZQ==", imageAspectRatio: 1.5,
+  };
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [photo] }] })).toBe(true);
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, imageUri: "https://example.com/photo.jpg" }] }] })).toBe(false);
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, imageAspectRatio: 0 }] }] })).toBe(false);
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, glyph: "quarter" }] }] })).toBe(false);
+});

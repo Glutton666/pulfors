@@ -89,6 +89,7 @@ export async function saveFadeOutSettings(s: FadeOutSettings): Promise<void> {
 export type FlashMode = "all" | "accent" | "both" | "off";
 export type HapticMode = "all" | "accent" | "off";
 export type BuiltinSoundSet = "classic" | "woodblock" | "cowbell" | "digital" | "jamblock" | "sine" | "blip" | "clave" | "cajon" | "marimba" | "stick" | "tempo"
+  | "clearClick" | "brightTick" | "sparkTap" | "crispSnap" | "roundTap" | "resonantTap" | "deepKnock" | "drySnap"
   | "kick" | "snare" | "clap" | "openhat" | "tom" | "crash" | "rimshot" | "triangle" | "hihat";
 export type SoundSet = BuiltinSoundSet | "custom1" | "custom2" | "custom3";
 export type MetronomeMode = "beat" | "bar" | "note" | "stage";
@@ -299,7 +300,11 @@ export async function saveCustomSoundSets(configs: Record<string, CustomSoundSet
   }
 }
 
-export const BUILTIN_SOUND_SETS: BuiltinSoundSet[] = ["classic", "woodblock", "cowbell", "digital", "jamblock", "sine", "blip", "clave", "cajon", "marimba", "stick", "tempo"];
+export const BUILTIN_SOUND_SETS: BuiltinSoundSet[] = ["classic", "woodblock", "cowbell", "digital", "jamblock", "sine", "blip", "clave", "cajon", "marimba", "stick", "tempo", "clearClick", "brightTick", "sparkTap", "crispSnap", "roundTap", "resonantTap", "deepKnock", "drySnap"];
+// Keep legacy identifiers valid for saved practices and custom samples.
+export const SELECTABLE_SOUND_SETS: BuiltinSoundSet[] = [
+  ...BUILTIN_SOUND_SETS.filter((key) => !["marimba", "woodblock", "cowbell", "stick"].includes(key)),
+];
 export const CUSTOM_SOUND_SET_SLOTS: SoundSet[] = ["custom1", "custom2", "custom3"];
 
 function sanitizeTonePositions(value: unknown): Partial<Record<SoundSet, TonePosition>> {
