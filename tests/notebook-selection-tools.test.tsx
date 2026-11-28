@@ -4,6 +4,9 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { NotebookSelectionTools } from "../components/lab-score/notebook/NotebookSelectionTools";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@/contexts/ThemeContext", () => ({
+  useTheme: () => ({ colors: require("@/constants/colors").getColors("gold", "#D4A846", "night") }),
+}));
 afterEach(cleanup);
 const props = () => ({
   ko: true, tool: "select" as const, selectionCount: 0, selectionUnit: "object" as const,
