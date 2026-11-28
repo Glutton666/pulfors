@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { PanResponder, Platform, StyleSheet, View } from "react-native";
-import Svg, { Ellipse, G, Line, Path, Rect } from "react-native-svg";
+import Svg, { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
 import type { StaffPage, StaffPoint, NotebookSettings } from "@/lib/staff-notebook";
 import { ROW_HEIGHT, STAFF_GAP, STAFF_TOP } from "@/lib/staff-notebook-layout";
 import { NotebookGlyph } from "./NotebookGlyph";
@@ -19,6 +19,7 @@ import { flamPosition, type NotebookFlam, type PercussionTarget } from "@/lib/no
 import { NotebookFlamGlyph, NotebookStickingGlyph } from "./NotebookPercussionGlyphs";
 import { notebookNoteHeadAt } from "@/lib/notebook-notehead-rules";
 import { notebookSourceId } from "@/lib/notebook-splits";
+import { notebookPhotoBounds, notebookPhotoHandles } from "@/lib/notebook-photo-geometry";
 
 type Props = {
   page: StaffPage; width: number; height: number; paperScale: number; zoom: number;
@@ -134,7 +135,7 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
                   ? <Ellipse testID="notebook-selected-note-highlight" cx={stamp.x} cy={stamp.y}
                     rx={stamp.size * 0.34} ry={stamp.size * 0.25} transform={`rotate(-24 ${stamp.x} ${stamp.y})`}
                     fill="#edbd55" fillOpacity={0.34} stroke="#986a2b" strokeWidth={1.8} />
-                  : selected && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5}
+                   : selected && stamp.glyph !== "photo" && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5}
                     width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3}
                     stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
               <NotebookObjectMask cuts={paperErasures(stamp)}>
@@ -170,6 +171,17 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
           </NotebookObjectMask>)}
           {pendingGlyph && preview && <G opacity={0.52}><NotebookGlyph glyph={pendingGlyph} x={preview.x} y={preview.y} size={26} role={pendingRole} dotted={pendingDotted} /></G>}
           {selectionBox && <Rect testID="notebook-selection-box" x={selectionBox.x} y={selectionBox.y} width={selectionBox.width} height={selectionBox.height} fill="#c89c50" fillOpacity={0.12} stroke="#a36f36" strokeDasharray="5 4" strokeWidth={1} />}
+           {(page.stamps ?? []).filter((s) => s.glyph === "photo" && selection?.stampIds.includes(s.id)).map((photo) => {
+             const single = selection?.stampIds.length === 1 && !selection.strokeIds.length;
+             const scale = Math.max(.01, paperScale * zoom * layoutScale);
+             return <G key={`photo-frame:${photo.id}`}>
+               <Rect testID="notebook-photo-selection" {...notebookPhotoBounds(photo)} fill="none"
+                 stroke="#a36f36" strokeWidth={1.5 / scale} />
+               {single && tool === "select" && onTouch && notebookPhotoHandles(photo).map((h) =>
+                 <Circle key={h.handle} testID={`notebook-photo-resize-${h.handle}`} cx={h.x} cy={h.y}
+                   r={5 / scale} fill="#fff" stroke="#a36f36" strokeWidth={1.5 / scale} />)}
+             </G>;
+           })}
         </G>
       </Svg>
     </View>

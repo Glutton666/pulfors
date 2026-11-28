@@ -16,11 +16,29 @@ jest.mock("react-native-svg", () => {
   const React = require("react");
   return { __esModule: true, ...Object.fromEntries([
     ["default", "svg"], ["G", "g"], ["Path", "path"], ["Text", "text"], ["Ellipse", "ellipse"],
-    ["Polygon", "polygon"], ["Line", "line"], ["Rect", "rect"], ["Defs", "defs"], ["Mask", "mask"], ["Circle", "circle"],
+    ["Polygon", "polygon"], ["Line", "line"], ["Rect", "rect"], ["Defs", "defs"], ["Mask", "mask"], ["Circle", "circle"], ["Image", "image"],
   ].map(([key, tag]) => [key, ({ children, testID, ...props }: any) =>
     React.createElement(tag, { ...props, "data-testid": testID }, children)])) };
 });
 afterEach(cleanup);
+test("photo selection hugs the visible image and exposes six fixed-screen-size resize handles", () => {
+  const photo = { id: "photo", glyph: "photo", x: 300, y: 100, size: 120,
+    imageUri: "data:image/jpeg;base64,ZmFrZQ==", imageAspectRatio: 2 };
+  const view = render(<NotebookPaper page={{ id: "page", staffCount: 2, strokes: [], stamps: [photo] }}
+    width={900} height={310} paperScale={1} zoom={.5} offset={{ x: 0, y: 0 }} tool="select" lineWidth={2}
+    drawing={[]} pendingGlyph={null} preview={null} onTouch={jest.fn()}
+    selection={{ stampIds: ["photo"], strokeIds: [] }} />);
+  const frame = view.getByTestId("notebook-photo-selection");
+  expect(frame.getAttribute("x")).toBe("240");
+  expect(frame.getAttribute("y")).toBe("70");
+  expect(frame.getAttribute("width")).toBe("120");
+  expect(frame.getAttribute("height")).toBe("60");
+  expect(frame.getAttribute("fill")).toBe("none");
+  expect(view.queryByTestId("notebook-selection-highlight")).toBeNull();
+  expect(view.getAllByTestId(/^notebook-photo-resize-/)).toHaveLength(6);
+  expect(view.getByTestId("notebook-photo-resize-top").getAttribute("r")).toBe("10");
+});
+
 const stamp = (id: string, x: number, glyph = "quarter", measure = 3): StaffStamp => ({ id, x, y: 102, glyph, size: 26, measure });
 function fixture(x: number | null, showBarlines = true): StaffNotebook {
   return {

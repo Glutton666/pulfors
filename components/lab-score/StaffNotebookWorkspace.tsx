@@ -35,6 +35,7 @@ import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { defaultFlam, flamPosition, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
 import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
+import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
 
 type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
@@ -194,6 +195,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     feedbackTimer.current = setTimeout(() => setFeedback(""), 2200);
   };
   const [selectionBox, setSelectionBox] = useState<NotebookBounds | null>(null);
+  const [photoResizeDraft, setPhotoResizeDraft] = useState<StaffPage | null>(null);
+  const photoResize = useRef<{ base: StaffPage; source: StaffStamp; displayed: StaffStamp;
+    start: StaffPoint; handle: PhotoResizeHandle; inverse: (point: StaffPoint) => StaffPoint } | null>(null);
   const [clipboard, setClipboard] = useState<NotebookClipboard[]>([]);
   const [tupletIds, setTupletIds] = useState<string[] | null>(null);
   const [dragDraft, setDragDraft] = useState<{ selection: NotebookSelection; delta: StaffPoint; base: StaffPage; paste: boolean; awaiting: boolean; point: StaffPoint } | null>(null);
@@ -286,6 +290,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       materializedNotebookSections(performanceNote, playback.rows, playbackPage), !viewPolicy.portrait && viewPolicy.zoom === 1) : null,
   [playbackPage, playback.rows, performanceNote, settings, viewPolicy.portrait, viewPolicy.columns, viewPolicy.zoom, portraitBoost, hasSections, rowBase]);
   const resetTransient = () => {
+    photoResize.current = null; setPhotoResizeDraft(null);
     stopBarHold();
     flam.close(); setSticking(null);
     percussionFocus.current = null;
@@ -586,6 +591,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       return;
     }
     if (phase === "cancel") {
+      photoResize.current = null; setPhotoResizeDraft(null);
       stopBarHold();
       flam.close();
       drawingRef.current = []; setDrawing([]); selectionGesture.current = null; setSelectionBox(null); panStart.current = null;
@@ -603,6 +609,47 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     let doc = screenToPaper({ x: screen.x / paperScale, y: screen.y / paperScale }, offset, zoom);
     doc.x /= layoutScale; doc.y /= layoutScale;
     const displayed = inputProjection?.page ?? page;
+    if (phase === "start" && tool === "select" && !dragDraft && selection.stampIds.length === 1 && !selection.strokeIds.length) {
+      const photo = displayed.stamps?.find((s) => s.id === selection.stampIds[0] && s.glyph === "photo");
+      const source = photo && page.stamps?.find((s) => s.id === photo.id);
+      const bounds = photo && notebookPhotoBounds(photo);
+      // Keep a small photo's centre available for moving, not handle resizing.
+      const tolerance = Math.min(18 / Math.max(.01, paperScale * zoom * layoutScale),
+        bounds ? Math.min(bounds.width, bounds.height) * .35 : 0);
+      const handle = photo && notebookPhotoHandles(photo).map((h) => ({ ...h, distance: Math.hypot(h.x - doc.x, h.y - doc.y) }))
+        .filter((h) => h.distance <= tolerance).sort((a, b) => a.distance - b.distance)[0];
+      if (photo && source && handle) {
+        stopBarHold(); flam.close(); selectionGesture.current = null;
+        photoResize.current = { base: page, source, displayed: photo, start: doc, handle: handle.handle,
+          inverse: inputProjection?.inverse ?? ((point) => point) };
+        return;
+      }
+    }
+    if (photoResize.current && (phase === "move" || phase === "end")) {
+      const drag = photoResize.current;
+      const resized = resizeNotebookPhoto(drag.displayed, drag.handle, { x: doc.x - drag.start.x, y: doc.y - drag.start.y });
+      const center = drag.inverse(resized);
+      const stamp = { ...drag.source, x: center.x, y: center.y, size: drag.source.size * resized.size / drag.displayed.size };
+      const bounds = notebookPhotoBounds(stamp);
+      const paperWidth = naturalPaperWidth(drag.base), paperHeight = (drag.base.staffCount ?? 7) * ROW_HEIGHT;
+      if (bounds.width <= paperWidth && bounds.height <= paperHeight) {
+        stamp.x = Math.max(bounds.width / 2, Math.min(paperWidth - bounds.width / 2, stamp.x));
+        stamp.y = Math.max(bounds.height / 2, Math.min(paperHeight - bounds.height / 2, stamp.y));
+      } else {
+        if (phase === "end") {
+          if (photoResizeDraft) commitDocument(pageDocument(pageIndex, photoResizeDraft), false);
+          photoResize.current = null; setPhotoResizeDraft(null); editSnapshot.current = null;
+        }
+        return;
+      }
+      const next = { ...drag.base, stamps: drag.base.stamps?.map((s) => s.id === stamp.id ? stamp : s) };
+      if (phase === "end") {
+        if (stamp.x !== drag.source.x || stamp.y !== drag.source.y || stamp.size !== drag.source.size)
+          commitDocument(pageDocument(pageIndex, next), false);
+        photoResize.current = null; setPhotoResizeDraft(null); editSnapshot.current = null;
+      } else setPhotoResizeDraft(next);
+      return;
+    }
     const isPercussionTap = (s: StaffStamp) => !s.generated && isNotebookNote(s.glyph);
     const hitPercussion = () => {
       const width = naturalPaperWidth(displayed);
@@ -1006,7 +1053,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const origin = { x: bounds.x, y: bounds.y };
     const transform = (p: StaffPoint) => ({ x: origin.x + (p.x - origin.x) * factor, y: origin.y + (p.y - origin.y) * factor });
     const next = { ...page, strokes: page.strokes.map((s) => selection.strokeIds.includes(s.id) ? { ...s, width: s.width * factor, points: s.points.map(transform) } : s),
-      stamps: page.stamps?.map((s) => selection.stampIds.includes(s.id) ? { ...s, ...transform(s), size: Math.max(4, Math.min(120, s.size * factor)) } : s) };
+      stamps: page.stamps?.map((s) => selection.stampIds.includes(s.id) ? { ...s, ...transform(s), size: Math.max(4, Math.min(s.glyph === "photo" ? 1800 : 120, s.size * factor)) } : s) };
     const nextBounds = selectionBounds(next, selection)!;
     if (nextBounds.x + nextBounds.width > 900 || nextBounds.y + nextBounds.height > (page.staffCount ?? 7) * ROW_HEIGHT) return;
     commitDocument(pageDocument(pageIndex, next), !!settings.autoSpacing);
@@ -1058,7 +1105,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   };
   const zoom = viewPolicy.zoom;
   const draftPage = dragDraft ? transformSelection(dragDraft.base, dragDraft.selection, dragDraft.delta).page : null;
-  const sourcePaper = settings.random || playback.running ? visiblePage : eraseDraft ?? draftPage ?? page;
+  const sourcePaper = settings.random || playback.running ? visiblePage : photoResizeDraft ?? eraseDraft ?? draftPage ?? page;
   const projection = useMemo(() => {
     if (playbackPage) return trackingProjection;
     if (sourcePaper === page) return inputProjection;
@@ -1126,6 +1173,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         id: id("stamp"), glyph: "photo", x: point.x, y: point.y, size: 96,
         imageUri, imageAspectRatio: photo.aspectRatio,
       };
+      const bounds = notebookPhotoBounds(stamp);
+      stamp.x = Math.max(bounds.width / 2, Math.min(naturalPaperWidth(page) - bounds.width / 2, stamp.x));
+      stamp.y = Math.max(bounds.height / 2, Math.min((page.staffCount ?? 7) * ROW_HEIGHT - bounds.height / 2, stamp.y));
       const next = { ...page, anchor: page.anchor ?? point, stamps: [...(page.stamps ?? []), stamp] };
       commitDocument(pageDocument(pageIndex, next), false, (result) => {
         const targetIndex = result.pages.findIndex((item) => item.stamps?.some((itemStamp) => itemStamp.id === stamp.id));
