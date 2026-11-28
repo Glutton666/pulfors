@@ -1334,7 +1334,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   return (
     <View testID="notebook-workspace"
       dataSet={(keyboardDialog || decision || objectEditor || panel || toolPopup || flam.draft || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
-      style={[styles.root, { backgroundColor: "#ffffff" }]}>
+      style={[styles.root, { backgroundColor: C.background }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
         paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y));
@@ -1389,10 +1389,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         </Pressable>
         {playback.error || randomized.error || feedback || randomized.unchanged ? <View testID="notebook-feedback" accessibilityLiveRegion="polite" style={styles.playbackStatus}><Text style={{ color: C.accent }}>{playback.error || (randomized.error ? (ko ? "반복·이동 기호의 유효한 랜덤 배치를 만들지 못했습니다. 기호를 확인하거나 다시 섞어 주세요." : "No valid random navigation. Check the signs or reshuffle.") : feedback || (ko ? "이번 결과는 기존 순서와 같습니다. 전체가 기호로 묶였다면 내부 섞기를 켜거나 다시 섞어 주세요." : "This order is unchanged. For one protected section, enable inner shuffle or reshuffle."))}</Text></View> : null}
         {playback.running ? <View pointerEvents="none" style={[styles.playbackTag, { backgroundColor: C.surface }]}><Text style={{ color: C.text, fontSize: 11 }}>{settings.source?.label ?? t.click}</Text></View> : null}
-        {dragDraft?.awaiting && !panel && <View testID="notebook-drop-actions" style={[styles.previewActions, { bottom: undefined, left: Math.max(8, Math.min(viewport.width - 315, dragDraft.point.x - paperScrollOffset.current.x)), top: Math.max(8, Math.min(viewport.height - 108, dragDraft.point.y - paperScrollOffset.current.y)), alignSelf: "auto", maxWidth: viewport.width - 16, flexWrap: "wrap" }]}>
-          <Pressable testID="notebook-drop-cancel" onPress={cancelDrop} style={styles.previewButton}><Text>{t.cancel}</Text></Pressable>
-          {!dragDraft.paste && <Pressable testID="notebook-drop-copy" onPress={() => commitDrag(true)} style={styles.previewButton}><Text>{ko ? "여기에 복사" : "Copy here"}</Text></Pressable>}
-          <Pressable testID="notebook-drop-move" onPress={() => commitDrag(false)} style={styles.previewButton}><Text>{dragDraft.paste ? (ko ? "여기에 붙여넣기" : "Paste here") : (ko ? "여기로 이동" : "Move here")}</Text></Pressable>
+        {dragDraft?.awaiting && !panel && <View testID="notebook-drop-actions" style={[styles.previewActions, { backgroundColor: C.surfaceLight, bottom: undefined, left: Math.max(8, Math.min(viewport.width - 315, dragDraft.point.x - paperScrollOffset.current.x)), top: Math.max(8, Math.min(viewport.height - 108, dragDraft.point.y - paperScrollOffset.current.y)), alignSelf: "auto", maxWidth: viewport.width - 16, flexWrap: "wrap" }]}>
+          <Pressable testID="notebook-drop-cancel" onPress={cancelDrop} style={[styles.previewButton, { backgroundColor: C.surface }]}><Text style={{ color: C.text }}>{t.cancel}</Text></Pressable>
+          {!dragDraft.paste && <Pressable testID="notebook-drop-copy" onPress={() => commitDrag(true)} style={[styles.previewButton, { backgroundColor: C.surface }]}><Text style={{ color: C.text }}>{ko ? "여기에 복사" : "Copy here"}</Text></Pressable>}
+          <Pressable testID="notebook-drop-move" onPress={() => commitDrag(false)} style={[styles.previewButton, { backgroundColor: C.surface }]}><Text style={{ color: C.text }}>{dragDraft.paste ? (ko ? "여기에 붙여넣기" : "Paste here") : (ko ? "여기로 이동" : "Move here")}</Text></Pressable>
         </View>}
       <NotebookFloatingDock id="playback" ko={ko} bounds={viewport} maxWidth={424} edge="top"
         active={frontDock === "playback"} onActivate={() => { toolsKeyboard.current?.dismissHistory(); setFrontDock("playback"); }}
@@ -1405,10 +1405,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       <NotebookFloatingDock id="tools" ko={ko} bounds={viewport} maxWidth={mode === "notes" ? 600 : mode === "ink" ? inkDockWidth : 680} edge="bottom"
         active={frontDock === "tools"} onActivate={() => setFrontDock("tools")}
         onDragStart={beginDockMove} onDragEnd={endDockMove}>
-      {tupletIds !== null && <View style={styles.tupletStatus}><Text>{ko ? `잇단음표 작성 중 · ${tupletIds.length}개` : `Open tuplet · ${tupletIds.length}`}</Text><Pressable testID="notebook-tuplet-cancel" onPress={() => setTupletIds(null)} style={{ padding: 8 }}><Text>{t.cancel}</Text></Pressable></View>}
-      {mode !== "ink" && mode !== "notes" && <View style={{ flexDirection: "row", justifyContent: "flex-end", backgroundColor: "#fffdf8" }}>
-        <Pressable accessibilityLabel={t.undo} disabled={!undoStack.current.length} onPress={undo} style={{ padding: 10, opacity: undoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-undo" size={18} color="#675d50" /></Pressable>
-        <Pressable accessibilityLabel={t.redo} disabled={!redoStack.current.length} onPress={redo} style={{ padding: 10, opacity: redoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-redo" size={18} color="#675d50" /></Pressable>
+      {tupletIds !== null && <View style={[styles.tupletStatus, { backgroundColor: C.surfaceLight }]}><Text style={{ color: C.text }}>{ko ? `잇단음표 작성 중 · ${tupletIds.length}개` : `Open tuplet · ${tupletIds.length}`}</Text><Pressable testID="notebook-tuplet-cancel" onPress={() => setTupletIds(null)} style={{ padding: 8 }}><Text style={{ color: C.text }}>{t.cancel}</Text></Pressable></View>}
+      {mode !== "ink" && mode !== "notes" && <View style={{ flexDirection: "row", justifyContent: "flex-end", backgroundColor: C.surface }}>
+        <Pressable accessibilityLabel={t.undo} disabled={!undoStack.current.length} onPress={undo} style={{ padding: 10, opacity: undoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-undo" size={18} color={C.textSecondary} /></Pressable>
+        <Pressable accessibilityLabel={t.redo} disabled={!redoStack.current.length} onPress={redo} style={{ padding: 10, opacity: redoStack.current.length ? 1 : 0.35 }}><Ionicons name="arrow-redo" size={18} color={C.textSecondary} /></Pressable>
       </View>}
       {flam.draft ? <NotebookFlamTools ko={ko} offset={flam.draft.flam.offset}
         verticalOffset={flam.draft.flam.verticalOffset ?? 0} existing={existingFlam}
@@ -1443,10 +1443,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       {panel === "settings" ? (
         <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]} pointerEvents="box-none">
           <Pressable style={styles.backdrop} onPress={closePanel} accessibilityLabel={t.close} />
-          <View style={[styles.drawer, styles.drawerRight, { backgroundColor: "#fffdf8", borderColor: "#ded6c9" }]}>
+          <View style={[styles.drawer, styles.drawerRight, { backgroundColor: C.surface, borderColor: C.border }]}>
             <View style={[styles.drawerHead, { borderBottomColor: C.border }]}>
-              <Text style={[styles.drawerTitle, { color: "#302b25" }]}>{t.settings}</Text>
-              <Pressable testID="notebook-panel-close" accessibilityLabel={t.close} onPress={closePanel} hitSlop={12} style={styles.closeButton}><Ionicons name="close" size={22} color="#302b25" /></Pressable>
+              <Text style={[styles.drawerTitle, { color: C.text }]}>{t.settings}</Text>
+              <Pressable testID="notebook-panel-close" accessibilityLabel={t.close} onPress={closePanel} hitSlop={12} style={styles.closeButton}><Ionicons name="close" size={22} color={C.text} /></Pressable>
             </View>
             <NotebookSettingsPanel
               onKeyboardGuide={Platform.OS === "web" ? () => openKeyboardDialog("guide") : undefined}
@@ -1469,15 +1469,15 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       {panel === "library" ? (
         <View style={[StyleSheet.absoluteFill, { zIndex: 40 }]} pointerEvents="box-none">
           <Pressable style={styles.backdrop} onPress={closePanel} accessibilityLabel={t.close} />
-          <View testID="notebook-library-panel" accessibilityViewIsModal style={[styles.drawer, styles.drawerRight, { backgroundColor: "#fffdf8", borderColor: "#ded6c9" }]}>
+          <View testID="notebook-library-panel" accessibilityViewIsModal style={[styles.drawer, styles.drawerRight, { backgroundColor: C.surface, borderColor: C.border }]}>
             <View style={[styles.drawerHead, { borderBottomColor: C.border }]}>
-              <Text style={[styles.drawerTitle, { color: "#302b25" }]}>{t.savedNotes}</Text>
+              <Text style={[styles.drawerTitle, { color: C.text }]}>{t.savedNotes}</Text>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <Pressable testID="notebook-library-refresh" accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={() => void refresh()} hitSlop={10} style={styles.closeButton}>
-                  <Ionicons name="refresh" size={18} color="#795c3e" />
+                  <Ionicons name="refresh" size={18} color={C.accent} />
                 </Pressable>
                 <Pressable testID="notebook-library-close" accessibilityRole="button" accessibilityLabel={t.close} onPress={closePanel} hitSlop={12} style={styles.closeButton}>
-                  <Ionicons name="close" size={22} color="#302b25" />
+                  <Ionicons name="close" size={22} color={C.text} />
                 </Pressable>
               </View>
             </View>
@@ -1504,10 +1504,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       </View>}
       <Modal visible={!!decision} transparent animationType="fade" onRequestClose={() => setDecision(null)}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "rgba(0,0,0,.4)" }}>
-          <View testID="notebook-layout-choice" accessibilityViewIsModal style={{ width: 360, maxWidth: "100%", maxHeight: "90%", borderRadius: 16, padding: 18, backgroundColor: "#fffdf8" }}>
+          <View testID="notebook-layout-choice" accessibilityViewIsModal style={{ width: 360, maxWidth: "100%", maxHeight: "90%", borderRadius: 16, padding: 18, backgroundColor: C.surface }}>
             <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: "700", marginBottom: 8 }}>{decision?.title}</Text>
             <Text style={{ fontSize: 13, lineHeight: 20, marginBottom: 14 }}>{decision?.message}</Text>
-            <ScrollView>{decision?.options.map((option, i) => <Pressable key={i} testID={`notebook-layout-option-${i}`} accessibilityRole="button" onPress={() => { setDecision(null); option.action(); }} style={{ minHeight: 46, justifyContent: "center", padding: 10, marginBottom: 6, borderRadius: 9, backgroundColor: "#eee7db" }}><Text>{option.label}</Text></Pressable>)}</ScrollView>
+            <ScrollView>{decision?.options.map((option, i) => <Pressable key={i} testID={`notebook-layout-option-${i}`} accessibilityRole="button" onPress={() => { setDecision(null); option.action(); }} style={{ minHeight: 46, justifyContent: "center", padding: 10, marginBottom: 6, borderRadius: 9, backgroundColor: C.surfaceLight }}><Text style={{ color: C.text }}>{option.label}</Text></Pressable>)}</ScrollView>
             <Pressable testID="notebook-layout-cancel" accessibilityRole="button" onPress={() => setDecision(null)} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}><Text>{t.cancel}</Text></Pressable>
           </View>
         </View>

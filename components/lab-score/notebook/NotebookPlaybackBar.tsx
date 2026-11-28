@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { NotebookSettings } from "@/lib/staff-notebook";
+import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 
 type Props = {
   ko: boolean;
@@ -19,6 +21,8 @@ type Props = {
 const meters = Array.from({ length: 12 }, (_, index) => index + 1);
 
 export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettings, onToggle, layoutKey, pickerTop, pickerBottom, keyboardRef }: Props) {
+  const { colors: C } = useTheme();
+  const styles = React.useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { height: windowHeight } = useWindowDimensions();
   const [collapsed, setCollapsed] = useState(false);
   const [meterOpen, setMeterOpen] = useState(false);
@@ -74,7 +78,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           style={[styles.collapse, compact && styles.compactCollapse]}
           hitSlop={4}
         >
-          <Ionicons name={collapsed ? "chevron-down" : "chevron-up"} size={16} color="#75654d" />
+          <Ionicons name={collapsed ? "chevron-down" : "chevron-up"} size={16} color={C.textSecondary} />
         </Pressable>
         {collapsed ? (
           <Text style={styles.collapsedText}>{running ? (ko ? "재생 중" : "Playing") : (ko ? "재생" : "Playback")}</Text>
@@ -92,7 +96,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
                 style={[styles.meterButton, compact && styles.compactMeterButton, locked && styles.locked]}
               >
                 <Text style={styles.meterValue}>{displayedMeter}/4</Text>
-                <Ionicons name={meterOpen ? "chevron-up" : "chevron-down"} size={13} color="#7b6d57" />
+                <Ionicons name={meterOpen ? "chevron-up" : "chevron-down"} size={13} color={C.textSecondary} />
               </Pressable>
             </View>
             <View style={styles.divider} />
@@ -114,7 +118,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
                 {!compact && <Text style={styles.bpmSuffix}>bpm</Text>}
               </View>
             </View>
-            {locked && !compact ? <View style={styles.lockIcon}><Ionicons name="lock-closed-outline" size={13} color="#9a8a72" /></View> : null}
+            {locked && !compact ? <View style={styles.lockIcon}><Ionicons name="lock-closed-outline" size={13} color={C.textSecondary} /></View> : null}
           </>
         )}
         <View style={styles.rowSpacer} />
@@ -128,7 +132,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           onPress={() => onSettings({ random: !settings.random })}
           style={[styles.randomButton, compact && styles.compactRandomButton, settings.random && styles.randomButtonActive]}
         >
-          <Ionicons name="shuffle-outline" size={17} color={settings.random ? "#fffaf1" : "#75654d"} />
+          <Ionicons name="shuffle-outline" size={17} color={settings.random ? notebookAccentContrast(C) : C.textSecondary} />
           {!collapsed && !compact ? <Text style={[styles.randomText, settings.random && styles.randomTextActive]}>{ko ? "무작위" : "Random"}</Text> : null}
         </Pressable>
         <Pressable
@@ -139,7 +143,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           onPress={onToggle}
           style={[styles.playButton, compact && styles.compactPlayButton, (running || preparing) && styles.stopButton]}
         >
-          <Ionicons name={running || preparing ? "stop" : "play"} size={15} color="#fffaf1" />
+          <Ionicons name={running || preparing ? "stop" : "play"} size={15} color={notebookAccentContrast(C)} />
           {!collapsed && !compact ? <Text style={styles.playText}>{running || preparing ? (ko ? "정지" : "Stop") : (ko ? "재생" : "Play")}</Text> : null}
         </Pressable>
       </View>
@@ -169,7 +173,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   shell: { position: "relative", zIndex: 10, alignSelf: "center", width: "100%", maxWidth: 410, overflow: "visible" },
   row: { minHeight: 48, flexDirection: "row", alignItems: "center", paddingHorizontal: 5, gap: 8 },
   collapse: { width: 31, height: 34, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#f6f1e8" },

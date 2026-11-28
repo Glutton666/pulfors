@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import { notebookMeterUnits, type NotebookMeter } from "@/lib/notebook-sections";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { WEB_GESTURE_SURFACE } from "@/lib/web-gesture-style";
+import { themeNotebookStyles } from "./notebook-theme";
 
 const beats = Array.from({ length: 12 }, (_, i) => i + 1);
 const stepHeight = 32;
@@ -11,6 +13,8 @@ const stepHeight = 32;
 function Wheel({ id, label, values, value, onChange }: {
   id: string; label: string; values: readonly number[]; value: number; onChange: (n: number) => void;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const index = values.indexOf(value);
   const start = useRef(index);
   const latest = useRef({ index, values, onChange });
@@ -53,6 +57,8 @@ function Wheel({ id, label, values, value, onChange }: {
 export function NotebookMeterPicker({ ko, initial, onCommit, onClose }: {
   ko: boolean; initial: NotebookMeter; onCommit: (glyph: string) => void; onClose: () => void;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [numerator, setNumerator] = useState(initial.beats);
   const [denominator, setDenominator] = useState<number>(initial.unit);
   const glyph = `time-${numerator}-${denominator}`;
@@ -63,7 +69,7 @@ export function NotebookMeterPicker({ ko, initial, onCommit, onClose }: {
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
           <View style={styles.top}><Text style={styles.title}>{ko ? "박자표 넣기" : "Insert time signature"}</Text>
             <Pressable testID="notebook-meter-picker-close" accessibilityRole="button" accessibilityLabel={ko ? "취소" : "Cancel"} hitSlop={8} onPress={onClose}>
-              <Ionicons name="close" size={21} color="#695538" />
+              <Ionicons name="close" size={21} color={C.textSecondary} />
             </Pressable>
           </View>
           <View style={styles.controls}>
@@ -84,7 +90,7 @@ export function NotebookMeterPicker({ ko, initial, onCommit, onClose }: {
   </Modal>;
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: "center", alignItems: "center", backgroundColor: "#20170e55", padding: 14 },
   card: { width: "100%", maxWidth: 362, maxHeight: "96%", backgroundColor: "#fffdf8", borderRadius: 16 },
   content: { padding: 15, gap: 10 },

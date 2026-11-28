@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { PanResponder, Platform, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import { clampNotebookDock, initialNotebookDock, type DockPoint, type DockSize } from "@/lib/notebook-floating-dock";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type Props = {
   id: "playback" | "tools";
@@ -19,6 +21,8 @@ type Props = {
 /** Only the handle owns dragging. The body keeps ordinary button/picker input,
  * and empty space around the dock still belongs to the paper. */
 export function NotebookFloatingDock({ id, ko, bounds, maxWidth, edge, active, onActivate, children, onDragStart, onDragEnd }: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const width = Math.max(0, Math.min(maxWidth, bounds.width - 16));
   const [height, setHeight] = useState(edge === "top" ? 60 : 128);
   const [manual, setManual] = useState<DockPoint | null>(null);
@@ -99,13 +103,13 @@ export function NotebookFloatingDock({ id, ko, bounds, maxWidth, edge, active, o
         else if (name === "reset") nudge(0, 0, true);
       }}
       style={[styles.handle, Platform.OS === "web" && ({ cursor: dragging ? "grabbing" : "grab", touchAction: "none" } as any)]}>
-      <Ionicons name="reorder-three-outline" size={22} color={dragging ? "#70532c" : "#a09077"} />
+      <Ionicons name="reorder-three-outline" size={22} color={dragging ? C.accent : C.textSecondary} />
     </View>
     <View style={styles.body}>{children}</View>
   </View>;
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   dock: { position: "absolute", flexDirection: "row", alignItems: "stretch", borderWidth: 1,
     borderColor: "#ded4c3", borderRadius: 15, backgroundColor: "#fffdf8", overflow: "visible",
     shadowColor: "#54442f", shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 3 }, elevation: 12 },

@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, PanResponder, Platform, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import Svg, { Path } from "react-native-svg";
 import { layoutNotePicker, moveNotePickerDrag, startNotePickerDrag, type NotationPickerKind, type NotePickerChoice, type NotePickerDrag, type NotePickerLayout } from "@/lib/notebook-note-picker";
 import { NotebookGlyph } from "./NotebookGlyph";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type Options = {
   kind: NotationPickerKind;
@@ -17,6 +19,13 @@ const initial: NotePickerChoice = { glyph: "quarter", role: "normal", dotted: fa
 type Session = { drag: NotePickerDrag; layout?: NotePickerLayout; dock?: { x: number; y: number } };
 
 export function useNotebookNotationPicker(options: Options) {
+  const { colors: C } = useTheme();
+  const themedStyles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
+  const styles = useMemo(() => ({
+    ...themedStyles,
+    glyph: { ...themedStyles.glyph, backgroundColor: C.white },
+    selected: { ...themedStyles.selected, backgroundColor: C.white, borderColor: C.accent },
+  }), [themedStyles, C]);
   const latest = useRef(options); latest.current = options;
   const originRef = useRef<View>(null);
   const session = useRef<Session | null>(null);
@@ -107,11 +116,14 @@ export function useNotebookNotationPicker(options: Options) {
     },
     setAccessibleChoice,
     overlay: display?.layout && display.dock
-      ? <NotationPicker layout={display.layout} dock={display.dock} drag={display.drag} ko={options.ko} /> : null,
+      ? <NotationPicker layout={display.layout} dock={display.dock} drag={display.drag} ko={options.ko} uiStyles={styles} connectorColor={C.border} /> : null,
   };
 }
 
-function NotationPicker({ layout, dock, drag, ko }: { layout: NotePickerLayout; dock: { x: number; y: number }; drag: NotePickerDrag; ko: boolean }) {
+function NotationPicker({ layout, dock, drag, ko, uiStyles, connectorColor }: {
+  layout: NotePickerLayout; dock: { x: number; y: number }; drag: NotePickerDrag; ko: boolean;
+  uiStyles: typeof baseStyles; connectorColor: string;
+}) {
   const duration = drag.phase === "duration";
   const isRest = layout.kind === "rest";
   const points = duration ? layout.durations : isRest ? [layout.roles[1]] : layout.roles;
@@ -133,13 +145,13 @@ function NotationPicker({ layout, dock, drag, ko }: { layout: NotePickerLayout; 
   ] : (isRest ? [layout.roles[1]] : layout.roles).map((p) => ({
     ...p, id: isRest ? "gesture-preview" : `role-${p.role}`, glyph: drag.choice.glyph, dotted: drag.choice.dotted, selected: p.role === drag.choice.role,
   }));
-  return <View testID={`notebook-${layout.kind}-gesture-picker`} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
+  return <View testID={`notebook-${layout.kind}-gesture-picker`} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={uiStyles.layer}>
     {points.length > 1 && <Svg width={width} height={height} viewBox={`${minX} ${minY} ${width} ${height}`} style={{ position: "absolute", left: minX, top: minY }}>
-      <Path d={line} fill="none" stroke="#baa385" strokeOpacity={.55} strokeWidth={1.25} strokeLinecap="round" />
+      <Path d={line} fill="none" stroke={connectorColor} strokeOpacity={.75} strokeWidth={1.25} strokeLinecap="round" />
     </Svg>}
     {items.map((item) => <View key={item.id} testID={`notebook-${layout.kind}-${item.id}`} dataSet={{ selected: String(item.selected), dotted: String(item.dotted) }}
-      style={[styles.glyph, { left: item.x - dock.x - radius, top: item.y - dock.y - radius, width: radius * 2, height: radius * 2, borderRadius: radius },
-        item.selected && styles.selected]}>
+      style={[uiStyles.glyph, { left: item.x - dock.x - radius, top: item.y - dock.y - radius, width: radius * 2, height: radius * 2, borderRadius: radius },
+        item.selected && uiStyles.selected]}>
       <Svg width={radius * 1.9} height={radius * 1.9} viewBox="0 0 54 60">
         <NotebookGlyph glyph={isRest ? `rest-${item.glyph}` : item.glyph} role={item.role} dotted={item.dotted}
           x={isRest ? 25 : 24}
@@ -148,14 +160,14 @@ function NotationPicker({ layout, dock, drag, ko }: { layout: NotePickerLayout; 
       </Svg>
     </View>)}
     {drag.visitedDurations && <View testID={`notebook-${layout.kind}-cancel-zone`}
-      style={[styles.cancel, { left: layout.cancel.x - dock.x - layout.cancel.width / 2, top: layout.cancel.y - dock.y, width: layout.cancel.width, height: layout.cancel.height },
-        drag.cancelHovered && styles.cancelActive]}>
-      <Text style={styles.cancelText}>{ko ? "여기서 놓아 취소" : "Release to cancel"}</Text>
+      style={[uiStyles.cancel, { left: layout.cancel.x - dock.x - layout.cancel.width / 2, top: layout.cancel.y - dock.y, width: layout.cancel.width, height: layout.cancel.height },
+        drag.cancelHovered && uiStyles.cancelActive]}>
+      <Text style={uiStyles.cancelText}>{ko ? "여기서 놓아 취소" : "Release to cancel"}</Text>
     </View>}
   </View>;
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFillObject, overflow: "visible", zIndex: 80, elevation: 22 },
   glyph: { position: "absolute", alignItems: "center", justifyContent: "center", backgroundColor: "#fffdf7" },
   selected: { backgroundColor: "#f1e4c9", borderWidth: 1, borderColor: "#d2b994" },

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type InkTool = "pen" | "erase" | "move";
 type Props = {
@@ -31,6 +33,8 @@ const menuChoices: InkTool[] = [...toolChoices].reverse();
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 
 export function NotebookInkToolbar(props: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const rootRef = useRef<View>(null);
   const buttonRef = useRef<View>(null);
@@ -231,7 +235,7 @@ export function NotebookInkToolbar(props: Props) {
       onPress={onPress}
       style={[styles.action, disabled && styles.disabled]}
     >
-      <Ionicons name={icon} size={17} color={disabled ? "#b6aa98" : "#675d50"} />
+      <Ionicons name={icon} size={17} color={disabled ? C.textTertiary : C.textSecondary} />
     </Pressable>
   );
 
@@ -281,9 +285,9 @@ export function NotebookInkToolbar(props: Props) {
             }}
             style={styles.currentTool}
           >
-            <Ionicons name={toolDetails[previewTool ?? currentTool].icon} size={17} color="#674f31" />
+            <Ionicons name={toolDetails[previewTool ?? currentTool].icon} size={17} color={C.accent} />
             {!compact && <Text style={styles.currentToolLabel}>{toolDetails[previewTool ?? currentTool][props.ko ? "ko" : "en"]}</Text>}
-            <Ionicons name="chevron-down" size={11} color="#806a4b" />
+            <Ionicons name="chevron-down" size={11} color={C.accent} />
           </Pressable>
         </View>
         <View style={styles.separator} />
@@ -315,7 +319,7 @@ export function NotebookInkToolbar(props: Props) {
                 onPress={() => selectTool(tool)}
                 style={styles.choice}
               >
-                <Ionicons name={toolDetails[tool].icon} size={16} color={(previewTool ?? currentTool) === tool ? "#674f31" : "#756952"} />
+                <Ionicons name={toolDetails[tool].icon} size={16} color={(previewTool ?? currentTool) === tool ? C.accent : C.textSecondary} />
                 <Text style={[styles.choiceLabel, (previewTool ?? currentTool) === tool && styles.choiceLabelSelected]}>{toolDetails[tool][props.ko ? "ko" : "en"]}</Text>
               </Pressable>
               {tool !== "move" ? (
@@ -326,11 +330,11 @@ export function NotebookInkToolbar(props: Props) {
                   onPress={() => openSettings(tool)}
                   style={styles.gear}
                 >
-                  <Ionicons name="settings-outline" size={15} color="#806a4b" />
+                  <Ionicons name="settings-outline" size={15} color={C.accent} />
                 </Pressable>
               ) : (
                 <View testID="notebook-ink-options-move-unavailable" accessibilityElementsHidden style={styles.gear}>
-                  <Ionicons name="remove-circle-outline" size={15} color="#b6aa98" />
+                  <Ionicons name="remove-circle-outline" size={15} color={C.textTertiary} />
                 </View>
               )}
             </View>
@@ -341,7 +345,7 @@ export function NotebookInkToolbar(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   root: { width: "100%", minHeight: 66, position: "relative", overflow: "visible", zIndex: 26 },
   row: { minHeight: 66, width: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", paddingHorizontal: 4, gap: 2 },
   toolGestureOwner: { height: 44 },

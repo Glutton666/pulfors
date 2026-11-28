@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import { ALL_INSTR_SYMBOLS, ACCIDENTALS, ARTICULATIONS, REPEAT_SIGNS } from "@/components/ScorePalette";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { NotebookTupletPreview } from "./NotebookTupletGlyph";
@@ -18,6 +19,7 @@ import { defaultNotationMeter, type NotebookMeter } from "@/lib/notebook-section
 import { NotebookMeterPicker } from "./NotebookMeterPicker";
 import { symbolCategories, type NotebookSymbolCategory } from "@/lib/notebook-keyboard";
 import { WEB_GESTURE_SURFACE } from "@/lib/web-gesture-style";
+import { themeNotebookStyles } from "./notebook-theme";
 
 export type NotebookToolsKeyboard = {
   route: (event: KeyboardEvent) => boolean;
@@ -81,6 +83,8 @@ const durationLabels = {
 
 export function NotebookBottomTools(props: Props) {
   const { t } = useLanguage();
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { ko, mode } = props;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [showAccessibleChooser, setShowAccessibleChooser] = useState(false);
@@ -299,29 +303,29 @@ export function NotebookBottomTools(props: Props) {
                 <Text style={styles.categoryLabel}>{ko ? "잇단음표" : "Tuplet"}</Text>
               </Pressable>
               <Pressable testID="notebook-category-marks" disabled={pickerActive} accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityState={{ expanded: marksOpen, selected: marksOpen }} onPress={() => { setMoreActionsOpen(false); setFocusedMark(null); if (marksOpen) closeMarks(); else setCategory("marks"); }} style={[styles.categoryButton, marksOpen && styles.categoryActive, pickerActive && styles.hiddenNeighbor]}>
-                <View style={styles.categoryIconFrame}><Ionicons name="musical-notes-outline" size={21} color="#725b3c" /></View>
+                <View style={styles.categoryIconFrame}><Ionicons name="musical-notes-outline" size={21} color={C.accent} /></View>
                 <Text style={styles.categoryLabel}>{ko ? "기호" : "Marks"}</Text>
               </Pressable>
               {compactNoteActions ? (
                  <Pressable testID="notebook-note-more" dataSet={{ notebookHistory: "true" }} disabled={pickerActive} accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "더 많은 편집 도구" : "More editing tools"} accessibilityState={{ expanded: moreActionsOpen }} onPress={() => setMoreActionsOpen((open) => !open)} style={[styles.moreActionsButton, pickerActive && styles.hiddenNeighbor]}>
-                  <Ionicons name={moreActionsOpen ? "close" : "ellipsis-horizontal"} size={19} color="#675d50" />
+                  <Ionicons name={moreActionsOpen ? "close" : "ellipsis-horizontal"} size={19} color={C.textSecondary} />
                 </Pressable>
               ) : (
                 <>
                   <Pressable testID="notebook-auto-space" accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "같은 간격으로 정리" : "Space notes evenly"} disabled={pickerActive || props.autoSpaceDisabled} onPress={props.onAutoSpace} style={[styles.inlineActionButton, props.autoSpaceDisabled && styles.disabled, pickerActive && styles.hiddenNeighbor]}>
-                    <Ionicons name="options-outline" size={16} color="#695538" /><Text style={styles.autoSpaceText}>{ko ? "간격 정리" : "Auto-space"}</Text>
+                    <Ionicons name="options-outline" size={16} color={C.accent} /><Text style={styles.autoSpaceText}>{ko ? "간격 정리" : "Auto-space"}</Text>
                   </Pressable>
-                  <Pressable testID="notebook-note-undo" accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "실행 취소" : "Undo"} disabled={pickerActive || !props.canUndo} onPress={props.onUndo} style={[styles.noteHistoryButton, !props.canUndo && styles.disabled, pickerActive && styles.hiddenNeighbor]}><Ionicons name="arrow-undo" size={17} color="#675d50" /></Pressable>
-                  <Pressable testID="notebook-note-redo" accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "다시 실행" : "Redo"} disabled={pickerActive || !props.canRedo} onPress={props.onRedo} style={[styles.noteHistoryButton, !props.canRedo && styles.disabled, pickerActive && styles.hiddenNeighbor]}><Ionicons name="arrow-redo" size={17} color="#675d50" /></Pressable>
+                  <Pressable testID="notebook-note-undo" accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "실행 취소" : "Undo"} disabled={pickerActive || !props.canUndo} onPress={props.onUndo} style={[styles.noteHistoryButton, !props.canUndo && styles.disabled, pickerActive && styles.hiddenNeighbor]}><Ionicons name="arrow-undo" size={17} color={C.textSecondary} /></Pressable>
+                  <Pressable testID="notebook-note-redo" accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityLabel={ko ? "다시 실행" : "Redo"} disabled={pickerActive || !props.canRedo} onPress={props.onRedo} style={[styles.noteHistoryButton, !props.canRedo && styles.disabled, pickerActive && styles.hiddenNeighbor]}><Ionicons name="arrow-redo" size={17} color={C.textSecondary} /></Pressable>
                 </>
               )}
             </View>
           </View>
 
            {compactNoteActions && moreActionsOpen && !pickerActive && <View testID="notebook-note-more-menu" dataSet={{ notebookHistory: "true" }} accessibilityRole="menu" style={[styles.moreActionsMenu, moreActionsAbove ? { bottom: "100%", top: undefined } : { top: "100%", bottom: undefined }]}>
-            <Pressable testID="notebook-auto-space" accessibilityRole="menuitem" accessibilityLabel={ko ? "같은 간격으로 정리" : "Space notes evenly"} disabled={props.autoSpaceDisabled} onPress={() => { props.onAutoSpace(); setMoreActionsOpen(false); }} style={[styles.moreMenuAction, props.autoSpaceDisabled && styles.disabled]}><Ionicons name="options-outline" size={17} color="#695538" /><Text style={styles.moreMenuLabel}>{ko ? "간격" : "Space"}</Text></Pressable>
-             <Pressable testID="notebook-note-undo" accessibilityRole="menuitem" accessibilityLabel={ko ? "실행 취소" : "Undo"} disabled={!props.canUndo} onPress={props.onUndo} style={[styles.moreMenuAction, !props.canUndo && styles.disabled]}><Ionicons name="arrow-undo" size={17} color="#675d50" /><Text style={styles.moreMenuLabel}>{ko ? "취소" : "Undo"}</Text></Pressable>
-             <Pressable testID="notebook-note-redo" accessibilityRole="menuitem" accessibilityLabel={ko ? "다시 실행" : "Redo"} disabled={!props.canRedo} onPress={props.onRedo} style={[styles.moreMenuAction, !props.canRedo && styles.disabled]}><Ionicons name="arrow-redo" size={17} color="#675d50" /><Text style={styles.moreMenuLabel}>{ko ? "다시" : "Redo"}</Text></Pressable>
+            <Pressable testID="notebook-auto-space" accessibilityRole="menuitem" accessibilityLabel={ko ? "같은 간격으로 정리" : "Space notes evenly"} disabled={props.autoSpaceDisabled} onPress={() => { props.onAutoSpace(); setMoreActionsOpen(false); }} style={[styles.moreMenuAction, props.autoSpaceDisabled && styles.disabled]}><Ionicons name="options-outline" size={17} color={C.accent} /><Text style={styles.moreMenuLabel}>{ko ? "간격" : "Space"}</Text></Pressable>
+             <Pressable testID="notebook-note-undo" accessibilityRole="menuitem" accessibilityLabel={ko ? "실행 취소" : "Undo"} disabled={!props.canUndo} onPress={props.onUndo} style={[styles.moreMenuAction, !props.canUndo && styles.disabled]}><Ionicons name="arrow-undo" size={17} color={C.textSecondary} /><Text style={styles.moreMenuLabel}>{ko ? "취소" : "Undo"}</Text></Pressable>
+             <Pressable testID="notebook-note-redo" accessibilityRole="menuitem" accessibilityLabel={ko ? "다시 실행" : "Redo"} disabled={!props.canRedo} onPress={props.onRedo} style={[styles.moreMenuAction, !props.canRedo && styles.disabled]}><Ionicons name="arrow-redo" size={17} color={C.textSecondary} /><Text style={styles.moreMenuLabel}>{ko ? "다시" : "Redo"}</Text></Pressable>
           </View>}
 
         {notePicker.overlay}
@@ -335,12 +339,12 @@ export function NotebookBottomTools(props: Props) {
           { height: drawerAvailable }]}>
             <View style={styles.drawerHeader}>
               <Text style={styles.drawerTitle}>{ko ? "악보 기호" : "Musical marks"}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={ko ? "도구 닫기" : "Close tools"} onPress={closeMarks} style={styles.drawerClose}><Ionicons name="close" size={17} color="#796b55" /></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={ko ? "도구 닫기" : "Close tools"} onPress={closeMarks} style={styles.drawerClose}><Ionicons name="close" size={17} color={C.textSecondary} /></Pressable>
             </View>
             <Pressable testID="notebook-add-photo" accessibilityRole="button" onPress={() => { closeMarks(); props.onAddPhoto(); }} style={styles.photoAction}>
-              <Ionicons name="image-outline" size={18} color="#725b3c" />
+              <Ionicons name="image-outline" size={18} color={C.accent} />
               <Text style={styles.photoActionText}>{ko ? "사진에서 악보에 추가" : "Add photo to score"}</Text>
-              <Ionicons name="add" size={18} color="#725b3c" />
+              <Ionicons name="add" size={18} color={C.accent} />
             </Pressable>
             <ScrollView style={[styles.drawerScroll, { flex: 1, minHeight: 0 }]} contentContainerStyle={styles.drawerContent} showsVerticalScrollIndicator keyboardShouldPersistTaps="handled">
                {visibleGroups.map((group) => (
@@ -351,7 +355,7 @@ export function NotebookBottomTools(props: Props) {
                           <Pressable key={item.id} ref={(node) => { if (node) markButtons.current.set(item.id, node); else markButtons.current.delete(item.id); }} dataSet={{ notebookMark: item.id }}
                             testID={`notebook-symbol-${item.id}`} accessibilityRole="button" accessibilityLabel={item.label.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}
                             onFocus={() => setFocusedMark(item.id)} onPress={() => chooseMark(item.id)} style={[styles.drawerGlyphButton, focusedMark === item.id && styles.drawerGlyphSelected]}>
-                            {item.id === "percussion-sticking" ? <Ionicons name="text-outline" size={23} color="#725b3c" /> :
+                            {item.id === "percussion-sticking" ? <Ionicons name="text-outline" size={23} color={C.accent} /> :
                               <NotebookGlyphPreview glyph={item.id === "meter-picker" ? `time-${props.notationMeter?.beats ?? 4}-${props.notationMeter?.unit ?? 4}` : item.id} size={22} />}
                            <Text numberOfLines={item.id === "percussion-sticking" ? 2 : 1} style={styles.drawerGlyphLabel}>{item.label.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}</Text>
                         </Pressable>
@@ -385,14 +389,14 @@ export function NotebookBottomTools(props: Props) {
   return (
     <View style={[styles.dock, styles.notesDock]}>
       <View style={styles.settingsDock}>
-        <Ionicons name="options-outline" size={17} color="#806a4b" />
+        <Ionicons name="options-outline" size={17} color={C.accent} />
         <Text style={styles.settingsDockText}>{ko ? "설정 패널에서 노트와 페이지를 관리합니다." : "Manage notebook and page settings in the settings panel."}</Text>
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   selectionTabs: { flexDirection: "row", gap: 8, paddingHorizontal: 10, paddingTop: 6 },
   selectionTab: { paddingHorizontal: 15, paddingVertical: 8, borderRadius: 9, borderWidth: 1, borderColor: "#e8e0d4" },
   dock: { position: "relative", alignSelf: "center", zIndex: 25, elevation: 12, overflow: "visible", width: "100%", minHeight: 66, maxHeight: 216, backgroundColor: "transparent" },

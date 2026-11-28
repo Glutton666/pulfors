@@ -1,7 +1,9 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { StaffNotebook } from "@/lib/staff-notebook";
+import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 
 export type NotebookLibraryContentProps = {
   ko: boolean;
@@ -19,15 +21,17 @@ export type NotebookLibraryContentProps = {
 export function NotebookLibraryContent({
   ko, t, note, notebooks, error, onNew, onSave, onLoad, onDelete, onTitle,
 }: NotebookLibraryContentProps) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   return (
     <View testID="notebook-library-content">
       <View style={styles.actions}>
         <Pressable testID="notebook-new" accessibilityRole="button" onPress={onNew} style={styles.newButton}>
-          <Ionicons name="add" size={17} color="#5f5346" />
+          <Ionicons name="add" size={17} color={C.textSecondary} />
           <Text style={styles.buttonText}>{t.fresh}</Text>
         </Pressable>
         <Pressable testID="notebook-save" accessibilityRole="button" onPress={onSave} style={styles.saveButton}>
-          <Ionicons name="save-outline" size={15} color="#fffaf2" />
+          <Ionicons name="save-outline" size={15} color={notebookAccentContrast(C)} />
           <Text style={styles.saveText}>{t.save}</Text>
         </Pressable>
       </View>
@@ -36,14 +40,14 @@ export function NotebookLibraryContent({
         value={note.title}
         onChangeText={onTitle}
         placeholder={t.title}
-        placeholderTextColor="#a69b8c"
+        placeholderTextColor={C.textTertiary}
         accessibilityLabel={t.title}
         style={styles.titleInput}
       />
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {!notebooks.length ? (
         <View style={styles.emptyLibrary}>
-          <Ionicons name="book-outline" size={19} color="#aa9b84" />
+          <Ionicons name="book-outline" size={19} color={C.textTertiary} />
           <Text style={styles.muted}>{t.nothing}</Text>
         </View>
       ) : notebooks.map((saved) => (
@@ -59,7 +63,7 @@ export function NotebookLibraryContent({
             onPress={() => onLoad(saved)}
             style={styles.rowIcon}
           >
-            <Ionicons name="folder-open-outline" size={18} color="#795c3e" />
+            <Ionicons name="folder-open-outline" size={18} color={C.accent} />
           </Pressable>
           <Pressable
             testID={`notebook-delete-${saved.id}`}
@@ -68,7 +72,7 @@ export function NotebookLibraryContent({
             onPress={() => onDelete(saved)}
             style={styles.rowIcon}
           >
-            <Ionicons name="trash-outline" size={17} color="#897e6f" />
+            <Ionicons name="trash-outline" size={17} color={C.textSecondary} />
           </Pressable>
         </View>
       ))}
@@ -76,7 +80,7 @@ export function NotebookLibraryContent({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   actions: { flexDirection: "row", gap: 7 },
   newButton: { flex: 1, minHeight: 39, borderWidth: 1, borderColor: "#ded6c9", borderRadius: 9, alignItems: "center", flexDirection: "row", gap: 5, paddingHorizontal: 9 },
   saveButton: { minWidth: 87, minHeight: 39, paddingHorizontal: 10, borderRadius: 9, backgroundColor: "#765d3e", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 5 },
