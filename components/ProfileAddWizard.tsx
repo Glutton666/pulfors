@@ -9,7 +9,7 @@ import { SetupWizard, type SetupStep } from "@/components/setup/SetupWizard";
 import { useSetupDraft } from "@/hooks/useSetupDraft";
 import { createProfile, listProfiles, type ProfileInput } from "@/lib/profiles";
 import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
-import { getCurrentLocation, requestLocationPermission, type PracticeRoom } from "@/lib/practice-room";
+import { requestPracticeRoomLocation, PracticeRoomLocationError, type PracticeRoom } from "@/lib/practice-room";
 
 function validDraft(value: unknown): value is ProfileInput {
   if (!value || typeof value !== "object") return false;
@@ -23,7 +23,7 @@ function validDraft(value: unknown): value is ProfileInput {
 
 export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<void>; onCancel: () => void }) {
   const { colors: C } = useTheme();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const ko = language === "ko";
   const [value, setValue] = useState<ProfileInput>({ name: "", primaryInstrumentId: null, rooms: [] });
   const [step, setStep] = useState(0);
@@ -96,14 +96,14 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
     if (!roomName.trim()) return;
     setBusy(true); setError("");
     try {
-      if (!(await requestLocationPermission())) throw new Error(ko ? "위치 권한이 허용되지 않았습니다." : "Location permission was not granted.");
-      const location = await getCurrentLocation();
+      const location = await requestPracticeRoomLocation();
       if (!mounted.current) return;
       if (!location) throw new Error(ko ? "현재 위치를 확인할 수 없습니다." : "Current location is unavailable.");
       const room: PracticeRoom = { id: Crypto.randomUUID(), name: roomName.trim(), latitude: location.coords.latitude, longitude: location.coords.longitude, createdAt: Date.now() };
       setValue(v => ({ ...v, rooms: [...(v.rooms ?? []), room] }));
       setRoomName("");
-    } catch (e) { setError((ko ? "연습실을 추가하지 못했습니다. " : "Could not add practice room. ") + String(e)); }
+    } catch (e) { setError(e instanceof PracticeRoomLocationError ? t("settings", e.translationKey)
+      : (ko ? "연습실을 추가하지 못했습니다. " : "Could not add practice room. ") + String(e)); }
     finally { setBusy(false); }
   };
   const complete = async () => {

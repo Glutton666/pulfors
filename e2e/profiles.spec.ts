@@ -34,6 +34,42 @@ async function registry(page: Page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem("local_profiles_v1")!));
 }
 
+test("practice room registration distinguishes permission errors and can retry and save", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
+      getCurrentPosition(success: PositionCallback, failure: PositionErrorCallback) {
+        const calls = Number(sessionStorage.getItem("room-location-calls") ?? "0") + 1;
+        sessionStorage.setItem("room-location-calls", String(calls));
+        const state = sessionStorage.getItem("room-location-test") ?? "denied";
+        if (state === "ready") success({ coords: { latitude: 37, longitude: 127, accuracy: 10 }, timestamp: Date.now() } as GeolocationPosition);
+        else failure({ code: state === "denied" ? 1 : 3 } as GeolocationPositionError);
+      },
+    } });
+  });
+  await prepare(page);
+  await openProfiles(page);
+  await page.getByTestId("profile-edit-legacy").click();
+  await page.getByLabel("New practice room name", { exact: true }).fill("Retry studio");
+  await page.getByTestId("profile-room-add").click();
+  await expect(page.getByTestId("profile-room-error")).toContainText("Location permission is blocked");
+  await expect(page.getByLabel("New practice room name", { exact: true })).toHaveValue("Retry studio");
+  await page.evaluate(() => sessionStorage.setItem("room-location-test", "timeout"));
+  await page.getByTestId("profile-room-add").click();
+  await expect(page.getByTestId("profile-room-error")).toContainText("Location lookup timed out");
+  await page.evaluate(() => sessionStorage.setItem("room-location-test", "ready"));
+  await page.getByTestId("profile-room-add").click();
+  await expect(page.getByText("Retry studio", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("profile-room-error")).toHaveCount(0);
+  expect(await page.evaluate(() => sessionStorage.getItem("room-location-calls"))).toBe("3");
+  await page.getByTestId("profile-save").click();
+  await page.reload();
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 90000 });
+  await openProfiles(page);
+  await page.getByTestId("profile-edit-legacy").click();
+  await expect(page.getByText("Retry studio", { exact: true })).toBeVisible();
+});
+
 test("renaming the active profile keeps the runtime and audible playback", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await prepare(page);

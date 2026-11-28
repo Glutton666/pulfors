@@ -12,7 +12,7 @@ import {
 } from "@/lib/profiles";
 import { exportProfileRecoveryData } from "@/lib/profile-recovery";
 import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
-import { getCurrentLocation, requestLocationPermission, type PracticeRoom } from "@/lib/practice-room";
+import { requestPracticeRoomLocation, PracticeRoomLocationError, type PracticeRoom } from "@/lib/practice-room";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { ProfileAddWizard } from "@/components/ProfileAddWizard";
 
@@ -27,7 +27,7 @@ export function ProfileManager({
   onStopRoomTracking?: () => void;
 }) {
   const { colors: C } = useTheme();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const ko = language === "ko";
   const [profiles, setProfiles] = useState<LocalProfile[]>([]);
   const [draft, setDraft] = useState<LocalProfile | null>(null);
@@ -49,7 +49,8 @@ export function ProfileManager({
     if (busy) return;
     setBusy(true); setError(""); setNotice("");
     try { await action(); } catch (e) {
-      setError((ko ? "완료하지 못했습니다. 변경 내용은 유지됩니다. " : "Could not finish. Your draft is retained. ") + String(e));
+      setError(e instanceof PracticeRoomLocationError ? t("settings", e.translationKey)
+        : (ko ? "완료하지 못했습니다. 변경 내용은 유지됩니다. " : "Could not finish. Your draft is retained. ") + String(e));
     } finally { setBusy(false); }
   };
   const button = (label: string, onPress: () => void, testID?: string) => (
@@ -88,9 +89,7 @@ export function ProfileManager({
   });
   const addRoom = () => run(async () => {
     if (!draft || !roomName.trim()) return;
-    if (!(await requestLocationPermission())) throw new Error(ko ? "전경 위치 권한이 필요합니다." : "Foreground location permission is required.");
-    const location = await getCurrentLocation();
-    if (!location) throw new Error(ko ? "현재 위치를 확인할 수 없습니다." : "Could not read current location.");
+    const location = await requestPracticeRoomLocation();
     const room: PracticeRoom = { id: Crypto.randomUUID(), name: roomName.trim(), latitude: location.coords.latitude, longitude: location.coords.longitude, createdAt: Date.now() };
     setDraft({ ...draft, rooms: [...(draft.rooms ?? []), room] }); setRoomName("");
   });
@@ -156,6 +155,7 @@ export function ProfileManager({
         <TextInput accessibilityLabel={ko ? "새 연습실 이름" : "New practice room name"} editable={!busy} value={roomName} onChangeText={setRoomName}
           placeholder={ko ? "연습실 이름" : "Room name"} placeholderTextColor={C.textSecondary} maxLength={30} style={inputStyle} />
         {button(ko ? "현재 위치로 연습실 추가" : "Add room at current location", () => void addRoom(), "profile-room-add")}
+        {error !== "" && <Text accessibilityRole="alert" testID="profile-room-error" style={{ color: C.danger }}>{error}</Text>}
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {button(ko ? "저장" : "Save", () => void run(async () => {
             const input = { name: draft.name.trim(), photoUri: draft.photoUri, primaryInstrumentId: draft.primaryInstrumentId, rooms: draft.rooms };
