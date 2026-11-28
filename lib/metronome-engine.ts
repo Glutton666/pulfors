@@ -78,6 +78,46 @@ export const soundSets = {
     low: require("@/assets/sounds/cajon-low.wav"),
     strong: require("@/assets/sounds/cajon-strong.wav"),
   },
+  clearClick: {
+    high: require("@/assets/sounds/clearClick-accent.wav"),
+    low: require("@/assets/sounds/clearClick-normal.wav"),
+    strong: require("@/assets/sounds/clearClick-strong.wav"),
+  },
+  brightTick: {
+    high: require("@/assets/sounds/brightTick-accent.wav"),
+    low: require("@/assets/sounds/brightTick-normal.wav"),
+    strong: require("@/assets/sounds/brightTick-strong.wav"),
+  },
+  sparkTap: {
+    high: require("@/assets/sounds/sparkTap-accent.wav"),
+    low: require("@/assets/sounds/sparkTap-normal.wav"),
+    strong: require("@/assets/sounds/sparkTap-strong.wav"),
+  },
+  crispSnap: {
+    high: require("@/assets/sounds/crispSnap-accent.wav"),
+    low: require("@/assets/sounds/crispSnap-normal.wav"),
+    strong: require("@/assets/sounds/crispSnap-strong.wav"),
+  },
+  roundTap: {
+    high: require("@/assets/sounds/roundTap-accent.wav"),
+    low: require("@/assets/sounds/roundTap-normal.wav"),
+    strong: require("@/assets/sounds/roundTap-strong.wav"),
+  },
+  resonantTap: {
+    high: require("@/assets/sounds/resonantTap-accent.wav"),
+    low: require("@/assets/sounds/resonantTap-normal.wav"),
+    strong: require("@/assets/sounds/resonantTap-strong.wav"),
+  },
+  deepKnock: {
+    high: require("@/assets/sounds/deepKnock-accent.wav"),
+    low: require("@/assets/sounds/deepKnock-normal.wav"),
+    strong: require("@/assets/sounds/deepKnock-strong.wav"),
+  },
+  drySnap: {
+    high: require("@/assets/sounds/drySnap-accent.wav"),
+    low: require("@/assets/sounds/drySnap-normal.wav"),
+    strong: require("@/assets/sounds/drySnap-strong.wav"),
+  },
   marimba: {
     high: require("@/assets/sounds/marimba-high.wav"),
     low: require("@/assets/sounds/marimba-low.wav"),

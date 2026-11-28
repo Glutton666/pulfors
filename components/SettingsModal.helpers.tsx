@@ -14,9 +14,16 @@ export function getSoundSetOptions(t: TranslationFn): SoundSetOption[] {
   return [
     { value: "classic", label: t("soundSets", "classic"), icon: "music-note" },
     { value: "tempo", label: t("soundSets", "tempo"), icon: "metronome" },
-    { value: "woodblock", label: t("soundSets", "woodblock"), icon: "music-box" },
     { value: "digital", label: t("soundSets", "digital"), icon: "sine-wave" },
     { value: "jamblock", label: t("soundSets", "jamblock"), icon: "music-circle-outline" },
+    { value: "clearClick", label: t("soundSets", "clearClick"), icon: "music-note" },
+    { value: "brightTick", label: t("soundSets", "brightTick"), icon: "music-note" },
+    { value: "sparkTap", label: t("soundSets", "sparkTap"), icon: "music-note" },
+    { value: "crispSnap", label: t("soundSets", "crispSnap"), icon: "music-note" },
+    { value: "roundTap", label: t("soundSets", "roundTap"), icon: "music-note" },
+    { value: "resonantTap", label: t("soundSets", "resonantTap"), icon: "music-note" },
+    { value: "deepKnock", label: t("soundSets", "deepKnock"), icon: "music-note" },
+    { value: "drySnap", label: t("soundSets", "drySnap"), icon: "music-note" },
   ];
 }
 

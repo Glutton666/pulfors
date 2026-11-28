@@ -29,6 +29,11 @@ export function rectangle(a: StaffPoint, b: StaffPoint): NotebookBounds {
 const intersects = (a: NotebookBounds, b: NotebookBounds) =>
   a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
 const stampBounds = (stamp: StaffStamp): NotebookBounds => {
+  if (stamp.glyph === "photo" && stamp.imageAspectRatio) {
+    const width = stamp.size * Math.min(1, stamp.imageAspectRatio);
+    const height = stamp.size * Math.min(1, 1 / stamp.imageAspectRatio);
+    return { x: stamp.x - width / 2, y: stamp.y - height / 2, width, height };
+  }
   const rest = notebookRestEngraving(stamp)?.bounds;
   if (rest) {
     const margin = stamp.size * 0.3;

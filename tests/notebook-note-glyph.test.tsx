@@ -13,10 +13,22 @@ jest.mock("react-native-svg", () => {
     __esModule: true,
     ...Object.fromEntries([
       ["default", "svg"], ["G", "g"], ["Ellipse", "ellipse"],
-      ["Circle", "circle"], ["Path", "path"], ["Line", "line"], ["Text", "text"],
+      ["Circle", "circle"], ["Path", "path"], ["Line", "line"], ["Text", "text"], ["Image", "image"],
     ].map(([key, tag]) => [key, ({ children, testID, ...props }: any) =>
       React.createElement(tag, { ...props, "data-testid": testID }, children)])),
   };
+});
+
+test("photo stamps render a data-backed image at the selected size and preserve its aspect ratio", () => {
+  const imageUri = "data:image/jpeg;base64,ZmFrZQ==";
+  const view = render(<svg><NotebookGlyph glyph="photo" x={120} y={90} size={96}
+    imageUri={imageUri} imageAspectRatio={2} /></svg>);
+  const image = view.getByTestId("notebook-photo");
+  expect(image.getAttribute("href")).toBe(imageUri);
+  expect(image.getAttribute("x")).toBe("72");
+  expect(image.getAttribute("y")).toBe("66");
+  expect(image.getAttribute("width")).toBe("96");
+  expect(image.getAttribute("height")).toBe("48");
 });
 
 test.each(["whole", "half", "quarter", "eighth", "sixteenth", "thirty_second"])("rest %s renders a dot in both the page and picker preview", (duration) => {

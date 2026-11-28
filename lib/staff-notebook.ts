@@ -17,6 +17,7 @@ export type NotebookSplit = {
 };
 export type StaffStamp = { id: string; glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; attachTo?: string; erasures?: StaffErasure[];
   durationBeats?: number; tieTo?: string; tieFrom?: string; chordId?: string; generated?: boolean; measure?: number; order?: number; split?: NotebookSplit;
+  imageUri?: string; imageAspectRatio?: number;
   flam?: NotebookFlam; sticking?: NotebookSticking;
   /** Explicit opt-in. Older decorative clef and time glyphs have no section effect. */
   sectionStart?: true };
@@ -63,6 +64,12 @@ const id = () => `staff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
 const validPoint = (point: StaffPoint) => !!point && Number.isFinite(point.x) && Number.isFinite(point.y);
 const validErasures = (value?: StaffErasure[]) => value === undefined || Array.isArray(value) && value.every((cut) =>
   !!cut && Number.isFinite(cut.width) && cut.width > 0 && Array.isArray(cut.points) && cut.points.length > 0 && cut.points.every(validPoint));
+const validNotebookPhoto = (stamp: StaffStamp) =>
+  stamp.glyph === "photo"
+    ? typeof stamp.imageUri === "string" && stamp.imageUri.length <= 2_600_000 &&
+      /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(stamp.imageUri) &&
+      Number.isFinite(stamp.imageAspectRatio) && stamp.imageAspectRatio! >= 0.1 && stamp.imageAspectRatio! <= 10
+    : stamp.imageUri === undefined && stamp.imageAspectRatio === undefined;
 
 export function isNotebook(value: unknown): value is StaffNotebook {
   if (!value || typeof value !== "object") return false;
@@ -100,6 +107,7 @@ export function isNotebook(value: unknown): value is StaffNotebook {
       (page.stamps === undefined || Array.isArray(page.stamps) && page.stamps.every((stamp) =>
         !!stamp && typeof stamp.id === "string" && typeof stamp.glyph === "string" && stamp.glyph.length <= 40 &&
         [stamp.x, stamp.y, stamp.size].every(Number.isFinite) && stamp.size >= 4 && stamp.size <= 200 &&
+         validNotebookPhoto(stamp) &&
          validErasures(stamp.erasures) && (stamp.role === undefined || ["normal", "ghost", "strong"].includes(stamp.role)) &&
          (stamp.dotted === undefined || typeof stamp.dotted === "boolean") &&
          (stamp.durationBeats === undefined || Number.isFinite(stamp.durationBeats) && stamp.durationBeats > 0 && stamp.durationBeats <= 128) &&

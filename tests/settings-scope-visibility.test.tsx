@@ -308,13 +308,15 @@ describe("sound settings scope visibility", () => {
     expect(onOutput).toHaveBeenCalledWith("mixed");
     expect(onSpeaker).toHaveBeenCalledWith("female");
   });
-  test("every existing built-in plus Tempo remains selectable with its own overlay edit control", () => {
+  test.each(["global", "beat", "bar"] as const)("only retained sound sets are selectable with overlay controls in %s", (scope) => {
     const choose = jest.fn();
-    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} onSoundSetChange={choose} />));
-    // Explicit historical catalog: deriving this expectation from the UI's
-    // own list would let a future catalog reduction silently pass.
-    const sets = ["classic", "woodblock", "cowbell", "digital", "jamblock",
-      "sine", "blip", "clave", "cajon", "marimba", "stick", "tempo"];
+    const view = expandGroups(render(<SettingsSoundTab scope={scope} {...soundProps} onSoundSetChange={choose} />));
+    const sets = ["classic", "digital", "jamblock", "sine", "blip", "clave", "cajon", "tempo",
+      "clearClick", "brightTick", "sparkTap", "crispSnap", "roundTap", "resonantTap", "deepKnock", "drySnap"];
+    for (const removed of ["woodblock", "cowbell", "marimba", "stick"]) {
+      expect(view.queryByTestId(`sound-set-row-${removed}`)).toBeNull();
+      expect(view.queryByTestId(`sound-set-overlay-edit-${removed}`)).toBeNull();
+    }
     for (const set of sets) {
       const row = view.getByTestId(`sound-set-row-${set}`);
       expect((row as HTMLButtonElement).disabled).toBe(false);

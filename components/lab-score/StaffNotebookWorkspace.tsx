@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { Alert, getWebAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -39,6 +40,30 @@ type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
 type KeyboardCursor = { pageId: string; point: StaffPoint; id?: string };
 const id = (prefix: string) => `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+async function prepareNotebookPhoto(asset: ImagePicker.ImagePickerAsset) {
+  if (Platform.OS !== "web") {
+    if (!asset.base64) throw new Error("Could not read the selected image");
+    const mime = asset.mimeType === "image/png" || asset.mimeType === "image/webp" ? asset.mimeType : "image/jpeg";
+    return { imageUri: `data:${mime};base64,${asset.base64}`, aspectRatio: asset.width / asset.height };
+  }
+  const source = asset.base64 ? `data:${asset.mimeType ?? "image/jpeg"};base64,${asset.base64}` : asset.uri;
+  const { imageUri, aspectRatio } = await new Promise<{ imageUri: string; aspectRatio: number }>((resolve, reject) => {
+    const image = new window.Image();
+    image.onload = () => {
+      const scale = Math.min(1, 1400 / Math.max(image.naturalWidth, image.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const context = canvas.getContext("2d");
+      if (!context) { reject(new Error("Could not prepare the selected image")); return; }
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      resolve({ imageUri: canvas.toDataURL("image/jpeg", 0.72), aspectRatio: canvas.width / canvas.height });
+    };
+    image.onerror = () => reject(new Error("Could not open the selected image"));
+    image.src = source;
+  });
+  return { imageUri, aspectRatio };
+}
 const withDefaults = (note: StaffNotebook): StaffNotebook => ({
   ...note,
   settings: { ...DEFAULT_NOTEBOOK_SETTINGS, ...(note.settings ?? {}), offsetX: 0, offsetY: 0 },
@@ -1079,6 +1104,41 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     apply();
   };
+  const photoPickerBusy = useRef(false);
+  const addPhotoToScore = async () => {
+    if (photoPickerBusy.current) return;
+    photoPickerBusy.current = true;
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"], allowsEditing: true, quality: 0.72, base64: true,
+      });
+      if (picked.canceled || !picked.assets[0]) return;
+      const photo = await prepareNotebookPhoto(picked.assets[0]);
+      const imageUri = photo.imageUri;
+      if (imageUri.length > 2_600_000) {
+        notify(ko ? "사진 용량이 큽니다. 더 작게 자른 뒤 다시 선택해 주세요." : "Photo is too large. Crop it smaller and choose it again.");
+        return;
+      }
+      playback.stop();
+      setDragDraft(null); setSelection(emptySelection()); setSelectionBox(null);
+      const point = constrainStaffPoint(page, placementPoint, false);
+      const stamp: StaffStamp = {
+        id: id("stamp"), glyph: "photo", x: point.x, y: point.y, size: 96,
+        imageUri, imageAspectRatio: photo.aspectRatio,
+      };
+      const next = { ...page, anchor: page.anchor ?? point, stamps: [...(page.stamps ?? []), stamp] };
+      commitDocument(pageDocument(pageIndex, next), false, (result) => {
+        const targetIndex = result.pages.findIndex((item) => item.stamps?.some((itemStamp) => itemStamp.id === stamp.id));
+        if (targetIndex >= 0) setPageIndex(targetIndex);
+        setSelection({ stampIds: [stamp.id], strokeIds: [] });
+        setTool("select");
+      });
+    } catch (error) {
+      notify(ko ? "사진을 열지 못했습니다. 다른 사진을 선택해 주세요." : "Could not open the photo. Choose another image.");
+    } finally {
+      photoPickerBusy.current = false;
+    }
+  };
   const editingPaper = inputProjection?.page ?? page;
   const displayWritingCursor = (currentKeyboardCursor && inputProjection?.forward(currentKeyboardCursor.point)) ?? currentKeyboardCursor?.point;
   const revealRow = (row: number) => {
@@ -1312,6 +1372,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       <NotebookBottomTools ko={ko} mode={mode} tool={tool} lineWidth={lineWidth} scale={portraitPolicy.zoom} pickerTop={paperTop}
         keyboardRef={toolsKeyboard} symbolRequest={symbolRequest} onCloseKeyboardSymbols={() => setSymbolRequest(undefined)}
         onSticking={startSticking}
+        onAddPhoto={addPhotoToScore}
         onPreferredWidth={mode === "ink" ? fitInkDock : undefined}
         pickerBottom={paperTop + viewport.height} layoutKey={dockLayoutKey}
         onAutoSpace={autoSpace} autoSpaceDisabled={playback.running || playback.preparing || !!dragDraft}
