@@ -17,6 +17,9 @@ test("Shift+P opens Pulse Polygon from the keyboard", async ({ page }) => {
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
   await page.keyboard.press("Shift+P");
   await expect(page.getByTestId("polygon-screen")).toBeVisible();
+  const bpmController = await page.getByTestId("polygon-controls").getByTestId("bpm-slider").boundingBox();
+  expect(bpmController).not.toBeNull();
+  expect(bpmController!.height).toBeLessThan(85);
 });
 
 async function openPolygon(page: Page) {

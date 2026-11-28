@@ -60,14 +60,17 @@ for (const mode of ["stopwatch", "timer"] as const) {
 test("landscape stopwatch applies a measure condition and its decrease has no increase cue", async ({ page }) => {
   test.setTimeout(90000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  const toggle = page.getByTestId("trainer-toggle");
+  const handle = page.getByTestId("landscape-panel-toggle");
+  await expect(handle).toBeVisible();
+  await handle.click();
+  const toggle = page.getByTestId("stopwatch-landscape-panel").getByTestId("trainer-toggle");
   await expect(toggle).toBeVisible();
   await toggle.click();
   await page.getByTestId("trainer-basis-measures").click();
   await page.getByTestId("trainer-interval-measures").fill("2");
   await page.getByTestId("trainer-interval-measures").blur();
   await page.getByTestId("trainer-direction-down").click();
-  // Landscape transport shares the same drawer component, rendered inline.
+  // Landscape transport is exposed from the left-edge drawer.
   const trainer = toggle.locator("..");
   const bounds = await trainer.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
@@ -75,6 +78,11 @@ test("landscape stopwatch applies a measure condition and its decrease has no in
   await page.screenshot({ path: "/tmp/tempo-trainer-landscape.png" });
   await page.getByTestId("stopwatch-start").click();
   await expect(page.getByTestId("bpm-display")).toHaveText("98", { timeout: 15000 });
+  await handle.click();
+  await expect(handle).toHaveAttribute("aria-label", "Close stopwatch and timer panel");
+  await handle.click();
+  await expect(handle).toHaveAttribute("aria-label", "Open stopwatch and timer panel");
+  expect((await handle.boundingBox())!.x).toBeLessThan(2);
 });
 
 test("a shared rule survives reload without starting the transport", async ({ page }) => {
