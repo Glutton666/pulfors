@@ -6,7 +6,7 @@ import { isNoteSourceEntry } from "@/lib/note-mode-sources";
 import { applyQueueInsert } from "@/lib/index.helpers";
 import { normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import type { NoteVideoAttachment } from "@/lib/note-video";
-import type { NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { readQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 
 export type NotePlayMode = "once" | "loop" | "random";
 
@@ -49,7 +49,7 @@ export interface UseNoteSessionResult {
   ) => void;
   handleNoteInsertNext: (entry: PracticeEntry) => void;
   handleNoteQueueItemVideoChange: (index: number, video?: NoteVideoAttachment) => void;
-  handleNoteQueueNotebookLayout: (index: number, item: NoteQueueNotebook) => void;
+  handleNoteQueueNotebookLayout: (index: number, item?: NoteQueueNotebook) => void;
   handleNoteLoadPracticeSources: () => Promise<PracticeEntry[]>;
   handleNoteSourceSelectionChange: (entries: PracticeEntry[]) => void;
   resetNoteQueue: () => void;
@@ -209,11 +209,12 @@ export function useNoteSession({
     return book.filter(isNoteSourceEntry);
   }, []);
 
-  const handleNoteQueueNotebookLayout = useCallback((index: number, item: NoteQueueNotebook) => {
+  const handleNoteQueueNotebookLayout = useCallback((index: number, item?: NoteQueueNotebook) => {
     const queue = [...noteQueueRef.current];
-    const previous = queue[index]?.queueNotebook;
-    if (!previous || noteIsPlayingRef.current) return;
-    queue[index] = { ...queue[index], queueNotebook: { ...previous, rows: item.rows, measures: item.measures } };
+    if (!queue[index] || noteIsPlayingRef.current) return;
+    const attachment = item ? readQueueNotebook(JSON.parse(JSON.stringify(item))) : undefined;
+    if (item && !attachment) return;
+    queue[index] = { ...queue[index], queueNotebook: attachment };
     noteQueueRef.current = queue;
     setNoteQueue(queue);
   }, []);

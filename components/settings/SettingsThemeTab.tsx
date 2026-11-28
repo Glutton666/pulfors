@@ -30,7 +30,8 @@ import { HelpIcon } from "@/components/HelpIcon";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import type { SettingsScope } from "@/components/SettingsModal";
 import { SettingsStageSection } from "@/components/settings/SettingsStageSection";
-import { HubMediaSettings } from "@/components/settings/HubMediaSettings";
+import { BeatIndicatorStylePicker } from "@/components/BeatIndicatorStylePicker";
+import { SettingsBarDisplayPicker } from "@/components/settings/SettingsBarDisplayPicker";
 
 interface SettingsThemeTabProps {
   scope: SettingsScope;
@@ -38,8 +39,6 @@ interface SettingsThemeTabProps {
   onLoggingEnabledChange: (val: boolean) => void;
   landscapeReversed: boolean;
   onLandscapeReversedChange: (val: boolean) => void;
-  showLandscapeImage: boolean;
-  onShowLandscapeImageChange: (val: boolean) => void;
   beatDirection: "cw" | "ccw";
   onBeatDirectionChange: (val: "cw" | "ccw") => void;
   barMetronomeChannel: SampleChannel;
@@ -69,8 +68,6 @@ export function SettingsThemeTab({
   onLoggingEnabledChange,
   landscapeReversed,
   onLandscapeReversedChange,
-  showLandscapeImage,
-  onShowLandscapeImageChange,
   beatDirection,
   onBeatDirectionChange,
   barMetronomeChannel,
@@ -200,6 +197,35 @@ export function SettingsThemeTab({
   }, [addHubImage]);
 
   const TRIPLE_OPTS = getTripleOptions(t);
+  const renderFeedbackControls = () => (
+    <>
+      <View testID="settings-theme-flash" style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="flash-outline" size={S.ms(18, 0.4)} color={C.accent} />
+          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "screenFlash")}</Text>
+          <HelpIcon title={t("settings", "screenFlash")} message={t("settings", "screenFlashHelp")} />
+        </View>
+        <TripleSelector
+          value={flashMode as import("@/components/SettingsModal.helpers").TripleValue}
+          onChange={onFlashModeChange as (v: import("@/components/SettingsModal.helpers").TripleValue) => void}
+          accentColor={C.accent}
+          accentDimColor={C.accentDim}
+          options={TRIPLE_OPTS}
+        />
+      </View>
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <View testID="settings-theme-haptics" style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="phone-portrait-outline" size={S.ms(18, 0.4)} color={C.accent} />
+          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hapticFeedback")}</Text>
+          <HelpIcon title={t("settings", "hapticFeedback")} message={t("settings", "hapticFeedbackHelp")} />
+        </View>
+        {Platform.OS === "web"
+          ? <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "webNativeOnly")}</Text>
+          : <TripleSelector value={hapticMode} onChange={onHapticModeChange} accentColor={C.accent} accentDimColor={C.accentDim} options={TRIPLE_OPTS} />}
+      </View>
+    </>
+  );
 
   return (
     <>
@@ -355,174 +381,199 @@ export function SettingsThemeTab({
 
       {showsBeatControls && <SettingsGroup title={language === "ko" ? "비트 표시·이미지" : "Beat display and images"}
         summary={beatStaffNotation ? t("settings", "beatStaff") : (language === "ko" ? "원형 비트 표시" : "Circular beat display")} testID="settings-theme-beat">
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatStaff")}</Text>
-          <Switch
-            testID="beat-staff-notation-toggle"
-            accessibilityLabel={t("settings", "beatStaff")}
-            value={beatStaffNotation}
-            onValueChange={onBeatStaffNotationChange}
-            trackColor={{ false: C.surfaceLight, true: C.accentMuted }}
-            thumbColor={beatStaffNotation ? C.accent : C.textSecondary}
-          />
+        <View testID="settings-beat-display" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatStaff")}</Text>
+          </View>
+          <BeatIndicatorStylePicker staff={beatStaffNotation} onChange={onBeatStaffNotationChange} />
         </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "beatStaffHint")}</Text>
-      </View>
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="images-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hubImages")}</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hubImagesHint")}</Text>
-        {hubImages.map((img) => {
-          const beatTypeOptions: { key: BeatTypeKey; label: string; icon: any }[] = [
-            { key: "normal", label: t("beatTypes", "normal"), icon: "ellipse-outline" },
-            { key: "accent", label: t("beatTypes", "accent"), icon: "chevron-up-outline" },
-            { key: "strong", label: t("beatTypes", "strong"), icon: "chevron-up" },
-          ];
-          return (
-            <View key={img.id} style={styles.hubImageCard}>
-              <View style={styles.hubImageTop}>
-                <Image source={{ uri: img.uri }} style={styles.hubImageThumb} />
-                <View style={styles.hubImageChips}>
-                  {beatTypeOptions.map((bt) => {
-                    const active = img.beatTypes.includes(bt.key);
-                    return (
-                      <Pressable
-                        key={bt.key}
-                        onPress={() => {
-                          const next = active
-                            ? img.beatTypes.filter((t2) => t2 !== bt.key)
-                            : [...img.beatTypes, bt.key];
-                          if (next.length > 0) updateHubImageBeatTypes(img.id, next);
-                        }}
-                        style={[
-                          styles.beatTypeChip,
-                          active
-                            ? { backgroundColor: C.accentDim, borderColor: C.accent }
-                            : { backgroundColor: C.surface, borderColor: C.border },
-                        ]}
-                      >
-                        <Ionicons name={bt.icon} size={S.ms(12, 0.4)} color={active ? C.accent : C.textTertiary} />
-                        <Text style={[styles.beatTypeChipText, { color: active ? C.accent : C.textTertiary }]}>
-                          {bt.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Pressable onPress={() => removeHubImage(img.id)} style={styles.hubImageRemove}>
-                  <Ionicons name="close-circle" size={S.ms(22, 0.4)} color={C.danger} />
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-beat-direction" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="refresh-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatDirection")}</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "beatDirectionHint")}</Text>
+          <View style={styles.tripleRow}>
+            {([
+              { value: "cw" as const, label: t("settings", "clockwise"), icon: "arrow-redo-outline" as const },
+              { value: "ccw" as const, label: t("settings", "counterclockwise"), icon: "arrow-undo-outline" as const },
+            ]).map((opt) => {
+              const active = beatDirection === opt.value;
+              return (
+                <Pressable
+                  key={opt.value}
+                  testID={`beat-direction-${opt.value}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={opt.label}
+                  disabled={beatStaffNotation}
+                  accessibilityState={{ selected: active, disabled: beatStaffNotation }}
+                  style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }], beatStaffNotation && { opacity: 0.45 }]}
+                  onPress={() => {
+                    if (beatStaffNotation) return;
+                    onBeatDirectionChange(opt.value);
+                    if (Platform.OS !== "web") Haptics.selectionAsync();
+                  }}
+                >
+                  <Ionicons name={opt.icon} size={S.ms(14, 0.4)} color={active ? C.accent : C.textTertiary} style={{ marginRight: Spacing.xs }} />
+                  <Text style={[styles.tripleBtnText, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>{opt.label}</Text>
                 </Pressable>
-              </View>
-            </View>
-          );
-        })}
-        {hubImages.length < 3 && (
-          <Pressable onPress={pickHubImage} style={[styles.addHubImageBtn, { borderColor: C.accent }]}>
-            <Ionicons name="add-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
-            <Text style={[styles.addHubImageText, { color: C.accent }]}>
-              {t("settings", "addImage")} ({hubImages.length}/3)
-            </Text>
+              );
+            })}
+          </View>
+        </View>
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        {renderFeedbackControls()}
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-beat-landscape-reversed" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="swap-horizontal-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "landscapeReversed")}</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
+          <Pressable
+            onPress={() => {
+              onLandscapeReversedChange(!landscapeReversed);
+              if (Platform.OS !== "web") Haptics.selectionAsync();
+            }}
+            style={[styles.toggleRow, { borderColor: landscapeReversed ? C.accent : C.border, backgroundColor: landscapeReversed ? C.accentDim : C.surface }]}
+          >
+            <Ionicons name={landscapeReversed ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={landscapeReversed ? C.accent : C.textTertiary} />
+            <Text style={[styles.toggleLabel, { color: landscapeReversed ? C.accent : C.textSecondary }]}>{landscapeReversed ? "ON" : "OFF"}</Text>
           </Pressable>
-        )}
-        <View style={[styles.divider, { backgroundColor: C.border, marginVertical: Spacing.sm }]} />
-        <View style={styles.sectionHeader}>
-          <Ionicons name="play-circle-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>
-            {language === "ko" ? "허브 영상·음원" : "Hub video and audio"}
-          </Text>
         </View>
-        <HubMediaSettings />
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="swap-horizontal-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "landscapeReversed")}</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
-        <Pressable
-          onPress={() => {
-            onLandscapeReversedChange(!landscapeReversed);
-            if (Platform.OS !== "web") Haptics.selectionAsync();
-          }}
-          style={[styles.toggleRow, { borderColor: landscapeReversed ? C.accent : C.border, backgroundColor: landscapeReversed ? C.accentDim : C.surface }]}
-        >
-          <Ionicons name={landscapeReversed ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={landscapeReversed ? C.accent : C.textTertiary} />
-          <Text style={[styles.toggleLabel, { color: landscapeReversed ? C.accent : C.textSecondary }]}>
-            {landscapeReversed ? "ON" : "OFF"}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="image-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "showLandscapeImage")}</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "showLandscapeImageHint")}</Text>
-        <Pressable
-          onPress={() => {
-            onShowLandscapeImageChange(!showLandscapeImage);
-            if (Platform.OS !== "web") Haptics.selectionAsync();
-          }}
-          style={[styles.toggleRow, { borderColor: showLandscapeImage ? C.accent : C.border, backgroundColor: showLandscapeImage ? C.accentDim : C.surface }]}
-        >
-          <Ionicons name={showLandscapeImage ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={showLandscapeImage ? C.accent : C.textTertiary} />
-          <Text style={[styles.toggleLabel, { color: showLandscapeImage ? C.accent : C.textSecondary }]}>
-            {showLandscapeImage ? "ON" : "OFF"}
-          </Text>
-        </Pressable>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="refresh-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatDirection")}</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "beatDirectionHint")}</Text>
-        <View style={styles.tripleRow}>
-          {([
-            { value: "cw" as const, label: t("settings", "clockwise"), icon: "arrow-redo-outline" as const },
-            { value: "ccw" as const, label: t("settings", "counterclockwise"), icon: "arrow-undo-outline" as const },
-          ]).map((opt) => {
-            const active = beatDirection === opt.value;
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-beat-hub-images" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="images-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hubImages")}</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hubImagesHint")}</Text>
+          {hubImages.map((img) => {
+            const beatTypeOptions: { key: BeatTypeKey; label: string; icon: any }[] = [
+              { key: "normal", label: t("beatTypes", "normal"), icon: "ellipse-outline" },
+              { key: "accent", label: t("beatTypes", "accent"), icon: "chevron-up-outline" },
+              { key: "strong", label: t("beatTypes", "strong"), icon: "chevron-up" },
+            ];
             return (
-              <Pressable
-                key={opt.value}
-                style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }]]}
-                onPress={() => {
-                  onBeatDirectionChange(opt.value);
-                  if (Platform.OS !== "web") Haptics.selectionAsync();
-                }}
-              >
-                <Ionicons name={opt.icon} size={S.ms(14, 0.4)} color={active ? C.accent : C.textTertiary} style={{ marginRight: Spacing.xs }} />
-                <Text style={[styles.tripleBtnText, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>
-                  {opt.label}
-                </Text>
-              </Pressable>
+              <View key={img.id} style={styles.hubImageCard}>
+                <View style={styles.hubImageTop}>
+                  <Image source={{ uri: img.uri }} style={styles.hubImageThumb} />
+                  <View style={styles.hubImageChips}>
+                    {beatTypeOptions.map((bt) => {
+                      const active = img.beatTypes.includes(bt.key);
+                      return (
+                        <Pressable key={bt.key}
+                          onPress={() => {
+                            const next = active ? img.beatTypes.filter((t2) => t2 !== bt.key) : [...img.beatTypes, bt.key];
+                            if (next.length > 0) updateHubImageBeatTypes(img.id, next);
+                          }}
+                          style={[styles.beatTypeChip, active
+                            ? { backgroundColor: C.accentDim, borderColor: C.accent }
+                            : { backgroundColor: C.surface, borderColor: C.border }]}
+                        >
+                          <Ionicons name={bt.icon} size={S.ms(12, 0.4)} color={active ? C.accent : C.textTertiary} />
+                          <Text style={[styles.beatTypeChipText, { color: active ? C.accent : C.textTertiary }]}>{bt.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                  <Pressable onPress={() => removeHubImage(img.id)} style={styles.hubImageRemove}>
+                    <Ionicons name="close-circle" size={S.ms(22, 0.4)} color={C.danger} />
+                  </Pressable>
+                </View>
+              </View>
             );
           })}
+          {hubImages.length < 3 && (
+            <Pressable onPress={pickHubImage} style={[styles.addHubImageBtn, { borderColor: C.accent }]}>
+              <Ionicons name="add-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
+              <Text style={[styles.addHubImageText, { color: C.accent }]}>{t("settings", "addImage")} ({hubImages.length}/3)</Text>
+            </Pressable>
+          )}
         </View>
-      </View>
-
       </SettingsGroup>}
 
       {showsBarControls && <SettingsGroup title={language === "ko" ? "바 표시·배치" : "Bar display and layout"}
         summary={barStaffNotation ? t("settings", "barStaffNotation") : (language === "ko" ? "기본 표시" : "Default display")} testID="settings-theme-bar">
+        <View testID="settings-bar-display" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barStaffNotation")}</Text>
+          </View>
+          <SettingsBarDisplayPicker
+            staff={barStaffNotation}
+            onChange={(value) => {
+              onBarStaffNotationChange(value);
+              if (Platform.OS !== "web") Haptics.selectionAsync();
+            }}
+          />
+        </View>
         <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-        <View style={styles.section}>
+        <View testID="settings-bar-opacity" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="layers-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barCellOpacity")}</Text>
+            <Text style={[styles.sectionValue, { color: C.accent }]}>{Math.round(barCellOpacity * 100)}%</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barCellOpacityHint")}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrease cell opacity"
+              onPress={() => { const v = Math.max(0, Math.round((barCellOpacity - 0.05) * 100) / 100); onBarCellOpacityChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+              style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>−</Text>
+            </Pressable>
+            <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: C.overlay06 }}>
+              <View style={{ width: `${barCellOpacity * 100}%` as any, height: 4, borderRadius: 2, backgroundColor: C.accent }} />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Increase cell opacity"
+              onPress={() => { const v = Math.min(1, Math.round((barCellOpacity + 0.05) * 100) / 100); onBarCellOpacityChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+              style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>+</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-bar-row-height" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="resize-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRowHeight")}</Text>
+            <Text style={[styles.sectionValue, { color: C.accent }]}>{barRowHeight}px</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRowHeightHint")}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Decrease row height"
+              onPress={() => { const v = Math.max(32, barRowHeight - 4); onBarRowHeightChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+              style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>−</Text>
+            </Pressable>
+            <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: C.overlay06 }}>
+              <View style={{ width: `${((barRowHeight - 32) / 40) * 100}%` as any, height: 4, borderRadius: 2, backgroundColor: C.accent }} />
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Increase row height"
+              onPress={() => { const v = Math.min(72, barRowHeight + 4); onBarRowHeightChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+              style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
+            >
+              <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>+</Text>
+            </Pressable>
+          </View>
+        </View>
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        {renderFeedbackControls()}
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-bar-channel" style={styles.section}>
           <View style={styles.sectionHeader}>
             <Ionicons name="headset-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barMetronomeChannel")}</Text>
@@ -532,13 +583,9 @@ export function SettingsThemeTab({
             {(["both", "left", "right"] as const).map((opt) => {
               const active = barMetronomeChannel === opt;
               return (
-                <Pressable
-                  key={opt}
+                <Pressable key={opt}
                   style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }]]}
-                  onPress={() => {
-                    onBarMetronomeChannelChange(opt);
-                    if (Platform.OS !== "web") Haptics.selectionAsync();
-                  }}
+                  onPress={() => { onBarMetronomeChannelChange(opt); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
                 >
                   <Text style={[styles.tripleBtnText, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>
                     {opt === "left" ? t("noteRecorder", "channel_left") : opt === "right" ? t("noteRecorder", "channel_right") : t("noteRecorder", "channel_both")}
@@ -548,144 +595,38 @@ export function SettingsThemeTab({
             })}
           </View>
         </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barStaffNotation")}</Text>
-          <Switch
-            testID="bar-staff-notation-toggle"
-            accessibilityLabel={t("settings", "barStaffNotation")}
-            value={barStaffNotation}
-            onValueChange={(val) => {
-              onBarStaffNotationChange(val);
-              if (Platform.OS !== "web") Haptics.selectionAsync();
-            }}
-            trackColor={{ false: C.surfaceLight, true: C.accentMuted }}
-            thumbColor={barStaffNotation ? C.accent : C.textSecondary}
-            style={{ transform: [{ scale: 0.85 }] }}
-          />
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barStaffNotationHint")}</Text>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="layers-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barCellOpacity")}</Text>
-          <Text style={[styles.sectionValue, { color: C.accent }]}>{Math.round(barCellOpacity * 100)}%</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barCellOpacityHint")}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
-          <Pressable
-            onPress={() => { const v = Math.max(0, Math.round((barCellOpacity - 0.05) * 100) / 100); onBarCellOpacityChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
-            style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
-          >
-            <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>−</Text>
-          </Pressable>
-          <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: C.overlay06 }}>
-            <View style={{ width: `${barCellOpacity * 100}%` as any, height: 4, borderRadius: 2, backgroundColor: C.accent }} />
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-bar-random" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="shuffle-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRandomStrategy")}</Text>
           </View>
-          <Pressable
-            onPress={() => { const v = Math.min(1, Math.round((barCellOpacity + 0.05) * 100) / 100); onBarCellOpacityChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
-            style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
-          >
-            <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>+</Text>
-          </Pressable>
-        </View>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="resize-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRowHeight")}</Text>
-          <Text style={[styles.sectionValue, { color: C.accent }]}>{barRowHeight}px</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRowHeightHint")}</Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
-          <Pressable
-            onPress={() => { const v = Math.max(32, barRowHeight - 4); onBarRowHeightChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
-            style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
-          >
-            <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>−</Text>
-          </Pressable>
-          <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: C.overlay06 }}>
-            <View style={{ width: `${((barRowHeight - 32) / 40) * 100}%` as any, height: 4, borderRadius: 2, backgroundColor: C.accent }} />
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRandomStrategyHint")}</Text>
+          <View style={styles.tripleRow}>
+            {(["independent", "no-consecutive", "shuffle-bag"] as const).map((strategy) => {
+              const active = randomBarConfig.strategy === strategy;
+              const label = strategy === "independent"
+                ? t("barModeView", "randomIndependent")
+                : strategy === "no-consecutive"
+                  ? t("barModeView", "randomNoRepeat")
+                  : t("barModeView", "randomShuffleBag");
+              return (
+                <Pressable key={strategy}
+                  style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }]]}
+                  onPress={() => { onRandomBarConfigChange({ ...randomBarConfig, strategy }); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={label}
+                >
+                  <Text style={[styles.tripleBtnText, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>{label}</Text>
+                </Pressable>
+              );
+            })}
           </View>
-          <Pressable
-            onPress={() => { const v = Math.min(72, barRowHeight + 4); onBarRowHeightChange(v); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
-            style={{ width: 36, height: 36, borderRadius: Radius.md, backgroundColor: C.backgroundSecondary, alignItems: "center", justifyContent: "center" }}
-          >
-            <Text style={{ color: C.text, fontSize: 20, fontFamily: "SpaceGrotesk_600SemiBold" }}>+</Text>
-          </Pressable>
         </View>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="shuffle-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRandomStrategy")}</Text>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRandomStrategyHint")}</Text>
-        <View style={styles.tripleRow}>
-          {(["independent", "no-consecutive", "shuffle-bag"] as const).map((strategy) => {
-            const active = randomBarConfig.strategy === strategy;
-            const label = strategy === "independent"
-              ? t("barModeView", "randomIndependent")
-              : strategy === "no-consecutive"
-                ? t("barModeView", "randomNoRepeat")
-                : t("barModeView", "randomShuffleBag");
-            return (
-              <Pressable
-                key={strategy}
-                style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }]]}
-                onPress={() => {
-                  onRandomBarConfigChange({ ...randomBarConfig, strategy });
-                  if (Platform.OS !== "web") Haptics.selectionAsync();
-                }}
-                accessibilityRole="radio"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={label}
-              >
-                <Text style={[styles.tripleBtnText, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
       </SettingsGroup>}
 
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="flash-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "screenFlash")}</Text>
-          <HelpIcon title={t("settings", "screenFlash")} message={t("settings", "screenFlashHelp")} />
-        </View>
-        <TripleSelector value={flashMode as import("@/components/SettingsModal.helpers").TripleValue} onChange={onFlashModeChange as (v: import("@/components/SettingsModal.helpers").TripleValue) => void} accentColor={C.accent} accentDimColor={C.accentDim} options={TRIPLE_OPTS} />
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="phone-portrait-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hapticFeedback")}</Text>
-          <HelpIcon title={t("settings", "hapticFeedback")} message={t("settings", "hapticFeedbackHelp")} />
-        </View>
-        {Platform.OS === "web"
-          ? <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "webNativeOnly")}</Text>
-          : <TripleSelector value={hapticMode} onChange={onHapticModeChange} accentColor={C.accent} accentDimColor={C.accentDim} options={TRIPLE_OPTS} />}
-      </View>
+      {!(showsBeatControls || showsBarControls) && renderFeedbackControls()}
 
       {isGlobal && <>
       <View style={[styles.divider, { backgroundColor: C.border }]} />

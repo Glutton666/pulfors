@@ -8,7 +8,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { SetupWizard, type SetupStep } from "@/components/setup/SetupWizard";
 import { useSetupDraft } from "@/hooks/useSetupDraft";
 import { createProfile, listProfiles, type ProfileInput } from "@/lib/profiles";
-import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
+import { PrimaryInstrumentInput } from "@/components/PrimaryInstrumentInput";
+import { primaryInstrumentText } from "@/lib/primary-instrument-search";
 import { requestPracticeRoomLocation, PracticeRoomLocationError, type PracticeRoom } from "@/lib/practice-room";
 
 function validDraft(value: unknown): value is ProfileInput {
@@ -156,18 +157,10 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
           setValue(v => ({ ...v, photoUri: undefined }));
         }}><Text style={{ color: C.textSecondary }}>{ko ? "사진 제거" : "Remove photo"}</Text></Pressable>}
       </View> },
-    { id: "instrument", title: ko ? "주악기" : "Primary instrument", summary: value.primaryInstrumentId ?? (ko ? "미지정" : "Not set"), content:
+    { id: "instrument", title: ko ? "주악기" : "Primary instrument", summary: primaryInstrumentText(value.primaryInstrumentId, language) || (ko ? "미지정" : "Not set"), content:
       <View style={{ gap: 10 }}>
-        <TextInput testID="primary-instrument-search" accessibilityLabel={ko ? "악기 검색" : "Search instruments"} value={search} onChangeText={setSearch} editable={draft.ready && !busy && !created} placeholder={ko ? "악기 검색" : "Search instruments"} placeholderTextColor={C.textSecondary} style={inputStyle} />
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 7 }}>
-          <Pressable testID="primary-instrument-none" accessibilityRole="button" disabled={created} onPress={() => setValue(v => ({ ...v, primaryInstrumentId: null }))} style={{ padding: 10, borderWidth: 1, borderColor: C.border, borderRadius: 9 }}><Text style={{ color: C.text }}>{ko ? "미지정" : "None"}</Text></Pressable>
-          {filterPrimaryInstrumentCategories(search).flatMap(cat => cat.instruments.map(instrument => (
-            <Pressable key={instrument.id} accessibilityRole="button" disabled={created} testID={`primary-instrument-${instrument.id}`}
-              onPress={() => setValue(v => ({ ...v, primaryInstrumentId: instrument.id }))} style={{ padding: 10, borderWidth: 1, borderColor: value.primaryInstrumentId === instrument.id ? C.accent : C.border, borderRadius: 9 }}>
-              <Text style={{ color: value.primaryInstrumentId === instrument.id ? C.accent : C.text }}>{instrument.name[language]}</Text>
-            </Pressable>
-          )))}
-        </View>
+        <PrimaryInstrumentInput value={value.primaryInstrumentId} disabled={!draft.ready || busy || created}
+          onChange={primaryInstrumentId => setValue(v => ({ ...v, primaryInstrumentId }))} />
       </View> },
     { id: "room", title: ko ? "연습실 (선택)" : "Practice room (optional)", summary: value.rooms?.length ? value.rooms.map(r => r.name).join(", ") : (ko ? "추가 안 함" : "Skip for now"), content:
       <View style={{ gap: 10 }}>

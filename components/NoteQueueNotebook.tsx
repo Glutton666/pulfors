@@ -1,16 +1,18 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from "react-native";
+import { Modal, Pressable, ScrollView, Switch, Text, useWindowDimensions, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useVideoText } from "./NoteVideoControls";
 import { listStaffNotebooks, type StaffNotebook } from "@/lib/staff-notebook";
-import { NOTE_QUEUE_MEASURES, NOTE_QUEUE_ROWS, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { NOTE_QUEUE_MEASURES, NOTE_QUEUE_ROWS, notebookQueueRecommendation, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 import { NotebookPaper } from "./lab-score/notebook/NotebookPaper";
-import { notebookPortraitPolicy, projectNotebookPortrait } from "@/lib/notebook-portrait-layout";
+import { projectNotebookPortrait } from "@/lib/notebook-portrait-layout";
 import { notebookSections } from "@/lib/notebook-sections";
 import { PAPER_WIDTH, ROW_HEIGHT } from "@/lib/staff-notebook-layout";
 
-export function NoteQueueNotebookPicker({ current, close, save }: {
+export function NoteQueueNotebookPicker({ current, close, save, attaching = false, hasMedia = false, detach }: {
   current?: NoteQueueNotebook; close: () => void; save: (item: NoteQueueNotebook) => boolean;
+  attaching?: boolean; hasMedia?: boolean;
+  detach?: () => void;
 }) {
   const { colors: C } = useTheme();
   const tr = useVideoText();
@@ -18,14 +20,18 @@ export function NoteQueueNotebookPicker({ current, close, save }: {
   const [document, setDocument] = useState(current?.document);
   const [rows, setRows] = useState(current?.rows ?? 2);
   const [measures, setMeasures] = useState(current?.measures ?? 2);
-  const [loading, setLoading] = useState(!current);
+  const [showBarlines, setShowBarlines] = useState(current?.showBarlines ?? current?.document.settings?.showBarlines ?? true);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const win = useWindowDimensions();
-  const phone = notebookPortraitPolicy(win.width, win.height, 1).portrait;
+  const landscape = win.width > win.height;
+  const recommendation = notebookQueueRecommendation(
+    (win.width - 32) / (hasMedia && landscape ? 2 : 1),
+    Math.max(80, (win.height - 160) / (hasMedia && !landscape ? 2 : 1)));
   useEffect(() => {
-    if (current) return;
     let alive = true;
-    void listStaffNotebooks().then((items) => { if (alive) setDocs(items); })
+    void listStaffNotebooks().then((items) => { if (alive) setDocs(current && !items.some((doc) => doc.id === current.document.id)
+      ? [current.document, ...items] : items); })
       .catch(() => { if (alive) setError(tr("오선노트를 불러오지 못했어요.", "Could not load notebooks.")); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -44,7 +50,7 @@ export function NoteQueueNotebookPicker({ current, close, save }: {
         <Text style={{ color: C.text, fontWeight: "700", fontSize: 18 }}>{current
           ? tr("오선노트 표시 설정", "Notebook display settings") : tr("오선노트 추가", "Add staff notebook")}</Text>
         <ScrollView style={{ flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ gap: 9 }}>
-          {!current && (loading ? <Text style={{ color: C.textSecondary }}>{tr("불러오는 중…", "Loading…")}</Text> :
+          {(loading ? <Text style={{ color: C.textSecondary }}>{tr("불러오는 중…", "Loading…")}</Text> :
             docs.length ? docs.map((doc) => choice(`note-notebook-doc-${doc.id}`, doc.title, () => setDocument(doc), document?.id === doc.id)) :
               !error && <Text style={{ color: C.textSecondary }}>{tr("저장된 오선노트가 없어요. 오선노트에서 먼저 저장하세요.", "No saved notebooks. Save one in Staff notebook first.")}</Text>)}
           <Text style={{ color: C.textSecondary }}>{tr("한 화면에 보여줄 줄 수", "Rows per screen")}</Text>
@@ -53,16 +59,25 @@ export function NoteQueueNotebookPicker({ current, close, save }: {
           </View>
           <Text style={{ color: C.textSecondary }}>{tr("한 줄에 보여줄 마디 수", "Measures per row")}</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-            {NOTE_QUEUE_MEASURES.map((n) => choice(`note-notebook-measures-${n}`, String(n), () => setMeasures(n), measures === n, phone && n > 2))}
+            {NOTE_QUEUE_MEASURES.map((n) => choice(`note-notebook-measures-${n}`, String(n), () => setMeasures(n), measures === n))}
           </View>
-          {phone && <Text style={{ color: C.textSecondary }}>{tr("휴대폰 세로에서는 한 줄에 최대 두 마디만 표시합니다.", "Phone portrait shows at most two measures per row.")}</Text>}
+          <Text testID="note-notebook-fit-hint" style={{ color: C.textSecondary }}>
+            {tr(`현재 화면 기준 권장: ${recommendation.rows}줄 · 줄당 ${recommendation.measures}마디. 미디어와 화면 방향에 따라 실제 여유가 달라집니다. 권장치를 넘겨도 화면에 맞춰 축소합니다. 음표가 작아지거나 눌려 보일 수 있습니다.`,
+              `Recommended for this screen: ${recommendation.rows} rows · ${recommendation.measures} measures per row. Media and orientation change available space. Larger choices still fit by scaling down; notes may look small or compressed.`)}
+          </Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <Text style={{ color: C.text }}>{tr("마디 구분 표시", "Show barlines")}</Text>
+            <Switch testID="note-notebook-barlines" accessibilityLabel={tr("마디 구분 표시", "Show barlines")}
+              value={showBarlines} onValueChange={setShowBarlines} />
+          </View>
           {!!error && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error}</Text>}
+          {detach && choice("note-notebook-detach", tr("오선노트 첨부 해제", "Detach staff notebook"), detach)}
         </ScrollView>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
           {choice("note-notebook-cancel", tr("취소", "Cancel"), close)}
-          {choice("note-notebook-apply", current ? tr("적용", "Apply") : tr("큐에 추가", "Add to queue"), () => {
+          {choice("note-notebook-apply", current ? tr("적용", "Apply") : attaching ? tr("첨부", "Attach") : tr("큐에 추가", "Add to queue"), () => {
             if (!document) return;
-            if (save({ rows, measures, document })) close();
+            if (save({ rows, measures, document, showBarlines })) close();
             else setError(tr("오선노트를 추가하지 못했어요. 노트 크기나 저장 내용을 확인하세요.", "Could not add this notebook. Check its size and saved content."));
           }, true, !document)}
         </View>
@@ -72,9 +87,7 @@ export function NoteQueueNotebookPicker({ current, close, save }: {
 }
 
 export function NoteQueueNotebookPaper({ item, row, measure }: { item: NoteQueueNotebook; row: number; measure: number }) {
-  const win = useWindowDimensions();
-  const phone = notebookPortraitPolicy(win.width, win.height, 1).portrait;
-  const count = phone ? Math.min(2, item.measures) : item.measures;
+  const count = item.measures;
   const { document } = item;
   const sections = useMemo(() => notebookSections(document), [document]);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -100,6 +113,7 @@ export function NoteQueueNotebookPaper({ item, row, measure }: { item: NoteQueue
     {scale > 0 && <NotebookPaper page={projected.page} width={PAPER_WIDTH * scale} height={viewHeight * scale}
       paperScale={scale} zoom={1} layoutScaleOverride={1} offset={{ x: 0, y: -first * ROW_HEIGHT }}
       tool="move" lineWidth={1} drawing={[]} pendingGlyph={null} preview={null}
-      displayRegions={projected.regions} inheritedClefs={projected.inheritedClefs} settings={document.settings} />}
+       displayRegions={projected.regions} inheritedClefs={projected.inheritedClefs}
+       settings={{ ...document.settings, showBarlines: item.showBarlines ?? document.settings?.showBarlines ?? true }} />}
   </View>;
 }

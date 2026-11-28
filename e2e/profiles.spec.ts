@@ -232,8 +232,7 @@ test("two profiles create/edit/switch without copied settings; inactive backup a
   });
   await expect(page.getByTestId("profile-photo-preview")).toBeVisible();
   await page.getByTestId("profile-add-wizard-next").click();
-  await page.getByTestId("primary-instrument-search").fill("violin");
-  await page.getByTestId("primary-instrument-violin").click();
+  await page.getByTestId("primary-instrument-input").fill("Custom electric violin");
   await page.getByTestId("profile-add-wizard-next").click();
   await page.getByTestId("profile-add-wizard-next").click();
   await page.getByTestId("profile-add-wizard-complete").click();

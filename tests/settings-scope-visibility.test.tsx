@@ -11,6 +11,14 @@ jest.mock("@expo/vector-icons", () => ({
   MaterialCommunityIcons: () => null,
 }));
 
+jest.mock("@/components/BeatNotebookStaff", () => ({
+  BeatNotebookStaff: () => null,
+}));
+
+jest.mock("@/hooks/useReducedMotion", () => ({
+  useReducedMotion: () => true,
+}));
+
 jest.mock("expo-linear-gradient", () => ({
   LinearGradient: () => null,
 }));
@@ -79,8 +87,6 @@ const themeProps: Omit<React.ComponentProps<typeof SettingsThemeTab>, "scope"> =
   onLoggingEnabledChange: jest.fn(),
   landscapeReversed: false,
   onLandscapeReversedChange: jest.fn(),
-  showLandscapeImage: true,
-  onShowLandscapeImageChange: jest.fn(),
   beatDirection: "cw",
   onBeatDirectionChange: jest.fn(),
   barMetronomeChannel: "both",
@@ -163,8 +169,11 @@ describe("theme settings scope visibility", () => {
 
     expect(view.getByText("hubImages")).toBeTruthy();
     expect(view.getByText("landscapeReversed")).toBeTruthy();
-    expect(view.getByText("showLandscapeImage")).toBeTruthy();
     expect(view.getByText("beatDirection")).toBeTruthy();
+    expect(view.getByTestId("onboarding-beat-style-ring")).toBeTruthy();
+    expect(view.getByTestId("onboarding-beat-style-staff")).toBeTruthy();
+    expect(view.queryByText("showLandscapeImage")).toBeNull();
+    expect(view.queryByText("Hub video and audio")).toBeNull();
     expect(view.queryByText("circularSubdivision")).toBeNull();
     expect(view.queryByText("circularSubdivisionHint")).toBeNull();
     expect(view.queryByTestId("circular-subdivision-toggle")).toBeNull();
@@ -180,11 +189,45 @@ describe("theme settings scope visibility", () => {
     expect(view.queryByText("circularSubdivision")).toBeNull();
     expect(view.getByText("barCellOpacity")).toBeTruthy();
     expect(view.getByText("barRowHeight")).toBeTruthy();
-    expect(view.getByText("barStaffNotation")).toBeTruthy();
-    expect(view.getByTestId("bar-staff-notation-toggle")).toBeTruthy();
+    expect(view.getAllByText("barStaffNotation").length).toBeGreaterThan(0);
+    expect(view.getByTestId("settings-bar-display-standard")).toBeTruthy();
+    expect(view.getByTestId("settings-bar-display-staff")).toBeTruthy();
     expect(view.getByText("barRandomStrategy")).toBeTruthy();
     expect(view.queryByText("hubImages")).toBeNull();
     expect(view.queryByText("themeMode")).toBeNull();
+  });
+
+  test("staff notation preserves the stored beat direction and disables direction choices", () => {
+    const onDirectionChange = jest.fn();
+    const view = renderTheme("beat");
+    view.rerender(
+      <SettingsThemeTab
+        scope="beat"
+        {...themeProps}
+        beatStaffNotation
+        onBeatDirectionChange={onDirectionChange}
+      />,
+    );
+    const clockwise = view.getByTestId("beat-direction-cw") as HTMLButtonElement;
+    const counterclockwise = view.getByTestId("beat-direction-ccw") as HTMLButtonElement;
+    expect(clockwise.disabled).toBe(true);
+    expect(counterclockwise.disabled).toBe(true);
+    fireEvent.click(clockwise);
+    expect(onDirectionChange).not.toHaveBeenCalled();
+  });
+
+  test("bar display preview choices update the stored notation preference", () => {
+    const onChange = jest.fn();
+    const view = renderTheme("bar");
+    view.rerender(
+      <SettingsThemeTab
+        scope="bar"
+        {...themeProps}
+        onBarStaffNotationChange={onChange}
+      />,
+    );
+    fireEvent.click(view.getByTestId("settings-bar-display-staff"));
+    expect(onChange).toHaveBeenCalledWith(true);
   });
 
   test("note settings do not expose beat or bar appearance controls", () => {
@@ -194,6 +237,46 @@ describe("theme settings scope visibility", () => {
     expect(view.queryByText("hubImages")).toBeNull();
     expect(view.queryByText("barMetronomeChannel")).toBeNull();
     expect(view.queryByText("barCellOpacity")).toBeNull();
+  });
+});
+
+describe("settings revision order", () => {
+  const precedes = (view: ReturnType<typeof render>, first: string, second: string) => {
+    const firstNode = view.getByTestId(first);
+    const secondNode = view.getByTestId(second);
+    expect(firstNode.compareDocumentPosition(secondNode) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  };
+
+  test("beat theme controls follow the agreed sequence", () => {
+    const view = renderTheme("beat");
+    precedes(view, "settings-beat-display", "settings-beat-direction");
+    precedes(view, "settings-beat-direction", "settings-theme-flash");
+    precedes(view, "settings-theme-flash", "settings-theme-haptics");
+    precedes(view, "settings-theme-haptics", "settings-beat-landscape-reversed");
+    precedes(view, "settings-beat-landscape-reversed", "settings-beat-hub-images");
+  });
+
+  test("bar theme controls precede retained options", () => {
+    const view = renderTheme("bar");
+    precedes(view, "settings-bar-display", "settings-bar-opacity");
+    precedes(view, "settings-bar-opacity", "settings-bar-row-height");
+    precedes(view, "settings-bar-row-height", "settings-theme-flash");
+    precedes(view, "settings-theme-flash", "settings-theme-haptics");
+    precedes(view, "settings-theme-haptics", "settings-bar-channel");
+    precedes(view, "settings-bar-channel", "settings-bar-random");
+  });
+
+  test("sound sections retain their order and extras follow the requested sequence", () => {
+    const view = renderSound("global");
+    precedes(view, "settings-sound-volume", "settings-sound-offset");
+    precedes(view, "settings-sound-offset", "settings-sound-tone");
+    precedes(view, "settings-sound-tone", "settings-sound-set");
+    precedes(view, "settings-sound-set", "settings-sound-voice");
+    precedes(view, "settings-sound-voice", "settings-sound-timer");
+    precedes(view, "settings-sound-timer", "settings-sound-background");
+    view.unmount();
+    const barView = renderSound("bar");
+    expect(barView.queryByTestId("settings-sound-samples")).toBeNull();
   });
 });
 
@@ -265,7 +348,7 @@ describe("sound settings scope visibility", () => {
     expect(renderSound("note").queryByText("sampleVolume")).toBeNull();
   });
 
-  test("sample volume remains available in bar settings", () => {
-    expect(renderSound("bar").getByText("sampleVolume")).toBeTruthy();
+  test("bar sample volume is configured at the sample instead of the settings tab", () => {
+    expect(renderSound("bar").queryByText("sampleVolume")).toBeNull();
   });
 });

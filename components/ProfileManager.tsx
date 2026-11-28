@@ -11,7 +11,7 @@ import {
   type LocalProfile,
 } from "@/lib/profiles";
 import { exportProfileRecoveryData } from "@/lib/profile-recovery";
-import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
+import { PrimaryInstrumentInput } from "@/components/PrimaryInstrumentInput";
 import { requestPracticeRoomLocation, PracticeRoomLocationError, type PracticeRoom } from "@/lib/practice-room";
 import { exportBackup, importBackup } from "@/lib/backup";
 import { ProfileAddWizard } from "@/components/ProfileAddWizard";
@@ -31,7 +31,6 @@ export function ProfileManager({
   const ko = language === "ko";
   const [profiles, setProfiles] = useState<LocalProfile[]>([]);
   const [draft, setDraft] = useState<LocalProfile | null>(null);
-  const [search, setSearch] = useState("");
   const [roomName, setRoomName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -95,7 +94,7 @@ export function ProfileManager({
   });
   const startEdit = (profile: LocalProfile) => {
     setDraft({ ...profile, rooms: [...(profile.rooms ?? [])] });
-    setSearch(""); setRoomName(""); setError(""); setNotice("");
+    setRoomName(""); setError(""); setNotice("");
   };
   return (
     <View style={{ flex: 1, minHeight: 0, gap: 14, width: "100%", maxWidth: 680, alignSelf: "center" }}>
@@ -126,20 +125,8 @@ export function ProfileManager({
           {draft.photoUri && button(ko ? "사진 제거" : "Remove photo", () => setDraft({ ...draft, photoUri: undefined }), "profile-photo-remove")}
         </View>
         <Text style={{ color: C.text }}>{ko ? "주악기" : "Primary instrument"}</Text>
-        <TextInput testID="primary-instrument-search" accessibilityLabel={ko ? "악기 검색" : "Search instruments"} value={search}
-          onChangeText={setSearch} editable={!busy} placeholder={ko ? "악기 검색" : "Search instruments"} placeholderTextColor={C.textSecondary} style={inputStyle} />
-        {button((draft.primaryInstrumentId == null ? "✓ " : "") + (ko ? "미지정" : "None"), () => setDraft({ ...draft, primaryInstrumentId: null }), "primary-instrument-none")}
-        <ScrollView nestedScrollEnabled style={{ maxHeight: 220 }} keyboardShouldPersistTaps="handled">
-          {filterPrimaryInstrumentCategories(search).map(category => <View key={category.id} style={{ gap: 6, marginBottom: 10 }}>
-            <Text style={{ color: C.textSecondary }}>{category.name[language]}</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-              {category.instruments.map(instrument => button(
-                (draft.primaryInstrumentId === instrument.id ? "✓ " : "") + instrument.name[language],
-                () => setDraft({ ...draft, primaryInstrumentId: instrument.id }), `primary-instrument-${instrument.id}`,
-              ))}
-            </View>
-          </View>)}
-        </ScrollView>
+        <PrimaryInstrumentInput value={draft.primaryInstrumentId} disabled={busy}
+          onChange={primaryInstrumentId => setDraft({ ...draft, primaryInstrumentId })} />
         <Text style={{ color: C.text }}>{ko ? "연습실" : "Practice rooms"}</Text>
         {draft.id === getActiveProfileId() && roomTrackingActive && <View style={{ gap: 8 }}>
           <Text style={{ color: C.accent }}>{trackingRoomName} · {ko ? "기록 중" : "Tracking"}</Text>

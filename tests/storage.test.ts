@@ -114,15 +114,17 @@ test("saveSettings persists main and per-mode volumes within 0-100%", async () =
   assert.equal(persisted.modeSettings.bar.volume, 0);
 });
 
-test("loadSettings keeps known primary instruments and clears unknown ids", async () => {
+test("loadSettings keeps legacy instrument IDs and directly entered instrument names", async () => {
   await AsyncStorage.setItem("metronome_settings", JSON.stringify({
     primaryInstrumentId: "guitar6",
   }));
   assert.equal((await loadSettings()).primaryInstrumentId, "guitar6");
 
   await AsyncStorage.setItem("metronome_settings", JSON.stringify({
-    primaryInstrumentId: "not-an-instrument",
+    primaryInstrumentId: "전자 바이올린 / 커스텀",
   }));
+  assert.equal((await loadSettings()).primaryInstrumentId, "전자 바이올린 / 커스텀");
+  await AsyncStorage.setItem("metronome_settings", JSON.stringify({ primaryInstrumentId: 42 }));
   assert.equal((await loadSettings()).primaryInstrumentId, undefined);
 });
 

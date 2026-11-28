@@ -82,6 +82,7 @@ interface StopwatchTimerProps {
   currentBeat: number;
   topInset: number;
   isLandscape?: boolean;
+  visible?: boolean;
 }
 
 export interface StopwatchTimerHandle {
@@ -103,6 +104,7 @@ function StopwatchTimer({
   currentBeat,
   topInset,
   isLandscape = false,
+  visible = true,
 }: StopwatchTimerProps, ref) {
   const { t } = useLanguage();
   const { height: screenHeight } = useWindowDimensions();
@@ -232,6 +234,14 @@ function StopwatchTimer({
   }, [state]);
 
   const openRef = useRef(false);
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
+  useEffect(() => {
+    if (!visible) {
+      openRef.current = false;
+      setOpen(false);
+    }
+  }, [visible]);
   const togglePanel = useCallback(() => {
     if (Platform.OS !== "web") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -270,6 +280,7 @@ function StopwatchTimer({
 
   useImperativeHandle(ref, () => ({
     toggleOpen: () => {
+      if (!visibleRef.current) return;
       if (Platform.OS !== "web") {
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
@@ -279,6 +290,7 @@ function StopwatchTimer({
       });
     },
     openStopwatch: () => {
+      if (!visibleRef.current) return;
       if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       if (openRef.current && modeRef.current === "stopwatch") {
         openRef.current = false;
@@ -290,6 +302,7 @@ function StopwatchTimer({
       }
     },
     openTimer: () => {
+      if (!visibleRef.current) return;
       if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       if (openRef.current && modeRef.current === "timer") {
         openRef.current = false;
@@ -301,6 +314,7 @@ function StopwatchTimer({
       }
     },
     handleDigit: (digit: string) => {
+      if (!visibleRef.current) return;
       if (modeRef.current !== "timer" || !openRef.current) return;
       if (stateRef.current !== "idle" && stateRef.current !== "paused") return;
       setEditingTimer(true);
@@ -314,6 +328,7 @@ function StopwatchTimer({
       });
     },
     handleEnterKey: () => {
+      if (!visibleRef.current) return false;
       if (modeRef.current !== "timer" || !openRef.current) return false;
       if (stateRef.current === "idle") {
         const mins = parseInt(timerMinInputRef.current || "0", 10) || 0;
@@ -338,7 +353,7 @@ function StopwatchTimer({
       return false;
     },
     isTimerInputActive: () => {
-      return openRef.current && modeRef.current === "timer" &&
+      return visibleRef.current && openRef.current && modeRef.current === "timer" &&
         (stateRef.current === "idle" || stateRef.current === "paused");
     },
   }), []);
@@ -767,6 +782,8 @@ function StopwatchTimer({
     if (state === "finishing") return C.danger;
     return C.textTertiary;
   };
+
+  if (!visible) return null;
 
   if (isLandscape) {
     const now = Date.now();

@@ -34,8 +34,6 @@ import { StageModeOverlay } from "@/components/StageModeOverlay";
 import { StageEmptyPerformanceDisplay } from "@/components/StageEmptyPerformanceDisplay";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
-import type { VideoDriver } from "@/lib/note-video";
-import { followHubMediaPlayback, toggleHubMediaWithMetronome } from "@/lib/hub-media-playback";
 import { useTheme } from "@/contexts/ThemeContext";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { ScoreListScreen } from "@/components/ScoreListScreen";
@@ -95,9 +93,6 @@ type Props = ReturnType<typeof useMetronomeScreen>;
 
 export function MetronomeScreenUI(props: Props) {
   const modeSwitcherDialRef = useRef<ModeSwitcherDialHandle>(null);
-  const hubMediaDriverRef = useRef<VideoDriver | null>(null);
-  const [hubMediaDriverRevision, setHubMediaDriverRevision] = useState(0);
-  const { hubMedia } = useTheme();
   const [mainHeaderHeight, setMainHeaderHeight] = useState(0);
   const [tuningCaptureRequest, setTuningCaptureRequest] = useState<{
     id: number; label: string; onCaptured: (frequency: number) => Promise<void>;
@@ -272,6 +267,11 @@ export function MetronomeScreenUI(props: Props) {
     && !showFadeOut
     && !showReboot;
   const mainHeaderRowHeight = showMainModeHeader && !noteMode && !barMode && !isLandscape ? 52 : 44;
+  const showBeatTimer = showMainModeHeader && currentMode === "beat" && !isModeDialOpen;
+  const readNotebookClock = useCallback(() => {
+    const engine = props.engineRef.current;
+    return engine?.getIsRunning() ? { startMs: engine.getMeasureStartTime(), elapsedMs: engine.getMeasureElapsedMs() } : null;
+  }, [props.engineRef]);
 
   const { nativeGestureHandlers: easterEggGestureHandlers } = useEasterEggGesture({
     enabled: !easterEggActive && usesSharedEasterEggGesture(currentMode, showPolygon),
@@ -309,18 +309,9 @@ export function MetronomeScreenUI(props: Props) {
     handleEasterEggGuess(guess);
   }, [handleEasterEggGuess, isPlaying, isPreparing, noteIsPlaying]);
   const tutorialTogglePlay = useCallback(() => {
-    toggleHubMediaWithMetronome(hubMedia?.syncWithMetronome === true, props.isPlaying, hubMediaDriverRef.current);
     togglePlayPause();
     recordTutorialAction("toggle_play");
-  }, [hubMedia?.syncWithMetronome, props.isPlaying, recordTutorialAction, togglePlayPause]);
-  const registerHubMediaDriver = useCallback((driver: VideoDriver | null) => {
-    hubMediaDriverRef.current = driver;
-    setHubMediaDriverRevision((revision) => revision + 1);
-  }, []);
-  useEffect(() => {
-    const driver = hubMediaDriverRef.current;
-    followHubMediaPlayback(hubMedia?.syncWithMetronome === true, props.isPlaying, driver);
-  }, [hubMedia?.syncWithMetronome, props.isPlaying, hubMediaDriverRevision]);
+  }, [recordTutorialAction, togglePlayPause]);
   const tutorialNotePlay = useCallback(() => {
     handleNoteTogglePlay();
     recordTutorialAction("note_play");
@@ -541,6 +532,7 @@ export function MetronomeScreenUI(props: Props) {
       {isLandscape && !barMode && !noteMode && (
         <StopwatchTimer
           ref={stopwatchTimerLandscapeRef}
+          visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
@@ -1486,6 +1478,7 @@ export function MetronomeScreenUI(props: Props) {
             onQueueItemVideoChange={handleNoteQueueItemVideoChange}
             onQueueNotebookLayout={handleNoteQueueNotebookLayout}
             notebookPlayback={{ ...queueNotebookView.position, measure: queueNotebookView.measure, preparing: queueNotebookView.preparing }}
+            readNotebookClock={readNotebookClock}
             videoSession={noteVideoSession}
             onVideoDriver={onNoteVideoDriver}
             onVideoReading={onNoteVideoReading}
@@ -1530,8 +1523,6 @@ export function MetronomeScreenUI(props: Props) {
             isPreparing={isPreparing}
             onBeatsChange={guardedTimeSignatureChange}
             onTogglePlay={tutorialTogglePlay}
-            hubMediaDriverRef={hubMediaDriverRef}
-            onHubMediaDriverChange={registerHubMediaDriver}
             onPlayLongPress={scoreMode === null && !barMode ? handleBeatQuickSaveOpen : undefined}
             beatTypes={beatTypes}
             onBeatTypeChange={(index, type) => {
@@ -1655,6 +1646,7 @@ export function MetronomeScreenUI(props: Props) {
               ) : (
                 <BpmSlider
                   bpm={bpm}
+                  frameless
             onBpmChange={tutorialBpmChange}
             onTapTempo={tutorialTapTempo}
                   onDenominatorCycle={guardedDenominatorCycle}
@@ -1783,7 +1775,7 @@ export function MetronomeScreenUI(props: Props) {
           >
             {!noteMode && (
               <>
-                {showLandscapeImage && (
+                {(
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
                     style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : 0.8, minHeight: 48, maxHeight: isDesktopWeb ? 260 : undefined }}
@@ -1966,6 +1958,7 @@ export function MetronomeScreenUI(props: Props) {
             ) : (
               <BpmSlider
                 bpm={bpm}
+                frameless
                 onBpmChange={tutorialBpmChange}
                 onTapTempo={tutorialTapTempo}
                 onDenominatorCycle={guardedDenominatorCycle}
@@ -1991,6 +1984,7 @@ export function MetronomeScreenUI(props: Props) {
           ) : (
             <BpmSlider
               bpm={bpm}
+              frameless
               onBpmChange={tutorialBpmChange}
               onTapTempo={tutorialTapTempo}
               onDenominatorCycle={guardedDenominatorCycle}
@@ -2007,6 +2001,7 @@ export function MetronomeScreenUI(props: Props) {
       {!barMode && !noteMode && !isLandscape && (
         <StopwatchTimer
           ref={stopwatchTimerRef}
+          visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}

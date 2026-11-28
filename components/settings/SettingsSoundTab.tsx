@@ -110,7 +110,6 @@ export function SettingsSoundTab({
   const styles = make_styles(C);
   const { t, language } = useLanguage();
   const isGlobal = scope === "global";
-  const showsBarControls = scope === "bar";
   const handleTonePositionChange = useCallback((position: TonePosition) => {
     onTonePositionChange?.(position);
   }, [onTonePositionChange]);
@@ -122,11 +121,6 @@ export function SettingsSoundTab({
   const lastHapticRef = useRef(volume);
   const normalizedVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
 
-  // Sample volume slider state
-  const sampleTrackRef = useRef<View>(null);
-  const sampleTrackWidthRef = useRef(0);
-  const sampleTrackLeftRef = useRef(0);
-  const lastSampleHapticRef = useRef(0);
 
   const [overlayBase, setOverlayBase] = useState<SoundSet | null>(null);
   const suppressSoundRowPressRef = useRef(false);
@@ -200,79 +194,8 @@ export function SettingsSoundTab({
     document.addEventListener("mouseup", handleUp);
   }, [updateVolumeFromX]);
 
-  // Sample volume slider callbacks
-  const onSampleVolumeChangeRef = useRef(onSampleVolumeChange);
-  onSampleVolumeChangeRef.current = onSampleVolumeChange;
-
-  const onSampleTrackLayout = useCallback((e: LayoutChangeEvent) => {
-    sampleTrackWidthRef.current = e.nativeEvent.layout.width;
-  }, []);
-
-  const updateSampleVolumeFromX = useCallback((pageX: number) => {
-    const w = sampleTrackWidthRef.current;
-    if (w <= 0) return;
-    const relX = pageX - sampleTrackLeftRef.current;
-    const newVol = Math.max(0, Math.min(1, relX / w));
-    const rounded = Math.round(newVol * 100) / 100;
-    const step = Math.round(rounded * 20);
-    const lastStep = Math.round(lastSampleHapticRef.current * 20);
-    if (step !== lastStep) {
-      lastSampleHapticRef.current = rounded;
-      if (Platform.OS !== "web") {
-        if (rounded === 0 || rounded === 1) {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        } else {
-          Haptics.selectionAsync();
-        }
-      }
-    }
-    onSampleVolumeChangeRef.current(rounded);
-  }, []);
-
-  const updateSampleVolumeRef = useRef(updateSampleVolumeFromX);
-  updateSampleVolumeRef.current = updateSampleVolumeFromX;
-
-  const samplePanResponder = useRef(
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onMoveShouldSetPanResponder: () => true,
-      onPanResponderGrant: (e) => {
-        if (sampleTrackRef.current) {
-          (sampleTrackRef.current as any).measureInWindow?.((x: number) => {
-            sampleTrackLeftRef.current = x + 8;
-            updateSampleVolumeRef.current(e.nativeEvent.pageX);
-          });
-        } else {
-          updateSampleVolumeRef.current(e.nativeEvent.pageX);
-        }
-      },
-      onPanResponderMove: (e) => { updateSampleVolumeRef.current(e.nativeEvent.pageX); },
-      onPanResponderRelease: () => {},
-    })
-  ).current;
-
-  const sampleNativePanHandlers = Platform.OS !== "web" ? samplePanResponder.panHandlers : {};
-
-  const handleSampleWebMouse = useCallback((e: any) => {
-    if (Platform.OS !== "web") return;
-    const el = e.currentTarget as HTMLElement;
-    const rect = el.getBoundingClientRect();
-    sampleTrackLeftRef.current = rect.left;
-    const startUpdate = (me: MouseEvent) => { updateSampleVolumeFromX(me.clientX); };
-    startUpdate(e.nativeEvent);
-    const handleMove = (me: MouseEvent) => { startUpdate(me); };
-    const handleUp = () => {
-      document.removeEventListener("mousemove", handleMove);
-      document.removeEventListener("mouseup", handleUp);
-    };
-    document.addEventListener("mousemove", handleMove);
-    document.addEventListener("mouseup", handleUp);
-  }, [updateSampleVolumeFromX]);
-
   const volumeIcon = normalizedVolume === 0 ? "volume-off" : normalizedVolume < 0.15 ? "volume-low" : normalizedVolume < 0.5 ? "volume-medium" : "volume-high";
   const pct = Math.round(normalizedVolume * 100);
-  const sampleVolPct = Math.round(sampleVolume * 100);
-  const sampleVolumeIcon = sampleVolume === 0 ? "volume-off" : sampleVolume < 0.3 ? "volume-low" : sampleVolume < 0.7 ? "volume-medium" : "volume-high";
 
   const openCustomEditor = onEditCustomSoundSet;
 
@@ -342,6 +265,36 @@ export function SettingsSoundTab({
       </View>
 
       </SettingsGroup>
+      <SettingsGroup title={t("settings", "audioOffset")} summary={`${audioOffsetMs} ms`} testID="settings-sound-offset">
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="timer-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "audioOffset")}</Text>
+            <HelpIcon title={t("settings", "audioOffset")} message={t("settings", "audioOffsetHelp")} />
+            <Text style={[styles.sectionValue, { color: C.accent }]}>
+              {audioOffsetMs > 0 ? "+" : ""}{audioOffsetMs}ms
+            </Text>
+          </View>
+          <View style={styles.offsetRow}>
+            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
+              <Ionicons name="remove" size={S.ms(18, 0.4)} color={C.text} />
+            </Pressable>
+            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
+              <Text style={styles.offsetBtnText}>-1</Text>
+            </Pressable>
+            <Pressable style={[styles.offsetBtn, styles.offsetResetBtn]} onPress={() => { onAudioOffsetChange(0); if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
+              <Text style={styles.offsetResetText}>0</Text>
+            </Pressable>
+            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
+              <Text style={styles.offsetBtnText}>+1</Text>
+            </Pressable>
+            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
+              <Ionicons name="add" size={S.ms(18, 0.4)} color={C.text} />
+            </Pressable>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
+        </View>
+      </SettingsGroup>
       <SettingsGroup title={t("settings", "soundFaderTitle")} testID="settings-sound-tone">
        {/* XY tone pad */}
        <View style={styles.section}>
@@ -363,65 +316,6 @@ export function SettingsSoundTab({
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
-      </SettingsGroup>
-      {showsBarControls && <SettingsGroup title={language === "ko" ? "샘플 볼륨" : "Sample volume"} testID="settings-sound-samples">
-      {/* Sample Volume */}
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name={sampleVolumeIcon as any} size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "sampleVolume")}</Text>
-          <Text style={[styles.sectionValue, { color: C.accent }]}>{sampleVolPct}%</Text>
-        </View>
-        <View
-          ref={sampleTrackRef}
-          style={styles.sliderContainer}
-          onLayout={onSampleTrackLayout}
-          {...sampleNativePanHandlers}
-          {...(Platform.OS === "web" ? { onMouseDown: handleSampleWebMouse } as any : {})}
-        >
-          <View style={styles.sliderTrack}>
-            <View
-              style={[styles.sliderFill, { width: `${sampleVolume * 100}%` as any, backgroundColor: sampleVolume >= 0.8 ? "#FF6B35" : C.accent }]}
-            />
-          </View>
-          <View
-            style={[styles.sliderThumb, { left: `${sampleVolume * 100}%` as any, backgroundColor: sampleVolume >= 0.8 ? "#FF6B35" : C.accent }]}
-          />
-        </View>
-        {sampleVolume >= 0.8 && (
-          <Text style={[styles.volumeWarning]}>{t("settings", "sampleVolumeWarning")}</Text>
-        )}
-      </View>
-      </SettingsGroup>}
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      {/* Voice count */}
-      <SettingsGroup title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="chatbubble-ellipses-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text, flex: 1 }]}>
-            {language === "ko" ? "음성 카운트" : "Voice count"}
-          </Text>
-        </View>
-        <View style={{ marginTop: Spacing.sm }}>
-          <VoiceCountControl
-            labUnlocked={labUnlocked}
-            value={voiceCountLanguage}
-            onChange={onVoiceCountLanguageChange}
-            language={language}
-            output={voiceCountOutput}
-            onOutputChange={onVoiceCountOutputChange}
-            speaker={voiceCountSpeaker}
-            onSpeakerChange={onVoiceCountSpeakerChange}
-          />
-        </View>
-      </View>
-
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
-
-      {/* Sound Set */}
       </SettingsGroup>
       <SettingsGroup title={language === "ko" ? "메트로놈 소리" : "Metronome sound"} summary={String(soundSet)} testID="settings-sound-set">
       <View style={styles.section}>
@@ -544,42 +438,34 @@ export function SettingsSoundTab({
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
-      {/* Audio offset */}
       </SettingsGroup>
-      <SettingsGroup title={t("settings", "audioOffset")} summary={`${audioOffsetMs} ms`} testID="settings-sound-offset">
-      <View style={styles.section}>
-        <View style={styles.sectionHeader}>
-          <Ionicons name="timer-outline" size={S.ms(18, 0.4)} color={C.accent} />
-          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "audioOffset")}</Text>
-          <HelpIcon title={t("settings", "audioOffset")} message={t("settings", "audioOffsetHelp")} />
-          <Text style={[styles.sectionValue, { color: C.accent }]}>
-            {audioOffsetMs > 0 ? "+" : ""}{audioOffsetMs}ms
-          </Text>
-        </View>
-        <View style={styles.offsetRow}>
-          <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-            <Ionicons name="remove" size={S.ms(18, 0.4)} color={C.text} />
-          </Pressable>
-          <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-            <Text style={styles.offsetBtnText}>-1</Text>
-          </Pressable>
-          <Pressable style={[styles.offsetBtn, styles.offsetResetBtn]} onPress={() => { onAudioOffsetChange(0); if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
-            <Text style={styles.offsetResetText}>0</Text>
-          </Pressable>
-          <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-            <Text style={styles.offsetBtnText}>+1</Text>
-          </Pressable>
-          <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-            <Ionicons name="add" size={S.ms(18, 0.4)} color={C.text} />
-          </Pressable>
-        </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
-      </View>
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
 
+      <SettingsGroup title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="chatbubble-ellipses-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text, flex: 1 }]}>
+              {language === "ko" ? "음성 카운트" : "Voice count"}
+            </Text>
+          </View>
+          <View style={{ marginTop: Spacing.sm }}>
+            <VoiceCountControl
+              labUnlocked={labUnlocked}
+              value={voiceCountLanguage}
+              onChange={onVoiceCountLanguageChange}
+              language={language}
+              output={voiceCountOutput}
+              onOutputChange={onVoiceCountOutputChange}
+              speaker={voiceCountSpeaker}
+              onSpeakerChange={onVoiceCountSpeakerChange}
+            />
+          </View>
+        </View>
+      </SettingsGroup>
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       {/* Timer stop mode */}
-      </SettingsGroup>
       <SettingsGroup title={t("settings", "timerStop")} testID="settings-sound-timer">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>

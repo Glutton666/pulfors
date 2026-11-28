@@ -38,13 +38,15 @@ interface BpmSliderProps {
   embedded?: boolean;
   /** Denser layout for secondary, embedded tempo controls. */
   compact?: boolean;
+  /** Hide only the card surface without changing tempo controls or hints. */
+  frameless?: boolean;
   /** 무대모드 전용: 앱 테마와 무관하게 다크/라이트 색상을 강제 적용 */
   isDark?: boolean;
 }
 
 type Zone = "left" | "center" | "right";
 
-export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, centerHoldLabel, centerHoldHint, isLandscape = false, embedded = false, compact = false, isDark }: BpmSliderProps) {
+export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, centerHoldLabel, centerHoldHint, isLandscape = false, embedded = false, compact = false, frameless = false, isDark }: BpmSliderProps) {
   const { colors: themeC } = useTheme();
   const C = isDark === undefined ? themeC : {
     ...themeC,
@@ -294,7 +296,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
           style={[
             styles.card,
             { backgroundColor: C.surface, borderColor: isFocused ? C.accent : C.border },
-            embedded && { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0 },
+             (embedded || frameless) && { backgroundColor: "transparent", borderWidth: 0, borderRadius: 0 },
             isFocused && styles.focusedCard,
             bodyStyle,
             isLandscape && { paddingTop: S.ms(8, 0.3), paddingBottom: S.ms(6, 0.3) },
