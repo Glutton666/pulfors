@@ -1,11 +1,15 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import { defaultSticking, stickingCharacter, stickingLetters, stickingSizes, type NotebookSticking } from "@/lib/notebook-percussion";
+import { themeNotebookStyles } from "./notebook-theme";
 
 function Button({ id, label, children, onPress, selected, disabled, primary }: {
   id: string; label: string; children?: React.ReactNode; onPress: () => void; selected?: boolean; disabled?: boolean; primary?: boolean;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   return <Pressable testID={`notebook-${id}`} accessibilityRole="button" accessibilityLabel={label}
     accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress}
     style={[styles.button, selected && styles.selected, primary && styles.primary, disabled && styles.disabled]}>
@@ -18,6 +22,8 @@ export function NotebookFlamTools({ ko, offset, verticalOffset, existing, onOffs
   onOffset: (value: number) => void; onVerticalOffset: (value: number) => void; onApply: () => void;
   onDelete: () => void; onClose: () => void;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const distance = Math.abs(offset);
   const side = Math.sign(offset);
   const vertical = verticalOffset ?? 0;
@@ -40,14 +46,14 @@ export function NotebookFlamTools({ ko, offset, verticalOffset, existing, onOffs
     </View>
     <View style={styles.row}>
       <Button id="flam-up" label={ko ? "위로" : "Up"} disabled={vertical <= -60} onPress={() => onVerticalOffset(vertical - 4)}>
-        <Ionicons name="chevron-up" size={16} color="#67553c" />
+        <Ionicons name="chevron-up" size={16} color={C.textSecondary} />
       </Button>
       <Text testID="notebook-flam-vertical-offset" style={styles.value}>{vertical > 0 ? `+${vertical}` : vertical}</Text>
       <Button id="flam-down" label={ko ? "아래로" : "Down"} disabled={vertical >= 60} onPress={() => onVerticalOffset(vertical + 4)}>
-        <Ionicons name="chevron-down" size={16} color="#67553c" />
+        <Ionicons name="chevron-down" size={16} color={C.textSecondary} />
       </Button>
       <View style={styles.spacer} />
-      {existing && <Button id="flam-remove" label={ko ? "플램 삭제" : "Delete flam"} onPress={onDelete}><Ionicons name="trash-outline" size={16} color="#8c4d3f" /></Button>}
+      {existing && <Button id="flam-remove" label={ko ? "플램 삭제" : "Delete flam"} onPress={onDelete}><Ionicons name="trash-outline" size={16} color={C.danger} /></Button>}
       <Button id="flam-apply" label={ko ? "적용" : "Apply"} onPress={onApply} primary />
     </View>
   </View>;
@@ -58,6 +64,8 @@ export function NotebookStickingTools({ ko, part, value = defaultSticking, index
   onStep: (delta: number) => void; onChange: (next: NotebookSticking, advance: boolean) => void; onClose: () => void;
   onUndo: () => void; onRedo: () => void; canUndo: boolean; canRedo: boolean;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [line, setLine] = useState<0 | 1>(0);
   const [custom, setCustom] = useState(false);
   const [text, setText] = useState("");
@@ -78,7 +86,7 @@ export function NotebookStickingTools({ ko, part, value = defaultSticking, index
           count ? ko ? "입력 끝" : "End" : ko ? "음표를 놓아 주세요" : "Add a note first"}
       </Text>
       <Button id="sticking-close" label={ko ? "닫기" : "Close"} onPress={onClose}>
-        <Ionicons name="close" size={17} color="#67553c" />
+        <Ionicons name="close" size={17} color={C.textSecondary} />
       </Button>
     </View>
     <View style={styles.row}>
@@ -86,7 +94,7 @@ export function NotebookStickingTools({ ko, part, value = defaultSticking, index
         <Text style={styles.buttonText}>{i + 1} · {value.lines[i] || "—"}</Text>
       </Button>)}
       <Button id="sticking-clear" label={ko ? "이 줄 지우기" : "Clear this line"} disabled={!part || !value.lines[line]} onPress={() => edit("", false)}>
-        <Ionicons name="backspace-outline" size={16} color="#67553c" />
+        <Ionicons name="backspace-outline" size={16} color={C.textSecondary} />
       </Button>
       <View style={styles.spacer} />
       <Button id="sticking-size-down" label={ko ? "글자 작게" : "Decrease size"} disabled={!part || sizeIndex <= 0}
@@ -98,7 +106,7 @@ export function NotebookStickingTools({ ko, part, value = defaultSticking, index
     <View style={styles.letters}>
       {stickingLetters.map((letter) => <Button key={letter} id={`sticking-${letter}`} label={letter} disabled={!part} onPress={() => edit(letter, true)} />)}
       <Button id="sticking-custom" label={ko ? "직접 입력" : "Custom letter"} selected={custom} disabled={!part} onPress={() => setCustom(!custom)}>
-        <Ionicons name="text-outline" size={16} color="#67553c" />
+        <Ionicons name="text-outline" size={16} color={C.textSecondary} />
       </Button>
     </View>
     {custom && part && <View style={styles.row}>
@@ -109,17 +117,17 @@ export function NotebookStickingTools({ ko, part, value = defaultSticking, index
     </View>}
     <View style={styles.row}>
       <Button id="sticking-previous" label={ko ? "이전 음표" : "Previous note"} onPress={() => onStep(-1)} disabled={index <= 0}>
-        <Ionicons name="chevron-back" size={16} color="#67553c" />
+        <Ionicons name="chevron-back" size={16} color={C.textSecondary} />
       </Button>
       <Button id="sticking-skip" label={ko ? "건너뛰기" : "Skip"} onPress={() => onStep(1)} disabled={!part} />
       <View style={styles.spacer} />
-      <Button id="sticking-undo" label={ko ? "실행 취소" : "Undo"} onPress={onUndo} disabled={!canUndo}><Ionicons name="arrow-undo" size={16} color="#67553c" /></Button>
-      <Button id="sticking-redo" label={ko ? "다시 실행" : "Redo"} onPress={onRedo} disabled={!canRedo}><Ionicons name="arrow-redo" size={16} color="#67553c" /></Button>
+      <Button id="sticking-undo" label={ko ? "실행 취소" : "Undo"} onPress={onUndo} disabled={!canUndo}><Ionicons name="arrow-undo" size={16} color={C.textSecondary} /></Button>
+      <Button id="sticking-redo" label={ko ? "다시 실행" : "Redo"} onPress={onRedo} disabled={!canRedo}><Ionicons name="arrow-redo" size={16} color={C.textSecondary} /></Button>
     </View>
   </View>;
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   panel: { width: "100%", padding: 7, gap: 4, backgroundColor: "#fffdf8", borderRadius: 12, borderColor: "#e3dacb", borderWidth: 1 },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 4 },
   letters: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 3 },

@@ -1,7 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { NotebookSelectionUnit } from "@/lib/notebook-editing";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type Tool = "pen" | "erase" | "move" | "select";
 type ClipboardItem = { id: string; label: string; count: number };
@@ -25,6 +27,8 @@ type Props = {
 type Tab = "select" | "clipboard";
 
 export function NotebookSelectionTools(props: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [tab, setTab] = useState<Tab>("select");
   const [resizeOpen, setResizeOpen] = useState(false);
   const selectedUnit = props.selectionUnit ?? "object";
@@ -55,7 +59,7 @@ export function NotebookSelectionTools(props: Props) {
           onPress={() => { setTab("select"); setResizeOpen(false); }}
           style={[styles.tab, tab === "select" && styles.activeTab]}
         >
-          <Ionicons name="scan-outline" size={15} color={tab === "select" ? "#725735" : "#9a8a70"} />
+          <Ionicons name="scan-outline" size={15} color={tab === "select" ? C.accent : C.textSecondary} />
           <Text style={[styles.tabText, tab === "select" && styles.activeTabText]}>{props.ko ? "선택" : "Selection"}</Text>
         </Pressable>
         <Pressable
@@ -65,7 +69,7 @@ export function NotebookSelectionTools(props: Props) {
           onPress={() => { setTab("clipboard"); setResizeOpen(false); }}
           style={[styles.tab, tab === "clipboard" && styles.activeTab]}
         >
-          <Ionicons name="albums-outline" size={15} color={tab === "clipboard" ? "#725735" : "#9a8a70"} />
+          <Ionicons name="albums-outline" size={15} color={tab === "clipboard" ? C.accent : C.textSecondary} />
           <Text style={[styles.tabText, tab === "clipboard" && styles.activeTabText]}>
             {props.ko ? "클립보드" : "Clipboard"} <Text style={styles.tabCount}>· {props.clipboard.length}</Text>
           </Text>
@@ -80,7 +84,7 @@ export function NotebookSelectionTools(props: Props) {
           onPress={() => props.onTool("select")}
           style={[styles.countButton, props.tool === "select" && styles.countButtonActive]}
         >
-          <Ionicons name="scan-outline" size={15} color="#725735" />
+          <Ionicons name="scan-outline" size={15} color={C.accent} />
           <Text style={styles.countValue}>{props.selectionCount}</Text>
         </Pressable>
       </View>
@@ -147,7 +151,7 @@ export function NotebookSelectionTools(props: Props) {
                   onPress={() => setResizeOpen((open) => !open)}
                   style={[styles.resizeButton, resizeOpen && styles.resizeButtonActive]}
                 >
-                  <Ionicons name="resize-outline" size={16} color="#725b3c" />
+                  <Ionicons name="resize-outline" size={16} color={C.accent} />
                 </Pressable>
                 {resizeOpen && (
                   <View style={styles.resizeMenu}>
@@ -157,7 +161,7 @@ export function NotebookSelectionTools(props: Props) {
                       onPress={() => handleResize(0.9)}
                       style={styles.resizeOption}
                     >
-                      <Ionicons name="remove" size={16} color="#675d50" />
+                      <Ionicons name="remove" size={16} color={C.textSecondary} />
                       <Text style={styles.resizeLabel}>{props.ko ? "줄이기" : "Shrink"}</Text>
                     </Pressable>
                     <Pressable
@@ -166,7 +170,7 @@ export function NotebookSelectionTools(props: Props) {
                       onPress={() => handleResize(1.1)}
                       style={styles.resizeOption}
                     >
-                      <Ionicons name="add" size={16} color="#675d50" />
+                      <Ionicons name="add" size={16} color={C.textSecondary} />
                       <Text style={styles.resizeLabel}>{props.ko ? "키우기" : "Grow"}</Text>
                     </Pressable>
                   </View>
@@ -191,16 +195,16 @@ export function NotebookSelectionTools(props: Props) {
               onPress={() => props.onPaste(item.id)}
               style={styles.bundleButton}
             >
-              <Ionicons name="albums-outline" size={17} color="#725b3c" />
+              <Ionicons name="albums-outline" size={17} color={C.accent} />
               <View style={styles.bundleCopy}>
                 <Text numberOfLines={1} style={styles.bundleName}>{item.label}</Text>
                 <Text style={styles.bundleMeta}>{item.count} {props.ko ? "개체" : "objects"}</Text>
               </View>
-              <Ionicons name="add-circle-outline" size={18} color="#927a57" />
+              <Ionicons name="add-circle-outline" size={18} color={C.accent} />
             </Pressable>
           )) : (
             <View style={styles.emptyState}>
-              <Ionicons name="albums-outline" size={18} color="#a69578" />
+              <Ionicons name="albums-outline" size={18} color={C.textTertiary} />
               <Text style={styles.emptyText}>
                 {props.ko ? "선택한 묶음을 보관하면 여기에 나타납니다." : "Saved bundles will appear here."}
               </Text>
@@ -212,7 +216,7 @@ export function NotebookSelectionTools(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   dock: {
     position: "relative",
     alignSelf: "center",

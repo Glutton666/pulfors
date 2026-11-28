@@ -1,6 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import { SettingsGroup } from "@/components/setup/SettingsGroup";
 import type { NotebookSettings, StaffNotebook } from "@/lib/staff-notebook";
 import type { PracticeEntry } from "@/lib/storage";
@@ -8,6 +9,7 @@ import type { NoteHeadType } from "@/lib/score-types";
 import { NOTE_HEAD_TYPES, noteheadStepLabel } from "@/lib/notebook-notehead-rules";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { NotebookLibraryContent } from "./NotebookLibraryContent";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type Props = {
   ko: boolean;
@@ -40,6 +42,8 @@ type Props = {
 };
 
 export function NotebookSettingsPanel(props: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { ko, t, note, settings, patterns, notebooks } = props;
   const currentRows = settings.rowsPerPage ?? note.pages[props.pageIndex]?.staffCount ?? 7;
   const meter = settings.notationMeter ?? { beats: 4, unit: 4 as const };
@@ -108,7 +112,7 @@ export function NotebookSettingsPanel(props: Props) {
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-    <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: "#ded6c9" }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: C.border }}>
       {([
         ["theme", ko ? "테마" : "Theme"],
         ["sound", ko ? "사운드" : "Sound"],
@@ -116,19 +120,19 @@ export function NotebookSettingsPanel(props: Props) {
         ["keyboard", ko ? "키보드" : "Keyboard"],
       ] as const).map(([id, label]) => <Pressable key={id} testID={`notebook-settings-tab-${id}`}
         accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)}
-        style={{ flex: 1, paddingVertical: 13, alignItems: "center", backgroundColor: tab === id ? "#eee4d4" : "#fffdf8" }}>
-        <Text style={{ color: tab === id ? "#795c3e" : "#625849", fontWeight: tab === id ? "700" : "400" }}>{label}</Text>
+        style={{ flex: 1, paddingVertical: 13, alignItems: "center", backgroundColor: tab === id ? C.accentDim : C.surface }}>
+        <Text style={{ color: tab === id ? C.accent : C.textSecondary, fontWeight: tab === id ? "700" : "400" }}>{label}</Text>
       </Pressable>)}
     </View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {tab === "keyboard" && <SettingsGroup paper title={ko ? "단축키" : "Keyboard shortcuts"} testID="notebook-settings-shortcuts">
+      {tab === "keyboard" && <SettingsGroup title={ko ? "단축키" : "Keyboard shortcuts"} testID="notebook-settings-shortcuts">
       {!props.onKeyboardGuide && !props.onKeyboardEdit && <Text style={styles.meta}>
         {ko ? "키보드 단축키 설정은 웹에서 지원합니다." : "Keyboard shortcut settings are available on the web."}
       </Text>}
       {props.onKeyboardGuide && <Pressable testID="notebook-keyboard-guide" accessibilityRole="button" onPress={props.onKeyboardGuide} style={styles.outlineButton}><Text style={styles.buttonText}>{ko ? "단축키 안내" : "Shortcut guide"}</Text></Pressable>}
       {props.onKeyboardEdit && <Pressable testID="notebook-keyboard-edit" accessibilityRole="button" onPress={props.onKeyboardEdit} style={[styles.outlineButton, { marginTop: 5, marginBottom: 12 }]}><Text style={styles.buttonText}>{ko ? "단축키 변경·기본값 복원" : "Customize or reset shortcuts"}</Text></Pressable>}
       </SettingsGroup>}
-      {tab === "sound" && <SettingsGroup paper title={ko ? "연습 소스" : "Practice source"}
+      {tab === "sound" && <SettingsGroup title={ko ? "연습 소스" : "Practice source"}
         summary={settings.source?.label ?? `${settings.bpm} BPM`} testID="notebook-settings-source">
       <Text style={styles.eyebrow}>{ko ? "연습 소스" : "PRACTICE SOURCE"}</Text>
       <Text style={styles.sectionTitle}>{t.source}</Text>
@@ -159,26 +163,26 @@ export function NotebookSettingsPanel(props: Props) {
         <Text style={styles.meta}>{ko ? "불러온 패턴이 있으면 패턴의 박자를 사용합니다. 기보 박자와는 별개입니다." : "A loaded pattern keeps its own meter. This is separate from notation meter."}</Text>
       </View>
       <View style={styles.sourceCard}>
-        <View style={styles.sourceIcon}><Ionicons name={settings.source ? "musical-notes" : "pulse"} size={17} color="#795c3e" /></View>
+        <View style={styles.sourceIcon}><Ionicons name={settings.source ? "musical-notes" : "pulse"} size={17} color={C.accent} /></View>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={styles.sourceName}>{settings.source?.label ?? t.click}</Text>
           <Text style={styles.meta}>{settings.source ? `${settings.bpm} BPM · ${settings.source.beatsPerMeasure}/4` : `${settings.bpm} BPM · ${settings.beatsPerMeasure ?? 1}/4`}</Text>
         </View>
         {settings.source ? (
           <Pressable accessibilityRole="button" accessibilityLabel={ko ? "소스 해제" : "Clear source"} onPress={() => props.onSettings({ source: undefined })} style={styles.clearSource}>
-            <Ionicons name="close-circle-outline" size={21} color="#887b68" />
+            <Ionicons name="close-circle-outline" size={21} color={C.textSecondary} />
           </Pressable>
         ) : null}
       </View>
       <View style={styles.outlineButton}>
-        <Ionicons name="folder-open-outline" size={17} color="#5f5346" />
+        <Ionicons name="folder-open-outline" size={17} color={C.textSecondary} />
         <Text style={styles.buttonText}>{t.patterns}</Text>
       </View>
         <View style={styles.patternList}>
           {props.patternLoading ? (
             <View style={styles.skeleton}><View style={styles.skeletonBar} /><View style={styles.skeletonBarShort} /></View>
           ) : props.patternError ? (
-            <View style={styles.patternError}><Text style={styles.error}>{props.patternError}</Text><Pressable accessibilityRole="button" onPress={props.onRefresh} style={styles.retryButton}><Ionicons name="refresh" size={14} color="#795c3e" /><Text style={styles.retryText}>{ko ? "다시 불러오기" : "Retry"}</Text></Pressable></View>
+            <View style={styles.patternError}><Text style={styles.error}>{props.patternError}</Text><Pressable accessibilityRole="button" onPress={props.onRefresh} style={styles.retryButton}><Ionicons name="refresh" size={14} color={C.accent} /><Text style={styles.retryText}>{ko ? "다시 불러오기" : "Retry"}</Text></Pressable></View>
           ) : eligible.length === 0 && unsupported.length === 0 ? (
             <Text style={styles.muted}>{t.noPatterns}</Text>
           ) : (
@@ -189,20 +193,20 @@ export function NotebookSettingsPanel(props: Props) {
                   <Text numberOfLines={1} style={styles.rowLabel}>{entry.label}</Text>
                   <Text style={styles.meta}>{entry.mode === "bar" ? (ko ? "마디 패턴" : "Bar pattern") : (ko ? "비트 패턴" : "Beat pattern")} · {entry.bpm} BPM</Text>
                 </View>
-                <Ionicons name="arrow-down-circle-outline" size={18} color="#8b6740" />
+                <Ionicons name="arrow-down-circle-outline" size={18} color={C.accent} />
               </Pressable>
             ))
           )}
           {unsupported.map((entry) => (
             <View key={entry.id} style={[styles.patternRow, styles.unsupported]}>
-              <Ionicons name="information-circle-outline" size={17} color="#9a5a48" />
+              <Ionicons name="information-circle-outline" size={17} color={C.textSecondary} />
               <View style={{ flex: 1 }}><Text style={styles.rowLabel}>{entry.label}</Text><Text style={styles.error}>{t.unsupported}</Text></View>
             </View>
           ))}
         </View>
       </SettingsGroup>}
       {tab === "theme" && <>
-      <SettingsGroup paper title={ko ? "기보 박자·간격" : "Notation meter and spacing"} summary={`${meter.beats}/${meter.unit}`} testID="notebook-settings-notation">
+      <SettingsGroup title={ko ? "기보 박자·간격" : "Notation meter and spacing"} summary={`${meter.beats}/${meter.unit}`} testID="notebook-settings-notation">
       <Text style={styles.eyebrow}>{ko ? "페이지 · 종이" : "PAGE & PAPER"}</Text>
       <Text style={styles.sectionTitle}>{ko ? "페이지 구성" : "Page layout"}</Text>
       <View style={styles.meterSection}>
@@ -251,7 +255,7 @@ export function NotebookSettingsPanel(props: Props) {
       {toggle(ko ? "마디선 표시" : "Show barlines", settings.showBarlines ?? false, (showBarlines) => props.onSettings({ showBarlines }), "notebook-show-barlines")}
       <Text style={styles.meta}>{ko ? "마디선을 숨겨도 마디 계산은 계속됩니다." : "Hiding barlines leaves measure calculations intact."}</Text>
       </SettingsGroup>
-      <SettingsGroup paper title={ko ? "위치별 음표머리" : "Noteheads by staff position"} summary={positionNoteheadsEnabled ? (ko ? "사용" : "On") : (ko ? "사용 안 함" : "Off")} testID="notebook-settings-noteheads">
+      <SettingsGroup title={ko ? "위치별 음표머리" : "Noteheads by staff position"} summary={positionNoteheadsEnabled ? (ko ? "사용" : "On") : (ko ? "사용 안 함" : "Off")} testID="notebook-settings-noteheads">
       <Text style={styles.eyebrow}>{ko ? "타악기 기보" : "PERCUSSION NOTATION"}</Text>
       <Text style={styles.sectionTitle}>{ko ? "위치별 음표머리" : "Noteheads by staff position"}</Text>
       {toggle(ko ? "오선 위치에 맞춰 음표머리 적용" : "Apply noteheads by staff position",
@@ -281,13 +285,13 @@ export function NotebookSettingsPanel(props: Props) {
             <Pressable testID="notebook-notehead-step-down" accessibilityRole="button"
               accessibilityLabel={ko ? "음표 위치 아래로" : "Move note position down"} disabled={noteheadStep >= 8}
               onPress={() => setNoteheadStep((step) => Math.min(8, step + 1))} style={[styles.positionArrow, noteheadStep >= 8 && styles.disabled]}>
-              <Ionicons name="chevron-down" size={16} color="#665b4d" />
+              <Ionicons name="chevron-down" size={16} color={C.textSecondary} />
             </Pressable>
             <Text testID="notebook-notehead-position-label" style={styles.positionName}>{noteheadStepLabel(noteheadStep, ko)}</Text>
             <Pressable testID="notebook-notehead-step-up" accessibilityRole="button"
               accessibilityLabel={ko ? "음표 위치 위로" : "Move note position up"} disabled={noteheadStep <= 0}
               onPress={() => setNoteheadStep((step) => Math.max(0, step - 1))} style={[styles.positionArrow, noteheadStep <= 0 && styles.disabled]}>
-              <Ionicons name="chevron-up" size={16} color="#665b4d" />
+              <Ionicons name="chevron-up" size={16} color={C.textSecondary} />
             </Pressable>
           </View>
           <Text style={[styles.fieldLabel, { marginTop: 10, marginBottom: 6 }]}>{ko ? "이 위치의 음표머리" : "Notehead for this position"}</Text>
@@ -296,7 +300,8 @@ export function NotebookSettingsPanel(props: Props) {
               <Pressable key={option.value} testID={`notebook-notehead-style-${option.value}`}
                 accessibilityRole="button" accessibilityState={{ selected: selectedNotehead === option.value }}
                 onPress={() => setNotehead(option.value)}
-                style={[styles.noteheadOption, selectedNotehead === option.value && styles.noteheadOptionSelected]}>
+                style={[styles.noteheadOption, selectedNotehead === option.value && styles.noteheadOptionSelected,
+                  { backgroundColor: C.white, borderColor: selectedNotehead === option.value ? C.accent : C.border }]}>
                 <NotebookGlyphPreview glyph="quarter" size={15} noteHead={option.value} />
                 <Text numberOfLines={1} style={styles.noteheadOptionText}>{ko ? option.ko : option.en}</Text>
               </Pressable>
@@ -305,13 +310,13 @@ export function NotebookSettingsPanel(props: Props) {
         </View>
       ) : null}
       </SettingsGroup>
-      <SettingsGroup paper title={ko ? "페이지·줄 수·배율" : "Pages, rows and zoom"} summary={`${note.pages.length} ${ko ? "페이지" : "pages"} · ${Math.round(props.scale * 100)}%`} testID="notebook-settings-paper">
+      <SettingsGroup title={ko ? "페이지·줄 수·배율" : "Pages, rows and zoom"} summary={`${note.pages.length} ${ko ? "페이지" : "pages"} · ${Math.round(props.scale * 100)}%`} testID="notebook-settings-paper">
       <View style={styles.pageControls}>
-        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "이전 페이지" : "Previous page"} onPress={() => props.onPage(Math.max(0, props.pageIndex - 1))} disabled={props.pageIndex <= 0} style={[styles.pageArrow, props.pageIndex <= 0 && styles.disabled]}><Ionicons name="chevron-back" size={18} color="#665b4d" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "이전 페이지" : "Previous page"} onPress={() => props.onPage(Math.max(0, props.pageIndex - 1))} disabled={props.pageIndex <= 0} style={[styles.pageArrow, props.pageIndex <= 0 && styles.disabled]}><Ionicons name="chevron-back" size={18} color={C.textSecondary} /></Pressable>
         <Text style={styles.pageCounter}>{t.page} {props.pageIndex + 1} / {Math.max(1, note.pages.length)}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "다음 페이지" : "Next page"} onPress={() => props.onPage(Math.min(note.pages.length - 1, props.pageIndex + 1))} disabled={props.pageIndex >= note.pages.length - 1} style={[styles.pageArrow, props.pageIndex >= note.pages.length - 1 && styles.disabled]}><Ionicons name="chevron-forward" size={18} color="#665b4d" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "다음 페이지" : "Next page"} onPress={() => props.onPage(Math.min(note.pages.length - 1, props.pageIndex + 1))} disabled={props.pageIndex >= note.pages.length - 1} style={[styles.pageArrow, props.pageIndex >= note.pages.length - 1 && styles.disabled]}><Ionicons name="chevron-forward" size={18} color={C.textSecondary} /></Pressable>
       </View>
-      <Pressable accessibilityRole="button" onPress={props.onAddPage} style={styles.pageAdd}><Ionicons name="duplicate-outline" size={16} color="#66553d" /><Text style={styles.buttonText}>{t.addPage}</Text></Pressable>
+      <Pressable accessibilityRole="button" onPress={props.onAddPage} style={styles.pageAdd}><Ionicons name="duplicate-outline" size={16} color={C.accent} /><Text style={styles.buttonText}>{t.addPage}</Text></Pressable>
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}><Text style={styles.fieldLabel}>{ko ? "페이지당 오선 줄" : "Staff rows per page"}</Text><Text style={styles.value}>1–200</Text></View>
         <TextInput
@@ -340,14 +345,14 @@ export function NotebookSettingsPanel(props: Props) {
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}><Text style={styles.fieldLabel}>{ko ? "종이 확대" : "Paper zoom"}</Text><Text style={styles.value}>{Math.round(props.scale * 100)}%</Text></View>
         <View style={styles.zoomControls}>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "축소" : "Zoom out"} onPress={() => props.onZoom(Math.max(0.35, +(props.scale - 0.1).toFixed(2)))} style={styles.zoomButton}><Ionicons name="remove" size={17} color="#625849" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "축소" : "Zoom out"} onPress={() => props.onZoom(Math.max(0.35, +(props.scale - 0.1).toFixed(2)))} style={styles.zoomButton}><Ionicons name="remove" size={17} color={C.textSecondary} /></Pressable>
           <TextInput testID="notebook-paper-zoom" value={zoomDraft}
             onChangeText={(text) => { zoomSubmitted.current = false; setZoomDraft(text); }}
             onBlur={() => { if (!zoomSubmitted.current) commitZoom(); zoomSubmitted.current = false; }}
             onSubmitEditing={(e) => { zoomSubmitted.current = true; commitZoom(e.nativeEvent.text); }}
             keyboardType="number-pad" returnKeyType="done" style={styles.zoomInput} accessibilityLabel={ko ? "확대 비율" : "Zoom percentage"} />
           <Text style={styles.value}>%</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "확대" : "Zoom in"} onPress={() => props.onZoom(Math.min(2.5, +(props.scale + 0.1).toFixed(2)))} style={styles.zoomButton}><Ionicons name="add" size={17} color="#625849" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "확대" : "Zoom in"} onPress={() => props.onZoom(Math.min(2.5, +(props.scale + 0.1).toFixed(2)))} style={styles.zoomButton}><Ionicons name="add" size={17} color={C.textSecondary} /></Pressable>
         </View>
         <Text style={styles.meta}>{props.portraitLayout
           ? (ko ? "100%에서 한 마디, 50%에서 한 줄에 최대 두 마디까지 보입니다." : "See one measure per row at 100% and up to two at 50%.")
@@ -355,7 +360,7 @@ export function NotebookSettingsPanel(props: Props) {
       </View>
 
       </SettingsGroup>
-      <SettingsGroup paper title={ko ? "재생·진행" : "Playback and tracking"} summary={`${settings.playbackZoom.toFixed(2)}×`} testID="notebook-settings-playback">
+      <SettingsGroup title={ko ? "재생·진행" : "Playback and tracking"} summary={`${settings.playbackZoom.toFixed(2)}×`} testID="notebook-settings-playback">
       <Text style={styles.eyebrow}>{ko ? "재생 따라가기" : "PLAYBACK TRACKING"}</Text>
       <Text style={styles.sectionTitle}>{ko ? "진행 방식" : "Follow the page"}</Text>
       {toggle(t.follow, settings.follow, (follow) => props.onSettings({ follow }), "notebook-follow")}
@@ -364,13 +369,13 @@ export function NotebookSettingsPanel(props: Props) {
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}><Text style={styles.fieldLabel}>{t.zoom}</Text><Text style={styles.value}>{settings.playbackZoom.toFixed(2)}×</Text></View>
         <View style={styles.zoomControls}>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "재생 확대 축소" : "Decrease playback zoom"} onPress={() => props.onSettings({ playbackZoom: Math.max(0.25, +(settings.playbackZoom - 0.25).toFixed(2)) })} style={styles.zoomButton}><Ionicons name="remove" size={17} color="#625849" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "재생 확대 축소" : "Decrease playback zoom"} onPress={() => props.onSettings({ playbackZoom: Math.max(0.25, +(settings.playbackZoom - 0.25).toFixed(2)) })} style={styles.zoomButton}><Ionicons name="remove" size={17} color={C.textSecondary} /></Pressable>
           <View style={styles.zoomTrack}><View style={[styles.zoomFill, { width: `${Math.max(6, Math.min(100, (settings.playbackZoom / 4) * 100))}%` }]} /></View>
-          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "재생 확대" : "Increase playback zoom"} onPress={() => props.onSettings({ playbackZoom: Math.min(4, +(settings.playbackZoom + 0.25).toFixed(2)) })} style={styles.zoomButton}><Ionicons name="add" size={17} color="#625849" /></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={ko ? "재생 확대" : "Increase playback zoom"} onPress={() => props.onSettings({ playbackZoom: Math.min(4, +(settings.playbackZoom + 0.25).toFixed(2)) })} style={styles.zoomButton}><Ionicons name="add" size={17} color={C.textSecondary} /></Pressable>
         </View>
       </View>
       </SettingsGroup>
-      <SettingsGroup paper title={ko ? "배치·무작위" : "Placement and shuffle"} summary={settings.random ? (ko ? "무작위 켜짐" : "Shuffle on") : (ko ? "무작위 꺼짐" : "Shuffle off")} testID="notebook-settings-random">
+      <SettingsGroup title={ko ? "배치·무작위" : "Placement and shuffle"} summary={settings.random ? (ko ? "무작위 켜짐" : "Shuffle on") : (ko ? "무작위 꺼짐" : "Shuffle off")} testID="notebook-settings-random">
       {toggle(t.random, settings.random, (random) => props.onSettings({ random }), "notebook-random")}
       <View style={styles.fieldGroup}>
         <Text style={styles.fieldLabel}>{ko ? "무작위 단위" : "Shuffle unit"}</Text>
@@ -382,15 +387,15 @@ export function NotebookSettingsPanel(props: Props) {
       {toggle(ko ? "기호도 무작위화" : "Randomize signs", settings.randomSigns ?? false, (randomSigns) => props.onSettings({ randomSigns }), "notebook-random-signs")}
       {!settings.randomSigns ? toggle(ko ? "줄 안에서 섞기" : "Shuffle within each row", settings.randomInside ?? false, (randomInside) => props.onSettings({ randomInside }), "notebook-random-inside") : null}
       <Text style={styles.meta}>{ko ? "기호 무작위화가 켜지면 부호 자체를 섞습니다. 끄면 부호와 그 안의 음표를 한 덩어리로 묶어 이동합니다." : "With sign randomization on, signs are shuffled themselves. Off keeps each sign and its contained notes together as one block."}</Text>
-      {props.onReshuffle ? <Pressable testID="notebook-reshuffle" accessibilityRole="button" onPress={props.onReshuffle} style={styles.outlineButton}><Ionicons name="shuffle-outline" size={16} color="#5f5346" /><Text style={styles.buttonText}>{ko ? "다시 섞기" : "Reshuffle"}</Text></Pressable> : null}
+      {props.onReshuffle ? <Pressable testID="notebook-reshuffle" accessibilityRole="button" onPress={props.onReshuffle} style={styles.outlineButton}><Ionicons name="shuffle-outline" size={16} color={C.textSecondary} /><Text style={styles.buttonText}>{ko ? "다시 섞기" : "Reshuffle"}</Text></Pressable> : null}
       {toggle(ko ? "오선 줄 · 칸에 맞추기" : "Snap notes to staff lines & spaces", settings.snap, (snap) => props.onSettings({ snap }), "notebook-snap")}
 
       </SettingsGroup>
       </>}
-      {tab === "practice" && <SettingsGroup paper title={ko ? "보관함" : "Library"} summary={note.title} testID="notebook-settings-library">
+      {tab === "practice" && <SettingsGroup title={ko ? "보관함" : "Library"} summary={note.title} testID="notebook-settings-library">
       <View style={styles.sectionHeader}>
         <View><Text style={styles.eyebrow}>{ko ? "보관함" : "LIBRARY"}</Text><Text style={styles.sectionTitle}>{t.notes}</Text></View>
-        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={props.onRefresh} style={styles.refresh}><Ionicons name="refresh" size={17} color="#795c3e" /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={props.onRefresh} style={styles.refresh}><Ionicons name="refresh" size={17} color={C.accent} /></Pressable>
       </View>
       <NotebookLibraryContent
         ko={ko} t={t} note={note} notebooks={notebooks} error={props.error}
@@ -403,7 +408,7 @@ export function NotebookSettingsPanel(props: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   scroll: { flex: 1 },
   content: { paddingHorizontal: 16, paddingTop: 15, paddingBottom: 28 },
   eyebrow: { color: "#947d5d", fontSize: 9, letterSpacing: 1.35, fontWeight: "800", marginBottom: 5 },

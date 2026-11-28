@@ -1,9 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import { noteDurations } from "@/lib/notebook-note-picker";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { useNotebookNotationPicker } from "./NotebookNotePicker";
 import { WEB_GESTURE_SURFACE } from "@/lib/web-gesture-style";
+import { themeNotebookStyles } from "./notebook-theme";
 
 type PickerProps = Omit<Parameters<typeof useNotebookNotationPicker>[0], "kind" | "onChoose"> & {
   ko: boolean;
@@ -19,6 +21,8 @@ const durationLabels = {
 };
 
 export function useNotebookRestPicker(props: PickerProps) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [showChooser, setShowChooser] = useState(false);
   const choose = (glyph: string, dotted: boolean) => props.onChoose({ glyph: `rest-${glyph}`, role: "normal", dotted });
   const picker = useNotebookNotationPicker({
@@ -93,7 +97,7 @@ export function useNotebookRestPicker(props: PickerProps) {
   return { origin, overlay, active: picker.active, showChooser, cancel: () => { setShowChooser(false); picker.cancel(); } };
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   hidden: { opacity: 0 },
   origin: { flex: 1, minWidth: 46, height: 64, minHeight: 64, borderRadius: 11, borderWidth: 1, borderColor: "#e7dfd2", backgroundColor: "#fffdf9", alignItems: "center", justifyContent: "center" },
   originInner: { flex: 1, alignSelf: "stretch", alignItems: "center", justifyContent: "center", gap: 3 },

@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
+import { themeNotebookStyles } from "./notebook-theme";
 
 export type NotebookMode = "ink" | "notes" | "select" | "settings";
 
@@ -19,6 +21,8 @@ const options: { id: NotebookMode; icon: keyof typeof Ionicons.glyphMap; ko: str
 ];
 
 export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   return (
     <ScrollView
       testID="notebook-mode-menu"
@@ -40,7 +44,7 @@ export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
             onPress={() => onMode(option.id)}
             style={[styles.option, selected && styles.optionActive]}
           >
-            <Ionicons name={option.icon} size={20} color={selected ? "#745b3a" : "#746a5b"} />
+            <Ionicons name={option.icon} size={20} color={selected ? C.accent : C.textSecondary} />
             {selected ? <View style={styles.selectedMark} /> : null}
           </Pressable>
         );
@@ -52,13 +56,13 @@ export function NotebookModeMenu({ ko, mode, onMode, onLibrary }: Props) {
         onPress={onLibrary}
         style={styles.libraryOption}
       >
-        <Ionicons name="book-outline" size={19} color="#746a5b" />
+        <Ionicons name="book-outline" size={19} color={C.textSecondary} />
       </Pressable>
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   menu: {
     maxHeight: "100%",
     flexGrow: 0,

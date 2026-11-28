@@ -1,13 +1,17 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useTheme } from "@/contexts/ThemeContext";
 import { buildLabel, isConflicting } from "@/lib/keyboard-bindings";
 import { defaultNotebookBindings, notebookBindingProblem, notebookShortcutRows, type NotebookBindings } from "@/lib/notebook-keyboard";
 import { modeNavigationHelp } from "@/lib/mode-navigation-shortcuts";
+import { themeNotebookStyles } from "./notebook-theme";
 
 export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, onSave }: {
   ko: boolean; edit: boolean; bindings: NotebookBindings; loaded: boolean;
   onClose: () => void; onSave: (bindings: NotebookBindings) => Promise<void>;
 }) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [action, setAction] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const busy = useRef(false);
@@ -50,9 +54,9 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
       <View testID="notebook-keyboard-dialog" accessibilityViewIsModal style={styles.card}>
         <View style={styles.header}>
           <Text accessibilityRole="header" style={styles.title}>{edit ? (ko ? "오선노트 키 변경" : "Customize notebook shortcuts") : (ko ? "오선노트 단축키" : "Notebook shortcuts")}</Text>
-          <Pressable ref={restoreFocus} testID="notebook-keyboard-close" accessibilityRole="button" onPress={close} style={styles.button}><Text>{ko ? (action ? "키 변경 취소" : "닫기") : (action ? "Cancel rebinding" : "Close")}</Text></Pressable>
+          <Pressable ref={restoreFocus} testID="notebook-keyboard-close" accessibilityRole="button" onPress={close} style={styles.button}><Text style={{ color: C.text }}>{ko ? (action ? "키 변경 취소" : "닫기") : (action ? "Cancel rebinding" : "Close")}</Text></Pressable>
         </View>
-        {edit && <Pressable testID="notebook-keyboard-reset" accessibilityRole="button" disabled={!loaded} onPress={() => void save(defaultNotebookBindings)} style={styles.button}><Text>{ko ? "기본값 복원" : "Restore defaults"}</Text></Pressable>}
+        {edit && <Pressable testID="notebook-keyboard-reset" accessibilityRole="button" disabled={!loaded} onPress={() => void save(defaultNotebookBindings)} style={styles.button}><Text style={{ color: C.text }}>{ko ? "기본값 복원" : "Restore defaults"}</Text></Pressable>}
         <Text style={styles.hint}>{ko ? "Ctrl은 Mac에서 ⌘로 사용할 수 있습니다. 한자 키가 전달되지 않으면 목록 열기 키를 사용하세요." : "Use ⌘ instead of Ctrl on Mac. If your Hanja key is intercepted, use the listed symbol-menu key."}</Text>
         {message ? <Text testID="notebook-keyboard-message" accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
         {action ? <Text testID="notebook-keyboard-listening" accessibilityLiveRegion="polite" style={styles.hint}>{ko ? "새 키를 누르세요. Esc로 취소합니다." : "Press the new key. Escape cancels."}</Text> : null}
@@ -76,7 +80,7 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
   </Modal>;
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   overlay: { flex: 1, padding: 16, justifyContent: "center", alignItems: "center", backgroundColor: "#0008" },
   card: { width: "100%", maxWidth: 520, height: "86%", borderRadius: 14, backgroundColor: "#fffdf8", padding: 16 },
   header: { flexDirection: "row", gap: 10, alignItems: "center", justifyContent: "space-between" },

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
 import type { StaffStamp, StaffTuplet } from "@/lib/staff-notebook";
 import { standardTupletRatio } from "@/lib/notebook-music-layout";
 import { isNotebookNote } from "@/lib/notebook-editing";
+import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 
 type Props = {
   ko: boolean;
@@ -24,6 +26,8 @@ const durationLabels = {
 const normalForCount = (count: number) => standardTupletRatio(count).normal;
 
 export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onDelete, onFlam, onClose }: Props) {
+  const { colors: C } = useTheme();
+  const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const members = useMemo(() => group ? group.stampIds.map((id) => stamps.find((stamp) => stamp.id === id)).filter((stamp): stamp is StaffStamp => !!stamp) : stamps, [group, stamps]);
   const [currentId, setCurrentId] = useState(members[0]?.id ?? "");
   const selected = members.find((stamp) => stamp.id === currentId) ?? members[0];
@@ -59,7 +63,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
           <Text style={styles.title}>{group ? (ko ? "잇단음표 편집" : "Edit tuplet") : (ko ? "음표 편집" : "Edit note")}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={ko ? "편집기 닫기" : "Close editor"} onPress={onClose} style={styles.close}>
-          <Ionicons name="close" size={17} color="#6f604b" />
+          <Ionicons name="close" size={17} color={C.textSecondary} />
         </Pressable>
       </View>
 
@@ -102,14 +106,14 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
             })}
           </View>
           <Pressable accessibilityRole="switch" accessibilityState={{ checked: selected.dotted ?? false }} onPress={() => onChange(selected.id, { dotted: !(selected.dotted ?? false) })} style={styles.dotRow}>
-            <View style={[styles.checkbox, selected.dotted && styles.checkboxChecked]}>{selected.dotted ? <Ionicons name="checkmark" size={12} color="#fffaf2" /> : null}</View>
+            <View style={[styles.checkbox, selected.dotted && styles.checkboxChecked]}>{selected.dotted ? <Ionicons name="checkmark" size={12} color={notebookAccentContrast(C)} /> : null}</View>
             <Text style={styles.dotLabel}>{ko ? "점음표" : "Dotted"}</Text>
           </Pressable>
           {onFlam && isNotebookNote(selected.glyph) && <Pressable testID="notebook-edit-flam" accessibilityRole="button" onPress={() => onFlam(selected)} style={[styles.dotRow, { justifyContent: "center" }]}>
             <Text style={styles.dotLabel}>{ko ? "플램 편집" : "Edit flam"}</Text>
           </Pressable>}
           <Pressable accessibilityRole="button" onPress={() => onDelete(selected.id)} style={styles.deleteButton}>
-            <Ionicons name="trash-outline" size={15} color="#9a5547" />
+            <Ionicons name="trash-outline" size={15} color={C.danger} />
             <Text style={styles.deleteText}>{ko ? "구성원 삭제" : "Delete member"}</Text>
           </Pressable>
         </>
@@ -120,7 +124,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   panel: { backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#e5ddcf", borderRadius: 13, padding: 12, gap: 9 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   heading: { flex: 1 },
