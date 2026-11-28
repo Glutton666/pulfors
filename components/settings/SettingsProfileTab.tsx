@@ -26,7 +26,8 @@ import {
   renamePracticeRoom,
   isLabPracticeRoomName,
   loadLabUnlocked,
-  requestLocationPermission,
+  requestPracticeRoomLocation,
+  PracticeRoomLocationError,
   type PracticeRoom,
 } from "@/lib/practice-room";
 import { loadGoals, saveGoals, type Goal } from "@/lib/activity-log";
@@ -102,14 +103,10 @@ export function SettingsProfileTab({
   const handleAddRoom = useCallback(async () => {
     if (!newRoomName.trim()) return;
     setAddingRoom(true);
-    const granted = await requestLocationPermission();
-    if (!granted) {
-      setAddingRoom(false);
-      Alert.alert(t("settings", "permissionNeeded"), t("settings", "permissionLocationMsg"));
-      return;
-    }
+    try {
+    const location = await requestPracticeRoomLocation();
     const wasLabUnlocked = await loadLabUnlocked();
-    const room = await addPracticeRoom(newRoomName.trim());
+    const room = await addPracticeRoom(newRoomName.trim(), location);
     if (room) {
       setPracticeRooms((prev) => [...prev, room]);
       if (isLabPracticeRoomName(room.name)) {
@@ -127,7 +124,11 @@ export function SettingsProfileTab({
     } else {
       Alert.alert(t("settings", "error"), t("settings", "locationError"));
     }
-    setAddingRoom(false);
+    } catch (error) {
+      Alert.alert(t("settings", "error"), t("settings", error instanceof PracticeRoomLocationError ? error.translationKey : "locationError"));
+    } finally {
+      setAddingRoom(false);
+    }
   }, [newRoomName, onLabUnlocked, t]);
 
   const showRestoreResult = useCallback(async () => {

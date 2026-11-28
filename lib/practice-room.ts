@@ -73,9 +73,9 @@ export async function savePracticeRooms(rooms: PracticeRoom[]): Promise<void> {
   }
 }
 
-export async function addPracticeRoom(name: string): Promise<PracticeRoom | null> {
+export async function addPracticeRoom(name: string, currentLocation?: Location.LocationObject): Promise<PracticeRoom | null> {
   try {
-    const location = await getCurrentLocation();
+    const location = currentLocation ?? await getCurrentLocation();
     if (!location) return null;
 
     const room: PracticeRoom = {
@@ -133,13 +133,32 @@ export async function checkLocationPermission(): Promise<boolean> {
   return status === "granted";
 }
 
-export async function getCurrentLocation(): Promise<Location.LocationObject | null> {
-  try {
+export class PracticeRoomLocationError extends Error {
+  constructor(public translationKey: "permissionLocationMsg" | "locationTimeout" | "locationError" | "locationUnsupported") {
+    super(translationKey);
+  }
+}
+
+/** Registration needs one position fix, not a second fix disguised as a permission check. */
+export async function requestPracticeRoomLocation(): Promise<Location.LocationObject> {
+  if (Platform.OS !== "web" && !(await requestLocationPermission())) {
+    throw new PracticeRoomLocationError("permissionLocationMsg");
+  }
+  return readCurrentLocation();
+}
+
+async function readCurrentLocation(): Promise<Location.LocationObject> {
     if (Platform.OS === "web") {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        throw new PracticeRoomLocationError("locationUnsupported");
+      }
       const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-        navigator.geolocation.getCurrentPosition(resolve, reject, {
+        navigator.geolocation.getCurrentPosition(resolve, (error) => reject(new PracticeRoomLocationError(
+          error.code === 1 ? "permissionLocationMsg" : error.code === 3 ? "locationTimeout" : "locationError",
+        )), {
           enableHighAccuracy: true,
-          timeout: 10000,
+          timeout: 15000,
+          maximumAge: 60000,
         });
       });
       return {
@@ -158,6 +177,11 @@ export async function getCurrentLocation(): Promise<Location.LocationObject | nu
     return await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.Balanced,
     });
+}
+
+export async function getCurrentLocation(): Promise<Location.LocationObject | null> {
+  try {
+    return await readCurrentLocation();
   } catch (e) {
     logger.warn("Failed to get current location:", e);
     return null;
