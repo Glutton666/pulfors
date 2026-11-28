@@ -36,6 +36,36 @@ const touch = (x: number, y: number, phase: string) => act(() => mockPaper.onTou
 const draw = () => { touch(100, 110, "start"); touch(200, 110, "move"); touch(300, 110, "end"); };
 async function mount() { await act(async () => { render(<StaffNotebookWorkspace />); }); }
 
+test("photo handle resizing previews continuously and is one undo; cancel preserves the original", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook();
+  const photo = { id: "photo", glyph: "photo", x: 300, y: 200, size: 120,
+    imageUri: "data:image/jpeg;base64,ZmFrZQ==", imageAspectRatio: 2 };
+  mockInitialNote.pages[0].stamps = [photo];
+  await mount();
+  const originalPage = mockPaper.page;
+  act(() => mockTools.onTool("select"));
+  touch(300, 200, "start"); touch(300, 200, "end");
+  expect(mockPaper.selection.stampIds).toEqual(["photo"]);
+  touch(360, 230, "start");
+  touch(390, 245, "move");
+  expect(mockPaper.page.stamps[0].size).toBeCloseTo(150);
+  touch(480, 290, "end");
+  expect(mockPaper.page.stamps[0].size).toBeCloseTo(240);
+  act(() => mockTools.onUndo());
+  expect(mockPaper.page).toEqual(originalPage);
+  expect(mockTools.canUndo).toBe(false);
+  act(() => mockTools.onRedo());
+  expect(mockPaper.page.stamps[0].size).toBeCloseTo(240);
+  // Undo restores the original; a cancelled drag must not make a new entry.
+  act(() => mockTools.onUndo());
+  touch(300, 200, "start"); touch(300, 200, "end");
+  touch(300, 170, "start"); touch(300, 140, "move");
+  expect(mockPaper.page.stamps[0].size).toBeCloseTo(180);
+  touch(0, 0, "cancel");
+  expect(mockPaper.page).toEqual(originalPage);
+  expect(mockTools.canUndo).toBe(false);
+});
+
 test("one writing/erasing gesture is one undo; redo exactly restores style and partial masks", async () => {
   await mount();
   act(() => { mockTools.onColor("#d13b35"); mockTools.onWidth(6); });

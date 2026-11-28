@@ -106,7 +106,7 @@ export function isNotebook(value: unknown): value is StaffNotebook {
       [page.completedRows, page.blankRows].every((rows) => rows === undefined || Array.isArray(rows) && rows.every((row) => Number.isInteger(row) && row >= 0 && row < (page.staffCount ?? 7))) &&
       (page.stamps === undefined || Array.isArray(page.stamps) && page.stamps.every((stamp) =>
         !!stamp && typeof stamp.id === "string" && typeof stamp.glyph === "string" && stamp.glyph.length <= 40 &&
-        [stamp.x, stamp.y, stamp.size].every(Number.isFinite) && stamp.size >= 4 && stamp.size <= 200 &&
+        [stamp.x, stamp.y, stamp.size].every(Number.isFinite) && stamp.size >= 4 && stamp.size <= (stamp.glyph === "photo" ? 1800 : 200) &&
          validNotebookPhoto(stamp) &&
          validErasures(stamp.erasures) && (stamp.role === undefined || ["normal", "ghost", "strong"].includes(stamp.role)) &&
          (stamp.dotted === undefined || typeof stamp.dotted === "boolean") &&

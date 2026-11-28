@@ -4,6 +4,7 @@ import { erasedAt } from "./notebook-ink";
 import { naturalPaperWidth, notebookMeasureRegions, standardTupletRatio } from "./notebook-music-layout";
 import { indexNotebookSplits, notebookSourceId, restoreNotebookStamp } from "./notebook-splits";
 import { notebookRestEngraving } from "./notebook-rest-engraving";
+import { notebookPhotoBounds } from "./notebook-photo-geometry";
 
 export type NotebookSelection = { strokeIds: string[]; stampIds: string[] };
 export type NotebookBounds = { x: number; y: number; width: number; height: number };
@@ -30,9 +31,7 @@ const intersects = (a: NotebookBounds, b: NotebookBounds) =>
   a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
 const stampBounds = (stamp: StaffStamp): NotebookBounds => {
   if (stamp.glyph === "photo" && stamp.imageAspectRatio) {
-    const width = stamp.size * Math.min(1, stamp.imageAspectRatio);
-    const height = stamp.size * Math.min(1, 1 / stamp.imageAspectRatio);
-    return { x: stamp.x - width / 2, y: stamp.y - height / 2, width, height };
+    return notebookPhotoBounds(stamp);
   }
   const rest = notebookRestEngraving(stamp)?.bounds;
   if (rest) {

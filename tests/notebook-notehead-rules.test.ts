@@ -32,6 +32,8 @@ test("photo stamps require a bounded inline JPEG and a valid aspect ratio", () =
     imageUri: "data:image/jpeg;base64,ZmFrZQ==", imageAspectRatio: 1.5,
   };
   expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [photo] }] })).toBe(true);
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, size: 600 }] }] })).toBe(true);
+  expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, size: 1801 }] }] })).toBe(false);
   expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, imageUri: "https://example.com/photo.jpg" }] }] })).toBe(false);
   expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, imageAspectRatio: 0 }] }] })).toBe(false);
   expect(isNotebook({ ...base, pages: [{ ...base.pages[0], stamps: [{ ...photo, glyph: "quarter" }] }] })).toBe(false);

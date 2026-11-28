@@ -7,6 +7,7 @@ import type { NotebookBeamStem } from "@/lib/notebook-beaming";
 import type { NoteHeadType } from "@/lib/score-types";
 import { BRAVURA_CLEF_OUTLINES } from "./BravuraClefOutlines";
 import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
+import { notebookPhotoBounds } from "@/lib/notebook-photo-geometry";
 
 const noteDenominator: Record<string, number> = { whole: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16, "thirty_second": 32 };
 const typography: Record<string, string> = {
@@ -22,10 +23,8 @@ const typography: Record<string, string> = {
 
 export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number }) {
   if (glyph === "photo" && imageUri && imageAspectRatio) {
-    const width = size * Math.min(1, imageAspectRatio);
-    const height = size * Math.min(1, 1 / imageAspectRatio);
-    return <SvgImage testID="notebook-photo" href={imageUri} x={x - width / 2} y={y - height / 2}
-      width={width} height={height} preserveAspectRatio="xMidYMid meet" />;
+    return <SvgImage testID="notebook-photo" href={imageUri} {...notebookPhotoBounds({ x, y, size, imageAspectRatio })}
+      preserveAspectRatio="xMidYMid meet" />;
   }
   const meter = /^time-(\d+)-(\d+)$/.exec(glyph);
   if (meter) return <G testID="notebook-meter-glyph" transform={`translate(${x} ${y}) scale(${size / 26})`}>
