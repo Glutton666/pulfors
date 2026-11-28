@@ -235,6 +235,13 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
       if (modalOpen) { resetShortcut.clear(); return; }
 
+      // Shift+P — open Pulse Polygon from the keyboard settings binding.
+      if (matchesBinding(e, b.openPolygon)) {
+        e.preventDefault();
+        setActiveModal((prev) => (prev === "polygon" ? null : "polygon"));
+        return;
+      }
+
       // Space — play/pause (note mode: toggle note playback)
       if (matchesBinding(e, b.playPause)) {
         e.preventDefault();

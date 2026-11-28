@@ -21,6 +21,12 @@ describe("polygon controls styling", () => {
     expect(source).not.toContain('testID="bpm-plus"');
   });
 
+  it("uses most of the available canvas radius for a larger polygon", () => {
+    const source = readSource("components/polygon-mode/PolygonTypes.ts");
+    expect(source).toContain("maxRadius * 0.86");
+    expect(source).not.toContain("maxRadius * 0.72");
+  });
+
   it("keeps side-count plus/minus targets at 32px without a circular container", () => {
     const source = readSource("components/polygon-mode/PolygonLayerEditor.tsx");
 

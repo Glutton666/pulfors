@@ -156,6 +156,7 @@ test("DEFAULT_BINDINGS: 모든 KeyAction 키가 존재함", () => {
     "addSubNormal", "addSubAccent", "addSubStrong", "addSubMute", "removeSub",
     "cycleBeatTypes", "toggleMenu", "toggleStopwatch", "toggleTimer",
     "openPracticeBook", "showShortcuts", "escape", "loopToggle", "blockPlayModeNext",
+    "openPolygon",
     "applySubdivision", "barPrevious", "barNext", "barBlock", "barRepeat",
     "barJumpFrom", "barJumpTo", "barVolta", "barEnd", "barCopy", "barPaste",
     "barRepeatMode", "barAddLayer", "barQuickSave", "barOpenAudio",
@@ -173,6 +174,11 @@ test("DEFAULT_BINDINGS: 비트/서브디비전 쌍 shift 분리", () => {
   assert.ok(!DEFAULT_BINDINGS.addBeatStrong.shift);
   assert.ok(DEFAULT_BINDINGS.addSubStrong.shift);
   assert.equal(DEFAULT_BINDINGS.addBeatStrong.code, DEFAULT_BINDINGS.addSubStrong.code);
+});
+
+test("Pulse Polygon shortcut defaults to Shift+P and remains distinct from Practice Book", () => {
+  assert.deepEqual(DEFAULT_BINDINGS.openPolygon, { code: "KeyP", shift: true, label: "Shift+P" });
+  assert.equal(isConflicting(DEFAULT_BINDINGS.openPolygon, DEFAULT_BINDINGS.openPracticeBook), false);
 });
 
 test("nativeKeyToCode: 바 기호와 Shift 숫자 문자를 표준 code로 변환", () => {
