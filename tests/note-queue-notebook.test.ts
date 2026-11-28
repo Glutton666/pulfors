@@ -1,4 +1,4 @@
-import { createQueueNotebook, readQueueNotebook, notebookQueueRecommendation } from "../lib/note-queue-notebook";
+import { createQueueNotebook, readQueueNotebook, notebookQueueRecommendation, usesNotebookAudio } from "../lib/note-queue-notebook";
 import { DEFAULT_NOTEBOOK_SETTINGS, type StaffNotebook } from "../lib/staff-notebook";
 import { audioAssetKey, collectAudioUrisFromEntry, remapEntryAudioUris, sanitizePracticeEntry } from "../lib/backup/shared";
 import { sanitizeDeepLinkEntry } from "../lib/deep-link-import";
@@ -19,6 +19,24 @@ const createDocument = (): StaffNotebook => ({
   id: "original", title: "Two rows", updatedAt: 1,
   pages: [{ id: "p0", staffCount: 2, strokes: [], stamps: [{ id: "object", glyph: "quarter", x: 100, y: 102, size: 26 }] }],
   settings: { ...DEFAULT_NOTEBOOK_SETTINGS, bpm: 120, notationMeter: { beats: 2, unit: 4 }, measuresPerRow: 2, source: bar },
+});
+
+test.each(["media", "notebook"] as const)("attached Bar retains its playback choice through backup and shared links: %s", (playbackSource) => {
+  const queueNotebook = { document: createDocument(), rows: 2, measures: 3, playbackSource };
+  const item = { ...bar, queueNotebook };
+  const queue = { ...bar, mode: "note" as const, noteQueueEntries: [item] };
+  const restored = sanitizePracticeEntry(JSON.parse(JSON.stringify(queue)))!.noteQueueEntries![0];
+  const linked = sanitizeDeepLinkEntry(queue)!.noteQueueEntries![0];
+  for (const result of [restored, linked]) {
+    expect(result.mode).toBe("bar");
+    expect(result.queueNotebook).toMatchObject({ rows: 2, measures: 3, playbackSource });
+    expect(usesNotebookAudio(result)).toBe(playbackSource === "notebook");
+  }
+  expect(usesNotebookAudio(bar)).toBe(false);
+  expect(usesNotebookAudio(undefined)).toBe(false);
+  expect(usesNotebookAudio({ ...item, mode: "notebook" })).toBe(playbackSource === "notebook");
+  expect(readQueueNotebook({ ...queueNotebook, playbackSource: "both" })).toBeUndefined();
+  expect(readQueueNotebook({ ...queueNotebook, playbackSource: undefined })?.playbackSource).toBeUndefined();
 });
 
 test("queue notebook is a snapshot with independent display settings", () => {

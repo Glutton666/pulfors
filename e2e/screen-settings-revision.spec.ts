@@ -11,6 +11,59 @@ async function next(page: Page) {
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
 }
+test("media attachments require a playback choice and only the chosen player starts", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(() => {
+    localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_language", "en");
+    localStorage.setItem("practice_book", JSON.stringify([{
+      id: "media-beat", label: "Keep media", createdAt: 1, mode: "beat", bpm: 120,
+      beatsPerMeasure: 2, beatTypes: ["strong", "normal"], beatSubdivisions: {}, barRepeats: {},
+      subdivisionPattern: [], barLoopMode: "loop",
+      noteVideo: { source: { kind: "youtube", videoId: "dQw4w9WgXcQ" }, startSeconds: 0,
+        firstBeatSeconds: 0, offsetMs: 0, countInMeasures: 0, volume: .5 },
+    }]));
+    localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([{
+      id: "media-sheet", title: "Media sheet", updatedAt: 1,
+      settings: { bpm: 120, beatsPerMeasure: 1, notationMeter: { beats: 4, unit: 4 }, measuresPerRow: 2,
+        lineUnit: "measure", follow: true, playbackZoom: 1, random: false, offsetX: 0, offsetY: 0, snap: true },
+      pages: [{ id: "p0", staffCount: 6, strokes: [], stamps: [] }],
+    }]));
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await page.keyboard.press("Alt+4");
+  await page.getByTestId("load-note-practice-sources").click();
+  await page.getByRole("checkbox", { name: /Keep media/ }).click();
+  await page.getByRole("button", { name: "Load selected" }).click();
+  await page.getByTestId("note-queue-source").getByText("Keep media", { exact: true }).click();
+  await page.getByTestId("note-item-attachment-0").click();
+  await page.getByTestId("note-attachment-notebook").click();
+  await page.getByTestId("note-notebook-doc-media-sheet").click();
+  await expect(page.getByTestId("note-notebook-apply")).toBeDisabled();
+  await page.getByTestId("note-notebook-play-score").click();
+  await page.screenshot({ path: "generated-artifacts/notebook-playback-choice.png" });
+  await page.getByTestId("note-notebook-apply").click();
+  await page.getByTestId("note-play-button").click();
+  await expect(page.getByTestId("note-notebook-playback")).toBeVisible();
+  await expect(page.getByTestId("note-video-stage")).toHaveCount(0);
+  await page.getByTestId("note-play-button").click();
+  await page.getByTestId("note-item-notebook-0").click();
+  await expect(page.getByTestId("note-notebook-play-score")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("note-notebook-play-media").click();
+  await page.getByTestId("note-notebook-apply").click();
+  await page.getByTestId("save-note-mode").click();
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.endsWith("practice_book"))
+    .flatMap((key) => JSON.parse(localStorage.getItem(key) ?? "[]"))
+    .find((item) => item.mode === "note")?.noteQueueEntries?.[0])).toMatchObject({
+      mode: "beat", noteVideo: { source: { kind: "youtube" } }, queueNotebook: { playbackSource: "media" },
+    });
+  await page.getByTestId("note-play-button").click();
+  await expect(page.getByTestId("note-video-stage")).toBeVisible();
+  await expect(page.getByTestId("note-notebook-playback")).toHaveCount(0);
+  await page.getByTestId("note-play-button").click();
+});
 test("mode-specific chrome and tabs survive short landscape; a selected Beat keeps its source when a score is attached", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
@@ -104,6 +157,7 @@ test("mode-specific chrome and tabs survive short landscape; a selected Beat kee
   await page.screenshot({ path: "generated-artifacts/attached-notebook-landscape.png" });
   await page.getByTestId("note-play-button").click();
   await page.getByTestId("note-item-notebook-0").click();
+  await expect(page.getByTestId("note-notebook-edit-media")).toHaveText("Add media");
   await page.getByTestId("note-notebook-detach").click();
   await expect(page.getByTestId("note-queue-item-0")).toContainText("Keep my Beat");
   await expect(page.getByTestId("note-item-notebook-0")).toHaveCount(0);

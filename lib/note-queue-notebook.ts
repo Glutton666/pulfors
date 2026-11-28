@@ -1,14 +1,22 @@
 import { DEFAULT_NOTEBOOK_SETTINGS, isNotebook, type StaffNotebook } from "./staff-notebook";
 import type { PracticeEntry } from "./storage";
 
-export type NoteQueueNotebook = { document: StaffNotebook; rows: number; measures: number; showBarlines?: boolean };
+export type NoteQueueNotebook = {
+  document: StaffNotebook; rows: number; measures: number; showBarlines?: boolean;
+  playbackSource?: "media" | "notebook";
+};
+export function usesNotebookAudio(entry?: PracticeEntry): entry is PracticeEntry & { queueNotebook: NoteQueueNotebook } {
+  return !!entry?.queueNotebook && (entry.queueNotebook.playbackSource
+    ? entry.queueNotebook.playbackSource === "notebook" : entry.mode === "notebook");
+}
 export const NOTE_QUEUE_ROWS = [1, 2, 3, 4, 5, 6] as const;
 export const NOTE_QUEUE_MEASURES = [1, 2, 3, 4, 5, 6, 7, 8] as const;
 
 export function readQueueNotebook(value: unknown): NoteQueueNotebook | undefined {
   if (!value || typeof value !== "object") return;
-  const { document, rows, measures, showBarlines } = value as NoteQueueNotebook;
+  const { document, rows, measures, showBarlines, playbackSource } = value as NoteQueueNotebook;
   if (showBarlines !== undefined && typeof showBarlines !== "boolean") return;
+  if (playbackSource !== undefined && playbackSource !== "media" && playbackSource !== "notebook") return;
   if (!isNotebook(document) || !NOTE_QUEUE_ROWS.some((n) => n === rows) || !NOTE_QUEUE_MEASURES.some((n) => n === measures)) return;
   if (document.pages.length > 100 || document.pages.some((p) =>
     (p.stamps?.length ?? 0) > 8000 || p.strokes.length > 4000 ||
@@ -19,7 +27,8 @@ export function readQueueNotebook(value: unknown): NoteQueueNotebook | undefined
     source.beatsPerMeasure < 1 || source.beatsPerMeasure > 32 || !Array.isArray(source.beatTypes) ||
     !source.barRepeats || typeof source.barRepeats !== "object" ||
     !source.beatSubdivisions || typeof source.beatSubdivisions !== "object")) return;
-  return { document, rows, measures, ...(showBarlines === undefined ? {} : { showBarlines }) };
+  return { document, rows, measures, ...(showBarlines === undefined ? {} : { showBarlines }),
+    ...(playbackSource === undefined ? {} : { playbackSource }) };
 }
 
 /** Recommendations never rewrite the user's larger saved display request. */

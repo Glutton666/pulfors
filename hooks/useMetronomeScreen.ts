@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLandscapePanel } from "@/hooks/useLandscapePanel";
+import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { useNotificationBridge } from "@/hooks/useNotificationBridge";
 import {
   useKeyboardShortcuts,
@@ -3100,7 +3101,6 @@ export function useMetronomeScreen() {
     const engine = engineRef.current;
     if (!engine) return;
 
-    // Retire audio output and pending sample loads before the next entry takes ownership.
     cancelNoteSamplePreload();
     stopQueueMedia();
     cancelPlaybackAttempt(false);
@@ -3111,7 +3111,7 @@ export function useMetronomeScreen() {
     noteFirstBeatFiredRef.current = false;
     setNoteMeasureCount(0);
 
-    if (entry.queueNotebook && entry.mode === "notebook") {
+    if (usesNotebookAudio(entry)) {
       noteIsPlayingRef.current = shouldPlay;
       setNoteIsPlaying(shouldPlay);
       if (shouldPlay) await startQueueNotebook(entry.queueNotebook.document, {
@@ -3589,7 +3589,7 @@ export function useMetronomeScreen() {
       if (!requestNoteVideoNext()) noteAdvanceQueueRef.current();
       return;
     }
-    if (noteQueueRef.current[noteCurrentIndexRef.current]?.mode === "notebook") {
+    if (usesNotebookAudio(noteQueueRef.current[noteCurrentIndexRef.current])) {
       noteAdvanceQueueRef.current();
       return;
     }
@@ -3611,7 +3611,7 @@ export function useMetronomeScreen() {
     if (action === "ignore") return;
     if (action === "schedule") {
       let scheduled = false;
-      if (q[noteCurrentIndexRef.current]?.mode === "notebook") {
+      if (usesNotebookAudio(q[noteCurrentIndexRef.current])) {
         scheduled = requestQueueNotebookNext();
       } else if (noteVideoSession) {
         scheduled = requestNoteVideoNext();

@@ -461,8 +461,8 @@ export function sanitizePracticeEntry(raw: unknown, depth = 0): PracticeEntry | 
     return null;
   }
   const entry = { ...raw } as PracticeEntry;
-  let queueNotebook = entry.mode === "notebook" ? readQueueNotebook(entry.queueNotebook) : undefined;
-  if (entry.mode === "notebook" && !queueNotebook) return null;
+  let queueNotebook = readQueueNotebook(entry.queueNotebook);
+  if ((entry.mode === "notebook" || entry.queueNotebook !== undefined) && !queueNotebook) return null;
   if (queueNotebook?.document.settings?.source) {
     const { document } = queueNotebook;
     const source = { ...document.settings!.source!, noteQueueEntries: undefined, queueNotebook: undefined };
