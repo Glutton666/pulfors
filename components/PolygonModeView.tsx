@@ -285,6 +285,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
                onDenominatorCycle={cycleSharedSpeed}
                centerHoldLabel={speed.label}
                centerHoldHint={t("polygon", "sharedSpeedHint")}
+              compact
               isLandscape={isCompactHeight}
             />
           </View>

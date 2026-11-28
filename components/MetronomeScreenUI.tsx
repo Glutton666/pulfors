@@ -538,6 +538,19 @@ export function MetronomeScreenUI(props: Props) {
         style={themeMode === "day" ? "dark" : "light"}
         hidden={notePlaybackActive && activeModal === null && Platform.OS !== "web"}
       />
+      {isLandscape && !barMode && !noteMode && (
+        <StopwatchTimer
+          ref={stopwatchTimerLandscapeRef}
+          tempoTrainer={tempoTrainer}
+          onTimerExpired={handleTimerExpired}
+          onStopRequested={handleTimerExpired}
+          onStartMetronome={startMetronome}
+          isMetronomePlaying={isPlaying}
+          currentBeat={currentBeat}
+          topInset={insets.top || webTopInset}
+          isLandscape
+        />
+      )}
       {labScoreTab !== null && (
         <View style={[StyleSheet.absoluteFillObject, {
           zIndex: 950, backgroundColor: C.background,
@@ -1907,17 +1920,6 @@ export function MetronomeScreenUI(props: Props) {
                     )}
                   </View>
                 )}
-                <StopwatchTimer
-                  ref={stopwatchTimerLandscapeRef}
-                  tempoTrainer={tempoTrainer}
-                  onTimerExpired={handleTimerExpired}
-                  onStopRequested={handleTimerExpired}
-                  onStartMetronome={startMetronome}
-                  isMetronomePlaying={isPlaying}
-                  currentBeat={currentBeat}
-                  topInset={insets.top || webTopInset}
-                  isLandscape={true}
-                />
               </>
             )}
             <SubdivisionBar

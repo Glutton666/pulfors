@@ -787,7 +787,17 @@ function StopwatchTimer({
     const swTime = formatTime(elapsedDisplay);
     const timerDisplay = formatCountdown(remainingDisplay.sec);
     return (
-      <View style={[styles.landscapeContainer, { flexDirection: "column" as const, alignItems: "stretch" as const, overflow: "hidden" as const, gap: S.ms(4, 0.3) }]}>
+      <View
+        testID="stopwatch-timer-landscape"
+        pointerEvents="box-none"
+        style={[styles.landscapeOverlay, { top: topInset + 60 }]}
+      >
+      <Animated.View
+        testID="stopwatch-landscape-panel"
+        pointerEvents={open ? "auto" : "none"}
+        style={[styles.landscapeDrawerContent, { left: handleWidth, width: panelWidth }, panelStyle]}
+      >
+      <View style={[styles.landscapeContainer, { flexDirection: "column" as const, alignItems: "stretch" as const, overflow: "hidden" as const, gap: S.ms(4, 0.3), width: panelWidth }]}>
         <View style={{ flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: S.ms(4, 0.3) }}>
           <Pressable
             onPress={() => switchMode("stopwatch")}
@@ -894,6 +904,27 @@ function StopwatchTimer({
           )}
         </View>
         {renderTrainerControls()}
+      </View>
+      </Animated.View>
+      <Pressable
+        testID="landscape-panel-toggle"
+        accessibilityRole="button"
+        accessibilityLabel={t("stopwatchTimer", open ? "closePanel" : "openPanel")}
+        accessibilityState={{ expanded: open }}
+        onPress={togglePanel}
+        style={({ pressed }) => [
+          styles.landscapeHandle,
+          { width: handleWidth, backgroundColor: C.surface, borderColor: open ? C.accent : C.border },
+          pressed && styles.handlePressed,
+        ]}
+      >
+        <MaterialCommunityIcons
+          name={open ? "chevron-left" : "chevron-right"}
+          size={S.ms(15, 0.3)}
+          color={open ? C.accent : C.textSecondary}
+        />
+        <MaterialCommunityIcons name={handleStatusIcon()} size={S.ms(14, 0.3)} color={handleStatusColor()} />
+      </Pressable>
       </View>
     );
   }
@@ -1345,6 +1376,28 @@ const make_styles = (
     paddingHorizontal: S.ms(8, 0.3),
     paddingVertical: S.ms(4, 0.3),
     gap: S.ms(6, 0.3),
+  },
+  landscapeOverlay: {
+    position: "absolute" as const,
+    left: 0,
+    zIndex: 1000,
+    flexDirection: "row" as const,
+    alignItems: "flex-start" as const,
+  },
+  landscapeDrawerContent: {
+    position: "absolute" as const,
+    top: 0,
+  },
+  landscapeHandle: {
+    minHeight: S.ms(72, 0.3),
+    borderTopRightRadius: S.ms(10, 0.3),
+    borderBottomRightRadius: S.ms(10, 0.3),
+    borderWidth: 1,
+    borderLeftWidth: 0,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    gap: S.ms(6, 0.3),
+    paddingVertical: S.ms(8, 0.3),
   },
   landscapeTabRow: {
     flexDirection: "row" as const,

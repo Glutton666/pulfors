@@ -36,13 +36,15 @@ interface BpmSliderProps {
   isLandscape?: boolean;
   /** Blend into an existing controller surface instead of drawing a second card. */
   embedded?: boolean;
+  /** Denser layout for secondary, embedded tempo controls. */
+  compact?: boolean;
   /** 무대모드 전용: 앱 테마와 무관하게 다크/라이트 색상을 강제 적용 */
   isDark?: boolean;
 }
 
 type Zone = "left" | "center" | "right";
 
-export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, centerHoldLabel, centerHoldHint, isLandscape = false, embedded = false, isDark }: BpmSliderProps) {
+export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, centerHoldLabel, centerHoldHint, isLandscape = false, embedded = false, compact = false, isDark }: BpmSliderProps) {
   const { colors: themeC } = useTheme();
   const C = isDark === undefined ? themeC : {
     ...themeC,
@@ -267,7 +269,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
       : {};
 
   return (
-    <View style={[styles.wrapper, isLandscape && { alignSelf: "stretch" as const }]}>
+    <View style={[styles.wrapper, isLandscape && { alignSelf: "stretch" as const }, compact && { gap: S.ms(2, 0.3) }]}>
       <View
         ref={touchViewRef}
         style={styles.touchLayer}
@@ -296,6 +298,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
             isFocused && styles.focusedCard,
             bodyStyle,
             isLandscape && { paddingTop: S.ms(8, 0.3), paddingBottom: S.ms(6, 0.3) },
+            compact && { paddingTop: S.ms(4, 0.3), paddingBottom: S.ms(4, 0.3), paddingHorizontal: S.ms(12, 0.3) },
           ]}
           testID="bpm-slider"
         >
@@ -317,16 +320,16 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
             />
           </Animated.View>
 
-          <View style={styles.zoneRow} pointerEvents="none">
+          {!compact && <View style={styles.zoneRow} pointerEvents="none">
             <Feather name="activity" size={isLandscape ? S.ms(10, 0.3) : S.ms(12, 0.3)} color={C.textTertiary} />
             <Text style={[styles.tapLabel, { color: C.textTertiary }, isLandscape && { fontSize: S.ms(8, 0.3) }]}>TAP</Text>
-          </View>
+          </View>}
 
           <View style={styles.bpmRow} pointerEvents="none">
             <Feather name="minus" size={isLandscape ? S.ms(18, 0.4) : S.ms(24, 0.4)} color={C.textSecondary} style={styles.bpmIcon} />
             <View style={styles.bpmContent}>
-              <Text style={[styles.bpmValue, { color: C.text }, isLandscape && { fontSize: S.ms(40, 0.4), lineHeight: S.ms(46, 0.4) }]} testID="bpm-display">{bpm}</Text>
-              <Text style={[styles.bpmUnit, { color: C.textTertiary }, isLandscape && { fontSize: S.ms(10, 0.3), marginTop: -2 }]}>
+              <Text style={[styles.bpmValue, { color: C.text }, isLandscape && { fontSize: S.ms(40, 0.4), lineHeight: S.ms(46, 0.4) }, compact && { fontSize: S.ms(36, 0.4), lineHeight: S.ms(40, 0.4) }]} testID="bpm-display">{bpm}</Text>
+              <Text style={[styles.bpmUnit, { color: C.textTertiary }, isLandscape && { fontSize: S.ms(10, 0.3), marginTop: -2 }, compact && { fontSize: S.ms(10, 0.3), marginTop: -3 }]}>
                 BPM{centerHoldLabel && (
                   <Text testID="bpm-center-hold-value" style={{ color: C.accent }}> · {centerHoldLabel}</Text>
                 )}
@@ -335,7 +338,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
             <Feather name="plus" size={isLandscape ? S.ms(18, 0.4) : S.ms(24, 0.4)} color={C.textSecondary} style={styles.bpmIcon} />
           </View>
 
-          <View style={styles.ticks} pointerEvents="none">
+          <View style={[styles.ticks, compact && { height: S.ms(4, 0.3), marginTop: S.ms(3, 0.3) }]} pointerEvents="none">
             {Array.from({ length: 29 }, (_, i) => (
               <View
                 key={i}
@@ -351,9 +354,9 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
         </Animated.View>
       </View>
 
-      <Text style={[styles.hint, { color: C.text }]}>{t("main", "bpmHint")}</Text>
+      {!embedded && <Text style={[styles.hint, { color: C.text }]}>{t("main", "bpmHint")}</Text>}
       {centerHoldHint && (
-        <Text style={[styles.hint, { color: C.textSecondary, opacity: 1, textAlign: "center" }]}>{centerHoldHint}</Text>
+        <Text style={[styles.hint, { color: C.textSecondary, opacity: 1, textAlign: "center" }, compact && { fontSize: S.ms(10, 0.3), letterSpacing: 0 }]}>{centerHoldHint}</Text>
       )}
     </View>
   );

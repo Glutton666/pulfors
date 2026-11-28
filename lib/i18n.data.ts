@@ -431,6 +431,8 @@ export const translations = {
   stopwatchTimer: {
     stopwatch: { ko: "스톱워치", en: "STOPWATCH" },
     timer: { ko: "타이머", en: "TIMER" },
+    openPanel: { ko: "스톱워치·타이머 패널 열기", en: "Open stopwatch and timer panel" },
+    closePanel: { ko: "스톱워치·타이머 패널 닫기", en: "Close stopwatch and timer panel" },
     min: { ko: "분", en: "min" },
     sec: { ko: "초", en: "sec" },
     completingMeasure: { ko: "마디 완료 중...", en: "completing measure..." },

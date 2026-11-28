@@ -27,6 +27,16 @@ describe("polygon controls styling", () => {
     expect(source).not.toContain("maxRadius * 0.72");
   });
 
+  it("keeps the embedded polygon BPM controller compact", () => {
+    const source = readSource("components/PolygonModeView.tsx");
+    const slider = between(source, "<BpmSlider", "/>");
+    expect(slider).toContain("compact");
+    expect(slider).toContain("embedded");
+    const bpmSource = readSource("components/BpmSlider.tsx");
+    expect(bpmSource).toContain("compact && { paddingTop: S.ms(4, 0.3), paddingBottom: S.ms(4, 0.3)");
+    expect(bpmSource).toContain("{!embedded && <Text");
+  });
+
   it("keeps side-count plus/minus targets at 32px without a circular container", () => {
     const source = readSource("components/polygon-mode/PolygonLayerEditor.tsx");
 
