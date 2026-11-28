@@ -1505,10 +1505,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       <Modal visible={!!decision} transparent animationType="fade" onRequestClose={() => setDecision(null)}>
         <View style={{ flex: 1, justifyContent: "center", alignItems: "center", padding: 24, backgroundColor: "rgba(0,0,0,.4)" }}>
           <View testID="notebook-layout-choice" accessibilityViewIsModal style={{ width: 360, maxWidth: "100%", maxHeight: "90%", borderRadius: 16, padding: 18, backgroundColor: C.surface }}>
-            <Text accessibilityRole="header" style={{ fontSize: 17, fontWeight: "700", marginBottom: 8 }}>{decision?.title}</Text>
-            <Text style={{ fontSize: 13, lineHeight: 20, marginBottom: 14 }}>{decision?.message}</Text>
+            <Text accessibilityRole="header" style={{ color: C.text, fontSize: 17, fontWeight: "700", marginBottom: 8 }}>{decision?.title}</Text>
+            <Text style={{ color: C.textSecondary, fontSize: 13, lineHeight: 20, marginBottom: 14 }}>{decision?.message}</Text>
             <ScrollView>{decision?.options.map((option, i) => <Pressable key={i} testID={`notebook-layout-option-${i}`} accessibilityRole="button" onPress={() => { setDecision(null); option.action(); }} style={{ minHeight: 46, justifyContent: "center", padding: 10, marginBottom: 6, borderRadius: 9, backgroundColor: C.surfaceLight }}><Text style={{ color: C.text }}>{option.label}</Text></Pressable>)}</ScrollView>
-            <Pressable testID="notebook-layout-cancel" accessibilityRole="button" onPress={() => setDecision(null)} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}><Text>{t.cancel}</Text></Pressable>
+            <Pressable testID="notebook-layout-cancel" accessibilityRole="button" onPress={() => setDecision(null)} style={{ minHeight: 44, justifyContent: "center", alignItems: "center" }}><Text style={{ color: C.text }}>{t.cancel}</Text></Pressable>
           </View>
         </View>
       </Modal>

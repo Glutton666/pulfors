@@ -14,6 +14,9 @@ const mockGeometry: Record<string, [number, number, number, number]> = {
 };
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+jest.mock("@/contexts/ThemeContext", () => ({
+  useTheme: () => ({ colors: require("@/constants/colors").getColors("gold", "#D4A846", "night") }),
+}));
 jest.mock("react-native", () => {
   const React = require("react");
   const native = jest.requireActual("react-native");

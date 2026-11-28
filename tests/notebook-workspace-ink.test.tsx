@@ -6,7 +6,9 @@ import { erasedAt } from "../lib/notebook-ink";
 import { rowAt } from "../lib/staff-notebook-layout";
 
 let mockPaper: any, mockTools: any, mockInitialNote: any = null;
-jest.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ colors: {} }) }));
+jest.mock("@/contexts/ThemeContext", () => ({
+  useTheme: () => ({ colors: require("@/constants/colors").getColors("gold", "#D4A846", "night") }),
+}));
 jest.mock("@/contexts/LanguageContext", () => ({ useLanguage: () => ({ language: "ko" }) }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/hooks/useLabScoreNotebook", () => ({
