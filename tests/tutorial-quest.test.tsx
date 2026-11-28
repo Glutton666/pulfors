@@ -396,7 +396,6 @@ describe("tutorial replay and reset settings", () => {
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     try {
       const view = render(<SettingsProfileTab {...profileProps()} />);
-      fireEvent.click(view.getByTestId("settings-profile-app-toggle"));
       expect(view.getByText(PUBLIC_WEBSITE_URL)).toBeTruthy();
       fireEvent.click(view.getByTestId("settings-open-website"));
       await waitFor(() => expect(openURL).toHaveBeenCalledWith(PUBLIC_WEBSITE_URL));

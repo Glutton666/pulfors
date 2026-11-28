@@ -56,9 +56,12 @@ test("Korean mode screens and notebook settings use original Korean labels", asy
     ["noteheads", "위치별 음표머리"], ["paper", "페이지·줄 수·배율"],
     ["playback", "재생·진행"], ["random", "배치·무작위"], ["library", "보관함"],
   ]) {
-    await expect(page.getByTestId(`notebook-settings-${id}-toggle`)).toContainText(text);
+    await expect(page.getByTestId(`notebook-settings-${id}-heading`)).toContainText(text);
   }
-  await expect(page.getByTestId("notebook-settings-library-toggle")).toContainText("제목 없는 노트");
+  await expect(page.getByTestId("notebook-settings-library-heading")).toContainText("제목 없는 노트");
+  await expect(page.getByTestId("notebook-settings-notation")).not.toHaveAttribute("aria-expanded");
+  await expect(page.getByLabel("기보 박자 분자 (1–12)", { exact: true })).toBeAttached();
+  await expect(page.getByTestId("notebook-settings-notation-toggle")).toHaveCount(0);
   await page.screenshot({ path: "generated-artifacts/korean-notebook-settings.png" });
   expect(errors).toEqual([]);
 });
@@ -68,8 +71,6 @@ test("in-app language changes update document locale and survive reload", async 
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
   await switchMode(page, "메뉴");
   await page.getByRole("menuitem", { name: "설정", exact: true }).click();
-  const group = page.getByTestId("settings-theme-general-toggle");
-  if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
   await page.getByText("English", { exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.getByText("한국어", { exact: true }).click();

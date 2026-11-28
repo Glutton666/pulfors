@@ -113,7 +113,6 @@ test("Staff notebook has new/edit keys and all common destinations remain reacha
   await skipTutorial(page);
   await page.getByTestId("notebook-right-toggle").click();
   await page.getByTestId("notebook-mode-settings").click();
-  await page.getByTestId("notebook-settings-library-toggle").click();
   await page.getByLabel("Open Keyboard pages", { exact: true }).click();
   await page.getByTestId("notebook-panel-close").click();
   const stamps = page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]');

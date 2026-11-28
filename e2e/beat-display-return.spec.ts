@@ -8,7 +8,7 @@ async function toggleStaff(page: Page) {
   await page.getByTestId("open-beat-settings").click();
   await expect(page.getByTestId("settings-close")).toBeVisible();
   const toggle = page.getByRole("switch", { name: "Beat staff", exact: true });
-  if (!await toggle.isVisible()) await page.getByTestId("settings-theme-beat-toggle").click();
+  await expect(toggle).toBeVisible();
   await toggle.click();
   await page.getByTestId("settings-close").click();
   await expect(page.getByTestId("settings-close")).toHaveCount(0);

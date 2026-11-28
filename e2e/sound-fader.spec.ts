@@ -5,8 +5,6 @@ test.use({ viewport: { width: 500, height: 1000 } });
 async function openSettings(page: Page, app: Frame) {
   await app.getByRole("button", { name: /^(Settings|설정)$/ }).click({ timeout: 10_000 });
   await app.getByText(/^(Sound|사운드)$/).click();
-  await app.getByTestId("settings-sound-tone-toggle").click();
-  await app.getByTestId("settings-sound-set-toggle").click();
   await expect(app.getByTestId("xy-tone-pad-control")).toBeVisible();
 }
 async function position(app: Frame) {

@@ -1367,10 +1367,7 @@ async function chooseMode(page: Page, mode: "ink" | "notes" | "select" | "settin
 }
 async function openSettings(page: Page) {
   await chooseMode(page, "settings");
-  await expect(page.getByTestId("notebook-settings-paper-toggle")).toBeAttached();
-  for (const toggle of await page.getByTestId(/^notebook-settings-.*-toggle$/).all()) {
-    if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-  }
+  await expect(page.getByTestId("notebook-settings-paper-heading")).toBeAttached();
 }
 async function openLegacyMeasureCount(page: Page, count: number) {
   const ref: StaffNotebook = { id: `legacy-layout-${count}`, title: `Legacy ${count}-measure layout`, updatedAt: 1,

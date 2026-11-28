@@ -13,7 +13,6 @@ async function openSoundSettings(page: Page) {
   await page.mouse.click(viewport.width / 2, viewport.height * 0.7);
   await page.getByRole("menuitem", { name: /^(Settings|설정)$/i }).click();
   await page.getByText(/^(Sound|사운드)$/).click();
-  await page.getByTestId("settings-sound-set-toggle").click();
 }
 test("settings uses the real sound wizard, restores its preview page, and saves only at Finish", async ({ page }) => {
   test.setTimeout(120000);
@@ -36,9 +35,6 @@ test("settings uses the real sound wizard, restores its preview page, and saves 
   }
   await page.getByTestId("custom-sound-close").click();
   await expect(page.getByTestId("custom-sound-setup")).toHaveCount(0);
-  if (await page.getByTestId("settings-sound-set-toggle").getAttribute("aria-expanded") !== "true") {
-    await page.getByTestId("settings-sound-set-toggle").click();
-  }
   await page.getByTestId("settings-custom-sound-add").click();
   await expect(page.getByLabel(/Preview BPM|미리듣기 BPM/)).toHaveValue("96");
   await page.getByTestId("custom-sound-setup-next").click();

@@ -33,14 +33,14 @@ it("gates the next step, preserves navigation, and commits only from final revie
   fireEvent.click(view.getByTestId("setup-wizard-complete"));
   expect(finish).toHaveBeenCalledTimes(1);
 });
-it("keeps category summaries visible without forcing a save sequence", () => {
+it("always shows settings and uses a static heading instead of a collapse button", () => {
   const view = render(<SettingsGroup title="Sound" summary="Classic · 75%" testID="sound"><span>Choices</span></SettingsGroup>);
   expect(view.getByText("Classic · 75%")).toBeTruthy();
-  expect(view.queryByText("Choices")).toBeNull();
-  fireEvent.click(view.getByTestId("sound-toggle"));
   expect(view.getByText("Choices")).toBeTruthy();
-  fireEvent.click(view.getByTestId("sound-toggle"));
-  expect(view.queryByText("Choices")).toBeNull();
+  expect(view.queryByTestId("sound-toggle")).toBeNull();
+  expect(view.queryAllByRole("button")).toHaveLength(0);
+  fireEvent.click(view.getByTestId("sound-heading"));
+  expect(view.getByText("Choices")).toBeTruthy();
 });
 it("keeps unreadable draft recovery available without enabling completion", () => {
   const discard = jest.fn(), complete = jest.fn();

@@ -728,7 +728,7 @@ function CustomSoundSetEditorBody({
           const sampleType = item.state.type || "builtin";
           const isRecordingThis = recordingSlot === item.slot && isRecording;
           return (
-            <SettingsGroup key={item.slot} testID={`sound-role-${item.slot}`} initiallyOpen title={item.label}
+            <SettingsGroup key={item.slot} testID={`sound-role-${item.slot}`} title={item.label}
               summary={item.state.type === "custom" ? item.state.sampleName : `${item.state.sourceSet ?? "classic"} · ${item.state.sourceRole ?? item.slot}`}>
             <View style={styles.sampleSection}>
               <View style={styles.sampleHeader}>
