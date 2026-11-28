@@ -15,7 +15,7 @@ async function select(page: Page, ...labels: string[]) {
   await expect(dial).toHaveCount(0);
 }
 
-test("adds a saved notebook from the dial to a queue, keeps phone limits, and follows Bar audio", async ({ page }) => {
+test("adds a saved notebook through the attachment area, allows scaled counts, and follows across pages", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     const probe = window as Window & { notebookAudioStarts?: number };
@@ -44,7 +44,8 @@ test("adds a saved notebook from the dial to a queue, keeps phone limits, and fo
       id: "written", title: "Written sample", updatedAt: 1,
       settings: { bpm: 120, beatsPerMeasure: 2, notationMeter: { beats: 2, unit: 4 }, measuresPerRow: 2,
         lineUnit: "measure", follow: true, playbackZoom: 1, random: false, offsetX: 0, offsetY: 0, snap: true, showBarlines: true, source },
-      pages: [{ id: "page", staffCount: 4, strokes: [], stamps: [{ id: "note1", glyph: "quarter", x: 180, y: 102, size: 22 }] }],
+      pages: [{ id: "page", staffCount: 4, strokes: [], stamps: [{ id: "note1", glyph: "quarter", x: 180, y: 102, size: 22 }] },
+        { id: "page2", staffCount: 2, strokes: [], stamps: [] }],
     }]));
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
@@ -53,9 +54,11 @@ test("adds a saved notebook from the dial to a queue, keeps phone limits, and fo
   await expect(page.getByTestId("notebook-drawing")).toBeVisible();
   await expect(page.getByTestId("mode-cycle-label")).toHaveAccessibleName(/Staff notebook/);
   await select(page, "^Note$");
-  await page.getByTestId("note-add-notebook").click();
+  await page.getByTestId("note-add-attachment").click();
+  await page.getByTestId("note-attachment-notebook").click();
   await page.getByTestId("note-notebook-doc-written").click();
-  await expect(page.getByTestId("note-notebook-measures-3")).toBeDisabled();
+  await expect(page.getByTestId("note-notebook-measures-3")).toBeEnabled();
+  await expect(page.getByTestId("note-notebook-fit-hint")).toContainText("scaling down");
   await page.getByTestId("note-notebook-rows-1").click();
   await page.getByTestId("note-notebook-measures-2").click();
   await page.getByTestId("note-notebook-apply").click();
@@ -88,6 +91,7 @@ test("adds a saved notebook from the dial to a queue, keeps phone limits, and fo
   await expect(paper).toHaveAttribute("data-rows", "1");
   await expect.poll(() => page.evaluate(() => (window as Window & { notebookAudioStarts?: number }).notebookAudioStarts)).toBeGreaterThan(0);
   await expect(paper).toHaveAttribute("data-row", "2", { timeout: 8000 });
+  await expect(paper).toHaveAttribute("data-page", "2", { timeout: 10000 });
   await page.getByTestId("note-play-button").click();
   await expect(paper).toHaveCount(0);
 });

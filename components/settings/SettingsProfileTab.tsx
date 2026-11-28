@@ -32,7 +32,8 @@ import {
 } from "@/lib/practice-room";
 import { loadGoals, saveGoals, type Goal } from "@/lib/activity-log";
 import { make_styles } from "@/components/SettingsModal.styles";
-import { filterPrimaryInstrumentCategories } from "@/lib/primary-instrument-search";
+import { primaryInstrumentText } from "@/lib/primary-instrument-search";
+import { PrimaryInstrumentInput } from "@/components/PrimaryInstrumentInput";
 import { alertInfo, confirmDestructive } from "@/lib/confirm";
 
 export interface SettingsProfileTabProps {
@@ -77,16 +78,13 @@ export function SettingsProfileTab({
   const [showLabUnlockedNotice, setShowLabUnlockedNotice] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [webUrlCopied, setWebUrlCopied] = useState(false);
-  const [instrumentSearch, setInstrumentSearch] = useState("");
   const webUrlCopiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const filteredInstrumentCategories = filterPrimaryInstrumentCategories(instrumentSearch);
 
   useEffect(() => {
     let active = true;
     if (visible) {
       setLocalUsername(username);
       setShowResetConfirm(false);
-      setInstrumentSearch("");
       setShowLabUnlockedNotice(false);
       void Promise.all([loadPracticeRooms(), loadLabUnlocked()]).then(([rooms, labIsUnlocked]) => {
         if (!active) return;
@@ -256,7 +254,7 @@ export function SettingsProfileTab({
 
   return (
     <>
-      <SettingsGroup title={language === "ko" ? "이름·주 악기" : "Name and instrument"} summary={primaryInstrumentId ?? (language === "ko" ? "악기 미선택" : "No instrument selected")} testID="settings-profile-identity">
+      <SettingsGroup title={language === "ko" ? "이름·주 악기" : "Name and instrument"} summary={primaryInstrumentText(primaryInstrumentId, language) || (language === "ko" ? "악기 미지정" : "No instrument entered")} testID="settings-profile-identity">
       {/* Nickname */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
@@ -285,111 +283,7 @@ export function SettingsProfileTab({
           <Ionicons name="musical-note-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "primaryInstrument")}</Text>
         </View>
-        <Text style={[styles.offsetHint, { color: C.textSecondary }]}>
-          {t("settings", "primaryInstrumentHint")}
-        </Text>
-        <View style={{ position: "relative", marginTop: 10 }}>
-          <TextInput
-            value={instrumentSearch}
-            onChangeText={setInstrumentSearch}
-            placeholder={t("settings", "primaryInstrumentSearchPlaceholder")}
-            placeholderTextColor={C.textTertiary}
-            accessibilityLabel={t("settings", "primaryInstrumentSearchPlaceholder")}
-            returnKeyType="search"
-            style={[
-              styles.usernameInput,
-              {
-                borderColor: C.accentMuted,
-                paddingRight: instrumentSearch ? 42 : 12,
-              },
-            ]}
-            testID="primary-instrument-search"
-          />
-          {instrumentSearch.length > 0 && (
-            <Pressable
-              onPress={() => setInstrumentSearch("")}
-              accessibilityRole="button"
-              accessibilityLabel={t("settings", "primaryInstrumentClear")}
-              hitSlop={8}
-              style={{ position: "absolute", right: 12, top: 12 }}
-              testID="primary-instrument-search-clear"
-            >
-              <Ionicons name="close-circle" size={20} color={C.textSecondary} />
-            </Pressable>
-          )}
-        </View>
-        <View style={{ marginTop: 8 }}>
-          <Pressable
-            onPress={() => onPrimaryInstrumentChange(null)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: primaryInstrumentId === null }}
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              borderWidth: 1,
-              borderColor: primaryInstrumentId === null ? C.accent : C.border,
-              backgroundColor: primaryInstrumentId === null ? C.accentDim : C.surfaceLight,
-              borderRadius: 10,
-              paddingHorizontal: 12,
-              paddingVertical: 10,
-            }}
-            testID="primary-instrument-none"
-          >
-            <Text style={{ color: C.text, fontFamily: "Inter_500Medium", fontSize: 14 }}>
-              {t("settings", "primaryInstrumentNone")}
-            </Text>
-            {primaryInstrumentId === null && <Ionicons name="checkmark-circle" size={18} color={C.accent} />}
-          </Pressable>
-          <ScrollView
-            nestedScrollEnabled
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator
-            style={{ maxHeight: S.isTablet ? 320 : 230 }}
-            contentContainerStyle={{ gap: 8, paddingTop: 8, paddingBottom: 2 }}
-            testID="primary-instrument-results"
-          >
-            {filteredInstrumentCategories.length === 0 ? (
-              <Text style={{ color: C.textSecondary, fontFamily: "Inter_400Regular", fontSize: 13, paddingVertical: 12 }}>
-                {t("settings", "primaryInstrumentNoResults")}
-              </Text>
-            ) : (
-              filteredInstrumentCategories.map((category) => (
-                <View key={category.id} style={{ gap: 6 }}>
-                  <Text style={{ color: C.textSecondary, fontFamily: "Inter_600SemiBold", fontSize: 12 }}>
-                    {category.name[language]}
-                  </Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                    {category.instruments.map((instrument) => {
-                      const selected = primaryInstrumentId === instrument.id;
-                      return (
-                        <Pressable
-                          key={instrument.id}
-                          onPress={() => onPrimaryInstrumentChange(instrument.id)}
-                          accessibilityRole="radio"
-                          accessibilityState={{ selected }}
-                          style={{
-                            borderWidth: 1,
-                            borderColor: selected ? C.accent : C.border,
-                            backgroundColor: selected ? C.accentDim : C.surfaceLight,
-                            borderRadius: 9,
-                            paddingHorizontal: 10,
-                            paddingVertical: 8,
-                          }}
-                          testID={`primary-instrument-${instrument.id}`}
-                        >
-                          <Text style={{ color: selected ? C.accent : C.text, fontFamily: "Inter_500Medium", fontSize: 13 }}>
-                            {instrument.name[language]}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                </View>
-              ))
-            )}
-          </ScrollView>
-        </View>
+        <PrimaryInstrumentInput value={primaryInstrumentId} onChange={onPrimaryInstrumentChange} />
       </View>
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />

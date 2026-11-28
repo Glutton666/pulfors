@@ -50,9 +50,9 @@ for (const viewport of [
     await openCommonProfile(page);
 
     await expect(page.getByTestId("profile-screen")).toHaveCount(0);
-    await expect(page.getByTestId("primary-instrument-search")).toBeVisible();
+    await expect(page.getByTestId("primary-instrument-input")).toBeVisible();
     await page.getByTestId("settings-username").fill("Shared profile");
-    await page.getByTestId("primary-instrument-search").click();
+    await page.getByTestId("primary-instrument-input").click();
     await expect(page.getByTestId("settings-backup-export")).toBeAttached();
     await expect(page.getByTestId("settings-backup-import")).toBeAttached();
     const reset = page.getByText(/^(앱 초기화 및 재시작|Reset App & Restart)$/);

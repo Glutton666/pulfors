@@ -3111,7 +3111,7 @@ export function useMetronomeScreen() {
     noteFirstBeatFiredRef.current = false;
     setNoteMeasureCount(0);
 
-    if (entry.queueNotebook) {
+    if (entry.queueNotebook && entry.mode === "notebook") {
       noteIsPlayingRef.current = shouldPlay;
       setNoteIsPlaying(shouldPlay);
       if (shouldPlay) await startQueueNotebook(entry.queueNotebook.document, {
@@ -3132,9 +3132,7 @@ export function useMetronomeScreen() {
     noteSampleSpeedsRef.current = { ...(entry.noteSampleSpeeds || {}) };
     noteSampleChannelsRef.current = { ...(entry.noteSampleChannels || {}) };
     if (shouldPlay) {
-      // Sample preparation is part of the playback attempt. Publishing this
-      // mode-specific ref and preparing state before awaiting the preload lets
-      // a second toggle, reset, removal, or mode exit cancel the whole attempt.
+      // Publish preparation before preloading so a second toggle, reset, removal or mode exit can cancel startup.
       noteIsPlayingRef.current = true;
       isPreparingRef.current = true;
       setIsPreparing(true);
@@ -3591,7 +3589,7 @@ export function useMetronomeScreen() {
       if (!requestNoteVideoNext()) noteAdvanceQueueRef.current();
       return;
     }
-    if (noteQueueRef.current[noteCurrentIndexRef.current]?.queueNotebook) {
+    if (noteQueueRef.current[noteCurrentIndexRef.current]?.mode === "notebook") {
       noteAdvanceQueueRef.current();
       return;
     }
@@ -3613,7 +3611,7 @@ export function useMetronomeScreen() {
     if (action === "ignore") return;
     if (action === "schedule") {
       let scheduled = false;
-      if (q[noteCurrentIndexRef.current]?.queueNotebook) {
+      if (q[noteCurrentIndexRef.current]?.mode === "notebook") {
         scheduled = requestQueueNotebookNext();
       } else if (noteVideoSession) {
         scheduled = requestNoteVideoNext();

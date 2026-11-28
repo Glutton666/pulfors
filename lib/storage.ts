@@ -10,7 +10,6 @@ import { normalizeSampleChannel } from "./stereo-channel";
 import { notifyStorageError } from "./storage-notifier";
 import { logger } from "./logger";
 import { sanitizeTonePosition, type TonePosition } from "./metronome-tone-dsp";
-import { TUNING_DATA } from "./tuning-data";
 import { sanitizeSoundSetOverlays, type SoundSetOverlays } from "./sound-overlays";
 import { sanitizeVoiceCountLanguage, sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "./voice-count";
 import {
@@ -525,11 +524,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
       } else {
         delete merged.beatTypes;
       }
-      const knownInstrumentIds = new Set(
-        TUNING_DATA.flatMap((category) => category.instruments.map((instrument) => instrument.id)),
-      );
       merged.primaryInstrumentId = typeof merged.primaryInstrumentId === "string"
-        && knownInstrumentIds.has(merged.primaryInstrumentId)
           ? merged.primaryInstrumentId
           : undefined;
       merged.soundSetTonePositions = sanitizeTonePositions(merged.soundSetTonePositions);

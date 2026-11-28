@@ -48,10 +48,13 @@ export function NotebookSettingsPanel(props: Props) {
   const zoomSubmitted = useRef(false);
   const [beatsDraft, setBeatsDraft] = useState(String(meter.beats));
   const [noteheadStep, setNoteheadStep] = useState(4);
+  const [bpmDraft, setBpmDraft] = useState(String(settings.bpm));
+  const [tab, setTab] = useState<"theme" | "sound" | "practice" | "keyboard">("theme");
 
   useEffect(() => setRowsDraft(String(currentRows)), [currentRows, note.id]);
   useEffect(() => setZoomDraft(String(Math.round(props.scale * 100))), [props.scale]);
   useEffect(() => setBeatsDraft(String(meter.beats)), [meter.beats]);
+  useEffect(() => setBpmDraft(String(settings.bpm)), [settings.bpm]);
 
   const eligible = patterns.filter((entry) => !entry.scoreId && (!entry.mode || entry.mode === "beat" || entry.mode === "bar"));
   const unsupported = patterns.filter((entry) => !entry.scoreId && (entry.mode === "note" || entry.mode === "rhythm"));
@@ -104,20 +107,62 @@ export function NotebookSettingsPanel(props: Props) {
   const selectedNotehead = settings.noteheadByStaffStep?.[noteheadStep] ?? "normal";
 
   return (
+    <View style={{ flex: 1, minHeight: 0 }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", borderBottomWidth: 1, borderColor: "#ded6c9" }}>
+      {([
+        ["theme", ko ? "테마" : "Theme"],
+        ["sound", ko ? "사운드" : "Sound"],
+        ["practice", ko ? "연습장" : "Practice"],
+        ["keyboard", ko ? "키보드" : "Keyboard"],
+      ] as const).map(([id, label]) => <Pressable key={id} testID={`notebook-settings-tab-${id}`}
+        accessibilityRole="tab" accessibilityState={{ selected: tab === id }} onPress={() => setTab(id)}
+        style={{ flex: 1, paddingVertical: 13, alignItems: "center", backgroundColor: tab === id ? "#eee4d4" : "#fffdf8" }}>
+        <Text style={{ color: tab === id ? "#795c3e" : "#625849", fontWeight: tab === id ? "700" : "400" }}>{label}</Text>
+      </Pressable>)}
+    </View>
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <SettingsGroup paper title={ko ? "단축키" : "Keyboard shortcuts"} testID="notebook-settings-shortcuts">
+      {tab === "keyboard" && <SettingsGroup paper title={ko ? "단축키" : "Keyboard shortcuts"} testID="notebook-settings-shortcuts">
+      {!props.onKeyboardGuide && !props.onKeyboardEdit && <Text style={styles.meta}>
+        {ko ? "키보드 단축키 설정은 웹에서 지원합니다." : "Keyboard shortcut settings are available on the web."}
+      </Text>}
       {props.onKeyboardGuide && <Pressable testID="notebook-keyboard-guide" accessibilityRole="button" onPress={props.onKeyboardGuide} style={styles.outlineButton}><Text style={styles.buttonText}>{ko ? "단축키 안내" : "Shortcut guide"}</Text></Pressable>}
       {props.onKeyboardEdit && <Pressable testID="notebook-keyboard-edit" accessibilityRole="button" onPress={props.onKeyboardEdit} style={[styles.outlineButton, { marginTop: 5, marginBottom: 12 }]}><Text style={styles.buttonText}>{ko ? "단축키 변경·기본값 복원" : "Customize or reset shortcuts"}</Text></Pressable>}
-      </SettingsGroup>
-      <SettingsGroup paper title={ko ? "연습 소스" : "Practice source"}
+      </SettingsGroup>}
+      {tab === "sound" && <SettingsGroup paper title={ko ? "연습 소스" : "Practice source"}
         summary={settings.source?.label ?? `${settings.bpm} BPM`} testID="notebook-settings-source">
       <Text style={styles.eyebrow}>{ko ? "연습 소스" : "PRACTICE SOURCE"}</Text>
       <Text style={styles.sectionTitle}>{t.source}</Text>
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>BPM</Text>
+        <TextInput testID="notebook-settings-bpm" accessibilityLabel="BPM" keyboardType="numeric"
+          value={bpmDraft} onChangeText={setBpmDraft} style={styles.numberInput}
+          onBlur={() => {
+            const parsed = Number(bpmDraft);
+            const bpm = bpmDraft.trim() && Number.isFinite(parsed) ? Math.max(20, Math.min(300, Math.round(parsed))) : settings.bpm;
+            setBpmDraft(String(bpm)); props.onSettings({ bpm });
+          }}
+          onSubmitEditing={({ nativeEvent }) => {
+            const parsed = Number(nativeEvent.text);
+            const bpm = nativeEvent.text.trim() && Number.isFinite(parsed) ? Math.max(20, Math.min(300, Math.round(parsed))) : settings.bpm;
+            setBpmDraft(String(bpm)); props.onSettings({ bpm });
+          }} />
+      </View>
+      <View style={styles.fieldGroup}>
+        <Text style={styles.fieldLabel}>{ko ? "기준 클릭 박자" : "Reference click meter"}</Text>
+        <View style={styles.segment}>
+          <Pressable testID="notebook-settings-click-down" accessibilityRole="button" accessibilityLabel={ko ? "클릭 박자 줄이기" : "Decrease click meter"}
+            onPress={() => props.onSettings({ beatsPerMeasure: Math.max(1, (settings.beatsPerMeasure ?? 1) - 1) })} style={styles.segmentButton}><Text>−</Text></Pressable>
+          <Text style={styles.value}>{settings.beatsPerMeasure ?? 1}/4</Text>
+          <Pressable testID="notebook-settings-click-up" accessibilityRole="button" accessibilityLabel={ko ? "클릭 박자 늘리기" : "Increase click meter"}
+            onPress={() => props.onSettings({ beatsPerMeasure: Math.min(12, (settings.beatsPerMeasure ?? 1) + 1) })} style={styles.segmentButton}><Text>+</Text></Pressable>
+        </View>
+        <Text style={styles.meta}>{ko ? "불러온 패턴이 있으면 패턴의 박자를 사용합니다. 기보 박자와는 별개입니다." : "A loaded pattern keeps its own meter. This is separate from notation meter."}</Text>
+      </View>
       <View style={styles.sourceCard}>
         <View style={styles.sourceIcon}><Ionicons name={settings.source ? "musical-notes" : "pulse"} size={17} color="#795c3e" /></View>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={styles.sourceName}>{settings.source?.label ?? t.click}</Text>
-          <Text style={styles.meta}>{settings.source ? `${settings.source.bpm} BPM · ${settings.source.beatsPerMeasure}/4` : `${settings.bpm} BPM · ${settings.beatsPerMeasure ?? 1}/4`}</Text>
+          <Text style={styles.meta}>{settings.source ? `${settings.bpm} BPM · ${settings.source.beatsPerMeasure}/4` : `${settings.bpm} BPM · ${settings.beatsPerMeasure ?? 1}/4`}</Text>
         </View>
         {settings.source ? (
           <Pressable accessibilityRole="button" accessibilityLabel={ko ? "소스 해제" : "Clear source"} onPress={() => props.onSettings({ source: undefined })} style={styles.clearSource}>
@@ -155,7 +200,8 @@ export function NotebookSettingsPanel(props: Props) {
             </View>
           ))}
         </View>
-      </SettingsGroup>
+      </SettingsGroup>}
+      {tab === "theme" && <>
       <SettingsGroup paper title={ko ? "기보 박자·간격" : "Notation meter and spacing"} summary={`${meter.beats}/${meter.unit}`} testID="notebook-settings-notation">
       <Text style={styles.eyebrow}>{ko ? "페이지 · 종이" : "PAGE & PAPER"}</Text>
       <Text style={styles.sectionTitle}>{ko ? "페이지 구성" : "Page layout"}</Text>
@@ -340,7 +386,8 @@ export function NotebookSettingsPanel(props: Props) {
       {toggle(ko ? "오선 줄 · 칸에 맞추기" : "Snap notes to staff lines & spaces", settings.snap, (snap) => props.onSettings({ snap }), "notebook-snap")}
 
       </SettingsGroup>
-      <SettingsGroup paper title={ko ? "보관함" : "Library"} summary={note.title} testID="notebook-settings-library">
+      </>}
+      {tab === "practice" && <SettingsGroup paper title={ko ? "보관함" : "Library"} summary={note.title} testID="notebook-settings-library">
       <View style={styles.sectionHeader}>
         <View><Text style={styles.eyebrow}>{ko ? "보관함" : "LIBRARY"}</Text><Text style={styles.sectionTitle}>{t.notes}</Text></View>
         <Pressable accessibilityRole="button" accessibilityLabel={ko ? "보관함 새로고침" : "Refresh library"} onPress={props.onRefresh} style={styles.refresh}><Ionicons name="refresh" size={17} color="#795c3e" /></Pressable>
@@ -350,8 +397,9 @@ export function NotebookSettingsPanel(props: Props) {
         onNew={props.onNew} onSave={props.onSave} onLoad={props.onLoad}
         onDelete={props.onDelete} onTitle={props.onTitle}
       />
-      </SettingsGroup>
+      </SettingsGroup>}
     </ScrollView>
+    </View>
   );
 }
 

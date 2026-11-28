@@ -89,13 +89,14 @@ export function OpenYouTube({ source }: { source: NoteVideoSource }) {
 }
 
 
-export function NoteVideoStage({ session, driver, reading, seek, compact, children }: {
+export function NoteVideoStage({ session, driver, reading, seek, compact, children, companion }: {
   session: NoteVideoPlayback;
   driver: (key: number, handle: VideoDriver | null) => void;
   reading: (key: number, state: VideoReading) => void;
   seek: (seconds: number) => void;
   compact: boolean;
   children: React.ReactNode;
+  companion?: React.ReactNode;
 }) {
   const tr = useVideoText();
   const { colors: C } = useTheme();
@@ -117,7 +118,10 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     {status}
   </Text>;
   return <View style={s.stage} testID="note-video-stage">
-    <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
+    {companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
+      <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
+      {companion}
+    </View> : <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />}
     {!statusInline && statusLabel}
     <View style={s.row}>
       {statusInline && statusLabel}

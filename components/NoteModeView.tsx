@@ -38,7 +38,9 @@ import { NoteMediaSetup as NoteVideoEditor } from "@/components/NoteMediaSetup";
 import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNotebook";
+import { AttachedNotebookPaper, type NotebookAudioClock } from "./AttachedNotebookPaper";
 import { createQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { NoteAttachmentChooser } from "./NoteAttachmentChooser";
 
 interface NoteModeViewProps {
   queue: PracticeEntry[];
@@ -63,8 +65,9 @@ interface NoteModeViewProps {
   onExitNoteMode: () => void;
   onQueueItemImageChange?: (index: number, imageUri: string | undefined, crop?: NoteImageCrop) => void;
   onQueueItemVideoChange?: (index: number, video?: NoteVideoAttachment) => void;
-  onQueueNotebookLayout?: (index: number, item: NoteQueueNotebook) => void;
+  onQueueNotebookLayout?: (index: number, item?: NoteQueueNotebook) => void;
   notebookPlayback?: { row: number; measure: number; preparing: boolean };
+  readNotebookClock?: () => NotebookAudioClock | null;
   videoSession?: NoteVideoPlayback | null;
   onVideoDriver?: (key: number, driver: VideoDriver | null) => void;
   onVideoReading?: (key: number, reading: VideoReading) => void;
@@ -296,6 +299,7 @@ function QueueItem({
   onMoveDown,
   onImageChange,
   onImageFrame,
+  onNotebook,
   onVideo,
   imageCrop,
   currentMeasureIdx,
@@ -313,6 +317,7 @@ function QueueItem({
   onMoveDown: () => void;
   onImageChange?: (imageUri: string | undefined) => void;
   onImageFrame?: (imageUri: string | undefined, crop?: NoteImageCrop) => void;
+  onNotebook?: () => void;
   onVideo?: () => void;
   imageCrop?: NoteImageCrop;
   currentMeasureIdx?: number;
@@ -324,6 +329,7 @@ function QueueItem({
   const styles = useMemo(() => make_styles(C, S), [C, S]);
   const { t } = useLanguage();
   const [frameVisible, setFrameVisible] = useState(false);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [pendingUri, setPendingUri] = useState<string | null>(entry.imageUri ?? null);
   const repeats = noteQueueEntryRepeats(entry);
   const videoText = useVideoText();
@@ -365,7 +371,9 @@ function QueueItem({
           <Text style={[styles.queueIndexText, isCurrent && { color: accentColor }]}>{index + 1}</Text>
         )}
       </View>
-      <Pressable onPress={entry.scoreId || entry.queueNotebook ? undefined : () => { if (entry.imageUri) { setPendingUri(entry.imageUri); setFrameVisible(true); } else void handlePickImage(); }} style={styles.queueThumb}>
+      <Pressable testID={`note-item-attachment-${index}`} accessibilityRole="button"
+        accessibilityLabel={videoText("사진·오선노트 선택", "Choose photo or notebook")}
+        onPress={entry.scoreId ? undefined : () => setAttachmentOpen(true)} style={styles.queueThumb}>
         {entry.queueNotebook ? <Ionicons name="create-outline" size={20} color={accentColor} /> : entry.scoreId ? (
           <MiniScorePreview
             scoreId={entry.scoreId}
@@ -414,6 +422,11 @@ function QueueItem({
       <Pressable onPress={onRemove} hitSlop={8} style={styles.removeBtn}>
         <Ionicons name="close-circle" size={S.ms(18, 0.4)} color={C.textTertiary} />
       </Pressable>
+      {attachmentOpen && <NoteAttachmentChooser close={() => setAttachmentOpen(false)}
+        notebook={() => onNotebook?.()} photo={() => {
+          if (entry.imageUri) { setPendingUri(entry.imageUri); setFrameVisible(true); }
+          else void handlePickImage();
+        }} />}
       {pendingUri && <ImageFramingModal visible={frameVisible} uri={pendingUri} crop={entry.imageCrop} onCancel={() => setFrameVisible(false)} onRemove={() => { setFrameVisible(false); setPendingUri(null); onImageFrame?.(undefined); if (!onImageFrame) onImageChange?.(undefined); }} onConfirm={(crop) => { setFrameVisible(false); if (onImageFrame) onImageFrame(pendingUri, crop); else onImageChange?.(pendingUri); }} />}
     </View>
   );
@@ -489,7 +502,7 @@ export function NoteModeView({
   onExitNoteMode,
   onQueueItemImageChange,
   onQueueItemVideoChange,
-  onQueueNotebookLayout, notebookPlayback,
+  onQueueNotebookLayout, notebookPlayback, readNotebookClock,
   videoSession, onVideoDriver, onVideoReading, onVideoSeek, onVideoClose,
   onLoadPracticeSources,
   onSourceSelectionChange,
@@ -499,6 +512,7 @@ export function NoteModeView({
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
   const [notebookEditor, setNotebookEditor] = useState<number | "add" | null>(null);
+  const [attachmentOpen, setAttachmentOpen] = useState(false);
   const playbackVisual = usePlaybackVisual(isPlaying);
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
@@ -648,10 +662,16 @@ export function NoteModeView({
     </View>
   );
 
-  if (isPlaying && currentEntry?.queueNotebook && notebookPlayback) {
+  if (isPlaying && currentEntry?.queueNotebook && !videoSession && notebookPlayback) {
     return <View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
-      <NoteQueueNotebookPaper item={currentEntry.queueNotebook} row={notebookPlayback.preparing ? 0 : notebookPlayback.row}
-        measure={notebookPlayback.preparing ? 0 : notebookPlayback.measure} />
+      <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
+      {currentEntry.imageUri && <FramedPracticeImage uri={currentEntry.imageUri} crop={currentEntry.imageCrop} style={{ flex: 1, minHeight: 0 }} />}
+      {currentEntry.mode === "notebook"
+        ? <NoteQueueNotebookPaper item={currentEntry.queueNotebook} row={notebookPlayback.preparing ? 0 : notebookPlayback.row}
+          measure={notebookPlayback.preparing ? 0 : notebookPlayback.measure} />
+        : <AttachedNotebookPaper key={`${currentIndex}:${currentEntry.id}`} item={currentEntry.queueNotebook}
+          bpm={currentEntry.bpm} readClock={readNotebookClock} />}
+      </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: C.text, fontWeight: "700" }} numberOfLines={1}>{currentEntry.label}</Text>
@@ -676,7 +696,10 @@ export function NoteModeView({
         ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
         : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
     return <View style={styles.container}>
-      <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
+      <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}
+        companion={currentEntry.queueNotebook ? <AttachedNotebookPaper item={currentEntry.queueNotebook} bpm={currentEntry.bpm}
+          mediaTimeMs={Math.max(0, videoSession.reading.seconds * 1000 -
+            Math.max(0, videoSession.video.firstBeatSeconds * 1000 + videoSession.video.offsetMs))} /> : undefined}>
         <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
           <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -866,11 +889,6 @@ export function NoteModeView({
     <>
       <View style={[styles.sectionHeader, isLandscape && { marginBottom: S.ms(2, 0.3) }]}>
         <Text style={[styles.sectionTitle, { color: C.text }, isLandscape && { fontSize: S.ms(11, 0.3) }]}>{t("noteMode", "queue")}</Text>
-        <Pressable testID="note-add-notebook" accessibilityRole="button" onPress={() => setNotebookEditor("add")}
-          style={[styles.loadSourcesButton, { marginLeft: "auto" }]}>
-          <Ionicons name="create-outline" size={15} color={C.accent} />
-          <Text style={styles.loadSourcesButtonText}>{videoText("오선노트 추가", "Add staff notebook")}</Text>
-        </Pressable>
         <Text style={[styles.sectionCount, { color: C.textTertiary }, isLandscape && { fontSize: S.ms(10, 0.3) }]}>{queue.length} {t("noteMode", "items")}</Text>
       </View>
       {hasScoreItems && (
@@ -927,6 +945,12 @@ export function NoteModeView({
       <View style={[styles.queueContainer, isLandscape && { marginBottom: 0 }]}>
         {queue.length === 0 ? (
           <View style={styles.emptyQueue}>
+            <Pressable testID="note-add-attachment" accessibilityRole="button"
+              accessibilityLabel={videoText("사진·오선노트 추가", "Add photo or notebook")}
+              onPress={() => setAttachmentOpen(true)} style={{ padding: 14 }}>
+              <Ionicons name="image-outline" size={30} color={C.accent} />
+              <Text style={{ color: C.accent }}>{videoText("사진 · 오선노트", "Photo · Staff notebook")}</Text>
+            </Pressable>
             <Ionicons name="musical-notes-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.emptyQueueText, { color: C.textTertiary }]}>{t("noteMode", "emptyQueue")}</Text>
           </View>
@@ -947,6 +971,7 @@ export function NoteModeView({
                 onMoveDown={() => onReorderQueue(index, index + 1)}
                 onImageChange={(uri) => onQueueItemImageChange?.(index, uri)}
                 onImageFrame={(uri, crop) => onQueueItemImageChange?.(index, uri, crop)}
+                onNotebook={() => setNotebookEditor(index)}
                 onVideo={item.queueNotebook ? () => setNotebookEditor(index) : !onQueueItemVideoChange ? undefined : () => setVideoEditor(index)}
                 imageCrop={item.imageCrop}
                 currentMeasureIdx={isPlaying && index === currentIndex ? playingBarIdx : undefined}
@@ -1153,13 +1178,19 @@ export function NoteModeView({
   );
 
   const editorEntry = videoEditor === null ? undefined : queue[videoEditor];
-  const notebookModal = notebookEditor !== null && <NoteQueueNotebookPicker key={String(notebookEditor)}
+  const notebookModal = <>{attachmentOpen && <NoteAttachmentChooser close={() => setAttachmentOpen(false)}
+    notebook={() => setNotebookEditor("add")} />}
+    {notebookEditor !== null && <NoteQueueNotebookPicker key={String(notebookEditor)}
     current={typeof notebookEditor === "number" ? queue[notebookEditor]?.queueNotebook : undefined}
+    attaching={typeof notebookEditor === "number"}
+    hasMedia={typeof notebookEditor === "number" && !!(queue[notebookEditor]?.imageUri || queue[notebookEditor]?.noteVideo)}
+    detach={typeof notebookEditor === "number" && queue[notebookEditor]?.mode !== "notebook" && queue[notebookEditor]?.queueNotebook
+      ? () => { onQueueNotebookLayout?.(notebookEditor, undefined); setNotebookEditor(null); } : undefined}
     close={() => setNotebookEditor(null)} save={(item) => {
       if (typeof notebookEditor === "number") { onQueueNotebookLayout?.(notebookEditor, item); return true; }
       try { onAddToQueue(createQueueNotebook(item)); return true; }
       catch { return false; }
-    }} />;
+    }} />}</>;
   const videoEditorModal = editorEntry && videoEditor !== null && <NoteVideoEditor
     key={`${videoEditor}:${editorEntry.id}`}
     draftId={`${videoEditor}:${editorEntry.id}`} entry={editorEntry}

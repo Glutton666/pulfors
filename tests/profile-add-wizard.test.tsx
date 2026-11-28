@@ -15,7 +15,6 @@ jest.mock("react-native", () => ({
 }));
 jest.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ colors: {} }) }));
 jest.mock("@/contexts/LanguageContext", () => ({ useLanguage: () => ({ language: "en" }) }));
-jest.mock("@/lib/primary-instrument-search", () => ({ filterPrimaryInstrumentCategories: () => [] }));
 jest.mock("@/lib/profiles", () => ({ createProfile: jest.fn(async () => ({})), listProfiles: jest.fn(async () => []) }));
 jest.mock("@/lib/practice-room", () => ({ requestLocationPermission: jest.fn(), getCurrentLocation: jest.fn() }));
 jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn() }));
@@ -76,6 +75,21 @@ it("retains replaced photos until explicit discard and then cleans only its owne
   await waitFor(() => expect(view.cancel).toHaveBeenCalled());
   expect(FS.deleteAsync).toHaveBeenCalledWith("file:///docs/profile_draft_photos/photo-1.jpg", { idempotent: true });
   expect(FS.deleteAsync).toHaveBeenCalledWith("file:///docs/profile_draft_photos/photo-2.jpg", { idempotent: true });
+});
+
+it("accepts a custom instrument name and restores it after resuming the draft", async () => {
+  const view = await open();
+  fireEvent.change(view.getByTestId("profile-name"), { target: { value: "Musician" } });
+  fireEvent.click(view.getByTestId("profile-add-wizard-next"));
+  fireEvent.change(view.getByTestId("primary-instrument-input"), { target: { value: "Custom electric violin" } });
+  view.unmount();
+  await act(async () => { await Promise.resolve(); });
+  const resumed = render(<ProfileAddWizard onDone={jest.fn()} onCancel={jest.fn()} />);
+  await waitFor(() => expect((resumed.getByTestId("primary-instrument-input") as HTMLInputElement).value).toBe("Custom electric violin"));
+  fireEvent.click(resumed.getByTestId("profile-add-wizard-next"));
+  fireEvent.click(resumed.getByTestId("profile-add-wizard-next"));
+  fireEvent.click(resumed.getByTestId("profile-add-wizard-complete"));
+  await waitFor(() => expect(createProfile).toHaveBeenCalledWith(expect.objectContaining({ primaryInstrumentId: "Custom electric violin" })));
 });
 it("never deletes a photo already referenced by a confirmed profile", async () => {
   const uri = "file:///docs/profile_draft_photos/confirmed.jpg";

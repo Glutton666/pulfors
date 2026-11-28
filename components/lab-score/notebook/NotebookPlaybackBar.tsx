@@ -33,10 +33,10 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   }, [keyboardRef, meterOpen]);
   const [barBox, setBarBox] = useState({ y: 0, height: 54, width: 0 });
   const shellRef = useRef<View>(null);
-  const [bpmDraft, setBpmDraft] = useState(String(settings.source?.bpm ?? settings.bpm));
+  const [bpmDraft, setBpmDraft] = useState(String(settings.bpm));
   const compact = barBox.width > 0 && barBox.width < 410;
   const locked = Boolean(settings.source);
-  const displayedBpm = settings.source?.bpm ?? settings.bpm;
+  const displayedBpm = settings.bpm;
   useEffect(() => setBpmDraft(String(displayedBpm)), [displayedBpm]);
   useEffect(() => {
     setMeterOpen(false);

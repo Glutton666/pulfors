@@ -153,8 +153,6 @@ export function SettingsModal({
   onCustomSoundSetsChange,
   landscapeReversed,
   onLandscapeReversedChange,
-  showLandscapeImage,
-  onShowLandscapeImageChange,
   beatDirection,
   onBeatDirectionChange,
   barMetronomeChannel,
@@ -245,6 +243,15 @@ export function SettingsModal({
     const slideDir = nextIdx > currentIdx ? 1 : -1;
     const nativeDriver = Platform.OS !== "web";
     setActiveTab(tab);
+    // Practice uses a different scroll container. Unmounting its animated view
+    // can stop a shared fade at zero, leaving the next tab invisible.
+    if (activeTab === "practice" || tab === "practice") {
+      tabFadeAnim.stopAnimation();
+      tabSlideAnim.stopAnimation();
+      tabFadeAnim.setValue(1);
+      tabSlideAnim.setValue(0);
+      return;
+    }
     if (
       typeof tabFadeAnim.setValue !== "function"
       || typeof tabSlideAnim.setValue !== "function"
@@ -283,8 +290,6 @@ export function SettingsModal({
             onLoggingEnabledChange={onLoggingEnabledChange}
             landscapeReversed={landscapeReversed}
             onLandscapeReversedChange={onLandscapeReversedChange}
-            showLandscapeImage={showLandscapeImage}
-            onShowLandscapeImageChange={onShowLandscapeImageChange}
             beatDirection={beatDirection}
             onBeatDirectionChange={onBeatDirectionChange}
             barMetronomeChannel={barMetronomeChannel}
@@ -392,14 +397,19 @@ export function SettingsModal({
             style={[
               styles.sheet,
               { backgroundColor: C.surface, borderColor: C.border },
-              isLandscape && { maxHeight: maxSheetHeight },
+              isLandscape && { height: maxSheetHeight, maxHeight: maxSheetHeight },
               activeTab === "practice" && { height: maxSheetHeight, maxHeight: maxSheetHeight },
             ]}
             onPress={(e) => e.stopPropagation()}
           >
             {isLandscape ? (
-              <View style={{ flexDirection: "row", flex: 1 }}>
-                <View style={{ width: 120 }}>
+              <View style={{ flexDirection: "row", flex: 1, minHeight: 0 }}>
+                <ScrollView
+                  style={{ width: 120, flexGrow: 0, flexShrink: 0 }}
+                  contentContainerStyle={{ paddingBottom: 12 }}
+                  showsVerticalScrollIndicator={false}
+                  bounces={false}
+                >
                   <View style={[styles.header, { marginBottom: 12 }]}>
                     <Text style={[styles.title, { color: C.text }]}>{t("settings", "title")}</Text>
                     <Pressable onPress={onClose} hitSlop={12} testID="settings-close" accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
@@ -421,7 +431,7 @@ export function SettingsModal({
                       </Pressable>
                     ))}
                   </View>
-                </View>
+                </ScrollView>
                 <View style={[styles.verticalDivider, { backgroundColor: C.border }]} />
                 {activeTab === "practice" ? (
                   <View style={{ flex: 1, minHeight: 0 }}>

@@ -1,4 +1,4 @@
-import { createQueueNotebook, readQueueNotebook } from "../lib/note-queue-notebook";
+import { createQueueNotebook, readQueueNotebook, notebookQueueRecommendation } from "../lib/note-queue-notebook";
 import { DEFAULT_NOTEBOOK_SETTINGS, type StaffNotebook } from "../lib/staff-notebook";
 import { audioAssetKey, collectAudioUrisFromEntry, remapEntryAudioUris, sanitizePracticeEntry } from "../lib/backup/shared";
 import { sanitizeDeepLinkEntry } from "../lib/deep-link-import";
@@ -28,6 +28,25 @@ test("queue notebook is a snapshot with independent display settings", () => {
   expect(item.queueNotebook).toMatchObject({ rows: 3, measures: 2, document: { id: "original" } });
   expect(item.queueNotebook?.document.pages[0].stamps?.[0].x).toBe(100);
   expect(readQueueNotebook({ ...item.queueNotebook, measures: 9 })).toBeUndefined();
+});
+
+test("display recommendations change with available media area but larger requests and barline preferences survive", () => {
+  expect(notebookQueueRecommendation(360, 640)).toEqual({ rows: 6, measures: 2 });
+  expect(notebookQueueRecommendation(360, 240)).toEqual({ rows: 3, measures: 2 });
+  expect(notebookQueueRecommendation(800, 180)).toEqual({ rows: 2, measures: 5 });
+  expect(notebookQueueRecommendation(400, 180)).toEqual({ rows: 2, measures: 2 });
+  const item = { document: createDocument(), rows: 6, measures: 8, showBarlines: false };
+  expect(readQueueNotebook(JSON.parse(JSON.stringify(item)))).toMatchObject({ rows: 6, measures: 8, showBarlines: false });
+  expect(readQueueNotebook({ ...item, showBarlines: "no" })).toBeUndefined();
+});
+
+test("notation timeline crosses the last measure of every row and continues onto another page", () => {
+  const doc = createDocument();
+  doc.pages.push({ id: "second-page", staffCount: 2, strokes: [], stamps: [] });
+  const { plan } = prepareNotebookPatternOutput(doc, true, getNotebookPatternSchedule);
+  expect(notebookMeasurePosition(plan, 3999)).toMatchObject({ row: 1, measure: 1 });
+  expect(notebookMeasurePosition(plan, 4000)).toMatchObject({ row: 2, measure: 0 });
+  expect(notebookMeasurePosition(plan, 7999)).toMatchObject({ row: 3, measure: 1 });
 });
 
 test("shared queues keep the notebook and can relocate its Bar sample", () => {

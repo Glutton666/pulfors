@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterPrimaryInstrumentCategories } from "../lib/primary-instrument-search";
+import { filterPrimaryInstrumentCategories, primaryInstrumentText } from "../lib/primary-instrument-search";
+
+test("primary instrument text resolves old catalog IDs but preserves custom input", () => {
+  assert.equal(primaryInstrumentText("guitar6", "ko"), "기타 (6현)");
+  assert.equal(primaryInstrumentText("전자 바이올린", "ko"), "전자 바이올린");
+  assert.equal(primaryInstrumentText("Custom instrument", "en"), "Custom instrument");
+  assert.equal(primaryInstrumentText(null, "ko"), "");
+});
 
 test("primary instrument search: empty query returns the full catalog", () => {
   const results = filterPrimaryInstrumentCategories("");
