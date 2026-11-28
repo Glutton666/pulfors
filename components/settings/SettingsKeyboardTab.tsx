@@ -73,6 +73,7 @@ const KB_SECTIONS: { titleKey: KbSectionKey; rows: { action: KeyAction; labelKey
       { action: "toggleStopwatch",  labelKey: "actionToggleStopwatch" },
       { action: "toggleTimer",      labelKey: "actionToggleTimer" },
       { action: "openPracticeBook", labelKey: "actionOpenBook" },
+      { action: "openPolygon",      labelKey: "actionOpenPolygon" },
       { action: "showShortcuts",    labelKey: "actionShowShortcuts" },
       { action: "escape",           labelKey: "actionEscape" },
     ],

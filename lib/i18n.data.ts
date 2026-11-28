@@ -1047,6 +1047,7 @@ export const translations = {
     actionToggleStopwatch: { ko: "스톱워치 토글", en: "Toggle Stopwatch" },
     actionToggleTimer:  { ko: "타이머 토글", en: "Toggle Timer" },
     actionOpenBook:     { ko: "연습장 열기", en: "Open Practice Book" },
+    actionOpenPolygon:  { ko: "펄스 폴리곤 열기", en: "Open Pulse Polygon" },
     actionShowShortcuts:{ ko: "단축키 목록", en: "Shortcut List" },
     actionEscape:       { ko: "닫기 / 취소", en: "Close / Cancel" },
     actionAddNormal:    { ko: "노멀 비트 추가", en: "Add Normal Beat" },

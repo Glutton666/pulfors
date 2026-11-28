@@ -128,7 +128,7 @@ export function computeLayerLayout(sortedLayers: PolygonLayer[], size: number): 
   if (sortedLayers.length === 0) return [];
 
   const maxRadius = size / 2 - 20;
-  const baseRadius = Math.max(20, maxRadius * 0.72);
+  const baseRadius = Math.max(20, maxRadius * 0.86);
   const shapeCounts = new Map<number, number>();
   for (const layer of sortedLayers) {
     const sides = Math.max(1, layer.sides);
@@ -214,11 +214,11 @@ export function computeHitTargets(
 export function computeLayerRadii(sortedLayers: PolygonLayer[], maxRadius: number): number[] {
   const n = sortedLayers.length;
   if (n === 0) return [];
-  if (n === 1) return [maxRadius * 0.72];
+  if (n === 1) return [maxRadius * 0.86];
 
   // 바깥부터 안쪽까지 균등 분할
   const step = maxRadius * 0.62 / n;
-  const base = maxRadius * 0.72;
+  const base = maxRadius * 0.86;
 
   // 같은 변 수 그룹 내 인덱스를 추적해 미세 오프셋 적용
   const groupCount: Record<number, number> = {};

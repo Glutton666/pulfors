@@ -7,6 +7,18 @@ test.use({
 });
 test.setTimeout(90000);
 
+test("Shift+P opens Pulse Polygon from the keyboard", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_lab_unlocked", "true");
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await page.keyboard.press("Shift+P");
+  await expect(page.getByTestId("polygon-screen")).toBeVisible();
+});
+
 async function openPolygon(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");

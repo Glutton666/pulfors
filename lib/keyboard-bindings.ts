@@ -22,6 +22,7 @@ export type KeyAction =
   | "toggleStopwatch"
   | "toggleTimer"
   | "openPracticeBook"
+  | "openPolygon"
   | "showShortcuts"
   | "escape"
   | "loopToggle"
@@ -83,6 +84,7 @@ export const DEFAULT_BINDINGS: KeyBindingsMap = {
   toggleStopwatch:  { code: "KeyW",      label: "W" },
   toggleTimer:      { code: "KeyT",      label: "T" },
   openPracticeBook: { code: "KeyP",      label: "P" },
+  openPolygon:      { code: "KeyP", shift: true, label: "Shift+P" },
   showShortcuts:    { code: "Slash", shift: true, label: "?" },
   escape:           { code: "Escape",    label: "Esc" },
   loopToggle:       { code: "KeyL",      label: "L" },
@@ -138,14 +140,14 @@ export const MODE_KEY_ACTIONS: Record<KeyboardMode, readonly KeyAction[]> = {
 };
 
 const SHARED_ACTIONS: readonly KeyAction[] = [
-  "toggleStopwatch", "toggleTimer", "openPracticeBook", "showShortcuts", "escape",
+  "toggleStopwatch", "toggleTimer", "openPracticeBook", "openPolygon", "showShortcuts", "escape",
 ];
 
 /** Include inherited actions that still run even when absent from a scoped editor. */
 export const MODE_ACTIVE_KEY_ACTIONS: Record<KeyboardMode, readonly KeyAction[]> = {
   beat: [...MODE_KEY_ACTIONS.beat, ...SHARED_ACTIONS, "toggleMenu"],
   bar: [...MODE_KEY_ACTIONS.bar, ...SHARED_ACTIONS],
-  note: [...MODE_KEY_ACTIONS.note, "escape"],
+  note: [...MODE_KEY_ACTIONS.note, "openPolygon", "escape"],
   stage: [],
 };
 
