@@ -41,7 +41,6 @@ type Props = {
 
 export function NotebookSettingsPanel(props: Props) {
   const { ko, t, note, settings, patterns, notebooks } = props;
-  const [showPatterns, setShowPatterns] = useState(false);
   const currentRows = settings.rowsPerPage ?? note.pages[props.pageIndex]?.staffCount ?? 7;
   const meter = settings.notationMeter ?? { beats: 4, unit: 4 as const };
   const [rowsDraft, setRowsDraft] = useState(String(currentRows));
@@ -126,12 +125,10 @@ export function NotebookSettingsPanel(props: Props) {
           </Pressable>
         ) : null}
       </View>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: showPatterns }} onPress={() => setShowPatterns((value) => !value)} style={styles.outlineButton}>
+      <View style={styles.outlineButton}>
         <Ionicons name="folder-open-outline" size={17} color="#5f5346" />
         <Text style={styles.buttonText}>{t.patterns}</Text>
-        <Ionicons name={showPatterns ? "chevron-up" : "chevron-down"} size={15} color="#867a69" />
-      </Pressable>
-      {showPatterns ? (
+      </View>
         <View style={styles.patternList}>
           {props.patternLoading ? (
             <View style={styles.skeleton}><View style={styles.skeletonBar} /><View style={styles.skeletonBarShort} /></View>
@@ -141,7 +138,7 @@ export function NotebookSettingsPanel(props: Props) {
             <Text style={styles.muted}>{t.noPatterns}</Text>
           ) : (
             eligible.map((entry) => (
-              <Pressable key={entry.id} accessibilityRole="button" onPress={() => { props.onPattern(entry); setShowPatterns(false); }} style={styles.patternRow}>
+              <Pressable key={entry.id} accessibilityRole="button" onPress={() => props.onPattern(entry)} style={styles.patternRow}>
                 <View style={styles.patternMeter}><Text style={styles.patternMeterText}>{entry.beatsPerMeasure}/4</Text></View>
                 <View style={{ flex: 1 }}>
                   <Text numberOfLines={1} style={styles.rowLabel}>{entry.label}</Text>
@@ -158,8 +155,6 @@ export function NotebookSettingsPanel(props: Props) {
             </View>
           ))}
         </View>
-      ) : null}
-
       </SettingsGroup>
       <SettingsGroup paper title={ko ? "기보 박자·간격" : "Notation meter and spacing"} summary={`${meter.beats}/${meter.unit}`} testID="notebook-settings-notation">
       <Text style={styles.eyebrow}>{ko ? "페이지 · 종이" : "PAGE & PAPER"}</Text>
