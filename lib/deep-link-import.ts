@@ -158,13 +158,12 @@ export function sanitizeDeepLinkEntry(raw: unknown, _depth = 0): PracticeEntry |
       .slice(0, MAX_QUEUE_IDS);
   }
   entry.noteVideo = readNoteVideo(d.noteVideo, false);
-  if (d.mode === "notebook") {
+  if (d.mode === "notebook" || d.queueNotebook !== undefined) {
     const attachment = readQueueNotebook(d.queueNotebook);
     if (!attachment) return null;
     const { document } = attachment;
     const settings = document.settings;
     const source = settings?.source;
-    entry.mode = "notebook";
     entry.queueNotebook = settings && source ? { ...attachment, document: { ...document, settings: {
       ...settings, source: sanitizeDeepLinkEntry({ ...source, noteQueueEntries: undefined }, _depth + 1) ?? undefined,
     } } } : attachment;

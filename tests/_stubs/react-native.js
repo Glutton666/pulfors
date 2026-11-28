@@ -93,7 +93,12 @@ module.exports = {
   Animated: {
     View,
     Text,
-    Value: function(v) { this._v = v; this.addListener = () => {}; },
+    Value: function(v) {
+      this._v = v;
+      this.addListener = () => {};
+      this.setValue = (value) => { this._v = value; };
+      this.stopAnimation = (callback) => { callback?.(this._v); };
+    },
     timing: () => ({ start: jest.fn() }),
     spring: () => ({ start: jest.fn() }),
     createAnimatedComponent: (C) => C,

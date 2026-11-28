@@ -39,7 +39,7 @@ import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoD
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNotebook";
 import { AttachedNotebookPaper, type NotebookAudioClock } from "./AttachedNotebookPaper";
-import { createQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { createQueueNotebook, usesNotebookAudio, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 import { NoteAttachmentChooser } from "./NoteAttachmentChooser";
 
 interface NoteModeViewProps {
@@ -666,7 +666,7 @@ export function NoteModeView({
     return <View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
       <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
       {currentEntry.imageUri && <FramedPracticeImage uri={currentEntry.imageUri} crop={currentEntry.imageCrop} style={{ flex: 1, minHeight: 0 }} />}
-      {currentEntry.mode === "notebook"
+      {usesNotebookAudio(currentEntry)
         ? <NoteQueueNotebookPaper item={currentEntry.queueNotebook} row={notebookPlayback.preparing ? 0 : notebookPlayback.row}
           measure={notebookPlayback.preparing ? 0 : notebookPlayback.measure} />
         : <AttachedNotebookPaper key={`${currentIndex}:${currentEntry.id}`} item={currentEntry.queueNotebook}
@@ -1184,6 +1184,9 @@ export function NoteModeView({
     current={typeof notebookEditor === "number" ? queue[notebookEditor]?.queueNotebook : undefined}
     attaching={typeof notebookEditor === "number"}
     hasMedia={typeof notebookEditor === "number" && !!(queue[notebookEditor]?.imageUri || queue[notebookEditor]?.noteVideo)}
+    hasPlayableMedia={typeof notebookEditor === "number" && !!readNoteVideo(queue[notebookEditor]?.noteVideo)}
+    editMedia={typeof notebookEditor === "number" && queue[notebookEditor]?.queueNotebook && onQueueItemVideoChange
+      ? () => { setVideoEditor(notebookEditor); setNotebookEditor(null); } : undefined}
     detach={typeof notebookEditor === "number" && queue[notebookEditor]?.mode !== "notebook" && queue[notebookEditor]?.queueNotebook
       ? () => { onQueueNotebookLayout?.(notebookEditor, undefined); setNotebookEditor(null); } : undefined}
     close={() => setNotebookEditor(null)} save={(item) => {
@@ -1199,6 +1202,7 @@ export function NoteModeView({
     onClose={() => setVideoEditor(null)} onSave={(video) => {
       onQueueItemVideoChange?.(videoEditor, video);
       setVideoEditor(null);
+      if (video && editorEntry.queueNotebook) setNotebookEditor(videoEditor);
     }} />;
 
   if (isLandscape) {

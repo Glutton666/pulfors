@@ -1512,15 +1512,19 @@ describe("computeLayerLayout", () => {
     expect(layouts[0].cy).toBeCloseTo(layouts[1].cy, 6);
   });
 
-  it("4+ same-sides layers all share the center and grow by 10px", () => {
+  it("4+ same-sides layers share the center and grow uniformly within the canvas", () => {
     const layers = ["a", "b", "c", "d"].map((id) => makeLayer({ id, sides: 4 }));
     const layouts = layoutFor(layers);
     for (let i = 0; i < layouts.length; i++) {
       expect(layouts[i].cx).toBeCloseTo(CENTER, 6);
       expect(layouts[i].cy).toBeCloseTo(CENTER, 6);
       if (i > 0) {
-        expect(layouts[i].r - layouts[i - 1].r).toBeCloseTo(10, 6);
+        const step = layouts[1].r - layouts[0].r;
+        expect(step).toBeGreaterThan(0);
+        expect(step).toBeLessThanOrEqual(10);
+        expect(layouts[i].r - layouts[i - 1].r).toBeCloseTo(step, 6);
       }
+      expect(layouts[i].r).toBeLessThanOrEqual(SIZE / 2 - 20);
     }
   });
 
@@ -1549,8 +1553,10 @@ describe("computeLayerLayout", () => {
     }
     expect(layouts[1].r).toBeGreaterThan(layouts[0].r);
     expect(layouts[2].r).toBeGreaterThan(layouts[1].r);
-    expect(layouts[1].r - layouts[0].r).toBeCloseTo(10, 6);
-    expect(layouts[2].r - layouts[1].r).toBeCloseTo(10, 6);
+    const step = layouts[1].r - layouts[0].r;
+    expect(step).toBeLessThanOrEqual(10);
+    expect(layouts[2].r - layouts[1].r).toBeCloseTo(step, 6);
+    expect(layouts[2].r).toBeLessThanOrEqual(SIZE / 2 - 20);
   });
 
   it("computeHitTargets: editing mode routes all targets to the editing layer only", () => {

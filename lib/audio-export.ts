@@ -18,6 +18,7 @@ import type { PracticeEntry } from "./storage";
 import { logger } from "./logger";
 import { retainNoteTtsFile } from "./note-tts";
 import { prepareNotebookPatternOutput } from "./notebook-pattern-output";
+import { usesNotebookAudio } from "./note-queue-notebook";
 import {
   clampRepeats as _clampRepeats,
   clampFadeOutSec as _clampFadeOutSec,
@@ -237,7 +238,7 @@ function mixStereoToMono(s: { left: Float32Array; right: Float32Array }): Float3
  * 노트 모드: noteQueueEntries 의 각 entry 를 순차 렌더 후 PCM 이어 붙이기.
  * 노트 큐가 비어있으면 entry 자체를 한 번 렌더한다.
  */
-async function renderEntryAllPassesPCM(
+export async function renderEntryAllPassesPCM(
   entry: PracticeEntry,
   onProgress?: (p: number) => void,
   signal?: AbortSignal,
@@ -249,7 +250,7 @@ async function renderEntryAllPassesPCM(
       throwIfAborted(signal);
       // 큐 sub-entry 는 노트 모드 표식 제거 (단순 바 렌더로 처리)
       const sub: PracticeEntry = { ...queue[i], mode: "bar", noteQueueEntries: undefined, noteQueueEntryIds: undefined };
-      const notebook = queue[i].queueNotebook?.document;
+      const notebook = usesNotebookAudio(queue[i]) ? queue[i].queueNotebook!.document : undefined;
       const notebookOutput = notebook ? prepareNotebookPatternOutput(notebook, true, getNotebookPatternSchedule) : null;
       const pcm = notebookOutput
         ? (await renderNotebookPatternPCM(notebookOutput.source, signal, notebookOutput.schedule)).pcm

@@ -9,10 +9,11 @@ import { projectNotebookPortrait } from "@/lib/notebook-portrait-layout";
 import { notebookSections } from "@/lib/notebook-sections";
 import { PAPER_WIDTH, ROW_HEIGHT } from "@/lib/staff-notebook-layout";
 
-export function NoteQueueNotebookPicker({ current, close, save, attaching = false, hasMedia = false, detach }: {
+export function NoteQueueNotebookPicker({ current, close, save, attaching = false, hasMedia = false, hasPlayableMedia = false, detach, editMedia }: {
   current?: NoteQueueNotebook; close: () => void; save: (item: NoteQueueNotebook) => boolean;
-  attaching?: boolean; hasMedia?: boolean;
+  attaching?: boolean; hasMedia?: boolean; hasPlayableMedia?: boolean;
   detach?: () => void;
+  editMedia?: () => void;
 }) {
   const { colors: C } = useTheme();
   const tr = useVideoText();
@@ -23,6 +24,8 @@ export function NoteQueueNotebookPicker({ current, close, save, attaching = fals
   const [showBarlines, setShowBarlines] = useState(current?.showBarlines ?? current?.document.settings?.showBarlines ?? true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [playbackSource, setPlaybackSource] = useState<NoteQueueNotebook["playbackSource"]>(
+    current?.playbackSource ?? (current && hasPlayableMedia ? "media" : undefined));
   const win = useWindowDimensions();
   const landscape = win.width > win.height;
   const recommendation = notebookQueueRecommendation(
@@ -70,16 +73,27 @@ export function NoteQueueNotebookPicker({ current, close, save, attaching = fals
             <Switch testID="note-notebook-barlines" accessibilityLabel={tr("마디 구분 표시", "Show barlines")}
               value={showBarlines} onValueChange={setShowBarlines} />
           </View>
+          {hasPlayableMedia && <>
+            <Text style={{ color: C.text }}>{tr("재생 방식 선택", "Choose playback source")}</Text>
+            {choice("note-notebook-play-media", tr("영상·음원 재생 + 악보 따라가기", "Play media · follow score"),
+              () => setPlaybackSource("media"), playbackSource === "media")}
+            {choice("note-notebook-play-score", tr("오선노트 소스로 재생", "Play notebook source"),
+              () => setPlaybackSource("notebook"), playbackSource === "notebook")}
+            <Text style={{ color: C.textSecondary }}>{tr("선택한 소스만 재생합니다. 기존 미디어와 악보는 삭제하지 않습니다.",
+              "Only the selected source plays. Existing media and score are kept.")}</Text>
+          </>}
+          {editMedia && choice("note-notebook-edit-media", hasPlayableMedia
+            ? tr("영상·음원 설정", "Media settings") : tr("영상·음원 추가", "Add media"), editMedia)}
           {!!error && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error}</Text>}
           {detach && choice("note-notebook-detach", tr("오선노트 첨부 해제", "Detach staff notebook"), detach)}
         </ScrollView>
         <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 8 }}>
           {choice("note-notebook-cancel", tr("취소", "Cancel"), close)}
           {choice("note-notebook-apply", current ? tr("적용", "Apply") : attaching ? tr("첨부", "Attach") : tr("큐에 추가", "Add to queue"), () => {
-            if (!document) return;
-            if (save({ rows, measures, document, showBarlines })) close();
+            if (!document || (hasPlayableMedia && !playbackSource)) return;
+            if (save({ rows, measures, document, showBarlines, ...(playbackSource ? { playbackSource } : {}) })) close();
             else setError(tr("오선노트를 추가하지 못했어요. 노트 크기나 저장 내용을 확인하세요.", "Could not add this notebook. Check its size and saved content."));
-          }, true, !document)}
+          }, true, !document || (hasPlayableMedia && !playbackSource))}
         </View>
       </View>
     </View>
