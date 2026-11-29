@@ -24,6 +24,10 @@ import { SoundPreviewPlayers, type SoundPreviewHandle } from "./settings/SoundPr
 import { SettingsThemeTab } from "./settings/SettingsThemeTab";
 import { SettingsSoundTab } from "./settings/SettingsSoundTab";
 import { CustomSoundSetEditor } from "@/components/CustomSoundSetEditor";
+import { SampleExtractionModal } from "@/components/sample-extraction/SampleExtractionModal";
+import { copyExtractedResult } from "@/lib/extracted-samples";
+import { loadCustomSoundSets, saveCustomSoundSets } from "@/lib/storage";
+import { cleanupPromotedSetupDraftFile } from "@/lib/setup-draft-files";
 import { SettingsKeyboardTab } from "./settings/SettingsKeyboardTab";
 
 type SettingsTab = "theme" | "sound" | "keyboard" | "practice" | "profile";
@@ -186,6 +190,7 @@ export function SettingsModal({
   // Keep the editor above the responsive tab branches so rotating cannot
   // unmount a draft or unexpectedly dismiss the child modal.
   const [editingCustomSlot, setEditingCustomSlot] = useState<string | null>(null);
+  const [extractingSample, setExtractingSample] = useState(false);
   useEffect(() => { if (!visible) setEditingCustomSlot(null); }, [visible]);
   const handleCustomSoundSetsChange = useCallback((configs: Record<string, CustomSoundSetConfig>) => {
     const removed = new Set(Object.keys(customSoundSets).filter(slot => !(slot in configs)));
@@ -317,6 +322,7 @@ export function SettingsModal({
         return (
           <SettingsSoundTab
             onEditCustomSoundSet={setEditingCustomSlot}
+            onExtractSample={() => setExtractingSample(true)}
             scope={scope}
             volume={volume}
             onVolumeChange={onVolumeChange}
@@ -500,6 +506,32 @@ export function SettingsModal({
           toneIdentity={JSON.stringify([soundSet, tonePosition, soundSetOverlays, volume, customSoundSets])}
         />
       )}
+        {visible && extractingSample && <SampleExtractionModal
+          onClose={() => setExtractingSample(false)}
+          initialSet={["custom1", "custom2", "custom3"].includes(soundSet) ? soundSet : "custom1"}
+          setNames={Object.fromEntries(Object.entries(customSoundSets).map(([key, value]) => [key, value.name]))}
+          onApply={async (sample, role, target) => {
+            if (!["custom1", "custom2", "custom3"].includes(target)) throw new Error("Invalid sound target");
+            const current = await loadCustomSoundSets();
+            const config: CustomSoundSetConfig = current[target] ?? {
+              name: sample.name,
+              strong: { type: "builtin", sourceSet: "classic", sourceRole: "strong", duration: 0.5 },
+              accent: { type: "builtin", sourceSet: "classic", sourceRole: "high", duration: 0.5 },
+              normal: { type: "builtin", sourceSet: "classic", sourceRole: "low", duration: 0.5 },
+            };
+            const uri = await copyExtractedResult(sample);
+            const updated = { ...current, [target]: { ...config, [role]: {
+              type: "custom" as const, sampleUri: uri, sampleName: sample.name, duration: sample.duration,
+            } } };
+            await saveCustomSoundSets(updated);
+            const verified = await loadCustomSoundSets();
+            if (verified[target]?.[role].sampleUri !== uri) {
+              await cleanupPromotedSetupDraftFile(uri).catch(() => {});
+              throw new Error("Could not save the applied sound");
+            }
+            handleCustomSoundSetsChange(updated);
+            onSoundSetChange(target as SoundSet);
+          }} />}
         <CustomSoundSetEditor visible={visible && editingCustomSlot !== null}
           slot={editingCustomSlot} customSoundSets={customSoundSets}
           onCustomSoundSetsChange={handleCustomSoundSetsChange}

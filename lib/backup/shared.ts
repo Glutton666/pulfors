@@ -17,8 +17,10 @@ import { audioDataUri, readWebAudioBase64 } from "../web-audio-asset";
 import { CUSTOM_TUNING_SETS_KEY, validateCustomTuningSets } from "../custom-tuning-sets";
 import { SIGNAL_SENSITIVITY_KEY, parseSignalSensitivity } from "../signal-noise-gate";
 import * as Crypto from "expo-crypto";
+import { EXTRACTED_SAMPLES_KEY, validateExtractedSamples } from "../extracted-sample-types";
 
 export const ALL_KEYS = [
+  EXTRACTED_SAMPLES_KEY,
   CUSTOM_TUNING_SETS_KEY,
   SIGNAL_SENSITIVITY_KEY,
   "metronome_settings",
@@ -523,6 +525,9 @@ export function sanitizeBackupData(
   data: Record<string, string | null>,
 ): Record<string, string | null> {
   const result = { ...data };
+  if (result[EXTRACTED_SAMPLES_KEY]) {
+    result[EXTRACTED_SAMPLES_KEY] = JSON.stringify(validateExtractedSamples(JSON.parse(result[EXTRACTED_SAMPLES_KEY]!)));
+  }
   if (result[CUSTOM_TUNING_SETS_KEY]) {
     result[CUSTOM_TUNING_SETS_KEY] = JSON.stringify(
       validateCustomTuningSets(JSON.parse(result[CUSTOM_TUNING_SETS_KEY]!)),
@@ -820,7 +825,7 @@ function collectAdditionalAssets(
     else if (value && typeof value === "object") for (const [key, item] of Object.entries(value)) visit(item, `${path}.${key}`);
   };
   for (const key of [
-    "metronome_settings", "metronome_custom_sound_sets", "@drum_kit_mapping_v1",
+    EXTRACTED_SAMPLES_KEY, "metronome_settings", "metronome_custom_sound_sets", "@drum_kit_mapping_v1",
     "lab_staff_notebooks_v1", "metronome_landscape_image",
     ...Object.keys(data).filter(key => key.startsWith(SCORE_KEY_PREFIX) && key !== "metronome_scores_v1"),
   ]) {
@@ -1041,7 +1046,7 @@ function remapAdditionalAssets(data: Record<string, string | null>, remap: (uri:
     if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, visit(item)]));
     return value;
   };
-  for (const key of ["metronome_settings", "metronome_custom_sound_sets", "@drum_kit_mapping_v1", "lab_staff_notebooks_v1",
+  for (const key of [EXTRACTED_SAMPLES_KEY, "metronome_settings", "metronome_custom_sound_sets", "@drum_kit_mapping_v1", "lab_staff_notebooks_v1",
     ...Object.keys(data).filter(key => key.startsWith(SCORE_KEY_PREFIX) && key !== "metronome_scores_v1")]) {
     if (data[key]) data[key] = JSON.stringify(visit(JSON.parse(data[key]!)));
   }
