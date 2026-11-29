@@ -39,6 +39,7 @@ export function retainExtractionSource(pcm: Float32Array, rate: number, start: n
 
 /** No mutation, no realtime graph; silent input remains silent and finite. */
 export function processExtraction(pcm: Float32Array, effects: ExtractionEffects): Float32Array {
+  if (effects.band !== undefined && !["off", "low", "mid", "high"].includes(effects.band)) throw new Error("INVALID_EXTRACTION_BAND");
   if (effects.band && effects.band !== "off") {
     const filtered = new Float32Array(pcm.length);
     const alphaLow = 1 - Math.exp(-2 * Math.PI * 250 / EXTRACTION_RATE);

@@ -2,179 +2,202 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
-  viewport: { width: 390, height: 844 },
-  permissions: ["microphone"],
+  viewport: { width: 390, height: 844 }, hasTouch: true, permissions: ["microphone"],
   launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
     args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] },
 });
-
+test.setTimeout(180000);
 function fixture(silent = false): Buffer {
-  const rate = 44100, length = rate * 12;
-  const bytes = Buffer.alloc(44 + length * 2);
+  const rate = 44100, length = rate * 12, bytes = Buffer.alloc(44 + length * 2);
   bytes.write("RIFF", 0); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write("WAVEfmt ", 8);
   bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(1, 20); bytes.writeUInt16LE(1, 22);
   bytes.writeUInt32LE(rate, 24); bytes.writeUInt32LE(rate * 2, 28); bytes.writeUInt16LE(2, 32);
   bytes.writeUInt16LE(16, 34); bytes.write("data", 36); bytes.writeUInt32LE(length * 2, 40);
   if (!silent) for (let i = 0; i < length; i++) {
-    const relative = i / rate - 5.05;
-    const amplitude = relative >= 0 && relative < 0.2 ? 0.6 * Math.exp(-relative * 25) : 0;
-    bytes.writeInt16LE(Math.round(Math.sin(relative * Math.PI * 1600) * amplitude * 32767), 44 + i * 2);
+    const time = i / rate;
+    const hit = [5.05, 8.05].map(at => {
+      const elapsed = time - at;
+      return elapsed >= 0 && elapsed < 0.2 ? 0.3 * Math.exp(-elapsed * 25) * Math.sin(elapsed * Math.PI * 1600) : 0;
+    }).reduce((a, b) => a + b, 0);
+    bytes.writeInt16LE(Math.round(hit * 32767), 44 + i * 2);
   }
   return bytes;
 }
-async function openSounds(page: Page) {
+async function openLibrary(page: Page) {
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 90000 });
   const skip = page.getByText(/^(Skip|건너뛰기)$/).first();
   if (await skip.isVisible()) await skip.click();
   const { width, height } = page.viewportSize()!;
-  await page.getByTestId("mode-cycle-label").click();
-  await page.waitForTimeout(400);
-  await page.mouse.click(width / 2 - 58, 86);
-  await page.waitForTimeout(300);
+  await page.getByTestId("mode-cycle-label").click(); await page.waitForTimeout(400);
+  await page.mouse.click(width / 2 - 58, 86); await page.waitForTimeout(300);
   await page.mouse.click(width / 2, height * 0.7);
-  await page.getByRole("menuitem", { name: /^(Settings|설정)$/i }).click();
-  await page.getByText(/^(Sound|사운드)$/).click();
-}
-async function openExtraction(page: Page) {
-  await openSounds(page);
-  await page.getByTestId("settings-sample-extraction").click();
+  await page.getByTestId("menu-lab").click();
+  await page.getByTestId("menu-drum-kit").click();
+  await page.getByTestId("drum-sound-library").click();
+  await expect(page.getByTestId("sound-library")).toBeVisible();
 }
 async function importFixture(page: Page, silent = false) {
-  await page.getByTestId("extraction-library-complete").click();
+  await page.getByTestId("library-new").click();
   const chosen = page.waitForEvent("filechooser");
   await page.getByTestId("extraction-audio").click();
-  await (await chosen).setFiles({ name: "hit.wav", mimeType: "audio/wav", buffer: fixture(silent) });
+  await (await chosen).setFiles({ name: "hits.wav", mimeType: "audio/wav", buffer: fixture(silent) });
   await expect(page.getByTestId("extraction-waveform")).toBeVisible({ timeout: 30000 });
 }
 async function select(page: Page, start: string, end: string) {
   await page.getByTestId("extraction-start").fill(start);
   await page.getByTestId("extraction-end").click();
   await page.getByTestId("extraction-end").fill(end);
-  await page.getByTestId("extraction-zoom-in").click();
+  await page.getByTestId("extraction-zoom-label").click();
 }
-async function records(page: Page) {
-  return page.evaluate(() => {
-    const key = Object.keys(localStorage).find(k => k.endsWith(":metronome_extracted_samples_v1"))
-      ?? "metronome_extracted_samples_v1";
-    return JSON.parse(localStorage.getItem(key) ?? "[]");
-  });
+async function records(page: Page, suffix = "metronome_extracted_samples_v1") {
+  return page.evaluate(suffix => {
+    const key = Object.keys(localStorage).find(key => key.endsWith(`:${suffix}`)) ?? suffix;
+    return JSON.parse(localStorage.getItem(key) ?? (suffix.includes("custom_sound") ? "{}" : "[]"));
+  }, suffix);
 }
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
-    localStorage.setItem("metronome_lab_unlocked", "true");
     localStorage.setItem("metronome_onboarding_lang_done", "1");
+    localStorage.setItem("metronome_lab_unlocked", "true");
   });
 });
-test("import → manual selection → processed save → apply S/A/N → reopen bounded original", async ({ page }) => {
-  test.setTimeout(180000);
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await openExtraction(page);
-  await importFixture(page);
-  await select(page, "5", "5.3");
+test("adjust candidates by typing and touch, queue independent sounds, group and optionally create a metronome set", async ({ page }) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" }); await openLibrary(page); await importFixture(page);
+  await expect(page.getByTestId("extraction-zoom-label")).toContainText(/Zoom|배율/);
+  await page.getByTestId("extraction-zoom-in").click();
+  await expect(page.getByTestId("extraction-zoom-label")).toContainText("1.6");
+  await page.getByTestId("extraction-show-all").click();
+  await page.getByTestId("extraction-region-drag").tap({ position: { x: 170, y: 65 } });
+  await expect.poll(async () => Number(await page.getByTestId("extraction-end").inputValue())
+    - Number(await page.getByTestId("extraction-start").inputValue())).toBeLessThan(0.31);
+  await page.getByTestId("extraction-full-region").click();
   await page.getByTestId("extraction-findHits").click();
-  await expect(page.getByTestId("extraction-candidate-0")).toBeVisible();
   await page.getByTestId("extraction-candidate-0").click();
-  await page.getByTestId("extraction-stop").click();
-  await select(page, "5", "5.3");
-  await page.screenshot({ path: "generated-artifacts/sample-extraction-region.jpg" });
+  await expect(page.getByTestId("extraction-candidate-1")).toBeVisible();
+  await page.getByTestId("extraction-candidate-1").click();
+  await expect.poll(async () => Number(await page.getByTestId("extraction-start").inputValue())).toBeGreaterThan(7);
+  const start = page.getByTestId("extraction-start");
+  await start.click(); await start.press("ControlOrMeta+A"); await start.pressSequentially("9.1", { delay: 60 });
+  await page.getByTestId("extraction-zoom-label").click();
+  await expect.poll(async () => Number(await start.inputValue())).toBeCloseTo(9.1, 4);
+  await select(page, "5", "6");
+  // Real touch events, not just numeric fill: overlapping handle lanes must
+  // retain ownership instead of scrolling the wizard.
+  await page.getByTestId("extraction-start-handle").scrollIntoViewIfNeeded();
+  const handle = await page.getByTestId("extraction-start-handle").boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const point = { x: handle!.x + handle!.width / 2, y: handle!.y + handle!.height / 2 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+  for (const dx of [8, 16, 24]) {
+    await page.waitForTimeout(40);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...point, x: point.x + dx }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await start.inputValue())).toBeGreaterThan(5.05);
+  await page.getByTestId("extraction-end-handle").scrollIntoViewIfNeeded();
+  const endHandle = await page.getByTestId("extraction-end-handle").boundingBox();
+  const endPoint = { x: endHandle!.x + endHandle!.width / 2, y: endHandle!.y + endHandle!.height / 2 };
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [endPoint] });
+  for (const dx of [8, 16, 24]) {
+    await page.waitForTimeout(40);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ ...endPoint, x: endPoint.x + dx }] });
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await page.getByTestId("extraction-end").inputValue())).toBeGreaterThan(6.05);
+  const waveform = await page.getByTestId("extraction-waveform-viewport").boundingBox();
+  for (const edge of ["start", "end"]) {
+    const grip = await page.getByTestId(`extraction-${edge}-grip`).boundingBox();
+    const time = Number(await page.getByTestId(`extraction-${edge}`).inputValue());
+    expect(Math.abs(grip!.x + grip!.width / 2 - (waveform!.x + time / 12 * waveform!.width))).toBeLessThan(1);
+  }
+  await page.getByTestId("extraction-waveform").screenshot({ path: "generated-artifacts/extraction-range-controls.jpg" });
+  await select(page, "5", "5.3"); await page.getByTestId("extraction-confirm-region").click();
+  await expect(page.getByTestId("extraction-queued-0")).toBeVisible();
+  await page.getByTestId("extraction-queued-play-0").click();
+  await select(page, "8", "8.3"); await page.getByTestId("extraction-confirm-region").click();
+  await expect(page.getByTestId("extraction-queued-1")).toBeVisible();
+  await expect(page.getByTestId("extraction-full-region")).toBeVisible();
+  await page.screenshot({ path: "generated-artifacts/extraction-confirmed-regions.jpg" });
   await page.getByTestId("extraction-setup-next").click();
+  await expect(page.getByTestId("extraction-name")).toBeVisible();
+  await page.getByTestId("extraction-name").fill("First tap");
+  await page.getByTestId("extraction-band-low").click();
   await page.getByTestId("extraction-original").click();
   await expect(page.getByTestId("extraction-playing")).toBeVisible();
   await page.getByTestId("extraction-processed").click();
   await expect(page.getByTestId("extraction-playing")).toBeVisible();
   await page.getByTestId("extraction-stop").click();
-  await page.getByTestId("extraction-normalize").click();
-  await page.getByTestId("extraction-setup-next").click();
-  await page.getByTestId("extraction-name").fill("My extracted tap");
-  await page.getByTestId("extraction-setup-next").click();
-  await page.getByTestId("extraction-setup-complete").click();
-  await expect(page.getByTestId("extraction-saved")).toBeVisible({ timeout: 30000 });
-  const list = await records(page);
-  expect(list).toHaveLength(1);
-  expect(list[0].sourceDuration).toBeCloseTo(6.3);
-  expect(list[0].start).toBeCloseTo(3);
-  expect(list[0].end).toBeCloseTo(3.3);
-  expect(list[0].effects.normalize).toBe(false);
-  expect(list[0].sourceUri).toMatch(/^data:audio\/wav;base64,/);
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.getByTestId("extraction-done").scrollIntoViewIfNeeded();
-  await expect(page.getByTestId("extraction-done")).toBeInViewport({ ratio: 1 });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByTestId("extraction-role-accent").click();
-  await page.getByTestId("extraction-apply").click();
-  await expect(page.getByText(/Applied to the selected sound set|선택한 사운드 세트에 적용했습니다/)).toBeVisible();
-  const config = await page.evaluate(() => {
-    const key = Object.keys(localStorage).find(k => k.endsWith(":metronome_custom_sound_sets")) ?? "metronome_custom_sound_sets";
-    return JSON.parse(localStorage.getItem(key) ?? "{}").custom1;
-  });
-  expect(config.accent.type).toBe("custom");
-  expect(config.strong.type).toBe("builtin");
-  await page.getByTestId("extraction-done").click();
-  await page.reload({ waitUntil: "domcontentloaded" });
-  await openExtraction(page);
-  await page.getByTestId(`extraction-edit-${list[0].id}`).click();
-  await expect(page.getByTestId("extraction-start")).toHaveValue("3.00000");
-  await expect(page.getByTestId("extraction-end")).toHaveValue("3.30000");
-  await page.setViewportSize({ width: 844, height: 390 });
-  await expect(page.getByTestId("extraction-setup-next")).toBeInViewport({ ratio: 1 });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByTestId("extraction-start").fill("2.9");
-  await page.getByTestId("extraction-end").click();
-  await page.getByTestId("extraction-setup-next").click();
-  await expect(page.getByRole("switch", { name: /Normalize volume|음량 맞춤/ })).not.toBeChecked();
-  await page.getByTestId("extraction-setup-next").click();
-  await expect(page.getByTestId("extraction-name")).toHaveValue("My extracted tap");
-  await page.getByTestId("extraction-name").fill("Edited tap");
+  await page.getByTestId("extraction-edit-clip-1").click();
+  await page.getByTestId("extraction-name").fill("Second tap");
+  await page.getByTestId("extraction-band-high").click();
   await page.getByTestId("extraction-setup-next").click();
   await page.getByTestId("extraction-setup-complete").click();
-  await expect(page.getByTestId("extraction-saved")).toBeVisible({ timeout: 30000 });
-  const edited = await records(page);
-  expect(edited).toHaveLength(1);
-  expect(edited[0].name).toBe("Edited tap");
-  expect(edited[0].sourceDuration).toBeLessThanOrEqual(6.3);
+  await expect(page.getByTestId("sound-library")).toBeVisible({ timeout: 30000 });
+  const saved = await records(page);
+  expect(saved).toHaveLength(2); expect(saved[0].sourceDuration).toBeCloseTo(6.3); expect(saved[1].sourceDuration).toBeCloseTo(6.3);
+  expect(saved[0].sourceUri).not.toBe(saved[1].sourceUri);
+  expect(saved[0].effects.band).toBe("low"); expect(saved[1].effects.band).toBe("high");
+  expect(await records(page, "metronome_custom_sound_sets")).toEqual({});
+  for (const sound of saved) await page.getByTestId(`library-select-${sound.id}`).click();
+  await page.getByTestId("library-group-name").fill("My library set");
+  await page.getByTestId("library-save-group").click();
+  await expect.poll(async () => (await records(page, "metronome_sound_library_groups_v1")).length).toBe(1);
+  expect(await records(page, "metronome_custom_sound_sets")).toEqual({});
+  await page.getByTestId(`library-convert-${saved[0].id}`).click();
+  await page.getByTestId("library-metronome-name").fill("Optional metronome");
+  for (const role of ["strong", "accent", "normal"]) {
+    await page.getByTestId(`library-role-${role}`).click();
+    await page.getByTestId(`library-role-sound-${saved[0].id}`).click();
+  }
+  await page.getByTestId("library-create-metronome").click();
+  await expect(page.getByTestId("library-metronome-builder")).toHaveCount(0);
+  expect((await records(page, "metronome_custom_sound_sets")).custom1.name).toBe("Optional metronome");
+  await page.getByTestId(`library-edit-${saved[0].id}`).click();
+  await expect(page.getByTestId("extraction-name")).toHaveValue("First tap");
+  await expect(page.getByTestId("extraction-band-low")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("extraction-setup-discard").click();
+  await expect(page.getByTestId("sound-library")).toBeVisible();
+  for (const sound of saved) await page.getByTestId(`library-select-${sound.id}`).click();
+  await page.getByTestId("library-use-pads").click();
+  await expect(page.getByTestId("sound-library")).toHaveCount(0);
+  await page.getByTestId("drum-kit-save").click();
+  await expect.poll(async () => (await records(page, "@drum_kit_mapping_v1")).slice(0, 2)
+    .map((pad: { source: { name: string } }) => pad?.source?.name)).toEqual(["First tap", "Second tap"]);
+  expect((await records(page, "@drum_kit_mapping_v1"))[0].source.uri).not.toContain("pulfors-draft-file:");
 });
-test("no detected hits allows manual selection and draft resumes without full original", async ({ page }) => {
-  test.setTimeout(180000);
+test("manual fallback, overlapping regions, draft resume and independent editing remain available", async ({ page }) => {
   await page.addInitScript(() => { localStorage.setItem("metronome_language", "ko"); });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await openExtraction(page); await importFixture(page, true);
-  await select(page, "5", "5.3");
-  await page.getByTestId("extraction-findHits").click();
+  await page.goto("/", { waitUntil: "domcontentloaded" }); await openLibrary(page); await importFixture(page, true);
+  await select(page, "5", "5.3"); await page.getByTestId("extraction-findHits").click();
   await expect(page.getByTestId("extraction-chooseManually")).toBeVisible();
   await page.getByTestId("extraction-chooseManually").click();
-  await page.getByTestId("extraction-setup-next").click();
-  await expect(page.getByText("앞 무음 제거", { exact: true })).toBeVisible();
-  await page.screenshot({ path: "generated-artifacts/sample-extraction-effects-ko.jpg" });
+  await page.getByTestId("extraction-confirm-region").click();
+  await select(page, "5.1", "5.4"); await page.getByTestId("extraction-confirm-region").click();
+  await expect(page.getByTestId("extraction-queued-1")).toBeVisible();
   await page.getByTestId("extraction-close").click();
-  await page.getByTestId("settings-sample-extraction").click();
-  await expect(page.getByTestId("extraction-processed")).toBeVisible();
-  await page.getByTestId("extraction-setup-next").click();
-  await page.getByTestId("extraction-name").fill("Silent manual sample");
+  await page.getByTestId("drum-sound-library").click();
+  await expect(page.getByTestId("extraction-edit-clip-1")).toBeVisible();
+  await page.getByTestId("extraction-edit-clip-1").click();
+  await page.getByTestId("extraction-name").fill("겹친 두 번째 구간");
+  await expect(page.getByTestId("extraction-zoom-label")).toContainText("배율");
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.getByTestId("extraction-setup-next").click();
   await page.getByTestId("extraction-setup-complete").click();
-  await expect(page.getByTestId("extraction-saved")).toBeVisible({ timeout: 30000 });
-  expect((await records(page))[0].sourceDuration).toBeCloseTo(6.3);
+  await expect(page.getByTestId("sound-library")).toBeVisible();
+  expect((await records(page)).map((sound: { name: string }) => sound.name)).toContain("겹친 두 번째 구간");
 });
 test("microphone recording opens the same region editor", async ({ page }) => {
-  test.setTimeout(120000);
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await openExtraction(page);
-  await page.getByTestId("extraction-library-complete").click();
-  await page.getByTestId("extraction-record").click();
+  await page.goto("/", { waitUntil: "domcontentloaded" }); await openLibrary(page);
+  await page.getByTestId("library-new").click(); await page.getByTestId("extraction-record").click();
   await expect(page.getByTestId("extraction-stopRecording")).toBeVisible();
-  await page.waitForTimeout(1500);
-  await page.getByTestId("extraction-stopRecording").click();
+  await page.waitForTimeout(1500); await page.getByTestId("extraction-stopRecording").click();
   await expect(page.getByTestId("extraction-waveform")).toBeVisible({ timeout: 30000 });
 });
 test("supported local video decodes to a waveform without uploading", async ({ page }) => {
   test.skip(!process.env.EXTRACTION_VIDEO_FIXTURE, "Supply a local video fixture to exercise the browser codec.");
-  test.setTimeout(120000);
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  await openExtraction(page);
-  await page.getByTestId("extraction-library-complete").click();
-  const chosen = page.waitForEvent("filechooser");
-  await page.getByTestId("extraction-video").click();
+  await page.goto("/", { waitUntil: "domcontentloaded" }); await openLibrary(page); await page.getByTestId("library-new").click();
+  const chosen = page.waitForEvent("filechooser"); await page.getByTestId("extraction-video").click();
   await (await chosen).setFiles(process.env.EXTRACTION_VIDEO_FIXTURE!);
   await expect(page.getByTestId("extraction-waveform")).toBeVisible({ timeout: 30000 });
 });

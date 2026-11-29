@@ -21,6 +21,7 @@ describe("sample extraction", () => {
     expect(component(high, 7000)).toBeGreaterThan(component(high, 80) * 10);
     expect(raw).toEqual(original);
     expect(processExtraction(raw, { ...effects, band: "off" })).toEqual(raw);
+    expect(() => processExtraction(raw, { ...effects, band: "invalid" as "off" })).toThrow("INVALID_EXTRACTION_BAND");
   });
   test("recorder and extraction share envelope buckets including the final sample", () => {
     expect(calculateWaveformPeaks(new Float32Array([0, 0.2, 0, 0, 0.8]), 2))

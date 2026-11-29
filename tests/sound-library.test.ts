@@ -1,14 +1,14 @@
-jest.mock("../lib/profile-storage", () => ({
-  __esModule: true, default: { getItem: jest.fn(), setItem: jest.fn() },
-}));
-jest.mock("../lib/extracted-samples", () => ({ loadExtractedSamples: jest.fn(async () => [{ id: "a" }, { id: "b" }]) }));
-jest.mock("../lib/setup-draft-files", () => ({ isSetupDraftFileToken: (value: unknown) => typeof value === "string" && value.startsWith("clip:") }));
 import Storage from "../lib/profile-storage";
 import { saveSoundLibraryGroup, loadSoundLibraryGroups } from "../lib/sound-library-groups";
 import { SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups } from "../lib/extracted-sample-types";
 import { parseExtractionBatchDraft } from "../lib/extraction-batch-draft";
 import { DEFAULT_EXTRACTION_EFFECTS } from "../lib/sample-extraction-pure";
 
+jest.mock("../lib/profile-storage", () => ({
+  __esModule: true, default: { getItem: jest.fn(), setItem: jest.fn() },
+}));
+jest.mock("../lib/extracted-samples", () => ({ loadExtractedSamples: jest.fn(async () => [{ id: "a" }, { id: "b" }]) }));
+jest.mock("../lib/setup-draft-files", () => ({ isSetupDraftFileToken: (value: unknown) => typeof value === "string" && value.startsWith("clip:") }));
 let values: Record<string, string>;
 beforeEach(() => {
   values = {}; jest.clearAllMocks();

@@ -34,7 +34,6 @@ import type { TonePosition } from "@/lib/metronome-tone-dsp";
 
 interface SettingsSoundTabProps {
   onEditCustomSoundSet: (slot: string) => void;
-  onExtractSample?: () => void;
   scope: SettingsScope;
   labUnlocked?: boolean;
   tonePosition?: TonePosition;
@@ -94,7 +93,6 @@ export function SettingsSoundTab({
   layerSoundSets,
   customSoundSets,
   onEditCustomSoundSet,
-  onExtractSample,
   audioOffsetMs,
   onAudioOffsetChange,
   timerStopMode,
@@ -416,13 +414,6 @@ export function SettingsSoundTab({
               );
             })}
 
-            {isGlobal && onExtractSample && <Pressable testID="settings-sample-extraction" accessibilityRole="button"
-              disabled={!labUnlocked} accessibilityState={{ disabled: !labUnlocked }}
-              onPress={() => { if (labUnlocked) onExtractSample(); }}
-              style={{ minHeight: 44, padding: 12, marginTop: 8, borderWidth: 1, borderColor: C.border, borderRadius: Radius.md }}>
-              <Text style={{ color: labUnlocked ? C.accent : C.textSecondary }}>{t("sampleExtraction", "title")}</Text>
-              {!labUnlocked && <Text testID="sample-extraction-lab-locked" style={{ color: C.textSecondary, marginTop: 4 }}>{t("sampleExtraction", "labLocked")}</Text>}
-            </Pressable>}
             {isGlobal && Object.keys(customSoundSets).length < 3 && (
               <Pressable
                 testID="settings-custom-sound-add"

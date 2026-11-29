@@ -308,18 +308,8 @@ describe("sound settings scope visibility", () => {
     expect(onOutput).toHaveBeenCalledWith("mixed");
     expect(onSpeaker).toHaveBeenCalledWith("female");
   });
-  test("sample extraction stays in global settings and requires Lab unlock", () => {
-    const open = jest.fn();
-    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} onExtractSample={open} labUnlocked={false} />));
-    expect((view.getByTestId("settings-sample-extraction") as HTMLButtonElement).disabled).toBe(true);
-    expect(view.getByTestId("sample-extraction-lab-locked")).toBeTruthy();
-    fireEvent.click(view.getByTestId("settings-sample-extraction"));
-    expect(open).not.toHaveBeenCalled();
-    view.rerender(<SettingsSoundTab scope="global" {...soundProps} onExtractSample={open} labUnlocked />);
-    expect(view.queryByTestId("sample-extraction-lab-locked")).toBeNull();
-    fireEvent.click(view.getByTestId("settings-sample-extraction"));
-    expect(open).toHaveBeenCalledTimes(1);
-    view.rerender(<SettingsSoundTab scope="beat" {...soundProps} onExtractSample={open} labUnlocked />);
+  test("sample extraction is no longer an entry in common settings", () => {
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} labUnlocked />));
     expect(view.queryByTestId("settings-sample-extraction")).toBeNull();
   });
   test.each(["global", "beat", "bar"] as const)("only retained sound sets are selectable with overlay controls in %s", (scope) => {

@@ -1,8 +1,3 @@
-jest.mock("expo-file-system/legacy", () => ({
-  documentDirectory: "file:///documents/", EncodingType: { Base64: "base64" },
-  getInfoAsync: jest.fn(async () => ({ exists: true })), makeDirectoryAsync: jest.fn(async () => {}),
-  writeAsStringAsync: jest.fn(async () => {}),
-}));
 import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import { audioDataUri } from "../lib/web-audio-asset";
@@ -10,6 +5,11 @@ import { audioAssetKey, writeAudioFromBase64, remapDataUris, sanitizeBackupData 
 import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateExtractedSamples } from "../lib/extracted-sample-types";
 import { DEFAULT_EXTRACTION_EFFECTS } from "../lib/sample-extraction-pure";
 
+jest.mock("expo-file-system/legacy", () => ({
+  documentDirectory: "file:///documents/", EncodingType: { Base64: "base64" },
+  getInfoAsync: jest.fn(async () => ({ exists: true })), makeDirectoryAsync: jest.fn(async () => {}),
+  writeAsStringAsync: jest.fn(async () => {}),
+}));
 function wav(frames: number): string {
   const data = Buffer.alloc(44 + frames * 2);
   data.write("RIFF"); data.writeUInt32LE(data.length - 8, 4); data.write("WAVEfmt ", 8);

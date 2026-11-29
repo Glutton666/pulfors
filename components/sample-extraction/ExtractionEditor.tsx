@@ -6,36 +6,40 @@ import { useExtractionPreview } from "@/hooks/useExtractionPreview";
 import { extractionCandidates, extractRange, EXTRACTION_RATE, processExtraction, type ExtractionEffects } from "@/lib/sample-extraction-pure";
 import { ExtractionWaveform } from "./ExtractionWaveform";
 
-export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffectsChange, effectsOnly = false, disabled = false }: {
+export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffectsChange, effectsOnly = false, disabled = false, previewController }: {
   pcm: Float32Array; start: number; end: number;
   onChange: (start: number, end: number) => void;
   effects: ExtractionEffects; onEffectsChange: (effects: ExtractionEffects) => void;
   effectsOnly?: boolean;
   disabled?: boolean;
+  previewController?: ReturnType<typeof useExtractionPreview>;
 }) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
-  const { play, stop, error, playing } = useExtractionPreview();
+  const ownPreview = useExtractionPreview();
+  const { play, stop, error, playing } = previewController ?? ownPreview;
   const [candidates, setCandidates] = useState<number[] | null>(null);
   const [loop, setLoop] = useState(true);
   const auditionCandidate = useRef(false);
+  const [previousRegion, setPreviousRegion] = useState<{ start: number; end: number } | null>(null);
   const raw = useMemo(() => extractRange(pcm, EXTRACTION_RATE, start, end), [pcm, start, end]);
   const processed = useMemo(() => processExtraction(raw, effects), [raw, effects]);
   useEffect(() => {
-    stop(); setCandidates(null);
+    stop();
     if (auditionCandidate.current && !disabled) {
       auditionCandidate.current = false;
-      void play(raw);
+      void play(raw, false);
     }
   }, [pcm, start, end, effects, raw, stop, play, disabled]);
+  useEffect(() => { setCandidates(null); setPreviousRegion(null); }, [pcm]);
   const button = (key: string, press: () => void, id = key) =>
     <Pressable testID={`extraction-${id}`} accessibilityRole="button" onPress={press} disabled={disabled}
       style={{ minHeight: 44, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface }}>
       <Text style={{ color: C.accent }}>{t("sampleExtraction", key as "original")}</Text>
     </Pressable>;
   return <View style={{ gap: 14 }}>
+    <ExtractionWaveform pcm={pcm} sampleRate={EXTRACTION_RATE} start={start} end={end} onChange={onChange} disabled={disabled} />
     {!effectsOnly && <>
-      <ExtractionWaveform pcm={pcm} sampleRate={EXTRACTION_RATE} start={start} end={end} onChange={onChange} disabled={disabled} />
       {button("findHits", () => setCandidates(extractionCandidates(pcm, EXTRACTION_RATE, start, end)))}
       {candidates?.length === 0 && <View>
         <Text style={{ color: C.textSecondary }}>{t("sampleExtraction", "noHits")}</Text>
@@ -44,13 +48,15 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
       {!!candidates?.length && <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         {candidates.map((time, index) => <Pressable key={time} testID={`extraction-candidate-${index}`}
           accessibilityRole="button" disabled={disabled} onPress={() => {
-            const from = Math.max(start, time - 0.015), to = Math.min(end, time + 0.3);
+            const from = Math.max(0, time - 0.015), to = Math.min(pcm.length / EXTRACTION_RATE, time + 0.3);
+            setPreviousRegion(current => current ?? { start, end });
             auditionCandidate.current = true;
             onChange(from, to);
           }} style={{ minHeight: 44, padding: 12, backgroundColor: C.accentDim, borderRadius: 8 }}>
           <Text style={{ color: C.accent }}>{time.toFixed(3)} s</Text>
         </Pressable>)}
       </View>}
+      {previousRegion && button("restoreRegion", () => { onChange(previousRegion.start, previousRegion.end); setPreviousRegion(null); })}
     </>}
     {effectsOnly && (["trimSilence", "fade", "normalize"] as const).map(key =>
       <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
@@ -58,6 +64,18 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
         <Switch testID={`extraction-${key}`} accessibilityLabel={t("sampleExtraction", key)} disabled={disabled}
           value={effects[key]} onValueChange={value => onEffectsChange({ ...effects, [key]: value })} />
       </View>)}
+    {effectsOnly && <View style={{ gap: 8 }}>
+      <Text style={{ color: C.text }}>{t("sampleExtraction", "frequencyBand")}</Text>
+      <Text style={{ color: C.textSecondary }}>{t("sampleExtraction", "bandHint")}</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {(["off", "low", "mid", "high"] as const).map(band => <Pressable key={band} testID={`extraction-band-${band}`}
+          accessibilityRole="radio" accessibilityState={{ checked: (effects.band ?? "off") === band }} aria-checked={(effects.band ?? "off") === band} disabled={disabled}
+          onPress={() => onEffectsChange({ ...effects, band })}
+          style={{ padding: 12, minHeight: 44, borderWidth: 1, borderColor: C.border, backgroundColor: (effects.band ?? "off") === band ? C.accentDim : C.surface }}>
+          <Text style={{ color: C.text }}>{t("sampleExtraction", `band_${band}`)}</Text>
+        </Pressable>)}
+      </View>
+    </View>}
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <Text style={{ color: C.text }}>{t("sampleExtraction", "loop")}</Text>
       <Switch accessibilityLabel={t("sampleExtraction", "loop")} value={loop} disabled={disabled} onValueChange={value => { stop(); setLoop(value); }} />
