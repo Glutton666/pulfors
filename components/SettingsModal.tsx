@@ -191,6 +191,7 @@ export function SettingsModal({
   // unmount a draft or unexpectedly dismiss the child modal.
   const [editingCustomSlot, setEditingCustomSlot] = useState<string | null>(null);
   const [extractingSample, setExtractingSample] = useState(false);
+  useEffect(() => { if (!labUnlocked) setExtractingSample(false); }, [labUnlocked]);
   useEffect(() => { if (!visible) setEditingCustomSlot(null); }, [visible]);
   const handleCustomSoundSetsChange = useCallback((configs: Record<string, CustomSoundSetConfig>) => {
     const removed = new Set(Object.keys(customSoundSets).filter(slot => !(slot in configs)));
@@ -322,7 +323,7 @@ export function SettingsModal({
         return (
           <SettingsSoundTab
             onEditCustomSoundSet={setEditingCustomSlot}
-            onExtractSample={() => setExtractingSample(true)}
+            onExtractSample={() => { if (labUnlocked) setExtractingSample(true); }}
             scope={scope}
             volume={volume}
             onVolumeChange={onVolumeChange}
@@ -506,7 +507,7 @@ export function SettingsModal({
           toneIdentity={JSON.stringify([soundSet, tonePosition, soundSetOverlays, volume, customSoundSets])}
         />
       )}
-        {visible && extractingSample && <SampleExtractionModal
+        {visible && labUnlocked && extractingSample && <SampleExtractionModal
           onClose={() => setExtractingSample(false)}
           initialSet={["custom1", "custom2", "custom3"].includes(soundSet) ? soundSet : "custom1"}
           setNames={Object.fromEntries(Object.entries(customSoundSets).map(([key, value]) => [key, value.name]))}

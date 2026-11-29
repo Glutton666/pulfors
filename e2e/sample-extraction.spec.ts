@@ -62,6 +62,7 @@ async function records(page: Page) {
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
+    localStorage.setItem("metronome_lab_unlocked", "true");
     localStorage.setItem("metronome_onboarding_lang_done", "1");
   });
 });
