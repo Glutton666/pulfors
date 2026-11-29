@@ -75,7 +75,7 @@ test("repeat changes save, invalid BPM stays open, and clearing removes the over
 test("duration and sound choices are saved along with the block boundaries", () => {
   const p = props(), ui = render(<BarBlockEditModal {...p} />);
   fireEvent.click(ui.getByTestId("bar-block-type-duration"));
-  fireEvent.click(ui.getByTestId("bar-block-sound-woodblock"));
+  fireEvent.click(ui.getByTestId("bar-block-sound-digital"));
   fireEvent.click(ui.getByTestId("bar-block-save"));
-  expect(p.onSave).toHaveBeenCalledWith(0, { ...block, type: "duration", value: 30, soundSet: "woodblock" });
+  expect(p.onSave).toHaveBeenCalledWith(0, { ...block, type: "duration", value: 30, soundSet: "digital" });
 });
