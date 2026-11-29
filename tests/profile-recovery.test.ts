@@ -19,6 +19,18 @@ const reset = () => (Raw as unknown as { __reset(): void }).__reset();
 beforeEach(async () => { reset(); await initializeProfiles(); });
 afterEach(() => jest.restoreAllMocks());
 
+test("initializes clean storage without sending an empty multiSet to native storage", async () => {
+  reset();
+  const original = Raw.multiSet.bind(Raw);
+  jest.spyOn(Raw, "multiSet").mockImplementation(async pairs => {
+    if (!pairs.length) throw new Error("Expected array of key-value pairs");
+    await original(pairs);
+  });
+
+  await expect(initializeProfiles()).resolves.toBeUndefined();
+  expect(await Raw.getItem(PROFILE_REGISTRY_KEY)).toContain('"activeId":"legacy"');
+});
+
 test("one damaged inactive profile cannot hide healthy siblings", async () => {
   const bad = await createProfile({ name: "Damaged" });
   await Raw.setItem(profileKey(bad.id, "metronome_settings"), "broken");

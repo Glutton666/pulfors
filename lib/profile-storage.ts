@@ -78,7 +78,9 @@ const storage = {
     return pairs.map(([, value], index) => [keys[index], value]);
   },
   multiSet: (pairs: readonly (readonly [string, string])[]) =>
-    track(() => RawStorage.multiSet(pairs.map(([key, value]) => [keyFor(key), value]))),
+    pairs.length
+      ? track(() => RawStorage.multiSet(pairs.map(([key, value]) => [keyFor(key), value])))
+      : Promise.resolve(),
   multiRemove: (keys: readonly string[]) => track(() => RawStorage.multiRemove(keys.map(keyFor))),
   getAllKeys: async (): Promise<string[]> => {
     const prefix = profileKey(activeStorageProfile(), "");

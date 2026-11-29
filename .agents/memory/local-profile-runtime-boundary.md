@@ -50,3 +50,13 @@ wait for all overlapping saves, then reload the same profile.
 
 **Why:** A direct save can succeed while an independent onboarding save writes
 a full snapshot that omits the new preference and restores the default.
+
+Skip empty `multiSet` calls during profile migration and through the scoped
+storage adapter. Native AsyncStorage implementations can reject an empty pair
+list even though permissive test mocks accept it.
+
+**Why:** A clean first launch can have no legacy values to copy; passing that
+empty result to native storage prevents profile initialization and opens recovery.
+
+**How to apply:** Guard batched writes at both raw migration boundaries and the
+shared profile-storage adapter, and test empty native storage explicitly.

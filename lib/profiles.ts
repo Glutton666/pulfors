@@ -49,7 +49,9 @@ export async function initializeProfiles(): Promise<void> {
       const values = await RawStorage.multiGet(keys);
       const id = "legacy";
       const pairs = values.filter((p): p is [string, string] => p[1] !== null);
-      await RawStorage.multiSet(pairs.map(([key, value]) => [profileKey(id, key), value]));
+      if (pairs.length) {
+        await RawStorage.multiSet(pairs.map(([key, value]) => [profileKey(id, key), value]));
+      }
       const copied = await RawStorage.multiGet(pairs.map(([key]) => profileKey(id, key)));
       if (copied.some(([, value], index) => value !== pairs[index][1])) throw new Error("Profile migration verification failed");
       let settings: Record<string, unknown> = {};
