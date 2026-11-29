@@ -5,6 +5,23 @@ import {
 import { calculateWaveformPeaks } from "../lib/audio-analysis-pure";
 
 describe("sample extraction", () => {
+  test("frequency selection emphasizes low/high components without changing the raw source", () => {
+    const raw = Float32Array.from({ length: 44100 }, (_, i) =>
+      0.2 * Math.sin(2 * Math.PI * 80 * i / 44100) + 0.2 * Math.sin(2 * Math.PI * 7000 * i / 44100));
+    const original = raw.slice();
+    const effects = { trimSilence: false, fade: false, normalize: false };
+    const low = processExtraction(raw, { ...effects, band: "low" });
+    const high = processExtraction(raw, { ...effects, band: "high" });
+    const component = (pcm: Float32Array, hz: number) => {
+      let sin = 0, cos = 0;
+      for (let i = 4410; i < pcm.length; i++) { sin += pcm[i] * Math.sin(2 * Math.PI * hz * i / 44100); cos += pcm[i] * Math.cos(2 * Math.PI * hz * i / 44100); }
+      return Math.hypot(sin, cos);
+    };
+    expect(component(low, 80)).toBeGreaterThan(component(low, 7000) * 10);
+    expect(component(high, 7000)).toBeGreaterThan(component(high, 80) * 10);
+    expect(raw).toEqual(original);
+    expect(processExtraction(raw, { ...effects, band: "off" })).toEqual(raw);
+  });
   test("recorder and extraction share envelope buckets including the final sample", () => {
     expect(calculateWaveformPeaks(new Float32Array([0, 0.2, 0, 0, 0.8]), 2))
       .toEqual([expect.closeTo(0.2), expect.closeTo(0.8)]);

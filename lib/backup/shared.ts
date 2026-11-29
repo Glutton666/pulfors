@@ -17,10 +17,11 @@ import { audioDataUri, readWebAudioBase64 } from "../web-audio-asset";
 import { CUSTOM_TUNING_SETS_KEY, validateCustomTuningSets } from "../custom-tuning-sets";
 import { SIGNAL_SENSITIVITY_KEY, parseSignalSensitivity } from "../signal-noise-gate";
 import * as Crypto from "expo-crypto";
-import { EXTRACTED_SAMPLES_KEY, validateExtractedSamples } from "../extracted-sample-types";
+import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
 
 export const ALL_KEYS = [
   EXTRACTED_SAMPLES_KEY,
+  SOUND_LIBRARY_GROUPS_KEY,
   CUSTOM_TUNING_SETS_KEY,
   SIGNAL_SENSITIVITY_KEY,
   "metronome_settings",
@@ -528,6 +529,12 @@ export function sanitizeBackupData(
   if (result[EXTRACTED_SAMPLES_KEY]) {
     result[EXTRACTED_SAMPLES_KEY] = JSON.stringify(validateExtractedSamples(JSON.parse(result[EXTRACTED_SAMPLES_KEY]!)));
   }
+  if (result[SOUND_LIBRARY_GROUPS_KEY]) {
+    const groups = validateSoundLibraryGroups(JSON.parse(result[SOUND_LIBRARY_GROUPS_KEY]!));
+    const samples = new Set(validateExtractedSamples(JSON.parse(result[EXTRACTED_SAMPLES_KEY] || "[]")).map(item => item.id));
+    if (groups.some(group => group.sampleIds.some(id => !samples.has(id)))) throw new Error("Missing sound group member");
+    result[SOUND_LIBRARY_GROUPS_KEY] = JSON.stringify(groups);
+  }
   if (result[CUSTOM_TUNING_SETS_KEY]) {
     result[CUSTOM_TUNING_SETS_KEY] = JSON.stringify(
       validateCustomTuningSets(JSON.parse(result[CUSTOM_TUNING_SETS_KEY]!)),
@@ -664,7 +671,10 @@ export function sanitizeBackupData(
 export async function writeAudioFromBase64(filename: string, base64: string): Promise<string> {
   if (Platform.OS === "web") return audioDataUri(base64);
   const dir = await ensureSamplesDir();
-  const safe = sanitizeAudioFilename(filename);
+  let safe = sanitizeAudioFilename(filename);
+  // Web assets have generic *.audio names. Trust the verified RIFF/WAVE
+  // signature, not the original filename, before choosing a WAV extension.
+  if (audioDataUri(base64).startsWith("data:audio/wav;") && !/\.wav$/i.test(safe)) safe += ".wav";
   const fileUri = dir + safe;
   await FileSystem.writeAsStringAsync(fileUri, base64, {
     encoding: FileSystem.EncodingType.Base64,

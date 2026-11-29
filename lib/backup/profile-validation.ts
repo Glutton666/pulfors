@@ -2,7 +2,7 @@ import { isProfileBackupKey, SCORE_KEY_PREFIX } from "./shared";
 import { validateScoreDocument } from "../score-io";
 import { isNotebook } from "../staff-notebook";
 import { validateRhythmDocument } from "../rhythm-lab/engine";
-import { EXTRACTED_SAMPLES_KEY, validateExtractedSamples } from "../extracted-sample-types";
+import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
 
 const plainTextKeys = new Set([
   "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode",
@@ -32,6 +32,7 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     if (plainTextKeys.has(key) || key.startsWith("hint_shown_v1_")) continue;
     const value = JSON.parse(raw);
     if (key === EXTRACTED_SAMPLES_KEY) validateExtractedSamples(value);
+    if (key === SOUND_LIBRARY_GROUPS_KEY) validateSoundLibraryGroups(value);
     inspect(value);
     if (key === "metronome_settings") {
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid settings");

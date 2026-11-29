@@ -7,6 +7,7 @@ export interface ExtractionEffects {
   trimSilence: boolean;
   fade: boolean;
   normalize: boolean;
+  band?: "off" | "low" | "mid" | "high";
 }
 export const DEFAULT_EXTRACTION_EFFECTS: ExtractionEffects = {
   trimSilence: true, fade: true, normalize: true,
@@ -38,6 +39,18 @@ export function retainExtractionSource(pcm: Float32Array, rate: number, start: n
 
 /** No mutation, no realtime graph; silent input remains silent and finite. */
 export function processExtraction(pcm: Float32Array, effects: ExtractionEffects): Float32Array {
+  if (effects.band && effects.band !== "off") {
+    const filtered = new Float32Array(pcm.length);
+    const alphaLow = 1 - Math.exp(-2 * Math.PI * 250 / EXTRACTION_RATE);
+    const alphaHigh = 1 - Math.exp(-2 * Math.PI * 2500 / EXTRACTION_RATE);
+    let low = 0, high = 0;
+    for (let i = 0; i < pcm.length; i++) {
+      const sample = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+      low += alphaLow * (sample - low); high += alphaHigh * (sample - high);
+      filtered[i] = effects.band === "low" ? low : effects.band === "high" ? sample - high : high - low;
+    }
+    return processExtraction(filtered, { ...effects, band: "off" });
+  }
   let first = 0;
   let inputPeak = 0;
   for (const value of pcm) if (Number.isFinite(value)) inputPeak = Math.max(inputPeak, Math.abs(value));
