@@ -6,7 +6,7 @@ import type { BarRepeat } from "@/components/beat-indicator.types";
 import type { CustomSoundSetConfig } from "@/lib/storage";
 import type { TranslationFn } from "@/lib/i18n";
 import { FontSize, Spacing } from "@/constants/tokens";
-import { formatBarDuration, SOUND_SET_OPTIONS, type BarModeColors } from "./BarModeTypes";
+import { formatBarDuration, soundSetLabelKey, type BarModeColors } from "./BarModeTypes";
 
 export interface BarPlaybackPanelProps {
   sourceBeat: number | null;
@@ -57,11 +57,11 @@ export function BarPlaybackPanel({
   const effectiveBpm = repeat?.bpm && repeat.bpm > 0 ? repeat.bpm : bpm;
   const denominator = repeat?.meterDenominator ?? beatDenominator;
 
-  const soundName = (key: string): string =>
-    customSoundSets[key]?.name
-      ?? (SOUND_SET_OPTIONS.find(option => option.key === key)
-        ? t("barModeView", SOUND_SET_OPTIONS.find(option => option.key === key)!.labelKey)
-        : key);
+  const soundName = (key: string): string => {
+    if (customSoundSets[key]?.name) return customSoundSets[key].name;
+    const labelKey = soundSetLabelKey(key);
+    return labelKey ? t("barModeView", labelKey) : key;
+  };
 
   const layers = repeat?.layers ?? [];
   const resolvedLayers = layers.map((layer, index) => ({

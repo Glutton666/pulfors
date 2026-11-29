@@ -11,7 +11,7 @@ import { useScale } from "@/lib/scale";
 import type { LoopBlock } from "@/components/beat-indicator.types";
 import type { CustomSoundSetConfig } from "@/lib/storage";
 import type { TranslationFn } from "@/lib/i18n";
-import { SOUND_SET_OPTIONS, type BarModeColors } from "./BarModeTypes";
+import { soundSetOptionsFor, type BarModeColors } from "./BarModeTypes";
 
 interface BarBlockEditModalProps {
   visible: boolean;
@@ -44,6 +44,8 @@ export function BarBlockEditModal({
     bpmDraftRef.current = value; setBpmDraft(value); setBpmInvalid(false);
   };
   const [repSoundSet, setRepSoundSet] = useState<string | null>(null);
+  // The sound saved on the block when opened; a retired one stays listed during this edit.
+  const [savedSoundSet, setSavedSoundSet] = useState<string | null>(null);
 
   // Open a fresh draft on every visit, including reopening the same block.
   // Wait for a newly created block to arrive without overwriting active edits.
@@ -59,6 +61,7 @@ export function BarBlockEditModal({
     setRepSec(lb.type === "duration" ? lb.value % 60 : 30);
     setBpm(lb.bpm === undefined ? null : String(lb.bpm));
     setRepSoundSet((lb.soundSet ?? null) as string | null);
+    setSavedSoundSet((lb.soundSet ?? null) as string | null);
   }, [visible, blockIndex, loopBlocks]);
 
   const handleSave = () => {
@@ -197,7 +200,7 @@ export function BarBlockEditModal({
                 {t("barModeView", "soundSetDefault")}
               </Text>
             </Pressable>
-            {SOUND_SET_OPTIONS.map(opt => (
+            {soundSetOptionsFor(savedSoundSet).map(opt => (
               <Pressable
                 key={opt.key}
                 testID={`bar-block-sound-${opt.key}`}

@@ -67,6 +67,32 @@ export const SOUND_SET_OPTIONS: { key: string; labelKey: BarModeViewKey }[] = [
   { key: "drySnap", labelKey: "ssDrySnap" },
 ];
 
+/**
+ * Built-in sounds removed from new selection at the user's request. Saved bars,
+ * layers and blocks may still reference them, so they keep a display label.
+ */
+export const RETIRED_SOUND_SET_OPTIONS: { key: string; labelKey: BarModeViewKey }[] = [
+  { key: "woodblock", labelKey: "ssWoodblock" },
+  { key: "cowbell", labelKey: "ssCowbell" },
+  { key: "marimba", labelKey: "ssMarimba" },
+  { key: "stick", labelKey: "ssStick" },
+];
+
+/** Label for any built-in sound, including retired ones; undefined for custom/unknown keys. */
+export function soundSetLabelKey(key: string | null | undefined): BarModeViewKey | undefined {
+  if (!key) return undefined;
+  return (SOUND_SET_OPTIONS.find(o => o.key === key) ?? RETIRED_SOUND_SET_OPTIONS.find(o => o.key === key))?.labelKey;
+}
+
+/**
+ * Selectable built-ins, plus the currently saved retired sound (if any) so the
+ * selector shows what actually plays. Once the user moves away it disappears.
+ */
+export function soundSetOptionsFor(current: string | null | undefined): { key: string; labelKey: BarModeViewKey }[] {
+  const retired = RETIRED_SOUND_SET_OPTIONS.find(o => o.key === current);
+  return retired ? [retired, ...SOUND_SET_OPTIONS] : SOUND_SET_OPTIONS;
+}
+
 // ─── Layout constants ─────────────────────────────────────────────────────────
 
 export const BAR_ROW_H = 44;

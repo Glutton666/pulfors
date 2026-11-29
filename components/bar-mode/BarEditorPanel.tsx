@@ -37,6 +37,7 @@ import {
   formatBarDuration,
   splitBarDuration,
   SOUND_SET_OPTIONS,
+  soundSetOptionsFor,
   BAR_REPEAT_COUNT_HOLD_DELAY_MS,
   getBarRepeatCountHoldIntervalMs,
   type BarModeColors,
@@ -929,7 +930,7 @@ export function BarEditorPanel({
             )}
             {/* Sound set selector for main layer */}
             {(() => {
-              const builtinOpts = SOUND_SET_OPTIONS.map(o => ({ key: o.key, label: t("barModeView", o.labelKey), isCustom: false }));
+              const builtinOpts = soundSetOptionsFor(soundSet).map(o => ({ key: o.key, label: t("barModeView", o.labelKey), isCustom: false }));
               const customOpts = Object.entries(customSoundSets).map(([k, cfg]) => ({ key: k, label: cfg.name, isCustom: true }));
               const allOpts = [...builtinOpts, ...customOpts];
               const idx = allOpts.findIndex(o => o.key === soundSet);
@@ -986,7 +987,7 @@ export function BarEditorPanel({
               {(() => {
                 const builtinOpts = [
                   { key: "", label: t("barModeView", "soundSetDefault"), isCustom: false },
-                  ...SOUND_SET_OPTIONS.map(o => ({ key: o.key, label: t("barModeView", o.labelKey), isCustom: false })),
+                  ...soundSetOptionsFor(layerSoundSets[layerNum]).map(o => ({ key: o.key, label: t("barModeView", o.labelKey), isCustom: false })),
                 ];
                 const customOpts = Object.entries(customSoundSets).map(([k, cfg]) => ({ key: k, label: cfg.name, isCustom: true }));
                 const allOpts = [...builtinOpts, ...customOpts];
