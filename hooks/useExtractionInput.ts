@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Platform } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { RecordingPresets, useAudioRecorder } from "expo-audio";
+import { createAudioPlayer, RecordingPresets, useAudioRecorder } from "expo-audio";
 import { loadAssetPCM } from "@/lib/audio-renderer";
 import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 import { ensurePermission } from "@/lib/permissions";
@@ -10,6 +10,12 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { validateExtractionInput } from "@/lib/sample-extraction-input";
 import { EXTRACTION_RATE, MAX_EXTRACTION_SECONDS } from "@/lib/sample-extraction-pure";
 
+async function cleanupInput(uri: string) {
+  if (Platform.OS === "web" && uri.startsWith("blob:")) URL.revokeObjectURL(uri);
+  else if (FileSystem.cacheDirectory && uri.startsWith(FileSystem.cacheDirectory)) {
+    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+  }
+}
 export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
   const { t } = useLanguage();
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
@@ -45,6 +51,19 @@ export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
     const controller = new AbortController(); operation.current = controller;
     setBusy(true); setError("");
     try {
+      // Read metadata before allocating decoded PCM: a small compressed file
+      // can otherwise expand into hours of audio before the post-decode limit.
+      const metadata = createAudioPlayer({ uri });
+      try {
+        const deadline = Date.now() + 8000;
+        while (!metadata.isLoaded || !Number.isFinite(metadata.duration) || metadata.duration <= 0) {
+          if (controller.signal.aborted || !alive.current || ticket !== generation.current) return;
+          if (Date.now() > deadline) throw new Error("decodeError");
+          await new Promise(resolve => setTimeout(resolve, 40));
+        }
+        if (metadata.duration > MAX_EXTRACTION_SECONDS) throw new Error("inputLimit");
+      } finally { metadata.remove(); }
+      if (controller.signal.aborted || !alive.current || ticket !== generation.current) return;
       const pcm = await loadAssetPCM(uri, controller.signal);
       if (controller.signal.aborted || !alive.current || ticket !== generation.current) return;
       if (!pcm.length || pcm.length > EXTRACTION_RATE * MAX_EXTRACTION_SECONDS) throw new Error("inputLimit");
@@ -54,12 +73,7 @@ export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
         setError((cause as Error).message === "inputLimit" ? "inputLimit" : "decodeError");
       }
     } finally {
-      if (cleanup) {
-        if (Platform.OS === "web" && uri.startsWith("blob:")) URL.revokeObjectURL(uri);
-        else if (FileSystem.cacheDirectory && uri.startsWith(FileSystem.cacheDirectory)) {
-          void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
-        }
-      }
+      if (cleanup) await cleanupInput(uri);
       if (alive.current && ticket === generation.current) setBusy(false);
     }
   }, []);
@@ -68,19 +82,26 @@ export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
     const ticket = generation.current;
     if (video && Platform.OS !== "web") { setError("nativeVideo"); return; }
     setBusy(true);
+    let stagedUri: string | undefined;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: video ? "video/*" : "audio/*", copyToCacheDirectory: true, multiple: false,
       });
-      if (!alive.current || ticket !== generation.current || result.canceled) return;
+      if (result.canceled) return;
       const asset = result.assets[0];
+      stagedUri = asset.uri;
+      if (!alive.current || ticket !== generation.current) return;
       validateExtractionInput(asset, Platform.OS);
       await decode(asset.uri, true, ticket);
+      stagedUri = undefined;
     } catch (cause) {
       if (alive.current && ticket === generation.current) {
         setError(["nativeVideo", "inputLimit"].includes((cause as Error).message) ? (cause as Error).message : "decodeError");
       }
-    } finally { if (alive.current && ticket === generation.current) setBusy(false); }
+    } finally {
+      if (stagedUri) await cleanupInput(stagedUri);
+      if (alive.current && ticket === generation.current) setBusy(false);
+    }
   }, [cancel, decode]);
   const stop = useCallback(async () => {
     if (!recording.current) return;
@@ -92,6 +113,7 @@ export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
       const uri = recorderRef.current.uri;
       await release();
       if (uri && alive.current && ticket === generation.current) await decode(uri, true, ticket);
+      else if (uri) await cleanupInput(uri);
       else if (!uri && alive.current) setError("recordError");
     } catch {
       if (alive.current && ticket === generation.current) setError("recordError");
@@ -127,7 +149,10 @@ export function useExtractionInput(onPCM: (pcm: Float32Array) => void) {
     return () => {
       alive.current = false; generation.current++; operation.current?.abort();
       const finish = async () => {
-        if (recording.current) { recording.current = false; await recorderRef.current.stop().catch(() => {}); }
+        if (recording.current) {
+          recording.current = false; await recorderRef.current.stop().catch(() => {});
+          if (recorderRef.current.uri) await cleanupInput(recorderRef.current.uri);
+        }
         await release().catch(() => {});
       };
       void finish();

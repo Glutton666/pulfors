@@ -21,7 +21,7 @@ export function validateExtractedSamples(value: unknown): ExtractedSample[] {
   if (!Array.isArray(value) || value.length > 100) throw new Error("Invalid extracted samples");
   const ids = new Set<string>();
   return value.map((item: ExtractedSample) => {
-    if (!item || typeof item !== "object" || !/^[a-z0-9-]{1,100}$/.test(item.id)
+    if (!item || typeof item !== "object" || typeof item.id !== "string" || !/^[a-z0-9-]{1,100}$/.test(item.id)
       || ids.has(item.id) || typeof item.revision !== "string"
       || typeof item.name !== "string" || !item.name.trim() || item.name.length > 80
       || !localWav(item.sourceUri) || !localWav(item.sampleUri)

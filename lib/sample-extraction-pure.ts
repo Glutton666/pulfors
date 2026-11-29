@@ -39,8 +39,12 @@ export function retainExtractionSource(pcm: Float32Array, rate: number, start: n
 /** No mutation, no realtime graph; silent input remains silent and finite. */
 export function processExtraction(pcm: Float32Array, effects: ExtractionEffects): Float32Array {
   let first = 0;
+  let inputPeak = 0;
+  for (const value of pcm) if (Number.isFinite(value)) inputPeak = Math.max(inputPeak, Math.abs(value));
+  const silenceThreshold = Math.min(0.003, inputPeak * 0.02);
   if (effects.trimSilence) {
-    while (first < pcm.length - 1 && Math.abs(pcm[first]) < 0.003) first++;
+    while (first < pcm.length - 1
+      && (!Number.isFinite(pcm[first]) || Math.abs(pcm[first]) <= silenceThreshold)) first++;
   }
   const result = pcm.slice(first);
   let peak = 0;

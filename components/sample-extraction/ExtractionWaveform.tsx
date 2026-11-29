@@ -10,6 +10,7 @@ import {
 import Svg, { Line, Rect } from "react-native-svg";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { calculateWaveformPeaks } from "@/lib/audio-analysis-pure";
 
 type ExtractionWaveformProps = {
   pcm: Float32Array;
@@ -104,17 +105,7 @@ export function ExtractionWaveform({
   }, [validDuration, selectionStart, selectionEnd, viewStart, viewEnd]);
 
   const peaks = useMemo(() => {
-    if (!pcm.length) return [];
-    return Array.from({ length: PEAK_COLUMNS }, (_, index) => {
-      const from = Math.floor((index / PEAK_COLUMNS) * pcm.length);
-      const to = Math.max(from + 1, Math.floor(((index + 1) / PEAK_COLUMNS) * pcm.length));
-      let peak = 0;
-      for (let i = from; i < Math.min(to, pcm.length); i += 1) {
-        const sample = pcm[i];
-        if (Number.isFinite(sample)) peak = Math.max(peak, Math.abs(sample));
-      }
-      return peak;
-    });
+    return calculateWaveformPeaks(pcm, PEAK_COLUMNS);
   }, [pcm]);
   const peakMax = Math.max(0.01, ...peaks);
 
@@ -181,8 +172,8 @@ export function ExtractionWaveform({
     }
   };
 
-  const commitText = (edge: "start" | "end") => {
-    const value = Number((edge === "start" ? startText : endText).trim());
+  const commitText = (edge: "start" | "end", submitted?: string) => {
+    const value = Number((submitted ?? (edge === "start" ? startText : endText)).trim());
     if (edge === "start") {
       setEditingStart(false);
       if (Number.isFinite(value)) clampSelection(value, selectionEnd, "start");
@@ -364,7 +355,7 @@ export function ExtractionWaveform({
           onChangeText={setStartText}
           onFocus={() => setEditingStart(true)}
           onBlur={() => commitText("start")}
-          onSubmitEditing={() => commitText("start")}
+          onSubmitEditing={event => commitText("start", event.nativeEvent.text)}
           keyboardType="decimal-pad"
           returnKeyType="done"
           editable={!disabled}
@@ -387,7 +378,7 @@ export function ExtractionWaveform({
           onChangeText={setEndText}
           onFocus={() => setEditingEnd(true)}
           onBlur={() => commitText("end")}
-          onSubmitEditing={() => commitText("end")}
+          onSubmitEditing={event => commitText("end", event.nativeEvent.text)}
           keyboardType="decimal-pad"
           returnKeyType="done"
           editable={!disabled}

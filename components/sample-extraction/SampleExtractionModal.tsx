@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Platform, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -46,6 +46,7 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
   const [applied, setApplied] = useState(false);
   const lifetime = useRef(0), mounted = useRef(true);
   const controller = useRef<AbortController | null>(null);
+  const actionInFlight = useRef(false);
   const snapshot: Draft = { token, files, start, end, effects, name, step, previousId: previous?.id ?? null };
   const draft = useSetupDraft<Draft>({
     id: "sample-extraction", snapshot,
@@ -69,6 +70,7 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
         const samples = await loadAssetPCM(uri);
         if (samples.length > EXTRACTION_RATE * 120 || d.end > samples.length / EXTRACTION_RATE || d.end <= d.start) throw new Error("draftError");
         const list = await loadExtractedSamples();
+        if (d.previousId && !list.some(entry => entry.id === d.previousId)) throw new Error("draftError");
         if (!mounted.current || ticket !== lifetime.current) return;
         setEntries(list); setPrevious(list.find(entry => entry.id === d.previousId));
         setPCM(samples); setToken(d.token); setFiles(d.files);
@@ -88,11 +90,12 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
     return () => { mounted.current = false; lifetime.current++; controller.current?.abort(); };
   }, []);
   const run = async (action: () => Promise<void>) => {
-    if (busy) return;
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true); setError("");
     try { await action(); }
     catch (cause) { if (mounted.current) setError(["saveConflict", "libraryFull"].includes((cause as Error).message) ? (cause as Error).message : "saveError"); }
-    finally { if (mounted.current) setBusy(false); }
+    finally { actionInFlight.current = false; if (mounted.current) setBusy(false); }
   };
   const button = (key: string, action: () => void, id = key, disabled = false) =>
     <Pressable testID={`extraction-${id}`} accessibilityRole="button" onPress={action} disabled={disabled}
@@ -127,6 +130,7 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
     const ticket = ++lifetime.current;
     const samples = await loadAssetPCM(entry.sourceUri);
     if (!mounted.current || ticket !== lifetime.current) return;
+    if (samples.length > EXTRACTION_RATE * 120 || entry.end > samples.length / EXTRACTION_RATE) throw new Error("loadError");
     draft.resume(); setPCM(samples); setPrevious(entry); setStart(entry.start); setEnd(entry.end);
     setName(entry.name); setEffects(entry.effects); setStep(1); setLibrary(false); setSaved(null); setToken(null); setApplied(false);
   }); };
@@ -155,7 +159,7 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
         {copy(error || input.error || "draftError")}
       </Text>}
       {!!draft.error && button("discard", discard, "recover-draft", busy)}
-      {saved ? <View testID="extraction-saved" style={{ gap: 14 }}>
+      {saved ? <ScrollView testID="extraction-saved" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 14, paddingBottom: 12 }}>
         <Text style={{ color: C.text, fontSize: 18 }}>{copy("saved")} · {saved.name}</Text>
         <Text style={{ color: C.textSecondary }}>{copy("applyHint")}</Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -174,7 +178,7 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
         {button("applyNow", () => { void run(async () => { await onApply(saved, role, slot); if (mounted.current) setApplied(true); }); }, "apply", busy)}
         {applied && <Text accessibilityLiveRegion="polite" style={{ color: C.accent }}>{copy("applied")}</Text>}
         {button("done", onClose, "done", busy)}
-      </View> : library ? <View style={{ flex: 1, minHeight: 0 }}>
+      </ScrollView> : library ? <View style={{ flex: 1, minHeight: 0 }}>
         <SetupWizard testID="extraction-library" steps={[]} step={0} busy={waiting} onStepChange={() => {}} onComplete={() => {
           draft.resume(); setLibrary(false); setStep(0); setError("");
         }} completeLabel={copy("newSample")} review={<View style={{ gap: 10 }}>
@@ -200,11 +204,11 @@ export function SampleExtractionModal({ onClose, onApply, setNames, initialSet =
           </View> },
           { id: "region", title: copy("selectRegion"), valid: !!pcm && end > start, summary: `${start.toFixed(3)} – ${end.toFixed(3)} s`, content: pcm && <>
             <Text style={{ color: C.textSecondary }}>{copy("selectionHint")}</Text>
-            <ExtractionEditor pcm={pcm} start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b); }} effects={effects} onEffectsChange={setEffects} />
+            <ExtractionEditor pcm={pcm} start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b); }} effects={effects} onEffectsChange={setEffects} disabled={waiting} />
           </> },
           { id: "effects", title: copy("effects"), valid: !!token, content: pcm && <>
             <Text style={{ color: C.textSecondary }}>{copy("retainedHint")}</Text>
-            <ExtractionEditor pcm={pcm} start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b); }} effects={effects} onEffectsChange={setEffects} effectsOnly />
+            <ExtractionEditor pcm={pcm} start={start} end={end} onChange={(a, b) => { setStart(a); setEnd(b); }} effects={effects} onEffectsChange={setEffects} effectsOnly disabled={waiting} />
           </> },
           { id: "name", title: copy("name"), valid: !!name.trim() && name.length <= 80, summary: name, content: <>
             <TextInput testID="extraction-name" accessibilityLabel={copy("name")} value={name} onChangeText={setName} maxLength={80}

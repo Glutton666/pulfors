@@ -104,6 +104,18 @@ export function calculateOnsetStrength(samples: Float32Array): Float32Array {
   return onset;
 }
 
+/** Max-amplitude envelope shared by the recorder and sample extraction UI. */
+export function calculateWaveformPeaks(pcm: Float32Array, columns: number): number[] {
+  if (!pcm.length || !Number.isInteger(columns) || columns < 1 || columns > 1024) return [];
+  return Array.from({ length: columns }, (_, column) => {
+    const from = Math.floor(column * pcm.length / columns);
+    const to = Math.min(pcm.length, Math.max(from + 1, Math.floor((column + 1) * pcm.length / columns)));
+    let peak = 0;
+    for (let i = from; i < to; i++) if (Number.isFinite(pcm[i])) peak = Math.max(peak, Math.abs(pcm[i]));
+    return peak;
+  });
+}
+
 export function detectBpmCandidatesFromSamples(
   samples: Float32Array,
   sampleRate: number,

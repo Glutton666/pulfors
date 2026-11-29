@@ -2,8 +2,14 @@ import {
   retainExtractionSource, extractRange, processExtraction, extractionCandidates,
   DEFAULT_EXTRACTION_EFFECTS as defaults,
 } from "../lib/sample-extraction-pure";
+import { calculateWaveformPeaks } from "../lib/audio-analysis-pure";
 
 describe("sample extraction", () => {
+  test("recorder and extraction share envelope buckets including the final sample", () => {
+    expect(calculateWaveformPeaks(new Float32Array([0, 0.2, 0, 0, 0.8]), 2))
+      .toEqual([expect.closeTo(0.2), expect.closeTo(0.8)]);
+    expect(calculateWaveformPeaks(new Float32Array([NaN, 1]), 2)).toEqual([0, 1]);
+  });
   const rate = 8000;
   test("retains at most three seconds on each side with local coordinates", () => {
     const pcm = new Float32Array(rate * 20);
@@ -35,6 +41,11 @@ describe("sample extraction", () => {
     for (const pcm of [new Float32Array(500), new Float32Array([NaN, Infinity, 20, -30])]) {
       expect([...processExtraction(pcm, defaults)].every(v => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
     }
+  });
+  test("leading-silence removal preserves a quiet attack instead of discarding it", () => {
+    const quiet = new Float32Array([0, 0, 0.0001, -0.0002, 0.0001]);
+    expect(processExtraction(quiet, { trimSilence: true, fade: false, normalize: false }))
+      .toEqual(quiet.slice(2));
   });
   test("only detects attacks in the user-selected region", () => {
     const pcm = new Float32Array(44100 * 3);

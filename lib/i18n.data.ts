@@ -77,6 +77,7 @@ export const translations = {
     close: { ko: "닫기", en: "Close" },
     cancel: { ko: "취소", en: "Cancel" },
     working: { ko: "처리 중…", en: "Processing…" },
+    playing: { ko: "미리듣기 재생 중", en: "Preview playing" },
     inputHint: { ko: "최대 25MB·2분. 링크나 서버 다운로드 없이 기기에서 처리합니다. 구간 선택을 마치기 전 불러온 파일은 임시본에 보관하지 않습니다.", en: "Up to 25 MB / 2 minutes. Processed locally, without links or server downloads. Imports are not preserved in drafts until you finish selecting a region." },
     selectionHint: { ko: "먼저 사용할 범위를 고르세요. 타격음 찾기는 선택 범위 안에서만 작동합니다.", en: "Choose a region first. Hit detection only searches inside your selection." },
     retainedHint: { ko: "선택 구간과 앞뒤 최대 3초만 따로 보관합니다. 나중에 수정할 수 있는 범위도 여기까지입니다.", en: "Only the selection plus up to 3 seconds on each side is kept separately. Later edits are limited to this retained region." },

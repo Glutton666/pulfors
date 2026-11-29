@@ -126,3 +126,4 @@
 - [Web language boundary](web-language-boundary.md) — verify rendered Korean before blaming browser translation; Expo single-page output uses the public HTML template.
 - [화면별 수정사항 계획](screen-revision-planning.md) — 수정사항을 확인하며 계획을 최신화하고, 사용자가 요청하기 전에는 전체 계획을 설명하지 않는다.
 - [사운드 세트와 S/A/N](sound-set-selection.md) — 제외된 네 세트는 다시 노출하지 않는다. 사용자 녹음의 S/A/N은 음량뿐 아니라 음색도 구분해야 한다.
+- [샘플 추출 범위](sample-extraction-scope.md) — 파일·녹음만 입력하고 재편집용 원본은 앞뒤 최대 3초씩 독립 보관; 링크·원본 공유는 제외한다.

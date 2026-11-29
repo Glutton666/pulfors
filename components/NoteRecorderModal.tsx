@@ -46,6 +46,7 @@ import type { BuiltinSoundSet } from "@/lib/storage";
 import { safePlay } from "@/lib/audio-utils";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import { decodeSampleFile } from "@/lib/audio-renderer";
+import { calculateWaveformPeaks } from "@/lib/audio-analysis-pure";
 import { motionDuration, useReducedMotion } from "@/hooks/useReducedMotion";
 import type { RecorderKeyboardActions } from "@/lib/keyboard-bindings";
 import { registerSampleTempoTap } from "@/lib/sample-tap-tempo";
@@ -1162,15 +1163,7 @@ export function NoteRecorderModal({
     }
     void decodeSampleFile(recordedUri).then((pcm) => {
       if (cancelled || !pcm?.length) return;
-      const columns = 56;
-      const bucket = Math.max(1, Math.floor(pcm.length / columns));
-      const peaks = Array.from({ length: columns }, (_, column) => {
-        let peak = 0;
-        const start = column * bucket;
-        const end = Math.min(pcm.length, start + bucket);
-        for (let i = start; i < end; i += 1) peak = Math.max(peak, Math.abs(pcm[i]));
-        return Math.max(0.08, Math.min(1, peak));
-      });
+      const peaks = calculateWaveformPeaks(pcm, 56).map(peak => Math.max(0.08, Math.min(1, peak)));
       const max = Math.max(...peaks, 0.01);
       if (!cancelled) setWaveformPeaks(peaks.map((peak) => Math.max(0.08, peak / max)));
     }).catch(() => {
