@@ -32,6 +32,27 @@ export const LANGUAGE_OPTIONS: readonly { value: LanguageCode; label: string }[]
   SUPPORTED_LANGUAGES.map((code) => ({ value: code, label: LANGUAGE_LABELS[code] }));
 
 export const translations = {
+  sampleExtraction: {
+    title: { ko: "샘플 추출", en: "Extract sample" },
+    zoomIn: { ko: "확대", en: "Zoom in" },
+    zoomOut: { ko: "축소", en: "Zoom out" },
+    start: { ko: "시작", en: "Start" },
+    end: { ko: "끝", en: "End" },
+    earlier: { ko: "0.01초 앞으로", en: "0.01 seconds earlier" },
+    later: { ko: "0.01초 뒤로", en: "0.01 seconds later" },
+    seconds: { ko: "초", en: "s" },
+    findHits: { ko: "선택 구간에서 타격음 찾기", en: "Find hits in selection" },
+    noHits: { ko: "타격음을 찾지 못했습니다. 직접 구간을 골라 계속할 수 있습니다.", en: "No hits found. Choose a region manually to continue." },
+    chooseManually: { ko: "직접 고르기", en: "Choose manually" },
+    trimSilence: { ko: "앞 무음 제거", en: "Remove leading silence" },
+    fade: { ko: "끝 페이드", en: "Fade out" },
+    normalize: { ko: "음량 맞춤", en: "Normalize volume" },
+    loop: { ko: "선택 구간 반복 재생", en: "Loop selected region" },
+    original: { ko: "원본 듣기", en: "Original" },
+    processed: { ko: "효과 듣기", en: "Processed" },
+    stop: { ko: "정지", en: "Stop" },
+    previewError: { ko: "소리를 재생하지 못했습니다. 다시 눌러 주세요.", en: "Could not play the audio. Please try again." },
+  },
   settings: {
     title: { ko: "설정", en: "Settings" },
     themeTab: { ko: "테마", en: "Theme" },
