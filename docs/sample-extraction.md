@@ -19,6 +19,7 @@
 - 파일 입력: 최대 25MB, 최대 2분. 파일 크기를 알 수 없거나 재생 시간을 확인할 수 없는 파일은 거부한다.
 - PCM 할당 전에 플레이어 메타데이터로 길이를 확인하고, 디코딩 후에도 길이를 다시 확인한다.
 - 녹음: 최대 2분. 마이크 권한이 필요하며 중지 후 같은 파형 편집기로 이동한다.
+- 녹음 자동 종료의 타이머·코덱 지연은 최대 10초까지 받아 앞 2분 PCM만 편집기로 넘긴다. 앱에서는 녹음기 자체의 2분 제한도 사용한다. 불러온 파일에는 이 여유를 적용하지 않는다.
 - 직접 파일 링크, 서버 다운로드, 유튜브 추출은 없다.
 - 웹 영상은 브라우저가 오디오 트랙을 디코딩할 수 있는 형식만 지원한다. 실패 시 명확한 오류를 표시한다.
 - iOS·Android의 영상 디코딩은 실기기 미확인이다. 따라서 앱 영상 입력은 비활성화한다.
@@ -70,7 +71,7 @@
 - `tests/extraction-lifecycle.test.tsx`
 - `e2e/sample-extraction.spec.ts`
 
-이 문서 외에 사용자 지정 범위를 유지하기 위한 프로젝트 메모 `.agents/memory/sample-extraction-scope.md`를 추가했다. 새 패키지·서버 다운로드 경로·GitHub workflow 변경은 없다.
+이 문서 외에 사용자 지정 범위와 녹음기 종료 제약을 유지하기 위한 프로젝트 메모 `.agents/memory/sample-extraction-scope.md`, `.agents/memory/recorder-duration-boundary.md`를 추가했다. 새 패키지·서버 다운로드 경로·GitHub workflow 변경은 없다.
 
 ## 검증 방법
 
