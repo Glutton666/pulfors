@@ -269,12 +269,13 @@ describe("SignalGeneratorModal native microphone lifecycle", () => {
     await act(async () => { resolveSeek(); });
     expect(replay.play).not.toHaveBeenCalled();
     expect(view.getByTestId("signal-lug-reference").textContent).toBe("200.0 Hz");
+    expect(view.getByTestId("signal-target-frequency").textContent).toContain("200.0");
     act(() => send(hit(197.6)));
     expect(view.getByTestId("signal-lug-reading").textContent).toBe("197.6 Hz");
     expect(view.getByTestId("signal-lug-difference").textContent).toBe("-2.4 Hz");
     await act(async () => { fireEvent.click(view.getByTestId("signal-lug-unlock")); });
     expect(mockAudioRecordListeners.size).toBe(1);
-    expect(view.getByTestId("signal-target-frequency").textContent).toContain("440.0");
+    expect(view.getByTestId("signal-target-frequency").textContent).toContain("200.0");
     expect(view.queryByTestId("signal-lug-comparison")).toBeNull();
   });
 

@@ -1863,6 +1863,9 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
     pauseAnalysis();
     stopMic();
     setEditingFreq(false);
+    // The selected lug becomes both the comparison reference and the
+    // generator's fixed tone, so the audible target matches the detected lug.
+    setFrequency(hz);
     updateLugReference(hz);
     scrollRef.current?.scrollTo?.({ y: 0, animated: true });
     startLugComparison();
