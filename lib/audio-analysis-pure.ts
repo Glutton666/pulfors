@@ -83,16 +83,9 @@ export function pickDominantFreq(readings: number[]): number | null {
  * (exported as `detectBpmCandidatesFromSamples`) and the eval Worker
  * (injected via .toString()).
  */
-export function detectBpmCandidatesFromSamples(
-  samples: Float32Array,
-  sampleRate: number,
-): number[] {
+export function calculateOnsetStrength(samples: Float32Array): Float32Array {
   const FRAME = 512;
-  const MIN_BPM = 50;
-  const MAX_BPM = 250;
   const numFrames = Math.floor(samples.length / FRAME);
-  if (numFrames < 8) return [];
-
   const energy = new Float32Array(numFrames);
   for (let f = 0; f < numFrames; f++) {
     let sum = 0;
@@ -108,6 +101,19 @@ export function detectBpmCandidatesFromSamples(
     const d = energy[f] - energy[f - 1];
     onset[f] = d > 0 ? d : 0;
   }
+  return onset;
+}
+
+export function detectBpmCandidatesFromSamples(
+  samples: Float32Array,
+  sampleRate: number,
+): number[] {
+  const FRAME = 512;
+  const MIN_BPM = 50;
+  const MAX_BPM = 250;
+  const numFrames = Math.floor(samples.length / FRAME);
+  if (numFrames < 8) return [];
+  const onset = calculateOnsetStrength(samples);
 
   const fps = sampleRate / FRAME;
   const lagMin = Math.max(1, Math.floor(fps * 60 / MAX_BPM));
