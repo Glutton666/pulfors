@@ -10,7 +10,7 @@ import { useSetupDraft } from "@/hooks/useSetupDraft";
 import { createProfile, listProfiles, type ProfileInput } from "@/lib/profiles";
 import { PrimaryInstrumentInput } from "@/components/PrimaryInstrumentInput";
 import { primaryInstrumentText } from "@/lib/primary-instrument-search";
-import { requestPracticeRoomLocation, PracticeRoomLocationError, type PracticeRoom } from "@/lib/practice-room";
+import { getOptionalPracticeRoomLocation, hasPracticeRoomLocation, type PracticeRoom } from "@/lib/practice-room";
 
 function validDraft(value: unknown): value is ProfileInput {
   if (!value || typeof value !== "object") return false;
@@ -24,7 +24,7 @@ function validDraft(value: unknown): value is ProfileInput {
 
 export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<void>; onCancel: () => void }) {
   const { colors: C } = useTheme();
-  const { language, t } = useLanguage();
+  const { language } = useLanguage();
   const ko = language === "ko";
   const [value, setValue] = useState<ProfileInput>({ name: "", primaryInstrumentId: null, rooms: [] });
   const [step, setStep] = useState(0);
@@ -97,14 +97,19 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
     if (!roomName.trim()) return;
     setBusy(true); setError("");
     try {
-      const location = await requestPracticeRoomLocation();
+      const location = await getOptionalPracticeRoomLocation();
       if (!mounted.current) return;
-      if (!location) throw new Error(ko ? "현재 위치를 확인할 수 없습니다." : "Current location is unavailable.");
-      const room: PracticeRoom = { id: Crypto.randomUUID(), name: roomName.trim(), latitude: location.coords.latitude, longitude: location.coords.longitude, createdAt: Date.now() };
+      const room: PracticeRoom = {
+        id: Crypto.randomUUID(),
+        name: roomName.trim(),
+        ...(location ? { latitude: location.coords.latitude, longitude: location.coords.longitude } : {}),
+        createdAt: Date.now(),
+      };
       setValue(v => ({ ...v, rooms: [...(v.rooms ?? []), room] }));
       setRoomName("");
-    } catch (e) { setError(e instanceof PracticeRoomLocationError ? t("settings", e.translationKey)
-      : (ko ? "연습실을 추가하지 못했습니다. " : "Could not add practice room. ") + String(e)); }
+    } catch (e) {
+      setError((ko ? "연습실을 추가하지 못했습니다. " : "Could not add practice room. ") + String(e));
+    }
     finally { setBusy(false); }
   };
   const complete = async () => {
@@ -164,13 +169,16 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       </View> },
     { id: "room", title: ko ? "연습실 (선택)" : "Practice room (optional)", summary: value.rooms?.length ? value.rooms.map(r => r.name).join(", ") : (ko ? "추가 안 함" : "Skip for now"), content:
       <View style={{ gap: 10 }}>
-        <Text style={{ color: C.textSecondary, lineHeight: 20 }}>{ko ? "위치는 이 단계에서 직접 연습실 추가를 선택할 때만 요청합니다." : "Location is requested only when you explicitly add a practice room here."}</Text>
+        <Text style={{ color: C.textSecondary, lineHeight: 20 }}>{ko ? "현재 위치를 함께 저장할 수 있지만, 위치 권한이 없어도 연습실은 등록됩니다." : "The current location is saved when available; the room can still be added without it."}</Text>
         {(value.rooms ?? []).map(room => <View key={room.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Text style={{ flex: 1, color: C.text }}>{room.name}</Text><Pressable accessibilityRole="button" onPress={() => setValue(v => ({ ...v, rooms: v.rooms?.filter(r => r.id !== room.id) }))}><Text style={{ color: C.danger }}>{ko ? "제거" : "Remove"}</Text></Pressable>
+          <Text style={{ flex: 1, color: C.text }}>{room.name}</Text>
+          {!hasPracticeRoomLocation(room)
+            ? <Text style={{ color: C.textSecondary, fontSize: 12 }}>{ko ? "위치 미등록" : "Location not saved"}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => setValue(v => ({ ...v, rooms: v.rooms?.filter(r => r.id !== room.id) }))}><Text style={{ color: C.danger }}>{ko ? "제거" : "Remove"}</Text></Pressable>
         </View>)}
         <TextInput accessibilityLabel={ko ? "새 연습실 이름" : "New room name"} editable={draft.ready && !busy && !created} value={roomName} onChangeText={setRoomName} placeholder={ko ? "연습실 이름" : "Room name"} placeholderTextColor={C.textSecondary} maxLength={30} style={inputStyle} />
         <Pressable testID="profile-room-add" accessibilityRole="button" disabled={!draft.ready || busy || created || !roomName.trim()} onPress={() => void addRoom()} style={{ minHeight: 44, justifyContent: "center", padding: 12, borderWidth: 1, borderColor: C.accent, borderRadius: 10, opacity: !roomName.trim() || created ? 0.45 : 1 }}>
-          <Text style={{ color: C.accent }}>{ko ? "현재 위치를 사용해 연습실 추가" : "Add room using current location"}</Text>
+          <Text style={{ color: C.accent }}>{ko ? "연습실 추가" : "Add practice room"}</Text>
         </Pressable>
       </View> },
   ];

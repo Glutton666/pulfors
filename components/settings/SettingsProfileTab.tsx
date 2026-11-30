@@ -5,7 +5,6 @@ import {
   Pressable,
   Platform,
   TextInput,
-  ScrollView,
   ActivityIndicator,
   Linking,
  Share } from "react-native";
@@ -22,12 +21,12 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import {
   loadPracticeRooms,
   addPracticeRoom,
+  getOptionalPracticeRoomLocation,
+  hasPracticeRoomLocation,
   deletePracticeRoom,
   renamePracticeRoom,
   isLabPracticeRoomName,
   loadLabUnlocked,
-  requestPracticeRoomLocation,
-  PracticeRoomLocationError,
   type PracticeRoom,
 } from "@/lib/practice-room";
 import { loadGoals, saveGoals, type Goal } from "@/lib/activity-log";
@@ -102,7 +101,7 @@ export function SettingsProfileTab({
     if (!newRoomName.trim()) return;
     setAddingRoom(true);
     try {
-    const location = await requestPracticeRoomLocation();
+    const location = await getOptionalPracticeRoomLocation();
     const wasLabUnlocked = await loadLabUnlocked();
     const room = await addPracticeRoom(newRoomName.trim(), location);
     if (room) {
@@ -122,8 +121,8 @@ export function SettingsProfileTab({
     } else {
       Alert.alert(t("settings", "error"), t("settings", "locationError"));
     }
-    } catch (error) {
-      Alert.alert(t("settings", "error"), t("settings", error instanceof PracticeRoomLocationError ? error.translationKey : "locationError"));
+    } catch {
+      Alert.alert(t("settings", "error"), t("settings", "locationError"));
     } finally {
       setAddingRoom(false);
     }
@@ -342,9 +341,14 @@ export function SettingsProfileTab({
               <View style={styles.roomInfo}>
                 <Ionicons name="location-outline" size={S.ms(14, 0.4)} color={C.accent} />
                 <Text style={styles.roomName} numberOfLines={1}>{room.name}</Text>
+                {!hasPracticeRoomLocation(room) && (
+                  <Text accessibilityLabel={t("settings", "roomLocationMissing")} style={{ color: C.textTertiary, fontSize: 11 }}>
+                    {t("settings", "roomLocationMissing")}
+                  </Text>
+                )}
               </View>
               <View style={styles.roomActions}>
-                {!isTracking && !roomTrackingActive && (
+                {hasPracticeRoomLocation(room) && !isTracking && !roomTrackingActive && (
                   <Pressable
                     style={[styles.roomStartBtn, { backgroundColor: C.accentDim }]}
                     onPress={() => onStartRoomTracking({ id: room.id, name: room.name })}

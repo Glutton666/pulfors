@@ -68,7 +68,11 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     if (key === "metronome_practice_rooms" || key === "metronome_settings" && value.profileRooms !== undefined) {
       const rooms = key === "metronome_practice_rooms" ? value : value.profileRooms;
       if (!Array.isArray(rooms) || rooms.some(room => !room || typeof room.id !== "string" || typeof room.name !== "string"
-        || !Number.isFinite(room.latitude) || Math.abs(room.latitude) > 90 || !Number.isFinite(room.longitude) || Math.abs(room.longitude) > 180)) throw new Error("Invalid practice rooms");
+        || !(
+          room.latitude == null && room.longitude == null
+          || Number.isFinite(room.latitude) && Math.abs(room.latitude) <= 90
+            && Number.isFinite(room.longitude) && Math.abs(room.longitude) <= 180
+        ))) throw new Error("Invalid practice rooms");
     }
   }
   if (data.metronome_scores_v1) {

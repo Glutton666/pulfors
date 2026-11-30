@@ -4,6 +4,7 @@ import {
   getCurrentLocation,
   requestLocationPermission,
   findNearbyRoom,
+  hasPracticeRoomLocation,
 } from "@/lib/practice-room";
 import { addActivityLog } from "@/lib/activity-log";
 
@@ -26,6 +27,9 @@ export function usePracticeRoomTracking(onTracked?: () => void, loggingEnabled: 
   const startRoomTracking = useCallback(async (room: { id: string; name: string }) => {
     if (!loggingEnabledRef.current) return;
     const generation = ++generationRef.current;
+    const rooms = await loadPracticeRooms();
+    const savedRoom = rooms.find(candidate => candidate.id === room.id);
+    if (!savedRoom || !hasPracticeRoomLocation(savedRoom) || generation !== generationRef.current) return;
     const granted = await requestLocationPermission();
     if (!granted || generation !== generationRef.current) return;
     roomTrackRef.current = { roomId: room.id, roomName: room.name, start: Date.now() };

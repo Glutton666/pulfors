@@ -157,6 +157,8 @@ jest.mock("@/lib/practice-room", () => ({
   loadPracticeRooms: jest.fn(async () => []),
   loadLabUnlocked: jest.fn(async () => false),
   addPracticeRoom: jest.fn(async () => null),
+  getOptionalPracticeRoomLocation: jest.fn(async () => undefined),
+  hasPracticeRoomLocation: jest.fn(() => false),
   deletePracticeRoom: jest.fn(async () => undefined),
   renamePracticeRoom: jest.fn(async () => undefined),
   isLabPracticeRoomName: jest.fn((name: string) => name.trim().toLowerCase() === "lab"),

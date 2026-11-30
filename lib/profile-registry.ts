@@ -84,7 +84,12 @@ export function parseSettings(raw: string | null): Record<string, unknown> {
 export function parseRooms(raw: string | null): PracticeRoom[] {
   const rooms = raw === null ? [] : JSON.parse(raw);
   if (!Array.isArray(rooms) || rooms.some(r => !r || typeof r.id !== "string"
-    || typeof r.name !== "string" || !Number.isFinite(r.latitude) || !Number.isFinite(r.longitude))) {
+    || typeof r.name !== "string"
+    || !(
+      r.latitude == null && r.longitude == null
+      || Number.isFinite(r.latitude) && Math.abs(r.latitude) <= 90
+        && Number.isFinite(r.longitude) && Math.abs(r.longitude) <= 180
+    ))) {
     throw new Error("Practice-room settings are damaged");
   }
   return rooms;
