@@ -308,6 +308,10 @@ describe("sound settings scope visibility", () => {
     expect(onOutput).toHaveBeenCalledWith("mixed");
     expect(onSpeaker).toHaveBeenCalledWith("female");
   });
+  test("sample extraction is no longer an entry in common settings", () => {
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} labUnlocked />));
+    expect(view.queryByTestId("settings-sample-extraction")).toBeNull();
+  });
   test.each(["global", "beat", "bar"] as const)("only retained sound sets are selectable with overlay controls in %s", (scope) => {
     const choose = jest.fn();
     const view = expandGroups(render(<SettingsSoundTab scope={scope} {...soundProps} onSoundSetChange={choose} />));

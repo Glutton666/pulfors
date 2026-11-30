@@ -34,7 +34,7 @@ async function registry(page: Page) {
   return page.evaluate(() => JSON.parse(localStorage.getItem("local_profiles_v1")!));
 }
 
-test("practice room registration distinguishes permission errors and can retry and save", async ({ page }) => {
+test("practice room registration saves without location and marks it as unlocated", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "geolocation", { configurable: true, value: {
@@ -52,14 +52,17 @@ test("practice room registration distinguishes permission errors and can retry a
   await page.getByTestId("profile-edit-legacy").click();
   await page.getByLabel("New practice room name", { exact: true }).fill("Retry studio");
   await page.getByTestId("profile-room-add").click();
-  await expect(page.getByTestId("profile-room-error")).toContainText("Location permission is blocked");
-  await expect(page.getByLabel("New practice room name", { exact: true })).toHaveValue("Retry studio");
-  await page.evaluate(() => sessionStorage.setItem("room-location-test", "timeout"));
-  await page.getByTestId("profile-room-add").click();
-  await expect(page.getByTestId("profile-room-error")).toContainText("Location lookup timed out");
-  await page.evaluate(() => sessionStorage.setItem("room-location-test", "ready"));
-  await page.getByTestId("profile-room-add").click();
   await expect(page.getByText("Retry studio", { exact: true })).toBeVisible();
+  await expect(page.getByText("Location not saved", { exact: true })).toBeVisible();
+  await page.evaluate(() => sessionStorage.setItem("room-location-test", "timeout"));
+  await page.getByLabel("New practice room name", { exact: true }).fill("Timed out studio");
+  await page.getByTestId("profile-room-add").click();
+  await expect(page.getByText("Timed out studio", { exact: true })).toBeVisible();
+  await expect(page.getByText("Location not saved", { exact: true })).toHaveCount(2);
+  await page.evaluate(() => sessionStorage.setItem("room-location-test", "ready"));
+  await page.getByLabel("New practice room name", { exact: true }).fill("Located studio");
+  await page.getByTestId("profile-room-add").click();
+  await expect(page.getByText("Located studio", { exact: true })).toBeVisible();
   await expect(page.getByTestId("profile-room-error")).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("room-location-calls"))).toBe("3");
   await page.getByTestId("profile-save").click();
@@ -68,6 +71,8 @@ test("practice room registration distinguishes permission errors and can retry a
   await openProfiles(page);
   await page.getByTestId("profile-edit-legacy").click();
   await expect(page.getByText("Retry studio", { exact: true })).toBeVisible();
+  await expect(page.getByText("Location not saved", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("Located studio", { exact: true })).toBeVisible();
 });
 
 test("renaming the active profile keeps the runtime and audible playback", async ({ page }) => {

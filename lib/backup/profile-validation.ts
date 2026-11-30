@@ -2,6 +2,7 @@ import { isProfileBackupKey, SCORE_KEY_PREFIX } from "./shared";
 import { validateScoreDocument } from "../score-io";
 import { isNotebook } from "../staff-notebook";
 import { validateRhythmDocument } from "../rhythm-lab/engine";
+import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
 
 const plainTextKeys = new Set([
   "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode",
@@ -30,6 +31,8 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     if (key === "metronome_landscape_image" && raw && !/^(file:|data:|blob:|asset:)/.test(raw)) throw new Error("Unsafe image URI");
     if (plainTextKeys.has(key) || key.startsWith("hint_shown_v1_")) continue;
     const value = JSON.parse(raw);
+    if (key === EXTRACTED_SAMPLES_KEY) validateExtractedSamples(value);
+    if (key === SOUND_LIBRARY_GROUPS_KEY) validateSoundLibraryGroups(value);
     inspect(value);
     if (key === "metronome_settings") {
       if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid settings");
@@ -65,7 +68,11 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     if (key === "metronome_practice_rooms" || key === "metronome_settings" && value.profileRooms !== undefined) {
       const rooms = key === "metronome_practice_rooms" ? value : value.profileRooms;
       if (!Array.isArray(rooms) || rooms.some(room => !room || typeof room.id !== "string" || typeof room.name !== "string"
-        || !Number.isFinite(room.latitude) || Math.abs(room.latitude) > 90 || !Number.isFinite(room.longitude) || Math.abs(room.longitude) > 180)) throw new Error("Invalid practice rooms");
+        || !(
+          room.latitude == null && room.longitude == null
+          || Number.isFinite(room.latitude) && Math.abs(room.latitude) <= 90
+            && Number.isFinite(room.longitude) && Math.abs(room.longitude) <= 180
+        ))) throw new Error("Invalid practice rooms");
     }
   }
   if (data.metronome_scores_v1) {

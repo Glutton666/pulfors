@@ -1594,9 +1594,9 @@ export function useMetronomeScreen() {
 
     if (result.practiceRoomName) {
       try {
-        const { requestLocationPermission, addPracticeRoom } = await import("@/lib/practice-room");
-        const granted = await requestLocationPermission();
-        if (granted && await addPracticeRoom(result.practiceRoomName)) await refreshLabUnlock();
+        const { getOptionalPracticeRoomLocation, addPracticeRoom } = await import("@/lib/practice-room");
+        const location = await getOptionalPracticeRoomLocation();
+        if (await addPracticeRoom(result.practiceRoomName, location)) await refreshLabUnlock();
       } catch (e) {
         captureBreadcrumb({ category: "practice-room", message: "Failed to register practice room", level: "warning", data: { error: String(e) } });
       }

@@ -8,6 +8,7 @@ import {
   loadLabUnlocked,
   isLabPracticeRoomName,
   findNearbyRoom,
+  hasPracticeRoomLocation,
   type PracticeRoom,
 } from "../lib/practice-room";
 
@@ -50,6 +51,12 @@ test("findNearbyRoom: 사용자 지정 반경 적용", () => {
 
 test("findNearbyRoom: 빈 배열 → null", () => {
   assert.equal(findNearbyRoom(0, 0, []), null);
+});
+
+test("unlocated rooms are retained but cannot match GPS visits", () => {
+  const room: PracticeRoom = { id: "unlocated", name: "Preview studio", createdAt: 0 };
+  assert.equal(hasPracticeRoomLocation(room), false);
+  assert.equal(findNearbyRoom(37.5, 127, [room]), null);
 });
 
 test("findNearbyRoom: 첫 번째 매치 반환", () => {

@@ -255,6 +255,13 @@ export async function loadAssetPCM(
   signal?: AbortSignal,
 ): Promise<Float32Array> {
   if (signal?.aborted) throw new Error("RENDER_ABORTED");
+  // Local user files use the same on-device/browser decoder as imported samples.
+  // Numeric bundled assets keep their existing WAV path.
+  if (typeof assetModule === "string" && /^(blob:|data:|file:)/.test(assetModule)) {
+    const decoded = await decodeSampleFile(assetModule, signal);
+    if (!decoded) throw new Error("UNSUPPORTED_AUDIO");
+    return decoded;
+  }
   if (Platform.OS === "web") {
     const url = resolveWebAssetUrl(assetModule);
     if (!url) throw new Error("[AudioRenderer] Could not resolve URL for asset");

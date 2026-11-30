@@ -10,6 +10,12 @@ import { PUBLIC_WEBSITE_URL } from "@/constants/website";
 
 let mockLanguage: "en" | "ko" = "en";
 
+// This suite exercises tutorial/settings navigation, not the native SVG editor.
+// Extraction is covered by its own real-browser workflow and lifecycle tests.
+jest.mock("@/components/sample-extraction/SampleExtractionModal", () => ({
+  SampleExtractionModal: () => null,
+}));
+
 jest.mock("react-native", () => ({
   ...jest.requireActual("react-native"),
   Linking: { openURL: jest.fn() },
@@ -151,6 +157,8 @@ jest.mock("@/lib/practice-room", () => ({
   loadPracticeRooms: jest.fn(async () => []),
   loadLabUnlocked: jest.fn(async () => false),
   addPracticeRoom: jest.fn(async () => null),
+  getOptionalPracticeRoomLocation: jest.fn(async () => undefined),
+  hasPracticeRoomLocation: jest.fn(() => false),
   deletePracticeRoom: jest.fn(async () => undefined),
   renamePracticeRoom: jest.fn(async () => undefined),
   isLabPracticeRoomName: jest.fn((name: string) => name.trim().toLowerCase() === "lab"),

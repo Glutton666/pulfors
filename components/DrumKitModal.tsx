@@ -57,14 +57,18 @@ import {
   normalizeDrumKitMapping,
 } from "@/lib/drum-kit";
 import { resolveWebAssetUrl } from "@/lib/audio-renderer";
+import { SampleExtractionModal } from "@/components/sample-extraction/SampleExtractionModal";
+import type { ExtractedSample } from "@/lib/extracted-sample-types";
 import {
   type BuiltinSoundSet,
   type SoundRole,
+  type CustomSoundSetConfig,
 } from "@/lib/storage";
 
 export interface DrumKitModalProps {
   visible: boolean;
   onClose: () => void;
+  onCustomSoundSetsChange?: (sets: Record<string, CustomSoundSetConfig>) => void;
 }
 type DrumKitSetupSnapshot = { mapping: DrumKitMapping; retiredTokens: string[] };
 
@@ -213,7 +217,7 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
   );
 }));
 
-export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
+export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: DrumKitModalProps) {
   const { colors: C } = useTheme();
   const { t, language } = useLanguage();
   const insets = useSafeAreaInsets();
@@ -222,6 +226,8 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
 
   const [mapping, setMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
+  const [showSoundLibrary, setShowSoundLibrary] = useState(false);
+  useEffect(() => { if (!visible) setShowSoundLibrary(false); }, [visible]);
   const [retiredTokens, setRetiredTokens] = useState<string[]>([]);
   const [savedMapping, setSavedMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [flashingPads, setFlashingPads] = useState<Set<number>>(new Set());
@@ -485,6 +491,25 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
     }
     setPendingConfig(next);
   }, [pendingConfig, mapping, savedMapping]);
+  const useLibrarySounds = async (samples: ExtractedSample[], firstPad: number) => {
+    if (!visible || !kitDraft.ready || !padAssignmentDraft.ready || assignSlot !== null
+      || firstPad < 0 || !Number.isInteger(firstPad) || !samples.length || firstPad + samples.length > DRUM_PAD_COUNT) throw new Error("Invalid pads");
+    const owned: string[] = [];
+    const owner = assignmentGeneration.current;
+    let committed = false;
+    try {
+      for (const sample of samples) owned.push(await storeSetupDraftFile(sample.sampleUri, "audio/wav"));
+      if (owner !== assignmentGeneration.current) throw new Error("Cancelled sound assignment");
+      const next = [...mapping], retired: string[] = [];
+      samples.forEach((sample, index) => {
+        const old = next[firstPad + index];
+        if (old && old.source.type !== "builtin" && isSetupDraftFileToken(old.source.uri)) retired.push(old.source.uri);
+        next[firstPad + index] = { source: { type: "import", uri: owned[index], name: sample.name } };
+      });
+      kitDraft.resume(); setMapping(next); setRetiredTokens(current => [...new Set([...current, ...retired])]);
+      committed = true; setShowSoundLibrary(false);
+    } finally { if (!committed) await cleanupSetupDraftFiles(owned); }
+  };
 
   const handleAssignBuiltin = useCallback((setName: BuiltinSoundSet, role: SoundRole) => {
     if (assignSlot === null || !padAssignmentDraft.ready) return;
@@ -660,6 +685,12 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
 
           <View style={{ flex: 1, minHeight: 0 }}>
             <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: Spacing.md }} showsVerticalScrollIndicator={false}>
+              <Pressable testID="drum-sound-library" accessibilityRole="button"
+                disabled={!kitDraft.ready || !!kitDraft.error || assignSlot !== null || !padAssignmentDraft.ready}
+                onPress={() => setShowSoundLibrary(true)}
+                style={{ padding: 12, minHeight: 44, marginBottom: 12, borderWidth: 1, borderColor: C.accent, borderRadius: 10 }}>
+                <Text style={{ color: C.accent }}>{t("sampleExtraction", "libraryEntry")}</Text>
+              </Pressable>
               <Text style={[styles.hint, { color: C.textSecondary }]}>
                 {t("drumKit", "tapToPlay")}
               </Text>
@@ -716,6 +747,8 @@ export function DrumKitModal({ visible, onClose }: DrumKitModalProps) {
         </Pressable>
       </Pressable>
 
+      {visible && showSoundLibrary && <SampleExtractionModal onClose={() => setShowSoundLibrary(false)}
+        onUse={useLibrarySounds} onCustomSoundSetsChange={onCustomSoundSetsChange} />}
       <AnimatedModal
         visible={assignSlot !== null && !showBuiltinPicker}
         transparent

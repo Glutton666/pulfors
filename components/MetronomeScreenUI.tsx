@@ -897,6 +897,7 @@ export function MetronomeScreenUI(props: Props) {
       <DrumKitModal
         visible={showDrumKit}
         onClose={closeMenuItem}
+        onCustomSoundSetsChange={setCustomSoundSets}
       />
 
       {/* ── 폴리곤 메트로놈 전체화면 ── */}

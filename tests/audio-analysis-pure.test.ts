@@ -15,6 +15,7 @@ import {
   frequencyToNote,
   pickDominantFreq,
   detectBpmCandidatesFromSamples,
+  calculateOnsetStrength,
 } from "../lib/audio-analysis-pure";
 
 // ---------------------------------------------------------------------------
@@ -192,6 +193,7 @@ function runInWorker(
 const { workerData, parentPort } = require('worker_threads');
 ${frequencyToNote.toString()}
 ${pickDominantFreq.toString()}
+${calculateOnsetStrength.toString()}
 ${detectBpmCandidatesFromSamples.toString()}
 ${workerBody}
 `;

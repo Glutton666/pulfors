@@ -11,9 +11,16 @@ const PROXIMITY_RADIUS_METERS = 20;
 export interface PracticeRoom {
   id: string;
   name: string;
-  latitude: number;
-  longitude: number;
+  latitude?: number;
+  longitude?: number;
   createdAt: number;
+}
+
+export function hasPracticeRoomLocation(
+  room: PracticeRoom,
+): room is PracticeRoom & { latitude: number; longitude: number } {
+  return Number.isFinite(room.latitude) && Math.abs(room.latitude!) <= 90
+    && Number.isFinite(room.longitude) && Math.abs(room.longitude!) <= 180;
 }
 
 export function isLabPracticeRoomName(name: string): boolean {
@@ -75,15 +82,14 @@ export async function savePracticeRooms(rooms: PracticeRoom[]): Promise<void> {
 
 export async function addPracticeRoom(name: string, currentLocation?: Location.LocationObject): Promise<PracticeRoom | null> {
   try {
-    const location = currentLocation ?? await getCurrentLocation();
-    if (!location) return null;
-
     const room: PracticeRoom = {
       id: Crypto.randomUUID(),
       name,
-      latitude: location.coords.latitude,
-      longitude: location.coords.longitude,
       createdAt: Date.now(),
+      ...(currentLocation ? {
+        latitude: currentLocation.coords.latitude,
+        longitude: currentLocation.coords.longitude,
+      } : {}),
     };
 
     const rooms = await loadPracticeRooms();
@@ -94,6 +100,15 @@ export async function addPracticeRoom(name: string, currentLocation?: Location.L
   } catch (e) {
     logger.warn("Failed to add practice room:", e);
     return null;
+  }
+}
+
+/** Location is optional for room registration; preserve the room when the host denies or cannot resolve GPS. */
+export async function getOptionalPracticeRoomLocation(): Promise<Location.LocationObject | undefined> {
+  try {
+    return await requestPracticeRoomLocation();
+  } catch {
+    return undefined;
   }
 }
 
@@ -211,6 +226,7 @@ export function findNearbyRoom(
   radiusMeters: number = PROXIMITY_RADIUS_METERS
 ): PracticeRoom | null {
   for (const room of rooms) {
+    if (!hasPracticeRoomLocation(room)) continue;
     const dist = haversineDistance(latitude, longitude, room.latitude, room.longitude);
     if (dist <= radiusMeters) return room;
   }
