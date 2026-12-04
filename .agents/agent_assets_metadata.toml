@@ -981,3 +981,17 @@ mtime_ms = 1795892248530
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/c2889858-57b1-4dc7-ab86-2313a67396eb/5df58628-3ae7-42ce-8f06-bd4b102669a0"
 storage_version_token = "1795892318539947"
 content_type = "audio/mpeg"
+
+[[outputs]]
+id = "RY2er65vmDnzlufqbnLjb"
+uri = "file://generated-artifacts/notebook-intermediate-ledgers.png"
+type = "image"
+title = "현재 프리뷰의 중간 덧줄 표시"
+description = "위쪽 2·3개, 아래쪽 2개 덧줄과 다음 줄의 화음·고스트 음표를 직접 배치해 확인한 화면입니다."
+logical_id = "d6a542e3-84fc-44e9-b7ae-d8f039dd33b9"
+content_hash = "sha256:a51399be434718cc88bbaf6edadf6c6f75b04e849f64b19d182d882963154c88"
+size = 61067
+mtime_ms = 1796416444840
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/d6a542e3-84fc-44e9-b7ae-d8f039dd33b9/4ae18179-9518-4816-b5b0-5cf1d289bfc8"
+storage_version_token = "1796416580006836"
+content_type = "image/png"
