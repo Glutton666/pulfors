@@ -92,7 +92,28 @@ export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = fal
   return <SvgText x={x} y={y + size * 0.32} textAnchor="middle" fill="#111111" fontSize={Math.max(8, size * 0.85)} fontFamily="serif">{typography[glyph] ?? [...ALL_INSTR_SYMBOLS, ...ARTICULATIONS].find((item) => item.id === glyph)?.symbol ?? glyph}</SvgText>;
 }
 
-export function NotebookGlyphPreview({ glyph, size = 26, role, dotted, noteHead }: { glyph: string; size?: number; role?: NotebookNoteRole; dotted?: boolean; noteHead?: NoteHeadType }) {
+export function NotebookGlyphPreview({ glyph, size = 26, role, dotted, noteHead, fit = false }: { glyph: string; size?: number; role?: NotebookNoteRole; dotted?: boolean; noteHead?: NoteHeadType; fit?: boolean }) {
+  // Entry controls have small, bounded frames. Fit nominal-size engraving to the
+  // frame instead of shrinking both the glyph and its already spacious viewBox.
+  if (fit && noteDenominator[glyph]) {
+    const top = glyph === "whole" ? -28 : role === "strong" ? -56 : -45;
+    const height = glyph === "whole" ? 56 : 8 - top;
+    return <Svg width={size} height={size} viewBox={`-20 ${top} 50 ${height}`}>
+      <NotebookGlyph glyph={glyph} x={0} y={0} size={26} role={role} dotted={dotted} noteHead={noteHead} />
+    </Svg>;
+  }
+  if (fit && glyph.startsWith("rest-")) {
+    const rest = notebookRestEngraving({ glyph, x: 0, y: 0, size: 26, dotted }, false);
+    if (rest) {
+      const left = rest.bounds.x - 3, top = rest.bounds.y - 3;
+      const right = Math.max(rest.bounds.x + rest.bounds.width, rest.dot ? rest.dot.x + rest.dot.r : -Infinity) + 3;
+      // Keep short whole/half rests comparable to the noteheads, not giant bars.
+      const height = Math.max(32, rest.bounds.height + 6);
+      return <Svg width={size} height={size} viewBox={`${left} ${top - (height - rest.bounds.height - 6) / 2} ${Math.max(30, right - left)} ${height}`}>
+        <NotebookGlyph glyph={glyph} x={0} y={0} size={26} dotted={dotted} onStaff={false} />
+      </Svg>;
+    }
+  }
   if (noteDenominator[glyph]) {
     return <Svg width={size + 28} height={size + 38} viewBox="0 0 90 90"><NotebookGlyph glyph={glyph} x={45} y={53} size={size} role={role} dotted={dotted} noteHead={noteHead} /></Svg>;
   }

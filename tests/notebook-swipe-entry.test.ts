@@ -97,6 +97,17 @@ describe("notebook swipe entry", () => {
 });
 
 describe("bounded swipe input", () => {
+  it("anchors the preview and status directly above the drawer, not the window top", () => {
+    const anchor = { x: 96, y: 730 };
+    const layout = swipePreviewLayout(390, 80, 820, anchor);
+    expect(layout.staffY).toBeGreaterThan(500);
+    expect(layout.summaryY + 42).toBeLessThanOrEqual(anchor.y);
+    expect(anchor.y - layout.summaryY - 42).toBeLessThanOrEqual(16);
+    const raised = swipePreviewLayout(390, 80, 820, { ...anchor, y: 500 });
+    expect(raised.staffY - layout.staffY).toBe(-230);
+    expect(raised.summaryY - layout.summaryY).toBe(-230);
+  });
+
   it("can reverse pitch immediately after reaching either limit, without dead travel", () => {
     const high = moveSwipeEntry(begin(), { x: start.x, y: -500 });
     expect(moveSwipeEntry(high, { x: start.x, y: -488 }).pitch).toBe(SWIPE.minPitch + 1);
