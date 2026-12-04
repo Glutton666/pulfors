@@ -58,6 +58,7 @@ export function useNotebookSwipeEntry(options: Options) {
   const styles = useMemo(() => ({
     ...themed,
     chip: { ...themed.chip, backgroundColor: C.white },
+    durationPreview: { ...themed.durationPreview, backgroundColor: C.white },
     selected: { ...themed.selected, backgroundColor: C.white, borderColor: C.accent },
     chipLetter: { ...themed.chipLetter, color: "#3d2f22" },
     chipWord: { ...themed.chipWord, color: "#7a6650" },
@@ -189,7 +190,8 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
 }) {
   const local = (x: number, y: number) => ({ left: x - dock.x, top: y - dock.y });
   const chip = (x: number, y: number, size = CHIP) => ({ ...local(x - size / 2, y - size / 2), width: size, height: size, borderRadius: size / 2 });
-  const durationChip = Math.min(CHIP, state.durationStep - 2);
+  const durationChip = Math.min(54, state.durationStep - 4);
+  const compactDurations = durationChip < 40;
   const lang = ko ? "ko" : "en";
   const rest = state.role === "rest";
   const preview = swipePreviewLayout(width, top, bottom, { x: state.start.x, y: dock.y });
@@ -201,15 +203,20 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
   const ledgers = [...new Set(heads.flatMap(notebookLedgerSteps))];
   const cancelPoint = swipeCancelPoint(state);
   return <View testID="notebook-swipe-entry" dataSet={{ stage: state.stage, settling: String(state.settling), pitch: String(state.pitch), durationStep: String(state.durationStep) }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
-    <View testID="notebook-swipe-summary" style={[styles.summary, local(summaryX, summaryY), { width: summaryWidth }]}>
-      <Text style={styles.summaryText} numberOfLines={1}>{swipeSummary(state, ko)}</Text>
-      <Text style={styles.hintText} numberOfLines={1}>{
+    <View testID="notebook-swipe-summary" style={[styles.summary, local(summaryX, summaryY), { width: summaryWidth }, state.stage === "duration" && styles.durationSummary]}>
+      {state.stage === "duration" && <View testID="notebook-swipe-selected-preview" style={styles.durationPreview}>
+        <NotebookGlyphPreview glyph={rest ? `rest-${state.glyph}` : state.glyph} size={56} role={state.role === "rest" ? undefined : state.role} dotted={state.dotted} fit />
+      </View>}
+      <View style={styles.summaryCopy}>
+        <Text style={styles.summaryText} numberOfLines={1}>{swipeSummary(state, ko)}</Text>
+        <Text style={styles.hintText} numberOfLines={2}>{
         state.settling ? (ko ? "선택된 항목으로 손을 옮겨 계속하세요" : "Move to the selected item to continue")
           : state.stage === "pitch" ? (ko ? "↕ 높이 · 가장자리 유지 · ← 화음 · → 세기" : "↕ Pitch · hold edge · ← Chord · → Role")
           : state.stage === "role" ? (ko ? "좌우 S·A·N·M · ↑ 길이 · ← 높이" : "↔ S·A·N·M · ↑ Length · ← Back")
             : rest ? (ko ? "↕ 길이 · ← 점 · 놓으면 입력" : "↕ Length · ← Dot · release to insert")
               : (ko ? "↕ 길이 · ← 점 · → 쌓기 · 놓으면 입력" : "↕ Length · ← Dot · → Stack · release")
-      }</Text>
+        }</Text>
+      </View>
     </View>
     {state.stage === "pitch" && <View testID="notebook-swipe-pitch" style={[styles.staffCard, local(staffX, staffY)]}>
       <Svg width={104} height={staffHeight} viewBox="0 0 104 132">
@@ -228,7 +235,9 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
     {state.stage === "duration" && <>
       {swipeDurations.map((glyph, i) => <View key={glyph} testID={`notebook-swipe-duration-${glyph}`} dataSet={{ selected: String(glyph === state.glyph) }}
         style={[styles.chip, chip(state.origin.x, state.origin.y - (i - state.durationBase) * state.durationStep, durationChip), glyph === state.glyph && styles.selected]}>
-        <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={durationChip - 4} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} fit />
+        {compactDurations
+          ? <Text style={[styles.chipLetter, { fontSize: Math.max(10, Math.min(16, durationChip * 0.65)), lineHeight: durationChip - 2 }]}>{durationWords.en[glyph].replace("1/", "")}</Text>
+          : <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={durationChip - 4} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} fit />}
       </View>)}
       <View testID="notebook-swipe-dot" dataSet={{ dotted: String(state.dotted) }} style={[styles.zone, local(state.origin.x - SWIPE.dot - 44, state.origin.y - (swipeDurations.indexOf(state.glyph) - state.durationBase) * state.durationStep - 13), state.dotted && styles.zoneActive]}>
         <Text style={styles.zoneText}>{ko ? "점" : "Dot"}{state.dotted ? " ✓" : ""}</Text>
@@ -247,6 +256,9 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
 const baseStyles = StyleSheet.create({
   layer: { ...StyleSheet.absoluteFillObject, overflow: "visible", zIndex: 80, elevation: 22 },
   summary: { position: "absolute", backgroundColor: "#fffdf7", borderRadius: 8, borderWidth: 1, borderColor: "#d2b994", paddingHorizontal: 8, paddingVertical: 4 },
+  durationSummary: { flexDirection: "row", alignItems: "center", gap: 8 },
+  durationPreview: { width: 56, height: 56, backgroundColor: "#ffffff", borderRadius: 5, alignItems: "center", justifyContent: "center" },
+  summaryCopy: { flexShrink: 1, minWidth: 0 },
   summaryText: { color: "#3d2f22", fontSize: 12, fontWeight: "800" },
   hintText: { color: "#7a6650", fontSize: 9, fontWeight: "600", marginTop: 1 },
   staffCard: { position: "absolute", backgroundColor: "#fffdf7", borderRadius: 8, borderWidth: 1, borderColor: "#d2b994" },

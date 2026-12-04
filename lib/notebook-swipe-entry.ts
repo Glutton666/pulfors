@@ -24,7 +24,9 @@ export const SWIPE = {
   enter: 28,
   roleSlot: 38,
   back: 34,
-  durationStep: 32,
+  durationStep: 56,
+  /** Room for a full-size selected note and its instruction, even in landscape. */
+  headerHeight: 76,
   /** Smallest duration spacing when the screen has little room around the finger. */
   minDurationStep: 18,
   dot: 24,
@@ -159,15 +161,16 @@ export function roleOrigin(point: StaffPoint, bounds?: SwipeBounds): StaffPoint 
   if (!bounds) return point;
   return {
     x: bounds.width ? clamp(point.x, 54, bounds.width - 18 - SWIPE.roleSlot * 3) : point.x,
-    y: clamp(point.y, bounds.top + (bounds.width ? 52 : 0) + 20 + SWIPE.enter, bounds.bottom - (bounds.width ? 36 : 0) - 20),
+    y: clamp(point.y, bounds.top + (bounds.width ? SWIPE.headerHeight : 0) + 20 + SWIPE.enter, bounds.bottom - (bounds.width ? 36 : 0) - 20),
   };
 }
 
 export function durationOrigin(point: StaffPoint, base: number, spacing: number, bounds?: SwipeBounds): StaffPoint {
   if (!bounds) return point;
+  const margin = bounds.width ? spacing / 2 + 2 : 16;
   return {
     x: bounds.width ? clamp(point.x, 78, bounds.width - SWIPE.stack - 48) : point.x,
-    y: clamp(point.y, bounds.top + (bounds.width ? 52 : 0) + 16 + (swipeDurations.length - 1 - base) * spacing, bounds.bottom - (bounds.width ? 36 : 0) - 16 - base * spacing),
+    y: clamp(point.y, bounds.top + (bounds.width ? SWIPE.headerHeight : 0) + margin + (swipeDurations.length - 1 - base) * spacing, bounds.bottom - (bounds.width ? 36 : 0) - margin - base * spacing),
   };
 }
 
@@ -194,12 +197,17 @@ export function swipePreviewLayout(width: number, top: number, bottom: number, a
 /** Every duration, shortest below and longest above, must stay reachable on screen. */
 export function durationSpacing(base: number, y: number, bounds?: SwipeBounds) {
   if (!bounds) return SWIPE.durationStep;
+  if (bounds.width) {
+    // The column is relocated as a whole by durationOrigin. A finger near the
+    // drawer must not shrink all six notes when the screen has plenty of room.
+    const available = bounds.bottom - bounds.top - SWIPE.headerHeight - 36 - 8;
+    return clamp(Math.floor(available / swipeDurations.length), SWIPE.minDurationStep, SWIPE.durationStep);
+  }
   const margin = bounds.width ? 16 : 14;
   const below = base > 0 ? (bounds.bottom - (bounds.width ? 36 : 0) - y - margin) / base : Infinity;
   const longer = swipeDurations.length - 1 - base;
-  const above = longer > 0 ? (y - bounds.top - (bounds.width ? 52 : 0) - margin) / longer : Infinity;
-  const total = bounds.width ? (bounds.bottom - bounds.top - 52 - 36 - 32) / (swipeDurations.length - 1) : Infinity;
-  return clamp(Math.floor(Math.min(below, above, total)), SWIPE.minDurationStep, SWIPE.durationStep);
+  const above = longer > 0 ? (y - bounds.top - margin) / longer : Infinity;
+  return clamp(Math.floor(Math.min(below, above)), SWIPE.minDurationStep, SWIPE.durationStep);
 }
 
 /** Null means cancelled. A rest never stacks and has no pitch. */
