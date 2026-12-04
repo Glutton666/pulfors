@@ -4,11 +4,12 @@ import Svg, { Ellipse, Line } from "react-native-svg";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { NotePickerChoice } from "@/lib/notebook-note-picker";
 import {
-  SWIPE, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeDurations, swipeRoleLetter, swipeRoles,
+  SWIPE, advanceSwipePitchAtEdge, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeCancelPoint, swipePreviewLayout, swipeDurations, swipeRoleLetter, swipeRoles,
   type SwipeEntryResult, type SwipeEntryState, type SwipeRemembered, type SwipeRole,
 } from "@/lib/notebook-swipe-entry";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { themeNotebookStyles } from "./notebook-theme";
+import { notebookLedgerSteps } from "@/lib/notebook-ledger-lines";
 
 export type NotebookSwipeChoice = SwipeEntryResult;
 type Options = {
@@ -45,7 +46,7 @@ export function swipeSummary(state: SwipeEntryState, ko: boolean) {
     parts.push(`${ko ? "높이" : "Pitch"} ${delta > 0 ? "+" : ""}${delta}${state.pinned.length ? ` (${ko ? "화음" : "chord"} ${new Set([...state.pinned, state.pitch]).size})` : ""}`);
   }
   if (state.stage !== "pitch") parts.push(`${swipeRoleLetter[state.role]} ${roleWords[lang][state.role]}`);
-  parts.push(`${durationWords[lang][state.glyph]}${ko ? "음표" : ""}${state.dotted ? (ko ? " · 점" : " · dotted") : ""}`);
+  parts.push(`${durationWords[lang][state.glyph]}${ko ? (rest ? "쉼표" : "음표") : ""}${state.dotted ? (ko ? " · 점" : " · dotted") : ""}`);
   if (state.stack) parts.push(ko ? "쌓기" : "Stack");
   return parts.join(" · ");
 }
@@ -100,6 +101,18 @@ export function useNotebookSwipeEntry(options: Options) {
     window.addEventListener("blur", cancel);
     return () => { window.removeEventListener("blur", cancel); };
   }, [active, cancel]);
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => {
+      const current = session.current;
+      if (!current) return;
+      const next = advanceSwipePitchAtEdge(current.state);
+      if (next === current.state) return;
+      current.state = next;
+      setDisplay({ ...current });
+    }, SWIPE.edgeInterval);
+    return () => clearInterval(timer);
+  }, [active]);
 
   const finish = useCallback(() => {
     const current = session.current;
@@ -132,7 +145,7 @@ export function useNotebookSwipeEntry(options: Options) {
     onStartShouldSetPanResponder: () => true,
     onPanResponderGrant: ({ nativeEvent }) => {
       const start = { x: nativeEvent.pageX, y: nativeEvent.pageY };
-      const current: Session = { state: startSwipeEntry(saved.current, latest.current.pitchBase, start, { top: latest.current.top, bottom: latest.current.height }) };
+      const current: Session = { state: startSwipeEntry(saved.current, latest.current.pitchBase, start, { top: latest.current.top, bottom: latest.current.height, width: latest.current.width }) };
       session.current = current;
       suppressPress();
       setActive(true);
@@ -165,47 +178,42 @@ export function useNotebookSwipeEntry(options: Options) {
     },
     setAccessibleChoice,
     overlay: display?.dock
-      ? <SwipeOverlay state={display.state} dock={display.dock} width={options.width} top={options.top} ko={options.ko} styles={styles} lineColor={C.textSecondary} accent={C.accent} />
+      ? <SwipeOverlay state={display.state} dock={display.dock} width={options.width} top={options.top} bottom={options.height} ko={options.ko} styles={styles} lineColor={C.textSecondary} accent={C.accent} />
       : null,
   };
 }
 
 const CHIP = 30;
-function SwipeOverlay({ state, dock, width, top, ko, styles, lineColor, accent }: {
-  state: SwipeEntryState; dock: { x: number; y: number }; width: number; top: number; ko: boolean; styles: typeof baseStyles; lineColor: string; accent: string;
+function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, accent }: {
+  state: SwipeEntryState; dock: { x: number; y: number }; width: number; top: number; bottom: number; ko: boolean; styles: typeof baseStyles; lineColor: string; accent: string;
 }) {
   const local = (x: number, y: number) => ({ left: x - dock.x, top: y - dock.y });
   const chip = (x: number, y: number, size = CHIP) => ({ ...local(x - size / 2, y - size / 2), width: size, height: size, borderRadius: size / 2 });
   const durationChip = Math.min(CHIP, state.durationStep - 2);
   const lang = ko ? "ko" : "en";
   const rest = state.role === "rest";
-  const summaryWidth = Math.min(260, width - 16);
-  const summaryX = Math.max(8, Math.min(width - summaryWidth - 8, state.last.x - summaryWidth / 2));
-  // Above the finger: the drawer sits low and the screen ends close below it.
-  const summaryY = Math.max(top, state.last.y - 92);
-  const staffX = Math.max(8, Math.min(width - 80, state.last.x - 36));
-  const staffY = Math.max(top, summaryY - 102);
-  const step = 6, staffTop = 24;
-  const heads = state.stage === "pitch" ? [...new Set([...state.pinned, state.pitch])] : [];
-  return <View testID="notebook-swipe-entry" dataSet={{ stage: state.stage, durationStep: String(state.durationStep) }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
+  const { summaryWidth, summaryX, summaryY, staffX, staffY, staffHeight } = swipePreviewLayout(width, top, bottom);
+  const step = 6, staffTop = 48;
+  const heads = rest ? [] : [...new Set([...state.pinned, state.pitch])];
+  const ledgers = [...new Set(heads.flatMap(notebookLedgerSteps))];
+  const cancelPoint = swipeCancelPoint(state);
+  return <View testID="notebook-swipe-entry" dataSet={{ stage: state.stage, settling: String(state.settling), pitch: String(state.pitch), durationStep: String(state.durationStep) }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
     <View testID="notebook-swipe-summary" style={[styles.summary, local(summaryX, summaryY), { width: summaryWidth }]}>
       <Text style={styles.summaryText} numberOfLines={1}>{swipeSummary(state, ko)}</Text>
       <Text style={styles.hintText} numberOfLines={1}>{
-        state.stage === "pitch" ? (ko ? "위아래 높이 · 왼쪽 튕기면 화음 찍기 · 오른쪽 세기" : "Up/down pitch · flick left to add chord note · right for role")
-          : state.stage === "role" ? (ko ? "좌우로 S·A·N·M · 위로 길이 · 왼쪽 끝 높이로" : "Sideways S·A·N·M · up for length · far left back")
-            : rest ? (ko ? "위아래 길이 · 왼쪽 밀면 점 · 놓으면 입력" : "Up/down length · push left for dot · release")
-              : (ko ? "위아래 길이 · 왼쪽 밀면 점 · 오른쪽 끝에서 놓으면 쌓기" : "Up/down length · push left for dot · release far right to stack")
+        state.settling ? (ko ? "선택된 항목으로 손을 옮겨 계속하세요" : "Move to the selected item to continue")
+          : state.stage === "pitch" ? (ko ? "↕ 높이 · 가장자리 유지 · ← 화음 · → 세기" : "↕ Pitch · hold edge · ← Chord · → Role")
+          : state.stage === "role" ? (ko ? "좌우 S·A·N·M · ↑ 길이 · ← 높이" : "↔ S·A·N·M · ↑ Length · ← Back")
+            : rest ? (ko ? "↕ 길이 · ← 점 · 놓으면 입력" : "↕ Length · ← Dot · release to insert")
+              : (ko ? "↕ 길이 · ← 점 · → 쌓기 · 놓으면 입력" : "↕ Length · ← Dot · → Stack · release")
       }</Text>
     </View>
     {state.stage === "pitch" && <View testID="notebook-swipe-pitch" style={[styles.staffCard, local(staffX, staffY)]}>
-      <Svg width={72} height={96}>
-        {[0, 2, 4, 6, 8].map((line) => <Line key={line} x1={6} x2={66} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
+      <Svg width={76} height={staffHeight} viewBox="0 0 76 132">
+        {[0, 2, 4, 6, 8].map((line) => <Line key={line} x1={6} x2={70} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
+        {ledgers.map((line) => <Line testID="notebook-swipe-ledger" key={line} x1={26} x2={50} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
         {heads.map((head) => <React.Fragment key={head}>
-          {(head < 0 || head > 8) && Array.from({ length: Math.floor(Math.abs(head < 0 ? head : head - 8) / 2) }, (_, i) => {
-            const y = staffTop + (head < 0 ? -(i + 1) * 2 : 8 + (i + 1) * 2) * step;
-            return <Line key={`ledger-${i}`} x1={26} x2={46} y1={y} y2={y} stroke={lineColor} strokeWidth={1} />;
-          })}
-          <Ellipse cx={36} cy={staffTop + head * step} rx={5.5} ry={4.2} fill={head === state.pitch ? accent : lineColor} />
+          <Ellipse testID="notebook-swipe-note-head" cx={38} cy={staffTop + head * step} rx={5.5} ry={4.2} fill={head === state.pitch ? accent : lineColor} />
         </React.Fragment>)}
       </Svg>
     </View>}
@@ -219,15 +227,15 @@ function SwipeOverlay({ state, dock, width, top, ko, styles, lineColor, accent }
         style={[styles.chip, chip(state.origin.x, state.origin.y - (i - state.durationBase) * state.durationStep, durationChip), glyph === state.glyph && styles.selected]}>
         <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={Math.min(18, durationChip - 6)} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} />
       </View>)}
-      <View testID="notebook-swipe-dot" dataSet={{ dotted: String(state.dotted) }} style={[styles.zone, local(state.origin.x - SWIPE.dot - 44, state.origin.y - 13), state.dotted && styles.zoneActive]}>
+      <View testID="notebook-swipe-dot" dataSet={{ dotted: String(state.dotted) }} style={[styles.zone, local(state.origin.x - SWIPE.dot - 44, state.origin.y - (swipeDurations.indexOf(state.glyph) - state.durationBase) * state.durationStep - 13), state.dotted && styles.zoneActive]}>
         <Text style={styles.zoneText}>{ko ? "점" : "Dot"}{state.dotted ? " ✓" : ""}</Text>
       </View>
-      {!rest && <View testID="notebook-swipe-stack" dataSet={{ active: String(state.stack) }} style={[styles.zone, local(state.origin.x + SWIPE.stack, state.origin.y - 13), state.stack && styles.zoneActive]}>
+      {!rest && <View testID="notebook-swipe-stack" dataSet={{ active: String(state.stack) }} style={[styles.zone, local(state.origin.x + SWIPE.stack, state.origin.y - (swipeDurations.indexOf(state.glyph) - state.durationBase) * state.durationStep - 13), state.stack && styles.zoneActive]}>
         <Text style={styles.zoneText}>{ko ? "쌓기" : "Stack"}</Text>
       </View>}
     </>}
     {state.stage !== "pitch" && <View testID="notebook-swipe-cancel" dataSet={{ hovered: String(state.cancelHovered) }}
-      style={[styles.cancel, local(state.start.x - 50, state.start.y - 11), state.cancelHovered && styles.zoneActive]}>
+      style={[styles.cancel, local(cancelPoint.x - 58, cancelPoint.y - 11), state.cancelHovered && styles.zoneActive]}>
       <Text style={styles.zoneText} numberOfLines={1}>{ko ? "여기서 놓으면 취소" : "Release to cancel"}</Text>
     </View>}
   </View>;
@@ -246,5 +254,5 @@ const baseStyles = StyleSheet.create({
   zone: { position: "absolute", minWidth: 44, height: 26, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#f5ece0", borderWidth: 1, borderColor: "#cdbb9e", paddingHorizontal: 6 },
   zoneActive: { backgroundColor: "#eed2bd", borderColor: "#ad7456" },
   zoneText: { color: "#634a38", fontSize: 10, fontWeight: "800" },
-  cancel: { position: "absolute", minWidth: 84, height: 22, paddingHorizontal: 6, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#f5ece0", borderWidth: 1, borderColor: "#cdbb9e" },
+  cancel: { position: "absolute", width: 116, height: 22, paddingHorizontal: 6, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#f5ece0", borderWidth: 1, borderColor: "#cdbb9e" },
 });

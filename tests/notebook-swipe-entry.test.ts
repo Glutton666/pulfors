@@ -1,5 +1,6 @@
 import {
-  SWIPE, durationSpacing, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, staffStepAt, staffStepY,
+  SWIPE, advanceSwipePitchAtEdge, durationSpacing, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, staffStepAt, staffStepY,
+  roleOrigin, durationOrigin, swipePreviewLayout, swipeDurations,
   type SwipeEntryState, type SwipeRemembered,
 } from "../lib/notebook-swipe-entry";
 
@@ -92,6 +93,75 @@ describe("notebook swipe entry", () => {
     expect(staffStepY(155, 78, 12, 4)).toBe(155 + 78 + 24);
     expect(staffStepAt(155 + 78 + 24, 155, 78, 12)).toBe(4);
     expect(staffStepAt(155 + 78 - 600, 155, 78, 12)).toBe(SWIPE.minPitch);
+  });
+});
+
+describe("bounded swipe input", () => {
+  it("can reverse pitch immediately after reaching either limit, without dead travel", () => {
+    const high = moveSwipeEntry(begin(), { x: start.x, y: -500 });
+    expect(moveSwipeEntry(high, { x: start.x, y: -488 }).pitch).toBe(SWIPE.minPitch + 1);
+    const low = moveSwipeEntry(begin(), { x: start.x, y: 1500 });
+    expect(moveSwipeEntry(low, { x: start.x, y: 1488 }).pitch).toBe(SWIPE.maxPitch - 1);
+  });
+
+  it("holds at an edge to cover the full range, stops on reversal, and does not drift on a fresh press", () => {
+    const fresh = startSwipeEntry(remembered, 4, { x: 90, y: 810 }, { width: 390, top: 80, bottom: 820 });
+    expect(advanceSwipePitchAtEdge(fresh)).toBe(fresh);
+    let low = moveSwipeEntry(fresh, { x: 90, y: 816 });
+    for (let i = 0; i < 20; i++) low = advanceSwipePitchAtEdge(low);
+    expect(low.pitch).toBe(SWIPE.maxPitch);
+    const reverse = moveSwipeEntry(low, { x: 90, y: 804 });
+    expect(reverse.pitch).toBe(SWIPE.maxPitch - 1);
+    expect(advanceSwipePitchAtEdge(reverse)).toBe(reverse);
+    const inRole = moveSwipeEntry(low, { x: 120, y: 816 });
+    expect(advanceSwipePitchAtEdge(inRole)).toBe(inRole);
+  });
+
+  it.each([{ width: 320, top: 80, bottom: 552 }, { width: 568, top: 70, bottom: 304 }])(
+    "keeps role, duration, dot, stack and pitch preview in the available $width layout", (bounds) => {
+      const fixed = swipePreviewLayout(bounds.width, bounds.top, bounds.bottom);
+      expect(fixed.staffY + fixed.staffHeight).toBeLessThanOrEqual(bounds.bottom);
+      expect(fixed.summaryY).toBeGreaterThanOrEqual(bounds.top);
+      for (const point of [{ x: 4, y: bounds.top }, { x: bounds.width - 4, y: bounds.bottom }]) {
+        const role = roleOrigin(point, bounds);
+        expect(role.x - SWIPE.back).toBeGreaterThanOrEqual(0);
+        expect(role.x + SWIPE.roleSlot * 3 + 15).toBeLessThan(bounds.width);
+        expect(role.y - SWIPE.enter).toBeGreaterThanOrEqual(bounds.top);
+        for (let base = 0; base < swipeDurations.length; base++) {
+          const step = durationSpacing(base, point.y, bounds);
+          const origin = durationOrigin(point, base, step, bounds);
+          expect(origin.x - SWIPE.dot - 44).toBeGreaterThanOrEqual(0);
+          expect(origin.x + SWIPE.stack + 44).toBeLessThanOrEqual(bounds.width);
+          for (let i = 0; i < swipeDurations.length; i++) {
+            const y = origin.y - (i - base) * step;
+            expect(y - 15).toBeGreaterThanOrEqual(bounds.top);
+            expect(y + 15).toBeLessThanOrEqual(bounds.bottom);
+          }
+        }
+      }
+    },
+  );
+
+  it("moving continuously to a relocated duration column never changes dot, pitch, or role", () => {
+    const bounds = { width: 320, top: 80, bottom: 552 };
+    let s = startSwipeEntry(remembered, 12, { x: 220, y: 530 }, bounds);
+    s = moveSwipeEntry(s, { x: 250, y: 530 });
+    expect(s.settling).toBe(true);
+    s = moveSwipeEntry(s, s.origin);
+    s = moveSwipeEntry(s, { x: s.origin.x + SWIPE.roleSlot, y: s.origin.y });
+    const role = s.role;
+    s = moveSwipeEntry(s, { x: s.last.x, y: s.origin.y - SWIPE.enter });
+    expect(s.stage).toBe("duration");
+    const destination = s.origin;
+    const from = s.last;
+    for (let i = 1; i <= 20; i++) s = moveSwipeEntry(s, {
+      x: from.x + (destination.x - from.x) * i / 20, y: from.y + (destination.y - from.y) * i / 20,
+    });
+    expect(s.settling).toBe(false);
+    expect(s.role).toBe(role);
+    expect(s.pitch).toBe(12);
+    expect(s.dotted).toBe(false);
+    expect(s.stack).toBe(false);
   });
 });
 

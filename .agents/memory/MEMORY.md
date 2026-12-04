@@ -123,6 +123,7 @@
 - [허브 미디어 사용 범위](hub-media-sync.md) — 중앙 허브의 영상·음원은 사용하지 않는다. 사진과 노트 모드 미디어는 유지하고 기존 파일은 일괄 삭제하지 않는다.
 - [오선노트 분할 음표의 원본](notebook-split-ownership.md) — 표시 조각은 독립 입력이 아니다. 편집·복사·재배치는 원본을 사용하고, 불명확한 예전 연결은 추측하지 않는다.
 - [오선노트 스와이프의 M 역할](notebook-swipe-role-mapping.md) — M은 쉼표 선택을 대체하며, 선택하면 쉼표를 입력한다.
+- [Notebook swipe stage geometry](notebook-swipe-stage-geometry.md) — fix the preview independently; relocated stages must share display/hit geometry and suppress commands during repositioning.
 - [오선노트 구간과 표시 배율](notebook-section-layout.md) — 기보 박자와 클릭 박자를 분리하고, 화면에 접힌 줄이 아니라 원본 마디에 구간을 연결한다.
 - [Web language boundary](web-language-boundary.md) — verify rendered Korean before blaming browser translation; Expo single-page output uses the public HTML template.
 - [화면별 수정사항 계획](screen-revision-planning.md) — 수정사항을 확인하며 계획을 최신화하고, 사용자가 요청하기 전에는 전체 계획을 설명하지 않는다.

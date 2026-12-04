@@ -5,7 +5,6 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { ALL_INSTR_SYMBOLS, ACCIDENTALS, ARTICULATIONS, REPEAT_SIGNS } from "@/components/ScorePalette";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { NotebookTupletPreview } from "./NotebookTupletGlyph";
-import { useNotebookRestPicker } from "./NotebookRestPicker";
 import { useNotebookSwipeEntry } from "./NotebookSwipeEntry";
 import { SWIPE_MIDDLE_LINE } from "@/lib/notebook-swipe-entry";
 import { noteDurations as durations, noteRoles as roleValues, type NotePickerChoice } from "@/lib/notebook-note-picker";
@@ -91,6 +90,7 @@ export function NotebookBottomTools(props: Props) {
   const { ko, mode } = props;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [showAccessibleChooser, setShowAccessibleChooser] = useState(false);
+  const [accessibleRest, setAccessibleRest] = useState(false);
   const [category, setCategory] = useState<NotesCategory>(null);
   const [meterPicker, setMeterPicker] = useState(false);
   const symbolGroup = props.symbolRequest?.group;
@@ -106,14 +106,9 @@ export function NotebookBottomTools(props: Props) {
   const pickerTop = props.pickerTop ?? 8;
   const pickerBottom = props.pickerBottom ?? windowHeight - 8;
   const resetKey = `${mode}:${windowWidth}:${windowHeight}:${props.layoutKey}`;
-  const gestureOptions = {
-    dockRef, ko, width: windowWidth, top: pickerTop, bottom: Math.max(pickerTop, Math.min(windowHeight, pickerBottom)), resetKey,
-    onChoose: props.onChoose,
-    onBegin: () => { setMoreActionsOpen(false); setShowAccessibleChooser(false); setCategory(null); props.onCloseKeyboardSymbols(); },
-  };
   const notePicker = useNotebookSwipeEntry({
-    dockRef, ko, width: windowWidth, top: pickerTop, height: windowHeight, resetKey, pitchBase: props.swipePitchBase ?? SWIPE_MIDDLE_LINE,
-    onBegin: gestureOptions.onBegin, onChoose: props.onChoose,
+    dockRef, ko, width: windowWidth, top: pickerTop, height: Math.min(windowHeight, pickerBottom), resetKey, pitchBase: props.swipePitchBase ?? SWIPE_MIDDLE_LINE,
+    onBegin: () => { setMoreActionsOpen(false); setShowAccessibleChooser(false); setAccessibleRest(false); setCategory(null); props.onCloseKeyboardSymbols(); }, onChoose: props.onChoose,
   });
   const { role: gestureRole, glyph: gestureDuration, dotted: dotChoice } = notePicker.choice;
   // RNW can deliver onLayout before this mode's ref is attached. Measure after
@@ -134,18 +129,10 @@ export function NotebookBottomTools(props: Props) {
   const moreActionsAbove = roomAbove >= 58 || roomAbove >= roomBelow;
   const drawerAvailable = Math.max(64, Math.min(350, Math.max(roomAbove, roomBelow)));
   const drawerAbove = roomAbove >= 180 || roomAbove >= roomBelow;
-  const restPicker = useNotebookRestPicker({
-    ...gestureOptions,
-    ko,
-    chooserAbove,
-    chooserSpace: chooserAbove ? roomAbove : roomBelow,
-    otherPickerActive: notePicker.active,
-  });
-  const restGestureActive = restPicker.active;
-  const pickerActive = notePicker.active || restGestureActive;
+  const pickerActive = notePicker.active;
   const closeMarks = () => { setCategory(null); props.onCloseKeyboardSymbols(); };
 
-  useEffect(() => { setShowAccessibleChooser(false); setCategory(null); setMoreActionsOpen(false); }, [resetKey]);
+  useEffect(() => { setShowAccessibleChooser(false); setAccessibleRest(false); setCategory(null); setMoreActionsOpen(false); }, [resetKey]);
   useEffect(() => {
     if (mode !== "notes" || !props.symbolRequest) return;
     setFocusedMark(null); setMoreActionsOpen(false);
@@ -163,7 +150,8 @@ export function NotebookBottomTools(props: Props) {
     notePicker.setAccessibleChoice(choice);
     setShowAccessibleChooser(false);
     setCategory(null);
-    props.onChoose(choice);
+    props.onChoose(accessibleRest ? { ...choice, glyph: `rest-${choice.glyph}`, role: "normal" } : choice);
+    setAccessibleRest(false);
   };
 
   const usedMarkIds = new Set<string>();
@@ -223,8 +211,7 @@ export function NotebookBottomTools(props: Props) {
     }
     if (event.key === "Escape") {
       const close = notePicker.active || showAccessibleChooser ? () => { notePicker.cancel(); setShowAccessibleChooser(false); }
-        : restGestureActive || restPicker.showChooser ? restPicker.cancel
-          : marksOpen ? closeMarks : moreActionsOpen ? () => setMoreActionsOpen(false) : null;
+        : marksOpen ? closeMarks : moreActionsOpen ? () => setMoreActionsOpen(false) : null;
       if (!close) return false;
       event.preventDefault(); close(); return true;
     }
@@ -243,7 +230,7 @@ export function NotebookBottomTools(props: Props) {
       }
       return true;
     }
-    return pickerActive || showAccessibleChooser || restPicker.showChooser;
+    return pickerActive || showAccessibleChooser;
   };
   useEffect(() => {
     props.keyboardRef.current = { route, dismissHistory: () => {
@@ -291,8 +278,8 @@ export function NotebookBottomTools(props: Props) {
           <View testID="notebook-note-idle-tools" style={styles.notesDockContent}>
             <View style={styles.categoryRow}>
               {/* Hide the idle control without removing the gesture target or moving the layout. */}
-              <View testID="notebook-note-tile" ref={notePicker.originRef} collapsable={false} pointerEvents={restGestureActive ? "none" : "auto"} aria-hidden={pickerActive || undefined} accessibilityElementsHidden={pickerActive} importantForAccessibility={pickerActive ? "no-hide-descendants" : "auto"} {...notePicker.panHandlers} style={[styles.categoryButton, styles.noteOrigin, pickerActive && styles.hiddenNeighbor, WEB_GESTURE_SURFACE]}>
-                <Pressable testID="notebook-note-origin" disabled={restGestureActive} tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 입력. 위아래로 높이, 오른쪽으로 S·A·N·M, 위로 길이를 고르고 놓으세요." : "Note entry. Drag up or down for pitch, right for S·A·N·M, up for length, then release."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
+              <View testID="notebook-note-tile" ref={notePicker.originRef} collapsable={false} aria-hidden={pickerActive || undefined} accessibilityElementsHidden={pickerActive} importantForAccessibility={pickerActive ? "no-hide-descendants" : "auto"} {...notePicker.panHandlers} style={[styles.categoryButton, styles.noteOrigin, pickerActive && styles.hiddenNeighbor, WEB_GESTURE_SURFACE]}>
+                <Pressable testID="notebook-note-origin" tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 입력. 위아래로 높이, 오른쪽으로 S·A·N·M, 위로 길이를 고르고 놓으세요. M은 쉼표입니다." : "Note entry. Drag up or down for pitch, right for S·A·N·M, up for length, then release. M is a rest."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
                   const native = event.nativeEvent as typeof event.nativeEvent & { pointerType?: string; detail?: number };
                   if (pickerActive || (notePicker.consumePress() && native.pointerType !== "keyboard" && native.detail !== 0)) return;
                   setShowAccessibleChooser(true);
@@ -301,7 +288,6 @@ export function NotebookBottomTools(props: Props) {
                   <Text style={styles.categoryLabel}>{ko ? "음표" : "Note"}</Text>
                 </Pressable>
               </View>
-              {restPicker.origin}
               <Pressable testID="notebook-tuplet" disabled={pickerActive} accessibilityElementsHidden={pickerActive} accessibilityRole="button" accessibilityState={{ selected: props.tupletCount !== null }} onPress={() => { setMoreActionsOpen(false); props.onTuplet(); }} style={[styles.categoryButton, props.tupletCount !== null && styles.categoryActive, pickerActive && styles.hiddenNeighbor]}>
                 <View style={styles.categoryIconFrame}><NotebookTupletPreview count={props.tupletCount ?? 3} /></View>
                 <Text style={styles.categoryLabel}>{ko ? "잇단음표" : "Tuplet"}</Text>
@@ -334,7 +320,6 @@ export function NotebookBottomTools(props: Props) {
 
         {notePicker.overlay}
 
-        {restPicker.overlay}
 
          {marksOpen && !pickerActive ? (
           <View testID="notebook-symbol-drawer" style={[styles.categoryDrawer, drawerAbove
@@ -377,8 +362,9 @@ export function NotebookBottomTools(props: Props) {
         {showAccessibleChooser && !pickerActive && <ScrollView horizontal showsHorizontalScrollIndicator={false}
           style={[styles.accessibleChooser, chooserAbove ? { bottom: "100%", top: undefined } : { top: "100%", bottom: undefined }, { maxHeight: Math.max(44, Math.min(58, chooserAbove ? roomAbove : roomBelow)) }]}
           contentContainerStyle={styles.accessibleChooserContent}>
-          {roleValues.map((role) => <Pressable key={role} testID={`notebook-note-role-${role}`} accessibilityRole="button" accessibilityState={{ selected: role === gestureRole }} accessibilityLabel={`${ko ? "음표" : "Note"} ${role}`} onPress={() => notePicker.setAccessibleChoice({ role })} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={gestureDuration} size={22} role={role} dotted={dotChoice} /></Pressable>)}
-          {durations.map((duration) => <Pressable key={duration} testID={`notebook-note-duration-${duration}`} accessibilityRole="button" accessibilityLabel={durationLabels[ko ? "ko" : "en"][durations.indexOf(duration)]} onPress={() => chooseAccessibleNote({ glyph: duration, role: gestureRole, dotted: dotChoice })} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={duration} size={22} role={gestureRole} dotted={dotChoice} /></Pressable>)}
+          {roleValues.map((role) => <Pressable key={role} testID={`notebook-note-role-${role}`} accessibilityRole="button" accessibilityState={{ selected: !accessibleRest && role === gestureRole }} accessibilityLabel={`${ko ? "음표" : "Note"} ${role}`} onPress={() => { setAccessibleRest(false); notePicker.setAccessibleChoice({ role }); }} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={gestureDuration} size={22} role={role} dotted={dotChoice} /></Pressable>)}
+          <Pressable testID="notebook-note-role-rest" accessibilityRole="button" accessibilityState={{ selected: accessibleRest }} accessibilityLabel={ko ? "M 쉼표" : "M Rest"} onPress={() => setAccessibleRest(true)} style={styles.accessibleChoice}><Text style={styles.categoryLabel}>M</Text></Pressable>
+          {durations.map((duration) => <Pressable key={duration} testID={`notebook-note-duration-${duration}`} accessibilityRole="button" accessibilityLabel={durationLabels[ko ? "ko" : "en"][durations.indexOf(duration)]} onPress={() => chooseAccessibleNote({ glyph: duration, role: gestureRole, dotted: dotChoice })} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={accessibleRest ? `rest-${duration}` : duration} size={22} role={gestureRole} dotted={dotChoice} /></Pressable>)}
           <Pressable testID="notebook-note-plain" accessibilityRole="button" accessibilityState={{ selected: !dotChoice }} accessibilityLabel={ko ? "일반 음표" : "Plain"} onPress={() => notePicker.setAccessibleChoice({ dotted: false })} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={gestureDuration} size={22} role={gestureRole} /></Pressable>
           <Pressable testID="notebook-note-dotted" accessibilityRole="button" accessibilityState={{ selected: dotChoice }} accessibilityLabel={ko ? "점음표" : "Dotted"} onPress={() => notePicker.setAccessibleChoice({ dotted: true })} style={styles.accessibleChoice}><NotebookGlyphPreview glyph={gestureDuration} size={22} role={gestureRole} dotted /></Pressable>
         </ScrollView>}
