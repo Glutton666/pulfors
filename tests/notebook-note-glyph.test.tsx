@@ -5,6 +5,9 @@ import { NotebookGlyph, NotebookGlyphPreview } from "@/components/lab-score/note
 import { StaffNoteGlyph } from "@/components/staff/StaffGlyphs";
 import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
 import { STAFF_TOP, STAFF_GAP, ROW_HEIGHT } from "@/lib/staff-notebook-layout";
+import { NotebookLedgerLayer } from "@/components/lab-score/notebook/NotebookLedgerLayer";
+import { notebookLedgerLines } from "@/lib/notebook-ledger-lines";
+import type { StaffStamp } from "@/lib/staff-notebook";
 
 jest.mock("@/components/ScorePalette", () => ({ ALL_INSTR_SYMBOLS: [], ARTICULATIONS: [] }));
 jest.mock("react-native-svg", () => {
@@ -14,9 +17,23 @@ jest.mock("react-native-svg", () => {
     ...Object.fromEntries([
       ["default", "svg"], ["G", "g"], ["Ellipse", "ellipse"],
       ["Circle", "circle"], ["Path", "path"], ["Line", "line"], ["Text", "text"], ["Image", "image"],
+      ["Defs", "defs"], ["Mask", "mask"], ["Rect", "rect"],
     ].map(([key, tag]) => [key, ({ children, testID, ...props }: any) =>
       React.createElement(tag, { ...props, "data-testid": testID }, children)])),
   };
+});
+
+test("shared ledgers render once while each chord note keeps its own erasure visibility", () => {
+  const owners: StaffStamp[] = [
+    { id: "a", glyph: "quarter", x: 120, y: 66, size: 26, erasures: [{ width: 0.3, points: [{ x: 0, y: 0 }] }] },
+    { id: "b", glyph: "quarter", x: 122, y: 66, size: 26 },
+  ];
+  const lines = notebookLedgerLines(owners, STAFF_TOP, STAFF_GAP, ROW_HEIGHT, 4);
+  const view = render(<svg><NotebookLedgerLayer line={lines[0]} owners={owners} /></svg>);
+  expect(view.getAllByTestId("notebook-ledger-line")).toHaveLength(1);
+  const visibleRegions = [...view.container.querySelectorAll("mask > rect[fill='white'], mask > g > rect[fill='white']")];
+  expect(visibleRegions.some((region) => region.getAttribute("x") === String(122 - 10.4))).toBe(true);
+  expect(view.container.querySelectorAll("path[stroke='black']")).toHaveLength(1);
 });
 
 test("photo stamps render a data-backed image at the selected size and preserve its aspect ratio", () => {

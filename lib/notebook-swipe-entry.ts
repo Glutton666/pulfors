@@ -7,7 +7,7 @@ import { noteDurations } from "./notebook-note-picker";
  *   → role (move right: S A N M, far left returns to pitch)
  *   → duration (move up, then up/down; left nudge toggles the dot)
  *   → release (in place: advance, inside the right stack zone: stack on this note).
- * Coming back to the start point during the role or duration stage cancels.
+ * Release in the cancel area to cancel (at the start point in unbounded callers).
  */
 export type SwipeRole = NotebookNoteRole | "rest";
 /** Display order S, A, N, M. N is the ghost note, M is a rest. */
@@ -33,6 +33,8 @@ export const SWIPE = {
   cancelRadius: 22,
   minPitch: -6,
   maxPitch: 12,
+  edgeZone: 24,
+  edgeInterval: 180,
 } as const;
 /** Staff steps: 0 is the top line, 8 the bottom line, each step a line or space. */
 export const SWIPE_MIDDLE_LINE = 4;
@@ -44,6 +46,9 @@ export type SwipeEntryState = {
   origin: StaffPoint;
   pitchBase: number;
   pitch: number;
+  /** Fractional pitch accumulates finger deltas; clamping never leaves dead travel. */
+  pitchPosition: number;
+  pitchEdge: -1 | 0 | 1;
   pinned: number[];
   pinArmed: boolean;
   role: SwipeRole;
@@ -53,7 +58,9 @@ export type SwipeEntryState = {
   /** Spacing used for this gesture's duration column (adapts to the room on screen). */
   durationStep: number;
   /** Window-space limits the duration column must stay inside. */
-  bounds?: { top: number; bottom: number };
+  bounds?: SwipeBounds;
+  /** A relocated stage must be reached before its dot/back/stack actions are armed. */
+  settling: boolean;
   dotArmed: boolean;
   stack: boolean;
   cancelHovered: boolean;
@@ -70,11 +77,12 @@ export type SwipeEntryResult = {
 
 const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
 const clampPitch = (n: number) => clamp(n, SWIPE.minPitch, SWIPE.maxPitch);
+export type SwipeBounds = { top: number; bottom: number; width?: number };
 
-export function startSwipeEntry(remembered: SwipeRemembered, pitch: number, start: StaffPoint, bounds?: { top: number; bottom: number }): SwipeEntryState {
+export function startSwipeEntry(remembered: SwipeRemembered, pitch: number, start: StaffPoint, bounds?: SwipeBounds): SwipeEntryState {
   const base = clampPitch(Math.round(Number.isFinite(pitch) ? pitch : SWIPE_MIDDLE_LINE));
   return {
-    stage: "pitch", start, last: start, origin: start, pitchBase: base, pitch: base, pinned: [], pinArmed: true,
+    stage: "pitch", start, last: start, origin: start, pitchBase: base, pitch: base, pitchPosition: base, pitchEdge: 0, pinned: [], pinArmed: true, settling: false,
     role: remembered.role, glyph: remembered.glyph, dotted: remembered.dotted,
     durationBase: swipeDurations.indexOf(remembered.glyph), durationStep: SWIPE.durationStep, bounds, dotArmed: true, stack: false, cancelHovered: false,
   };
@@ -82,20 +90,31 @@ export function startSwipeEntry(remembered: SwipeRemembered, pitch: number, star
 
 export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): SwipeEntryState {
   const next: SwipeEntryState = { ...state, last: point, pinned: [...state.pinned] };
-  // Pitch is chosen around the start point, so only later stages cancel by coming home.
-  const home = Math.hypot(point.x - state.start.x, point.y - state.start.y);
+  // Only later stages cancel; a fresh pitch press must never cancel itself.
+  const homePoint = swipeCancelPoint(state);
+  const home = Math.hypot(point.x - homePoint.x, point.y - homePoint.y);
   next.cancelHovered = next.stage !== "pitch" && home <= SWIPE.cancelRadius;
   if (next.cancelHovered) return next;
+  if (next.settling) {
+    // Repositioning toward a visible column is not a dot toggle, pitch-back, or stack.
+    next.settling = Math.abs(point.x - next.origin.x) > 16 || Math.abs(point.y - next.origin.y) > 14;
+    return next;
+  }
   const dx = point.x - next.origin.x, dy = point.y - next.origin.y;
   if (next.stage === "pitch") {
-    next.pitch = clampPitch(next.pitchBase + Math.round(dy / SWIPE.pitchStep));
+    next.pitchPosition = clampPitch(next.pitchPosition + (point.y - state.last.y) / SWIPE.pitchStep);
+    next.pitch = Math.round(next.pitchPosition);
+    next.pitchEdge = !next.bounds ? 0 : point.y <= next.bounds.top + SWIPE.edgeZone && point.y < state.last.y ? -1
+      : point.y >= next.bounds.bottom - SWIPE.edgeZone && point.y > state.last.y ? 1
+        : point.y === state.last.y ? next.pitchEdge : 0;
     if (dx <= -SWIPE.pin && next.pinArmed) {
       if (!next.pinned.includes(next.pitch)) next.pinned.push(next.pitch);
       next.pinArmed = false;
     } else if (dx >= 0) next.pinArmed = true;
     if (dx >= SWIPE.enter) {
       next.stage = "role";
-      next.origin = point;
+      next.origin = roleOrigin(point, next.bounds);
+      next.settling = Math.hypot(next.origin.x - point.x, next.origin.y - point.y) > 16;
       next.role = swipeRoles[0];
     }
     return next;
@@ -103,14 +122,15 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   if (next.stage === "role") {
     if (dx < -SWIPE.back) {
       // Continuing left after going back must not pin: re-arming needs a move to the right.
-      return { ...next, stage: "pitch", origin: { x: point.x + SWIPE.pin, y: point.y }, pitchBase: next.pitch, pinArmed: false };
+      return { ...next, stage: "pitch", origin: { x: point.x + SWIPE.pin, y: point.y }, pitchPosition: next.pitch, pitchEdge: 0, pinArmed: false };
     }
     next.role = swipeRoles[clamp(Math.round(dx / SWIPE.roleSlot), 0, swipeRoles.length - 1)];
     if (dy <= -SWIPE.enter) {
       next.stage = "duration";
-      next.origin = point;
       next.durationBase = swipeDurations.indexOf(next.glyph);
       next.durationStep = durationSpacing(next.durationBase, point.y, next.bounds);
+      next.origin = durationOrigin(point, next.durationBase, next.durationStep, next.bounds);
+      next.settling = Math.hypot(next.origin.x - point.x, next.origin.y - point.y) > 16;
       next.dotArmed = true;
       next.stack = false;
     }
@@ -124,13 +144,60 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   return next;
 }
 
+/** Hold at a screen edge to reach pitches that cannot fit in the remaining drag room. */
+export function advanceSwipePitchAtEdge(state: SwipeEntryState): SwipeEntryState {
+  if (state.stage !== "pitch" || !state.bounds) return state;
+  const { top, bottom } = state.bounds;
+  const direction = state.last.y <= top + SWIPE.edgeZone && state.pitchEdge === -1 ? -1
+    : state.last.y >= bottom - SWIPE.edgeZone && state.pitchEdge === 1 ? 1 : 0;
+  if (!direction) return state;
+  const pitch = clampPitch(state.pitch + direction);
+  return pitch === state.pitch ? state : { ...state, pitch, pitchPosition: pitch };
+}
+
+export function roleOrigin(point: StaffPoint, bounds?: SwipeBounds): StaffPoint {
+  if (!bounds) return point;
+  return {
+    x: bounds.width ? clamp(point.x, 54, bounds.width - 18 - SWIPE.roleSlot * 3) : point.x,
+    y: clamp(point.y, bounds.top + (bounds.width ? 52 : 0) + 20 + SWIPE.enter, bounds.bottom - (bounds.width ? 36 : 0) - 20),
+  };
+}
+
+export function durationOrigin(point: StaffPoint, base: number, spacing: number, bounds?: SwipeBounds): StaffPoint {
+  if (!bounds) return point;
+  return {
+    x: bounds.width ? clamp(point.x, 78, bounds.width - SWIPE.stack - 48) : point.x,
+    y: clamp(point.y, bounds.top + (bounds.width ? 52 : 0) + 16 + (swipeDurations.length - 1 - base) * spacing, bounds.bottom - (bounds.width ? 36 : 0) - 16 - base * spacing),
+  };
+}
+
+export function swipeCancelPoint(state: SwipeEntryState): StaffPoint {
+  return {
+    x: state.bounds?.width ? 58 : state.start.x,
+    y: state.bounds?.width ? state.bounds.bottom - 13 : state.start.y,
+  };
+}
+
+/** Fixed for the lifetime of a swipe; never derived from the moving pointer. */
+export function swipePreviewLayout(width: number, top: number, bottom: number) {
+  const summaryWidth = Math.min(280, width - 16);
+  const available = Math.max(0, bottom - top);
+  const staffHeight = Math.min(124, Math.max(64, available - 58));
+  return {
+    summaryX: (width - summaryWidth) / 2, summaryY: top + 6, summaryWidth,
+    staffX: (width - 78) / 2, staffY: top + 52, staffHeight,
+  };
+}
+
 /** Every duration, shortest below and longest above, must stay reachable on screen. */
-export function durationSpacing(base: number, y: number, bounds?: { top: number; bottom: number }) {
+export function durationSpacing(base: number, y: number, bounds?: SwipeBounds) {
   if (!bounds) return SWIPE.durationStep;
-  const below = base > 0 ? (bounds.bottom - y - 14) / base : Infinity;
+  const margin = bounds.width ? 16 : 14;
+  const below = base > 0 ? (bounds.bottom - (bounds.width ? 36 : 0) - y - margin) / base : Infinity;
   const longer = swipeDurations.length - 1 - base;
-  const above = longer > 0 ? (y - bounds.top - 14) / longer : Infinity;
-  return clamp(Math.floor(Math.min(below, above)), SWIPE.minDurationStep, SWIPE.durationStep);
+  const above = longer > 0 ? (y - bounds.top - (bounds.width ? 52 : 0) - margin) / longer : Infinity;
+  const total = bounds.width ? (bounds.bottom - bounds.top - 52 - 36 - 32) / (swipeDurations.length - 1) : Infinity;
+  return clamp(Math.floor(Math.min(below, above, total)), SWIPE.minDurationStep, SWIPE.durationStep);
 }
 
 /** Null means cancelled. A rest never stacks and has no pitch. */

@@ -20,6 +20,8 @@ import { NotebookFlamGlyph, NotebookStickingGlyph } from "./NotebookPercussionGl
 import { notebookNoteHeadAt } from "@/lib/notebook-notehead-rules";
 import { notebookSourceId } from "@/lib/notebook-splits";
 import { notebookPhotoBounds, notebookPhotoHandles } from "@/lib/notebook-photo-geometry";
+import { notebookLedgerLines } from "@/lib/notebook-ledger-lines";
+import { NotebookLedgerLayer } from "./NotebookLedgerLayer";
 
 type Props = {
   page: StaffPage; width: number; height: number; paperScale: number; zoom: number;
@@ -91,6 +93,7 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
   const paperWidth = naturalPaperWidth(page);
   const staffCount = page.staffCount ?? 7;
   const byId = useMemo(() => new Map((page.stamps ?? []).map((s) => [s.id, s])), [page.stamps]);
+  const ledgerLines = useMemo(() => notebookLedgerLines(page.stamps ?? [], STAFF_TOP, STAFF_GAP, ROW_HEIGHT, staffCount), [page.stamps, staffCount]);
   return (
     <View
       ref={surface}
@@ -116,6 +119,8 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
             </NotebookObjectMask>
           </G>)}
           {drawing.length > 0 && <Path testID="notebook-live-ink" d={path(drawing)} fill="none" stroke={lineColor} strokeWidth={lineWidth} strokeLinecap="round" strokeLinejoin="round" />}
+          {ledgerLines.map((line, i) => <NotebookLedgerLayer key={`ledger:${i}`} line={line}
+            owners={line.ownerIds.flatMap((id) => { const owner = byId.get(id); return owner ? [owner] : []; })} />)}
            {(displayedPage.stamps ?? []).filter((stamp) => settings?.showBarlines ||
              !stamp.generated || !/^(barline|bar_line)$/.test(stamp.glyph)).map((stamp) => {
              const editingFlam = flamDraft?.id === stamp.id;
@@ -169,7 +174,10 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
           {tuplets.map((span) => <NotebookObjectMask key={`${span.id}:${span.row}`} cuts={(page.stamps ?? []).filter((s) => page.tuplets?.find((t) => t.id === span.id)?.stampIds.includes(s.id)).flatMap(paperErasures)}>
             <NotebookTupletGlyph {...span} />
           </NotebookObjectMask>)}
-          {pendingGlyph && preview && <G opacity={0.52}><NotebookGlyph glyph={pendingGlyph} x={preview.x} y={preview.y} size={26} role={pendingRole} dotted={pendingDotted} /></G>}
+          {pendingGlyph && preview && <G opacity={0.52}>
+            {notebookLedgerLines([{ id: "preview", glyph: pendingGlyph, ...preview, size: 26 }], STAFF_TOP, STAFF_GAP, ROW_HEIGHT, staffCount).map((line, i) =>
+              <Line key={i} x1={line.x1} x2={line.x2} y1={line.y} y2={line.y} stroke="#141414" strokeWidth={1.1} />)}
+            <NotebookGlyph glyph={pendingGlyph} x={preview.x} y={preview.y} size={26} role={pendingRole} dotted={pendingDotted} /></G>}
           {selectionBox && <Rect testID="notebook-selection-box" x={selectionBox.x} y={selectionBox.y} width={selectionBox.width} height={selectionBox.height} fill="#c89c50" fillOpacity={0.12} stroke="#a36f36" strokeDasharray="5 4" strokeWidth={1} />}
            {(page.stamps ?? []).filter((s) => s.glyph === "photo" && selection?.stampIds.includes(s.id)).map((photo) => {
              const single = selection?.stampIds.length === 1 && !selection.strokeIds.length;
