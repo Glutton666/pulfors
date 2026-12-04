@@ -22,3 +22,11 @@ The testing-subagent configuration can be unavailable even when its skill is pre
 **Why:** The available skill text and the active runtime's supported subagent kinds can differ.
 
 **How to apply:** Treat a rejected configuration as an interface mismatch, not an app failure. Existing Playwright infrastructure can verify the same browser journey and save screenshots for inspection.
+
+## Sandbox paths can be sent to Expo instead
+
+`appPreview` may select the `.expo.` hostname even for a working sandbox `/__mockup/` path. Expo then displays “This screen doesn't exist,” although the sandbox is healthy.
+
+**Why:** The capture tool's selected service can differ from the service hosting the requested path.
+
+**How to apply:** Inspect the actual captured URL. If it targets Expo instead of the sandbox, use local Playwright against the exact working sandbox URL; do not restart or rewrite the sandbox to fix that unrelated route.
