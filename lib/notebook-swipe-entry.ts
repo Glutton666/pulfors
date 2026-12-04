@@ -22,6 +22,8 @@ export type SwipeRemembered = { glyph: SwipeDuration; role: NotebookNoteRole; do
 export const SWIPE = {
   pitchStep: 12,
   enter: 28,
+  directionRatio: 1.5,
+  directionSlop: 6,
   roleSlot: 38,
   back: 34,
   durationStep: 56,
@@ -46,6 +48,8 @@ export type SwipeEntryState = {
   start: StaffPoint;
   last: StaffPoint;
   origin: StaffPoint;
+  /** Recent direction change, separate from fixed visual/hit-test origins. */
+  turnOrigin: StaffPoint;
   pitchBase: number;
   pitch: number;
   /** Fractional pitch accumulates finger deltas; clamping never leaves dead travel. */
@@ -84,7 +88,7 @@ export type SwipeBounds = { top: number; bottom: number; width?: number };
 export function startSwipeEntry(remembered: SwipeRemembered, pitch: number, start: StaffPoint, bounds?: SwipeBounds): SwipeEntryState {
   const base = clampPitch(Math.round(Number.isFinite(pitch) ? pitch : SWIPE_MIDDLE_LINE));
   return {
-    stage: "pitch", start, last: start, origin: start, pitchBase: base, pitch: base, pitchPosition: base, pitchEdge: 0, pinned: [], pinArmed: true, settling: false,
+    stage: "pitch", start, last: start, origin: start, turnOrigin: start, pitchBase: base, pitch: base, pitchPosition: base, pitchEdge: 0, pinned: [], pinArmed: true, settling: false,
     role: remembered.role, glyph: remembered.glyph, dotted: remembered.dotted,
     durationBase: swipeDurations.indexOf(remembered.glyph), durationStep: SWIPE.durationStep, bounds, dotArmed: true, stack: false, cancelHovered: false,
   };
@@ -100,6 +104,7 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   if (next.settling) {
     // Repositioning toward a visible column is not a dot toggle, pitch-back, or stack.
     next.settling = Math.abs(point.x - next.origin.x) > 16 || Math.abs(point.y - next.origin.y) > 14;
+    next.turnOrigin = point;
     return next;
   }
   const dx = point.x - next.origin.x, dy = point.y - next.origin.y;
@@ -113,9 +118,17 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
       if (!next.pinned.includes(next.pitch)) next.pinned.push(next.pitch);
       next.pinArmed = false;
     } else if (dx >= 0) next.pinArmed = true;
-    if (dx >= SWIPE.enter) {
+    const turnX = point.x - next.turnOrigin.x;
+    const turnY = Math.abs(point.y - next.turnOrigin.y);
+    // Vertical pitch movement continually resets horizontal drift. Unlike
+    // comparing the whole swipe's dx/dy, this still allows a right turn after
+    // raising the pitch a long way, and is independent of move-event frequency.
+    const rightTurn = turnX >= SWIPE.enter && turnX >= turnY * SWIPE.directionRatio;
+    if (turnY >= SWIPE.directionSlop && turnX < turnY * SWIPE.directionRatio) next.turnOrigin = point;
+    if (rightTurn) {
       next.stage = "role";
       next.origin = roleOrigin(point, next.bounds);
+      next.turnOrigin = point;
       next.settling = Math.hypot(next.origin.x - point.x, next.origin.y - point.y) > 16;
       next.role = swipeRoles[0];
     }
@@ -124,14 +137,19 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   if (next.stage === "role") {
     if (dx < -SWIPE.back) {
       // Continuing left after going back must not pin: re-arming needs a move to the right.
-      return { ...next, stage: "pitch", origin: { x: point.x + SWIPE.pin, y: point.y }, pitchPosition: next.pitch, pitchEdge: 0, pinArmed: false };
+      return { ...next, stage: "pitch", origin: { x: point.x + SWIPE.pin, y: point.y }, turnOrigin: point, pitchPosition: next.pitch, pitchEdge: 0, pinArmed: false };
     }
     next.role = swipeRoles[clamp(Math.round(dx / SWIPE.roleSlot), 0, swipeRoles.length - 1)];
-    if (dy <= -SWIPE.enter) {
+    const turnX = Math.abs(point.x - next.turnOrigin.x);
+    const turnUp = next.turnOrigin.y - point.y;
+    const upTurn = turnUp >= SWIPE.enter && turnUp >= turnX * SWIPE.directionRatio;
+    if (turnX >= SWIPE.directionSlop && turnUp < turnX * SWIPE.directionRatio) next.turnOrigin = point;
+    if (upTurn) {
       next.stage = "duration";
       next.durationBase = swipeDurations.indexOf(next.glyph);
       next.durationStep = durationSpacing(next.durationBase, point.y, next.bounds);
       next.origin = durationOrigin(point, next.durationBase, next.durationStep, next.bounds);
+      next.turnOrigin = point;
       next.settling = Math.hypot(next.origin.x - point.x, next.origin.y - point.y) > 16;
       next.dotArmed = true;
       next.stack = false;

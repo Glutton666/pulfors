@@ -32,6 +32,42 @@ describe("notebook swipe entry", () => {
     expect(path(begin(4), [[start.x, start.y + 1000]]).pitch).toBe(SWIPE.maxPitch);
   });
 
+  it.each([1, 2, 8, 40, 160])("ignores sideways drift during an upward pitch drag with %s move events", (samples) => {
+    let s = begin();
+    for (let i = 1; i <= samples; i++) {
+      s = moveSwipeEntry(s, { x: start.x + 29 * i / samples, y: start.y - 160 * i / samples });
+      expect(s.stage).toBe("pitch");
+    }
+    s = moveSwipeEntry(s, { x: start.x + 29, y: start.y - 190 });
+    expect(s.stage).toBe("pitch");
+    // A new, clearly horizontal turn must work even after a long vertical drag.
+    s = moveSwipeEntry(s, { x: start.x + 59, y: start.y - 188 });
+    expect(s.stage).toBe("role");
+    // Horizontal role selection must not count its incidental upward drift.
+    s = moveSwipeEntry(s, { x: s.last.x + SWIPE.roleSlot, y: s.last.y - 4 });
+    expect(s.stage).toBe("role");
+    s = moveSwipeEntry(s, { x: s.last.x, y: s.last.y - 30 });
+    expect(s.stage).toBe("duration");
+  });
+
+  it("ignores horizontal drift while lowering pitch, then allows a right turn from the new position", () => {
+    let s = path(begin(), [[94, 530], [80, 570], [64, 610], [49, 650]]);
+    expect(s.stage).toBe("pitch");
+    expect(s.pitch).toBe(SWIPE.maxPitch);
+    s = moveSwipeEntry(s, { x: 79, y: 652 });
+    expect(s.stage).toBe("role");
+  });
+
+  it("requires a new upward turn after role selection instead of accumulated diagonal drift", () => {
+    let s = path(begin(), [[130, 500]]);
+    for (let i = 1; i <= 10; i++) {
+      s = moveSwipeEntry(s, { x: 130 + 11 * i, y: 500 - 3 * i });
+      expect(s.stage).toBe("role");
+    }
+    s = moveSwipeEntry(s, { x: 240, y: 440 });
+    expect(s.stage).toBe("duration");
+  });
+
   it("orders roles S, A, N, M from the entry point and returns to pitch when far left", () => {
     const roleX = start.x + SWIPE.enter;
     const inRole = path(begin(), [[roleX, start.y]]);

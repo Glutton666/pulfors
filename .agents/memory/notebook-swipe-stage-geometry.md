@@ -16,3 +16,9 @@ Keep the pitch mini-staff and status anchored independently of the pointer. When
 **Why:** The user repeated that duration-stage notes remained too small after drawer sizing was reported as fixed. Checking only entry controls and stage reachability missed the actual complaint.
 
 **How to apply:** Review rendered glyph size and contrast while selecting every duration in portrait and compact landscape, not just the surrounding frame dimensions.
+
+단계 전환은 명확한 방향 전환으로 구분한다. 음높이 조절 중 가로 흔들림이나 세기 선택 중 세로 흔들림이 누적됐다는 이유만으로 다음 단계로 넘어가면 안 된다.
+
+**Why:** The user's recording exposed a mostly vertical pitch drag advancing through role and duration without an intentional right turn. The user approved changing this behavior.
+
+**How to apply:** Keep direction intent separate from fixed preview/hit geometry. Verify both diagonal drift rejection and a deliberate right turn after a long vertical drag; rejecting the entire swipe's diagonal angle would also block that valid turn.
