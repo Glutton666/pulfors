@@ -419,6 +419,42 @@ test("every intermediate ledger remains visible above and below the staff, inclu
   }
 });
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`vertical pitch drags ignore sideways drift until an intentional right turn at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openNotebook(page); await chooseMode(page, "notes");
+    const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+    const start = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 };
+    const stage = page.getByTestId("notebook-swipe-entry");
+    await page.mouse.move(start.x, start.y); await page.mouse.down();
+    await expect(stage).toHaveAttribute("data-stage", "pitch");
+    const preview = (await page.getByTestId("notebook-swipe-pitch").boundingBox())!;
+    // Reproduce the reported mostly-upward path, not a perfectly straight drag.
+    for (let i = 1; i <= 20; i++) {
+      await page.mouse.move(start.x + 29 * i / 20, start.y - 160 * i / 20);
+      await expect(stage).toHaveAttribute("data-stage", "pitch");
+    }
+    const moved = (await page.getByTestId("notebook-swipe-pitch").boundingBox())!;
+    expect(moved.x).toBeCloseTo(preview.x);
+    expect(moved.y).toBeCloseTo(preview.y);
+    await page.mouse.move(start.x + 29, start.y - 190, { steps: 6 });
+    await expect(stage).toHaveAttribute("data-stage", "pitch");
+    await page.screenshot({ path: `generated-artifacts/notebook-vertical-drift-${viewport.width}.png` });
+    await page.mouse.move(start.x + 61, start.y - 190, { steps: 8 });
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    if (await stage.getAttribute("data-settling") === "true")
+      await moveToSwipeItem(page, "notebook-swipe-role-strong");
+    const role = await moveToSwipeItem(page, "notebook-swipe-role-normal");
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    await page.mouse.move(role.x, role.y - SWIPE.enter - 2, { steps: 8 });
+    await expect(stage).toHaveAttribute("data-stage", "duration");
+    await moveToSwipeItem(page, "notebook-swipe-duration-quarter");
+    await page.mouse.up();
+    await expect(stage).toHaveCount(0);
+    await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(1);
+  });
+}
+
 test("one swipe places a raised strong dotted eighth exactly once at the chosen staff step", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
