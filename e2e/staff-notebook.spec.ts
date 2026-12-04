@@ -380,6 +380,45 @@ for (const folded of [true, false]) test(`tapping a section does not move it and
   expect(moved?.find((s) => s.id === "second")).toMatchObject({ measure: 2, glyph: "time-7-8", sectionStart: true });
 });
 
+test("every intermediate ledger remains visible above and below the staff, including chords and later rows", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const reference: StaffNotebook = {
+    id: "intermediate-ledgers", title: "Intermediate ledgers", updatedAt: 1,
+    settings: { ...DEFAULT_NOTEBOOK_SETTINGS, autoSpacing: false, rowsPerPage: 3, measuresPerRow: 1 },
+    pages: [{ id: "ledger-page", staffCount: 3, strokes: [], stamps: [
+      { id: "two-high", glyph: "quarter", x: 150, y: 54, size: 26 },
+      { id: "three-high", glyph: "quarter", x: 330, y: 42, size: 26 },
+      { id: "two-low", glyph: "quarter", x: 510, y: 150, size: 26 },
+      { id: "next-high", glyph: "quarter", x: 150, y: 209, size: 26 },
+      { id: "ghost-high", glyph: "quarter", role: "ghost", x: 330, y: 197, size: 26 },
+      { id: "chord-high", glyph: "quarter", x: 510, y: 209, size: 26, chordId: "high-chord" },
+      { id: "chord-higher", glyph: "quarter", x: 510, y: 197, size: 26, chordId: "high-chord" },
+    ] }],
+  };
+  await page.addInitScript((ref) => {
+    localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([ref]));
+  }, reference);
+  await openNotebook(page); await openSettings(page);
+  await page.getByRole("tab", { name: /^(Practice|연습장)$/ }).click();
+  await openSaved(page, reference.title);
+  await page.getByTestId("notebook-panel-close").click();
+  const paper = page.getByTestId("notebook-drawing");
+  const ledgers = paper.getByTestId("notebook-ledger-line");
+  await expect(ledgers).toHaveCount(15);
+  const actual = await ledgers.evaluateAll(nodes => nodes.map(node => ({
+    x: (Number(node.getAttribute("x1")) + Number(node.getAttribute("x2"))) / 2,
+    y: Number(node.getAttribute("y1")),
+  })));
+  await page.screenshot({ path: "generated-artifacts/notebook-intermediate-ledgers.png" });
+  // The responsive paper can rescale x coordinates when the notebook opens.
+  const columns = [...new Set(actual.map(line => line.x))].sort((a, b) => a - b);
+  expect(columns).toHaveLength(3);
+  const expected = [[54, 66, 209, 221], [42, 54, 66, 197, 209, 221], [138, 150, 197, 209, 221]];
+  for (const [i, x] of columns.entries()) {
+    expect(actual.filter(line => line.x === x).map(line => line.y).sort((a, b) => a - b)).toEqual(expected[i]);
+  }
+});
+
 test("one swipe places a raised strong dotted eighth exactly once at the chosen staff step", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
