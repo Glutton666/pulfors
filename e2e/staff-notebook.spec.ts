@@ -592,6 +592,44 @@ for (const automatic of [false, true]) test(`one undo restores a new input and i
   await expect(paper.getByTestId("notebook-tie")).toHaveCount(1);
 });
 
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`every duration has a legible selected note during the full gesture at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openNotebook(page); await chooseMode(page, "notes");
+    for (const role of [1, 3] as const) {
+      await swipeNote(page, { role, hold: async () => {
+        for (const glyph of ["thirty_second", "sixteenth", "eighth", "quarter", "half", "whole"]) {
+          const id = `notebook-swipe-duration-${glyph}`;
+          await moveToSwipeItem(page, id);
+          await expect(page.getByTestId(id)).toHaveAttribute("data-selected", "true");
+          const preview = page.getByTestId("notebook-swipe-selected-preview");
+          await expect(preview).toBeInViewport({ ratio: 1 });
+          await expect(preview).toHaveCSS("background-color", "rgb(255, 255, 255)");
+          const card = (await preview.boundingBox())!;
+          expect(card.width).toBeGreaterThanOrEqual(56);
+          expect(card.height).toBeGreaterThanOrEqual(56);
+          if (role === 1) {
+            const head = (await preview.getByTestId("notebook-note-head").boundingBox())!;
+            expect(head.width).toBeGreaterThan(10);
+          } else await expect(preview.getByTestId("notebook-rest-outline")).toBeVisible();
+          const summary = (await page.getByTestId("notebook-swipe-summary").boundingBox())!;
+          for (const choice of await page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]').all()) {
+            await expect(choice).toBeInViewport({ ratio: 1 });
+            const box = (await choice.boundingBox())!;
+            expect(box.y).toBeGreaterThan(summary.y + summary.height);
+            if (viewport.width < viewport.height) {
+              expect(box.height).toBeGreaterThanOrEqual(48);
+              expect((await choice.getByTestId(role === 1 ? "notebook-note-head" : "notebook-rest-outline").boundingBox())!.width).toBeGreaterThan(7);
+            }
+          }
+          if (role === 1) await page.screenshot({ path: `generated-artifacts/notebook-duration-readable-${viewport.width}-${glyph}.png` });
+        }
+      } });
+    }
+    await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(2);
+  });
+}
+
 for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 }, { width: 844, height: 390 }]) {
   test(`isolated notation pickers and visible selection actions at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);

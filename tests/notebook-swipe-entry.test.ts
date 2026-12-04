@@ -177,6 +177,19 @@ describe("bounded swipe input", () => {
 });
 
 describe("duration spacing", () => {
+  it("uses the whole bounded screen, not the remaining distance below the finger", () => {
+    const bounds = { width: 390, top: 80, bottom: 820 };
+    expect(durationSpacing(3, 808, bounds)).toBe(56);
+    expect(durationSpacing(3, 200, bounds)).toBe(56);
+    const spacing = durationSpacing(3, 808, bounds);
+    const origin = durationOrigin({ x: 180, y: 808 }, 3, spacing, bounds);
+    for (let i = 0; i < swipeDurations.length; i++) {
+      const y = origin.y - (i - 3) * spacing;
+      expect(y - 27).toBeGreaterThanOrEqual(bounds.top + SWIPE.headerHeight);
+      expect(y + 27).toBeLessThanOrEqual(bounds.bottom - 36);
+    }
+  });
+
   it("shrinks so the shortest and longest values stay on screen, within limits", () => {
     expect(durationSpacing(3, 500)).toBe(SWIPE.durationStep);
     expect(durationSpacing(3, 500, { top: 0, bottom: 2000 })).toBe(SWIPE.durationStep);
