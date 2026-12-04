@@ -179,13 +179,15 @@ export function swipeCancelPoint(state: SwipeEntryState): StaffPoint {
 }
 
 /** Fixed for the lifetime of a swipe; never derived from the moving pointer. */
-export function swipePreviewLayout(width: number, top: number, bottom: number) {
+export function swipePreviewLayout(width: number, top: number, bottom: number, anchor: StaffPoint = { x: width / 2, y: bottom }) {
   const summaryWidth = Math.min(280, width - 16);
-  const available = Math.max(0, bottom - top);
-  const staffHeight = Math.min(124, Math.max(64, available - 58));
+  const available = Math.max(0, Math.min(bottom, anchor.y) - top - 16);
+  const staffHeight = Math.min(124, Math.max(64, available - 50));
+  const staffY = clamp(anchor.y - staffHeight - 58, top + 8, bottom - staffHeight - 58);
+  const summaryX = clamp(anchor.x - summaryWidth / 2, 8, width - summaryWidth - 8);
   return {
-    summaryX: (width - summaryWidth) / 2, summaryY: top + 6, summaryWidth,
-    staffX: (width - 78) / 2, staffY: top + 52, staffHeight,
+    summaryX, summaryY: staffY + staffHeight + 6, summaryWidth,
+    staffX: summaryX + (summaryWidth - 104) / 2, staffY, staffHeight,
   };
 }
 

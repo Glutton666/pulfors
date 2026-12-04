@@ -153,6 +153,18 @@ test("the palette uses the same full note shapes as paper, without clipping flag
   expect(Number(x) + 13 * Number(scale)).toBeLessThan(left + width);
 });
 
+test.each(["quarter", "sixteenth", "thirty_second", "whole"])("drawer %s fits nominal engraving into its actual control frame", (glyph) => {
+  const view = render(<NotebookGlyphPreview glyph={glyph} size={44} fit role="strong" dotted />);
+  const svg = view.container.querySelector("svg")!;
+  expect(svg.getAttribute("width")).toBe("44");
+  expect(svg.getAttribute("height")).toBe("44");
+  const [, top, , height] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+  expect(height).toBeLessThan(70);
+  expect(top).toBeLessThan(-20);
+  expect(view.getByTestId(`notebook-note-${glyph}`).getAttribute("transform")).toBe("translate(0 0) scale(1)");
+  expect(view.getByTestId("notebook-dot")).toBeTruthy();
+});
+
 test.each(["clef-treble", "clef-bass", "clef-alto", "clef-tenor", "clef-percussion"])("palette clef %s renders vectors instead of a missing font character", (glyph) => {
   const view = render(<svg><NotebookGlyph glyph={glyph} x={20} y={60} size={26} /></svg>);
   expect(view.getByTestId(`notebook-${glyph}`).querySelector("path")).toBeTruthy();

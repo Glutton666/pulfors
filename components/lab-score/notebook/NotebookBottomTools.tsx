@@ -284,7 +284,7 @@ export function NotebookBottomTools(props: Props) {
                   if (pickerActive || (notePicker.consumePress() && native.pointerType !== "keyboard" && native.detail !== 0)) return;
                   setShowAccessibleChooser(true);
                 }} style={styles.originInner}>
-                  <View style={styles.categoryIconFrame}><NotebookGlyphPreview glyph={gestureDuration} size={22} role={gestureRole} dotted={dotChoice} /></View>
+                  <View style={styles.categoryIconFrame}><NotebookGlyphPreview glyph={gestureDuration} size={44} role={gestureRole} dotted={dotChoice} fit /></View>
                   <Text style={styles.categoryLabel}>{ko ? "음표" : "Note"}</Text>
                 </Pressable>
               </View>
@@ -430,9 +430,9 @@ const baseStyles = StyleSheet.create({
   previewValue: { color: "#66533a", fontSize: 9, fontWeight: "700", marginTop: 2 },
   previewGlyph: { height: 42, alignItems: "center", justifyContent: "center", overflow: "hidden" },
   categoryRow: { minHeight: 64, flexDirection: "row", alignItems: "stretch", gap: 4 },
-  categoryButton: { flex: 1, minWidth: 46, height: 64, minHeight: 64, paddingHorizontal: 0, borderRadius: 11, borderWidth: 1, borderColor: "#e7dfd2", backgroundColor: "#fffdf9", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3 },
-  categoryIconFrame: { height: 36, width: 56, alignItems: "center", justifyContent: "center", overflow: "visible" },
-  noteOrigin: { width: undefined, minWidth: 0, height: 64, minHeight: 64, flexShrink: 1, borderColor: "#d7cbb7", backgroundColor: "#fffdf9" },
+  categoryButton: { flex: 1, minWidth: 46, height: 72, minHeight: 72, paddingHorizontal: 0, borderRadius: 11, borderWidth: 1, borderColor: "#e7dfd2", backgroundColor: "#fffdf9", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3 },
+  categoryIconFrame: { height: 44, width: 56, alignItems: "center", justifyContent: "center", overflow: "visible" },
+  noteOrigin: { width: undefined, minWidth: 0, height: 72, minHeight: 72, flexShrink: 1, borderColor: "#d7cbb7", backgroundColor: "#fffdf9" },
   originInner: { flex: 1, alignSelf: "stretch", alignItems: "center", justifyContent: "center", flexDirection: "column", gap: 3 },
   categoryActive: { backgroundColor: "#f0e7d9", borderColor: "#b69a70" },
   categoryLabel: { color: "#62543e", fontSize: 10, fontWeight: "700", letterSpacing: 0.1, textAlign: "center" },

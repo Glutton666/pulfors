@@ -505,6 +505,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
       for (let i = 0; i < 3; i++) await handle.press("ArrowUp");
     }
     await expect(page.getByTestId("notebook-rest-origin")).toHaveCount(0);
+    const drawerHead = (await page.getByTestId("notebook-note-origin").getByTestId("notebook-note-head").boundingBox())!;
+    expect(drawerHead.width).toBeGreaterThan(8);
     const paper = page.getByTestId("notebook-drawing");
     for (const limit of [SWIPE.maxPitch, SWIPE.minPitch]) {
       const origin = (await page.getByTestId("notebook-note-origin").boundingBox())!;
@@ -514,6 +516,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
       const staff = page.getByTestId("notebook-swipe-pitch");
       const summary = page.getByTestId("notebook-swipe-summary");
       const before = await staff.boundingBox(), summaryBefore = await summary.boundingBox();
+      const drawer = (await page.getByTestId("notebook-note-idle-tools").boundingBox())!;
+      expect(before!.y + before!.height).toBeLessThanOrEqual(drawer.y);
+      expect(summaryBefore!.y + summaryBefore!.height).toBeLessThanOrEqual(drawer.y);
+      expect(drawer.y - summaryBefore!.y - summaryBefore!.height).toBeLessThan(35);
       const room = (await page.getByTestId("notebook-paper-stage").boundingBox())!;
       const edgeY = limit === SWIPE.maxPitch ? Math.min(viewport.height - 3, room.y + room.height - 3) : room.y + 3;
       await page.mouse.move(start.x, edgeY, { steps: 24 });

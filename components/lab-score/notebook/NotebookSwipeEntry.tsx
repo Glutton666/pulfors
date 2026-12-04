@@ -192,7 +192,10 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
   const durationChip = Math.min(CHIP, state.durationStep - 2);
   const lang = ko ? "ko" : "en";
   const rest = state.role === "rest";
-  const { summaryWidth, summaryX, summaryY, staffX, staffY, staffHeight } = swipePreviewLayout(width, top, bottom);
+  const preview = swipePreviewLayout(width, top, bottom, { x: state.start.x, y: dock.y });
+  const { summaryWidth, staffX, staffY, staffHeight } = preview;
+  const summaryX = state.stage === "pitch" ? preview.summaryX : (width - summaryWidth) / 2;
+  const summaryY = state.stage === "pitch" ? preview.summaryY : top + 6;
   const step = 6, staffTop = 48;
   const heads = rest ? [] : [...new Set([...state.pinned, state.pitch])];
   const ledgers = [...new Set(heads.flatMap(notebookLedgerSteps))];
@@ -209,11 +212,11 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
       }</Text>
     </View>
     {state.stage === "pitch" && <View testID="notebook-swipe-pitch" style={[styles.staffCard, local(staffX, staffY)]}>
-      <Svg width={76} height={staffHeight} viewBox="0 0 76 132">
-        {[0, 2, 4, 6, 8].map((line) => <Line key={line} x1={6} x2={70} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
-        {ledgers.map((line) => <Line testID="notebook-swipe-ledger" key={line} x1={26} x2={50} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
+      <Svg width={104} height={staffHeight} viewBox="0 0 104 132">
+        {[0, 2, 4, 6, 8].map((line) => <Line key={line} x1={8} x2={96} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
+        {ledgers.map((line) => <Line testID="notebook-swipe-ledger" key={line} x1={36} x2={68} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
         {heads.map((head) => <React.Fragment key={head}>
-          <Ellipse testID="notebook-swipe-note-head" cx={38} cy={staffTop + head * step} rx={5.5} ry={4.2} fill={head === state.pitch ? accent : lineColor} />
+          <Ellipse testID="notebook-swipe-note-head" cx={52} cy={staffTop + head * step} rx={7} ry={5.1} fill={head === state.pitch ? accent : lineColor} />
         </React.Fragment>)}
       </Svg>
     </View>}
@@ -225,7 +228,7 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
     {state.stage === "duration" && <>
       {swipeDurations.map((glyph, i) => <View key={glyph} testID={`notebook-swipe-duration-${glyph}`} dataSet={{ selected: String(glyph === state.glyph) }}
         style={[styles.chip, chip(state.origin.x, state.origin.y - (i - state.durationBase) * state.durationStep, durationChip), glyph === state.glyph && styles.selected]}>
-        <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={Math.min(18, durationChip - 6)} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} />
+        <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={durationChip - 4} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} fit />
       </View>)}
       <View testID="notebook-swipe-dot" dataSet={{ dotted: String(state.dotted) }} style={[styles.zone, local(state.origin.x - SWIPE.dot - 44, state.origin.y - (swipeDurations.indexOf(state.glyph) - state.durationBase) * state.durationStep - 13), state.dotted && styles.zoneActive]}>
         <Text style={styles.zoneText}>{ko ? "점" : "Dot"}{state.dotted ? " ✓" : ""}</Text>
