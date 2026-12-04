@@ -35,6 +35,7 @@ import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { defaultFlam, flamPosition, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
 import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
+import { staffStepAt, staffStepY } from "@/lib/notebook-swipe-entry";
 import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
 
 type Tool = "pen" | "erase" | "move" | "select";
@@ -239,6 +240,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const undoStack = useRef<{ note: StaffNotebook; pageIndex: number }[]>([]);
   const redoStack = useRef<{ note: StaffNotebook; pageIndex: number }[]>([]);
   const spacingMayJoinInput = useRef<StaffNotebook | null>(null);
+  /** Note a swipe entry released in the stack zone; the next swipe note joins its chord. */
+  const swipeStackTarget = useRef<string | null>(null);
   const savedSnapshot = useRef(JSON.stringify(note));
   const selectionGesture = useRef<{ kind: "box" | "drag"; start: StaffPoint; selection: NotebookSelection; base: StaffPage; hitId?: string } | null>(null);
   const panStart = useRef<{ point: StaffPoint } | null>(null);
@@ -265,6 +268,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       inputSections[pageIndex], !portraitPolicy.portrait && portraitPolicy.zoom === 1) : null,
   [page, settings, portraitPolicy.portrait, portraitPolicy.columns, portraitPolicy.zoom, portraitBoost, rowBase, inputSections, pageIndex, hasSections]);
   const placementPoint = sectionTarget?.pageId === page.id ? sectionTarget.point : page.anchor ?? stampPosition(page, settings);
+  const swipePitchBase = page.anchor
+    ? staffStepAt(page.anchor.y, rowAt(page.anchor.y, page.staffCount ?? 7) * ROW_HEIGHT, STAFF_TOP, STAFF_GAP) : undefined;
   const currentKeyboardCursor = keyboardCursor?.pageId === page.id ? keyboardCursor : null;
   const visibleStartMeasure = inputProjection?.firstMeasureInRow(placementPoint);
   const sectionRegion = ((visibleStartMeasure ?? inputSections[pageIndex]?.find((r) => r.row === rowAt(placementPoint.y, page.staffCount ?? 7)))
@@ -833,8 +838,11 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     if (phase === "end") { selectionGesture.current = null; sectionGesture.current = null; panStart.current = null; editSnapshot.current = null; }
   };
-  const beginStamp = (choice: { glyph: string; role: "normal" | "ghost" | "strong"; dotted: boolean }, fromKeyboard = false) => {
+  const beginStamp = (choice: { glyph: string; role: "normal" | "ghost" | "strong"; dotted: boolean; pitches?: number[]; finish?: "advance" | "stack" }, fromKeyboard = false) => {
     playback.stop();
+    // Stacking applies only while the stacked note is still the one selected right after entry.
+    const stackOn = choice.finish && swipeStackTarget.current && selection.stampIds.includes(swipeStackTarget.current) ? swipeStackTarget.current : null;
+    swipeStackTarget.current = null;
     const caret = fromKeyboard ? currentKeyboardCursor : null;
     setKeyboardCursor(null);
     setDragDraft(null); setSelection(emptySelection()); setSelectionBox(null);
@@ -881,7 +889,20 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       : placement.afterStamp ?? (placement.explicit ? undefined : writingTail?.stamp ?? (destination.anchor ? stamps.find((s) => !s.attachTo && Math.abs(s.x - destination.anchor!.x) < 1 && Math.abs(s.y - destination.anchor!.y) < 1)
       : note.lastNote && stamps.find((s) => s.id === note.lastNote!.stampId)));
     let needsSpacing = false;
-    if (!attached && previous && isMusic(stamp)) {
+    const count = destination.staffCount ?? 7;
+    const inOpenTuplet = nextOpen !== undefined;
+    const stackIndex = stackOn && !attached && !inOpenTuplet && isNotebookNote(stamp.glyph)
+      ? stamps.findIndex((s) => s.id === stackOn && !s.attachTo && isNotebookNote(s.glyph) && !s.split &&
+        !(destination.tuplets ?? []).some((group) => group.stampIds.includes(s.id))) : -1;
+    const chordTarget = stackIndex >= 0 ? stamps[stackIndex] : undefined;
+    if (chordTarget) {
+      // Same beat as the stacked note: share its x and chord.
+      const chordId = chordTarget.chordId ?? id("chord");
+      stamps[stackIndex] = { ...chordTarget, chordId };
+      stamp.x = chordTarget.x; stamp.y = chordTarget.y; stamp.chordId = chordId;
+      anchor.x = stamp.x; anchor.y = stamp.y;
+    }
+    if (!attached && previous && isMusic(stamp) && !chordTarget) {
       const position = sequentialNotebookPosition(destination, previous, stamp,
         index === pageIndex ? inputProjection?.horizontalScaleAt(previous) : undefined);
       stamp.x = position.x; stamp.y = position.y;
@@ -893,10 +914,22 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       // the previous note's pitch. It can still be moved by the user.
       stamp.y = rowAt(stamp.y, destination.staffCount ?? 7) * ROW_HEIGHT + STAFF_TOP + STAFF_GAP * 2;
     }
+    // Swipe entry chooses staff steps; the row still comes from the placement above.
+    const extras: StaffStamp[] = [];
+    const pitches = !attached && isNotebookNote(stamp.glyph) ? choice.pitches ?? [] : [];
+    if (pitches.length) {
+      const rowTop = rowAt(stamp.y, count) * ROW_HEIGHT;
+      stamp.y = staffStepY(rowTop, STAFF_TOP, STAFF_GAP, pitches[0]);
+      if (!inOpenTuplet && pitches.length > 1) {
+        stamp.chordId = stamp.chordId ?? id("chord");
+        pitches.slice(1).forEach((step) => extras.push({ ...stamp, id: id("stamp"), y: staffStepY(rowTop, STAFF_TOP, STAFF_GAP, step) }));
+      }
+      anchor.y = stamp.y;
+    }
     const apply = () => {
       const parent = attached && stamps.find((s) => s.id === attached.attachTo);
       const nextAnchor = attached ? destination.anchor ?? (parent ? { x: parent.x, y: parent.y } : undefined) : { x: stamp.x, y: stamp.y };
-      const updated: StaffPage = { ...destination, anchor: nextAnchor, stamps: [...stamps, stamp] };
+      const updated: StaffPage = { ...destination, anchor: nextAnchor, stamps: [...stamps, stamp, ...extras] };
       const priorRow = destination.anchor && rowAt(destination.anchor.y, destination.staffCount ?? 7), newRow = rowAt(stamp.y, destination.staffCount ?? 7);
       if (!attached && settings.autoSpacing && priorRow !== undefined && priorRow !== newRow) updated.completedRows = [...new Set([...(destination.completedRows ?? []), priorRow])];
       commitDocument(pageDocument(index, updated, isNotebookNote(stamp.glyph) ? stamp.id : undefined), !!settings.autoSpacing || needsSpacing, (result) => {
@@ -905,6 +938,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         const targetIndex = result.pages.findIndex((p) => p.stamps?.some((s) => s.id === stamp.id));
         if (targetIndex >= 0) { setPageIndex(targetIndex); if (targetIndex !== pageIndex) setOffset({ x: 0, y: 0 }); }
         setSelection(includeAttached(p, { stampIds: [stamp.id], strokeIds: [] })); setTool("select");
+        if (choice.finish === "stack" && isNotebookNote(stamp.glyph)) swipeStackTarget.current = stamp.id;
         if (!settings.autoSpacing && isMusic(stamp)) spacingMayJoinInput.current = result;
       }, nextOpen);
     };
@@ -1431,7 +1465,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         canUndo={undoStack.current.length > 0} canRedo={redoStack.current.length > 0}
         onTool={(next) => { playback.stop(); setDragDraft(null); setTool(next); }} onWidth={setLineWidth}
         onZoom={changeZoom} onUndo={undo} onRedo={redo}
-        onChoose={(choice) => { beginStamp(choice, !!currentKeyboardCursor); }} notationMeter={sectionRegion.meter} onTuplet={closeTuplet} tupletCount={tupletIds?.length ?? null}
+        onChoose={(choice) => { beginStamp(choice, !!currentKeyboardCursor); }} swipePitchBase={swipePitchBase} notationMeter={sectionRegion.meter} onTuplet={closeTuplet} tupletCount={tupletIds?.length ?? null}
         selectionCount={selectionCount(selection) || (unitRows ? unitRows.last - unitRows.first + 1 : 0)} onClearSelection={() => { setSelection(emptySelection()); setDragDraft(null); setSelectionBox(null); setUnitRows(null); }}
         selectionUnit={selectionUnit} onSelectionUnit={(unit) => { setSelectionUnit(unit); setSelection(emptySelection()); setDragDraft(null); setUnitRows(null); setSelectionBox(null); }}
         onEditSelection={() => { playback.stop(); setObjectEditor(true); }}

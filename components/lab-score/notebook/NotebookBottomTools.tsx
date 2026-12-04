@@ -6,7 +6,8 @@ import { ALL_INSTR_SYMBOLS, ACCIDENTALS, ARTICULATIONS, REPEAT_SIGNS } from "@/c
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { NotebookTupletPreview } from "./NotebookTupletGlyph";
 import { useNotebookRestPicker } from "./NotebookRestPicker";
-import { useNotebookNotationPicker } from "./NotebookNotePicker";
+import { useNotebookSwipeEntry } from "./NotebookSwipeEntry";
+import { SWIPE_MIDDLE_LINE } from "@/lib/notebook-swipe-entry";
 import { noteDurations as durations, noteRoles as roleValues, type NotePickerChoice } from "@/lib/notebook-note-picker";
 import type { NotebookMode } from "./NotebookModeMenu";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -27,7 +28,7 @@ export type NotebookToolsKeyboard = {
 };
 
 type Tool = "pen" | "erase" | "move" | "select";
-type Choice = { glyph: string; role: "normal" | "ghost" | "strong"; dotted: boolean };
+type Choice = { glyph: string; role: "normal" | "ghost" | "strong"; dotted: boolean; pitches?: number[]; finish?: "advance" | "stack" };
 type ClipboardItem = { id: string; label: string; count: number };
 type Props = {
   ko: boolean;
@@ -54,6 +55,8 @@ type Props = {
   onAutoSpace: () => void;
   autoSpaceDisabled: boolean;
   onChoose: (choice: Choice) => void;
+  /** Staff step the swipe entry starts from (the note being followed). */
+  swipePitchBase?: number;
   notationMeter?: NotebookMeter;
   onTuplet: () => void;
   tupletCount: number | null;
@@ -108,8 +111,9 @@ export function NotebookBottomTools(props: Props) {
     onChoose: props.onChoose,
     onBegin: () => { setMoreActionsOpen(false); setShowAccessibleChooser(false); setCategory(null); props.onCloseKeyboardSymbols(); },
   };
-  const notePicker = useNotebookNotationPicker({
-    ...gestureOptions, kind: "note",
+  const notePicker = useNotebookSwipeEntry({
+    dockRef, ko, width: windowWidth, top: pickerTop, height: windowHeight, resetKey, pitchBase: props.swipePitchBase ?? SWIPE_MIDDLE_LINE,
+    onBegin: gestureOptions.onBegin, onChoose: props.onChoose,
   });
   const { role: gestureRole, glyph: gestureDuration, dotted: dotChoice } = notePicker.choice;
   // RNW can deliver onLayout before this mode's ref is attached. Measure after
@@ -288,7 +292,7 @@ export function NotebookBottomTools(props: Props) {
             <View style={styles.categoryRow}>
               {/* Hide the idle control without removing the gesture target or moving the layout. */}
               <View testID="notebook-note-tile" ref={notePicker.originRef} collapsable={false} pointerEvents={restGestureActive ? "none" : "auto"} aria-hidden={pickerActive || undefined} accessibilityElementsHidden={pickerActive} importantForAccessibility={pickerActive ? "no-hide-descendants" : "auto"} {...notePicker.panHandlers} style={[styles.categoryButton, styles.noteOrigin, pickerActive && styles.hiddenNeighbor, WEB_GESTURE_SURFACE]}>
-                <Pressable testID="notebook-note-origin" disabled={restGestureActive} tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 선택. 좌우로 강도를, 위로 음가를 고르세요." : "Note picker. Swipe sideways for role, up for duration."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
+                <Pressable testID="notebook-note-origin" disabled={restGestureActive} tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 입력. 위아래로 높이, 오른쪽으로 S·A·N·M, 위로 길이를 고르고 놓으세요." : "Note entry. Drag up or down for pitch, right for S·A·N·M, up for length, then release."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
                   const native = event.nativeEvent as typeof event.nativeEvent & { pointerType?: string; detail?: number };
                   if (pickerActive || (notePicker.consumePress() && native.pointerType !== "keyboard" && native.detail !== 0)) return;
                   setShowAccessibleChooser(true);

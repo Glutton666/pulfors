@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { StaffNotebook } from "../lib/staff-notebook";
 import { DEFAULT_NOTEBOOK_SETTINGS } from "../lib/staff-notebook";
+import { SWIPE } from "../lib/notebook-swipe-entry";
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
@@ -197,8 +198,8 @@ test("notebook cancels both drag pickers without placing a glyph and keeps compa
   await openNotebook(page);
   await chooseMode(page, "notes");
   const count = page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]');
-  for (const kind of ["note", "rest"] as const) {
-    if (kind === "rest") {
+  for (const kind of ["rest"] as const) {
+    {
       const handle = page.getByTestId("notebook-tools-handle");
       await handle.press("ArrowUp");
       await handle.press("ArrowUp");
@@ -220,7 +221,7 @@ test("notebook cancels both drag pickers without placing a glyph and keeps compa
   const noteOrigin = (await page.getByTestId("notebook-note-tile").boundingBox())!;
   await page.mouse.move(noteOrigin.x + noteOrigin.width / 2, noteOrigin.y + noteOrigin.height / 2);
   await page.mouse.down();
-  await expect(page.getByTestId("notebook-note-gesture-picker")).toBeVisible();
+  await expect(page.getByTestId("notebook-swipe-entry")).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(count).toHaveCount(0);
@@ -395,114 +396,115 @@ for (const folded of [true, false]) test(`tapping a section does not move it and
   expect(moved?.find((s) => s.id === "second")).toMatchObject({ measure: 2, glyph: "time-7-8", sectionStart: true });
 });
 
-test("one continuous note gesture preserves strong role and left-swipe dot while placing exactly once", async ({ page }) => {
+test("one swipe places a raised strong dotted eighth exactly once at the chosen staff step", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
-  const note = (await page.getByTestId("notebook-note-origin").boundingBox())!;
-  const x = note.x + note.width / 2, y = note.y + note.height / 2;
-  await page.mouse.move(x, y); await page.mouse.down();
-  const strong = (await page.getByTestId("notebook-note-role-strong").boundingBox())!;
-  await page.mouse.move(strong.x + strong.width / 2, y, { steps: 8 });
-  await page.mouse.move(strong.x + strong.width / 2, y - 140, { steps: 14 });
-  const quarter = (await page.getByTestId("notebook-note-duration-quarter").boundingBox())!;
-  await page.mouse.move(quarter.x + quarter.width / 2, quarter.y + quarter.height / 2, { steps: 8 });
-  const dotted = (await page.getByTestId("notebook-note-dotted").boundingBox())!;
-  await page.mouse.move(dotted.x + dotted.width / 2, dotted.y + dotted.height / 2, { steps: 8 });
-  await page.mouse.up();
   const paper = page.getByTestId("notebook-drawing");
-  await expect(paper.locator('[data-testid^="notebook-stamp-"]')).toHaveCount(1);
+  await swipeNote(page, { role: 1 });
+  // pitch +2 steps, S, one step shorter than the remembered quarter, left push for the dot.
+  await swipeNote(page, { pitch: 2, role: 0, duration: -1, dot: true });
+  await expect(paper.locator('[data-testid^="notebook-stamp-"]')).toHaveCount(2);
   await expect(paper.getByTestId("notebook-strong-mark")).toHaveCount(1);
   await expect(paper.getByTestId("notebook-dot")).toHaveCount(1);
-  await page.screenshot({ path: "generated-artifacts/notebook-restored-note-gesture.png" });
+  await expect(page.getByTestId("notebook-swipe-entry")).toHaveCount(0);
+  const [first, raised] = await noteHeads(page);
+  expect(raised.x).toBeGreaterThan(first.x);
+  expect(raised.y).toBeLessThan(first.y - 4);
+  await page.screenshot({ path: "generated-artifacts/notebook-swipe-entry.png" });
 });
 
-test("a whole-note accent stays next to the head in the enlarged picker and on the staff", async ({ page }) => {
+test("swipe roles run S A N M; M writes a rest and stack does not apply to it", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openNotebook(page);
-  await chooseMode(page, "notes");
-  await chooseGlyph(page, "whole");
-  const origin = (await page.getByTestId("notebook-note-origin").boundingBox())!;
-  const y = origin.y + origin.height / 2;
-  await page.mouse.move(origin.x + origin.width / 2, y);
-  await page.mouse.down();
-  const strong = page.getByTestId("notebook-note-role-strong");
-  const closeToHead = async (scope: import("@playwright/test").Locator) => {
-    const head = (await scope.getByTestId("notebook-note-head").boundingBox())!;
-    const accent = (await scope.getByTestId("notebook-strong-mark").boundingBox())!;
-    const gap = head.y - accent.y - accent.height;
-    expect(gap).toBeGreaterThan(0);
-    expect(gap).toBeLessThanOrEqual(4);
-  };
-  await closeToHead(strong);
-  const b = (await strong.boundingBox())!;
-  await page.mouse.move(b.x + b.width / 2, y, { steps: 8 });
-  await page.mouse.move(b.x + b.width / 2, y - 140, { steps: 14 });
-  const whole = (await page.getByTestId("notebook-note-duration-whole").boundingBox())!;
-  await page.mouse.move(whole.x + whole.width / 2, whole.y + whole.height / 2, { steps: 8 });
-  const plain = (await page.getByTestId("notebook-note-plain").boundingBox())!;
-  await page.mouse.move(plain.x + plain.width / 2, plain.y + plain.height / 2, { steps: 8 });
-  await page.mouse.up();
+  await openNotebook(page); await chooseMode(page, "notes");
+  await swipeNote(page, { role: 2, hold: async () => {
+    await expect(page.getByTestId("notebook-swipe-summary")).toContainText(/N (Ghost|고스트)/);
+  } });
+  await swipeNote(page, { role: 3, stack: true });
+  await swipeNote(page, { role: 1 });
   const paper = page.getByTestId("notebook-drawing");
-  await expect(paper.getByTestId("notebook-strong-mark")).toHaveCount(1);
-  await closeToHead(paper.locator('[data-testid^="notebook-stamp-"]').filter({ has: page.getByTestId("notebook-strong-mark") }));
+  await expect(paper.getByTestId("notebook-ghost-mark")).toHaveCount(1);
+  await expect(paper.getByTestId("notebook-rest-outline")).toHaveCount(1);
+  const [ghost, normal] = await noteHeads(page);
+  const rest = (await paper.getByTestId("notebook-rest-outline").boundingBox())!;
+  expect(ghost.x).toBeLessThan(rest.x);
+  expect(rest.x + rest.width).toBeLessThan(normal.x);
+});
+
+test("chord pitches pinned in one swipe and a stacked next swipe share one beat", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page); await chooseMode(page, "notes");
+  // Pin the top line (+4), then finish two steps lower (-2): one chord of two notes.
+  // (Lower notes need room below the drawer; the phone screen ends close to it.)
+  await swipeNote(page, { pins: [4], pitch: -2, role: 1, hold: async () => {
+    await expect(page.getByTestId("notebook-swipe-summary")).toContainText(/chord 2|화음 2/);
+  } });
+  // Released in the stack zone: the next swipe joins the same beat.
+  await swipeNote(page, { pitch: 2, role: 0, stack: true });
+  await swipeNote(page, { pitch: -2, role: 1 });
+  await swipeNote(page, { role: 1 });
+  await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(5);
+  const [bottom, top, stacked, joined, next] = await noteHeads(page);
+  expect(Math.abs(top.x - bottom.x)).toBeLessThan(1);
+  expect(top.y).toBeLessThan(bottom.y - 20);
+  expect(Math.abs(joined.x - stacked.x)).toBeLessThan(1);
+  expect(joined.y).toBeGreaterThan(stacked.y + 5);
+  expect(stacked.x).toBeGreaterThan(bottom.x + 5);
+  expect(next.x).toBeGreaterThan(joined.x + 5);
+  await page.screenshot({ path: "generated-artifacts/notebook-swipe-chords.png" });
+});
+
+test("swipe entry cancels at its start point, on touch cancel, and with Escape without placing a glyph", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page); await chooseMode(page, "notes");
+  const placed = page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]');
+  await swipeNote(page, { role: 1, cancel: true });
+  await expect(placed).toHaveCount(0);
+  const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+  const center = { x: tile.x + tile.width / 2, y: tile.y + tile.height / 2 };
+  await page.mouse.move(center.x, center.y); await page.mouse.down();
+  await expect(page.getByTestId("notebook-swipe-entry")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(placed).toHaveCount(0);
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [center] });
+  await expect(page.getByTestId("notebook-swipe-entry")).toBeVisible();
+  await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
+  await expect(page.getByTestId("notebook-swipe-entry")).toHaveCount(0);
+  await expect(placed).toHaveCount(0);
+  await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
-  test(`straight note picker returns to role, keeps duration and dots, and cancels touch at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`swipe entry stages stay reachable and return from role to pitch at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openNotebook(page); await chooseMode(page, "notes");
-    const center = async (id: string) => {
-      const box = (await page.getByTestId(id).boundingBox())!;
-      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    };
     if (viewport.width > viewport.height) {
-      const handle = await center("notebook-tools-handle");
-      await page.mouse.move(handle.x, handle.y); await page.mouse.down();
-      await page.mouse.move(handle.x - 55, handle.y - 75, { steps: 12 }); await page.mouse.up();
+      const handle = (await page.getByTestId("notebook-tools-handle").boundingBox())!;
+      await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2); await page.mouse.down();
+      await page.mouse.move(handle.x + handle.width / 2 - 55, handle.y + handle.height / 2 - 75, { steps: 12 }); await page.mouse.up();
     }
-    const paper = page.getByTestId("notebook-drawing");
-    const placed = paper.locator('[data-testid^="notebook-stamp-"]');
-    const move = async (id: string, steps = 10) => {
-      const { x, y } = await center(id);
-      await page.mouse.move(x, y, { steps });
-    };
-    const origin = await center("notebook-note-origin");
-    await page.mouse.move(origin.x, origin.y); await page.mouse.down();
-    await expect(page.getByTestId("notebook-note-role-strong")).toBeInViewport({ ratio: 1 });
-    await move("notebook-note-role-strong");
-    await expect(page.getByTestId("notebook-note-role-strong")).toHaveAttribute("data-selected", "true");
-    await page.mouse.move(origin.x, origin.y - 26, { steps: 1 });
-    for (const glyph of ["whole", "half", "quarter", "eighth", "sixteenth", "thirty_second"])
-      await expect(page.getByTestId(`notebook-note-duration-${glyph}`)).toBeInViewport({ ratio: 1 });
-    await move("notebook-note-duration-half");
-    await move("notebook-note-dotted");
-    await expect(page.getByTestId("notebook-note-dotted")).toHaveAttribute("data-selected", "true");
-    await page.mouse.move(origin.x, origin.y, { steps: 12 });
-    await expect(page.getByTestId("notebook-note-role-strong")).toHaveAttribute("data-selected", "true");
-    await move("notebook-note-role-ghost");
-    await expect(page.getByTestId("notebook-note-role-ghost")).toHaveAttribute("data-selected", "true");
-    await page.mouse.move(origin.x, origin.y - 26, { steps: 1 });
-    await move("notebook-note-duration-half");
-    await expect(page.getByTestId("notebook-note-duration-half")).toHaveAttribute("data-dotted", "true");
-    await expect(placed).toHaveCount(0);
-    await move("notebook-note-plain");
-    await expect(page.getByTestId("notebook-note-plain")).toHaveAttribute("data-selected", "true");
+    const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+    const x = tile.x + tile.width / 2, y = tile.y + tile.height / 2;
+    const stage = page.getByTestId("notebook-swipe-entry");
+    await page.mouse.move(x, y); await page.mouse.down();
+    await expect(page.getByTestId("notebook-swipe-pitch")).toBeVisible();
+    await page.mouse.move(x + SWIPE_E2E.enter + 2, y);
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    for (const role of ["strong", "normal", "ghost", "rest"]) await expect(page.getByTestId(`notebook-swipe-role-${role}`)).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(x - 60, y);
+    await expect(stage).toHaveAttribute("data-stage", "pitch");
+    await page.mouse.move(x - 60 + SWIPE_E2E.pin + SWIPE_E2E.enter + 2, y);
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    const roleX = x - 60 + SWIPE_E2E.pin + SWIPE_E2E.enter + 2;
+    await page.mouse.move(roleX + SWIPE_E2E.roleSlot, y);
+    await page.mouse.move(roleX + SWIPE_E2E.roleSlot, y - SWIPE_E2E.enter - 2);
+    await expect(stage).toHaveAttribute("data-stage", "duration");
+    await expect(page.getByTestId("notebook-swipe-duration-quarter")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("notebook-swipe-summary")).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `generated-artifacts/notebook-swipe-${viewport.width}x${viewport.height}.png` });
     await page.mouse.up();
-    await expect(placed).toHaveCount(1);
-    await expect(paper.getByTestId("notebook-dot")).toHaveCount(0);
-    await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
-    const touch = await page.context().newCDPSession(page);
-    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [await center("notebook-note-origin")] });
-    await expect(page.getByTestId("notebook-note-role-ghost")).toBeVisible();
-    await touch.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    await expect(page.getByTestId("notebook-note-role-ghost")).toHaveCount(0);
-    await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
-    await expect(placed).toHaveCount(1);
-    await openSettings(page);
-    await page.getByTestId("notebook-save").click();
-    await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
-    const [saved] = await storedNotes(page);
-    expect(saved.pages[0].stamps).toEqual([expect.objectContaining({ glyph: "half", role: "ghost", dotted: false })]);
+    await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(1);
   });
 }
 
@@ -549,14 +551,17 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
     await expect(page.getByTestId("notebook-rest-tile")).toHaveCSS("opacity", "0");
     await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "0");
     await expect(page.getByTestId("notebook-note-more-menu")).toHaveCount(0);
-    await expect(page.getByTestId("notebook-note-role-normal")).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: `generated-artifacts/notebook-isolated-roles-${viewport.width}.png` });
-    await page.mouse.move(note.x + note.width / 2 + 20, note.y - 80, { steps: 8 });
-    await expect(page.getByTestId("notebook-note-role-normal")).toHaveCount(0);
+    await expect(page.getByTestId("notebook-swipe-pitch")).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId("notebook-swipe-summary")).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `generated-artifacts/notebook-isolated-pitch-${viewport.width}.png` });
+    const nx =note.x + note.width / 2 + SWIPE_E2E.enter + 2, ny = note.y + note.height / 2;
+    await page.mouse.move(nx, ny);
+    await expect(page.getByTestId("notebook-swipe-role-normal")).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(nx + SWIPE_E2E.roleSlot, ny);
+    await page.mouse.move(nx + SWIPE_E2E.roleSlot, ny - SWIPE_E2E.enter - 2);
+    await expect(page.getByTestId("notebook-swipe-role-normal")).toHaveCount(0);
     await expect(page.getByTestId("notebook-note-tile")).toHaveCSS("opacity", "0");
-    const duration = (await page.getByTestId("notebook-note-duration-quarter").boundingBox())!;
-    const pickerBoxes = async (kind: "note" | "rest") => {
-      const column = page.getByTestId(`notebook-${kind}-gesture-picker`).locator(`[data-testid^="notebook-${kind}-duration-"]`);
+    const pickerBoxes = async (column: import("@playwright/test").Locator) => {
       await expect(column).toHaveCount(6);
       const boxes = await column.evaluateAll((nodes) => nodes.map((node) => {
         const { x, y, width, height } = node.getBoundingClientRect();
@@ -566,9 +571,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
       expect(boxes.slice(1).every((box, index) => Math.abs(box.y - boxes[index].y) >= box.height)).toBe(true);
       return boxes;
     };
-    const noteBoxes = await pickerBoxes("note");
-    expect(noteBoxes[0].width).toBeGreaterThanOrEqual(38);
-    await page.mouse.move(duration.x + duration.width / 2, duration.y + duration.height / 2, { steps: 5 });
+    await pickerBoxes(page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]'));
+    await expect(page.getByTestId("notebook-swipe-duration-quarter")).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: `generated-artifacts/notebook-isolated-duration-${viewport.width}.png` });
     await page.mouse.up(); await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
     await expect(page.getByTestId("notebook-note-tile")).toHaveCSS("opacity", "1");
@@ -582,9 +586,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
     await expect(page.getByTestId("notebook-rest-gesture-preview")).toHaveCount(0);
     await expect(page.getByTestId("notebook-rest-tile")).toHaveCSS("opacity", "0");
     const restDuration = (await page.getByTestId("notebook-rest-duration-quarter").boundingBox())!;
-    const restBoxes = await pickerBoxes("rest");
-    expect(restBoxes[0].width).toBeCloseTo(noteBoxes[0].width, 0);
-    expect(restBoxes[1].y - restBoxes[0].y).toBeCloseTo(noteBoxes[1].y - noteBoxes[0].y, 0);
+    await pickerBoxes(page.getByTestId("notebook-rest-gesture-picker").locator('[data-testid^="notebook-rest-duration-"]'));
     await page.mouse.move(restDuration.x + restDuration.width / 2, restDuration.y + restDuration.height / 2, { steps: 5 });
     await page.mouse.up(); await expect(idle).toHaveCSS("opacity", "1");
     await expect(page.getByTestId("notebook-rest-tile")).toHaveCSS("opacity", "1");
@@ -1361,6 +1363,70 @@ async function latestSavedNotebook(page: Page): Promise<StaffNotebook> {
   if (!saved) throw new Error("No notebook was saved in the active profile");
   return saved;
 }
+const SWIPE_E2E = { pitchStep: SWIPE.pitchStep, enter: SWIPE.enter, roleSlot: SWIPE.roleSlot, durationStep: SWIPE.durationStep, dot: SWIPE.dot, stack: SWIPE.stack, pin: SWIPE.pin };
+type SwipeNote = {
+  /** Staff steps above the followed note (negative is lower). */
+  pitch?: number;
+  /** Chord steps pinned with a left flick before the final pitch. */
+  pins?: number[];
+  /** 0 S, 1 A, 2 N, 3 M. Omit to release in the pitch stage. */
+  role?: 0 | 1 | 2 | 3;
+  /** Steps from the remembered length: positive is longer. */
+  duration?: number;
+  dot?: boolean;
+  stack?: boolean;
+  cancel?: boolean;
+  /** Runs while the finger is still down, just before release. */
+  hold?: () => Promise<void>;
+};
+/** Threshold crossings jump in one move so each stage starts at a known point. */
+async function swipeNote(page: Page, s: SwipeNote = {}) {
+  const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+  const x = tile.x + tile.width / 2, y0 = tile.y + tile.height / 2;
+  await page.mouse.move(x, y0); await page.mouse.down();
+  await expect(page.getByTestId("notebook-swipe-entry")).toBeVisible();
+  for (const pin of s.pins ?? []) {
+    const py = y0 - pin * SWIPE_E2E.pitchStep;
+    await page.mouse.move(x, py, { steps: 4 });
+    await page.mouse.move(x - SWIPE_E2E.pin - 6, py);
+    await page.mouse.move(x, py);
+  }
+  const y = y0 - (s.pitch ?? 0) * SWIPE_E2E.pitchStep;
+  await page.mouse.move(x, y, { steps: 4 });
+  if (s.role !== undefined) {
+    const enterX = x + SWIPE_E2E.enter + 2;
+    await page.mouse.move(enterX, y);
+    await expect(page.getByTestId("notebook-swipe-entry")).toHaveAttribute("data-stage", "role");
+    const roleX = enterX + s.role * SWIPE_E2E.roleSlot;
+    await page.mouse.move(roleX, y, { steps: 2 });
+    const dy = y - SWIPE_E2E.enter - 2;
+    await page.mouse.move(roleX, dy);
+    await expect(page.getByTestId("notebook-swipe-entry")).toHaveAttribute("data-stage", "duration");
+    // The column spacing adapts to the room on screen; read the one this gesture uses.
+    const step = Number(await page.getByTestId("notebook-swipe-entry").getAttribute("data-duration-step"));
+    const durationY = dy - (s.duration ?? 0) * step;
+    await page.mouse.move(roleX, durationY, { steps: 2 });
+    if (s.dot) {
+      await page.mouse.move(roleX - SWIPE_E2E.dot - 6, durationY);
+      await page.mouse.move(roleX, durationY);
+    }
+    if (s.stack) await page.mouse.move(roleX + SWIPE_E2E.stack + 6, durationY);
+    if (s.cancel) {
+      await page.mouse.move(x, y0, { steps: 4 });
+      await expect(page.getByTestId("notebook-swipe-cancel")).toHaveAttribute("data-hovered", "true");
+    }
+  }
+  if (s.hold) await s.hold();
+  await page.mouse.up();
+  await expect(page.getByTestId("notebook-swipe-entry")).toHaveCount(0);
+}
+/** Note-head centers on the paper in document order. */
+async function noteHeads(page: Page) {
+  return page.getByTestId("notebook-drawing").getByTestId("notebook-note-head").evaluateAll((nodes) => nodes.map((node) => {
+    const { x, y, width, height } = node.getBoundingClientRect();
+    return { x: x + width / 2, y: y + height / 2 };
+  }));
+}
 async function chooseMode(page: Page, mode: "ink" | "notes" | "select" | "settings") {
   await page.getByTestId("notebook-right-toggle").click();
   await page.getByTestId(`notebook-mode-${mode}`).click();
@@ -1638,31 +1704,26 @@ test("relative note movement converts zoom and scroll before snapping", async ({
 });
 
 for (const viewport of [{ width: 768, height: 1024 }, { width: 844, height: 390 }]) {
-  test(`direct note column stays above its origin and cancels on mode change at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+  test(`swipe entry stays on screen and cancels on mode change at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openNotebook(page); await chooseMode(page, "notes");
     const origin = (await page.getByTestId("notebook-note-origin").boundingBox())!;
-    await page.mouse.move(origin.x + origin.width / 2, origin.y + origin.height / 2);
+    const x = origin.x + origin.width / 2, y = origin.y + origin.height / 2;
+    await page.mouse.move(x, y);
     await page.mouse.down();
-    await expect(page.getByTestId("notebook-note-role-normal")).toBeVisible();
+    await expect(page.getByTestId("notebook-swipe-pitch")).toBeVisible();
     await expect(page.getByTestId("notebook-rest-tile")).toHaveAttribute("aria-hidden", "true");
     await expect(page.getByTestId("notebook-rest-tile")).toHaveCSS("opacity", "0");
-    await page.mouse.move(origin.x + origin.width / 2, origin.y - 90, { steps: 10 });
-    await expect(page.getByTestId("notebook-note-duration-quarter")).toBeVisible();
-    const paper = (await page.getByTestId("notebook-paper-stage").boundingBox())!;
-    for (const duration of ["whole", "half", "quarter", "eighth", "sixteenth", "thirty_second"]) {
-      const row = page.getByTestId(`notebook-note-duration-${duration}`);
-      await expect(row).toBeInViewport({ ratio: 1 });
-      const bounds = (await row.boundingBox())!;
-      expect(bounds.y).toBeGreaterThanOrEqual(paper.y - 1);
-      expect(bounds.y + bounds.height).toBeLessThanOrEqual(origin.y + 1);
-    }
-    const quarter = (await page.getByTestId("notebook-note-duration-quarter").boundingBox())!;
-    await page.mouse.move(quarter.x + quarter.width / 2, quarter.y + quarter.height / 2, { steps: 5 });
-    const dotted = (await page.getByTestId("notebook-note-dotted").boundingBox())!;
-    const plain = (await page.getByTestId("notebook-note-plain").boundingBox())!;
-    expect(dotted.x + dotted.width).toBeLessThanOrEqual(quarter.x + 1);
-    expect(plain.x).toBeGreaterThanOrEqual(quarter.x + quarter.width - 1);
+    await page.mouse.move(x + SWIPE_E2E.enter + 2, y);
+    await page.mouse.move(x + SWIPE_E2E.enter + 2, y - SWIPE_E2E.enter - 2);
+    await expect(page.getByTestId("notebook-swipe-duration-quarter")).toBeVisible();
+    for (const duration of ["whole", "half", "quarter", "eighth", "sixteenth", "thirty_second"])
+      await expect(page.getByTestId(`notebook-swipe-duration-${duration}`)).toBeInViewport({ ratio: 1 });
+    const quarter = (await page.getByTestId("notebook-swipe-duration-quarter").boundingBox())!;
+    const dot = (await page.getByTestId("notebook-swipe-dot").boundingBox())!;
+    const stack = (await page.getByTestId("notebook-swipe-stack").boundingBox())!;
+    expect(dot.x + dot.width).toBeLessThanOrEqual(quarter.x + 1);
+    expect(stack.x).toBeGreaterThanOrEqual(quarter.x + quarter.width - 1);
     await page.screenshot({ path: `generated-artifacts/note-picker-${viewport.width}x${viewport.height}.png` });
     await page.getByTestId("notebook-right-toggle").focus();
     await page.getByTestId("notebook-right-toggle").press("Enter");
@@ -1980,23 +2041,12 @@ test("mixed selection previews, cancels, copies and pastes an independent clipbo
   }
 });
 
-test("staged note gesture preserves strong and dotted choices; tuplets count notes and rests equally", async ({ page }) => {
+test("swipe note entry preserves strong and dotted choices; tuplets count notes and rests equally", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
   await expect(page.getByTestId("notebook-play")).toBeInViewport({ ratio: 1 });
   await page.getByTestId("notebook-tuplet").click();
-  const box = (await page.getByTestId("notebook-note-origin").boundingBox())!;
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
-  await page.mouse.move(x, y); await page.mouse.down();
-  await expect(page.getByTestId("notebook-note-role-strong")).toBeVisible();
-  const strong = (await page.getByTestId("notebook-note-role-strong").boundingBox())!;
-  await page.mouse.move(strong.x + strong.width / 2, y, { steps: 8 });
-  await page.mouse.move(x + 60, y - 90, { steps: 8 });
-  const quarter = (await page.getByTestId("notebook-note-duration-quarter").boundingBox())!;
-  await page.mouse.move(quarter.x + quarter.width / 2, quarter.y + quarter.height / 2, { steps: 5 });
-  const dotted = (await page.getByTestId("notebook-note-dotted").boundingBox())!;
-  await page.mouse.move(dotted.x + dotted.width / 2, dotted.y + dotted.height / 2, { steps: 5 });
-  await page.mouse.up();
+  await swipeNote(page, { role: 0, dot: true });
   await expect(page.getByTestId("notebook-stamp-confirm")).toHaveCount(0);
   await chooseGlyph(page, "whole");
   await chooseGlyph(page, "rest-eighth");
