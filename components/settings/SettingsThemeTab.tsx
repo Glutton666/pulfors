@@ -433,6 +433,10 @@ export function SettingsThemeTab({
           </View>
           <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
           <Pressable
+            testID="settings-landscape-media-swap"
+            accessibilityRole="switch"
+            accessibilityLabel={t("settings", "landscapeReversed")}
+            accessibilityState={{ checked: landscapeReversed }}
             onPress={() => {
               onLandscapeReversedChange(!landscapeReversed);
               if (Platform.OS !== "web") Haptics.selectionAsync();

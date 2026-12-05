@@ -1,6 +1,10 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
+import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as ImagePicker from "expo-image-picker";
-import AsyncStorage from "@/lib/profile-storage";
+import AsyncStorage, { activeStorageProfile } from "@/lib/profile-storage";
+import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia, type LandscapeMedia } from "@/lib/landscape-media";
+import { discardUncommittedNoteVideo, pickNoteMedia } from "@/lib/note-video-files";
+import { discardLandscapePhoto, retainLandscapePhoto } from "@/lib/landscape-media-files";
+import { parseYouTubeVideo, type VideoDriver } from "@/lib/note-video";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import { ensurePermission } from "@/lib/permissions";
 import { computeLandscapeStats } from "@/lib/index.helpers";
@@ -11,12 +15,20 @@ import type { TranslationFn } from "@/lib/i18n";
 interface UseLandscapePanelParams {
   isLandscape: boolean;
   isPlaying: boolean;
+  eligible?: boolean;
   t: TranslationFn;
 }
 
 export interface UseLandscapePanelResult {
   landscapeImageUri: string | null;
-  setLandscapeImageUri: React.Dispatch<React.SetStateAction<string | null>>;
+  landscapeMedia: LandscapeMedia | null;
+  landscapeMediaBusy: boolean;
+  landscapeMediaError: string;
+  landscapeMediaReady: boolean;
+  landscapeDriverRef: React.MutableRefObject<VideoDriver | null>;
+  cancelLandscapeMedia: () => void;
+  pickLandscapeVideo: () => Promise<void>;
+  saveLandscapeLink: (link: string) => Promise<void>;
   landscapeImageModalVisible: boolean;
   setLandscapeImageModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
   showLandscapeImage: boolean;
@@ -37,51 +49,125 @@ export interface UseLandscapePanelResult {
 export function useLandscapePanel({
   isLandscape,
   isPlaying,
+  eligible = true,
   t,
 }: UseLandscapePanelParams): UseLandscapePanelResult {
-  const [landscapeImageUri, setLandscapeImageUri] = useState<string | null>(null);
-  const [landscapeImageModalVisible, setLandscapeImageModalVisible] = useState(false);
+  const [landscapeMedia, setLandscapeMedia] = useState<LandscapeMedia | null>(null);
+  const landscapeImageUri = landscapeMedia?.kind === "photo" ? landscapeMedia.imageUri : null;
+  const [landscapeMediaReady, setMediaReady] = useState(false);
+  const [landscapeMediaBusy, setMediaBusy] = useState(false);
+  const [landscapeMediaError, setMediaError] = useState("");
+  const landscapeDriverRef = useRef<VideoDriver | null>(null);
+  const profile = useRef(activeStorageProfile());
+  const mounted = useRef(true), generation = useRef(0), busy = useRef(false);
+  const savedRaw = useRef<string | null>(null);
+  const translation = useRef(t); translation.current = t;
+  const [landscapeImageModalVisible, setModalVisible] = useState(false);
+  const modalVisible = useRef(landscapeImageModalVisible); modalVisible.current = landscapeImageModalVisible;
   const [showLandscapeImage, setShowLandscapeImage] = useState(true);
   const [landscapeContentType, setLandscapeContentType] = useState<"photo" | "stats">("photo");
   const [landscapeStatsLogs, setLandscapeStatsLogs] = useState<ActivityLog[]>([]);
+  const eligibleRef = useRef(false);
+  eligibleRef.current = isLandscape && eligible && showLandscapeImage;
 
   // Stable ref so the permission-recovery pending-action closure always calls
   // the latest version of pickLandscapeImage without re-registering.
   const pickLandscapeImageRef = useRef<() => Promise<void>>(async () => {});
+  const cancelLandscapeMedia = useCallback(() => {
+    generation.current++;
+    landscapeDriverRef.current?.pause();
+    setModalVisible(false);
+  }, []);
+  const setLandscapeImageModalVisible = useCallback<React.Dispatch<React.SetStateAction<boolean>>>((value) => {
+    const next = typeof value === "function" ? value(modalVisible.current) : value;
+    if (!next) generation.current++;
+    modalVisible.current = next; setModalVisible(next);
+    landscapeDriverRef.current?.pause();
+    setMediaError("");
+  }, []);
+  useEffect(() => {
+    mounted.current = true;
+    let active = true;
+    void Promise.all([AsyncStorage.getItem(LANDSCAPE_MEDIA_KEY), AsyncStorage.getItem("metronome_landscape_image")])
+      .then(([raw, legacy]) => {
+        if (!active) return;
+        const value = raw === null ? legacy ? readLandscapeMedia({ kind: "photo", imageUri: legacy }) : null : readLandscapeMedia(JSON.parse(raw));
+        if (value === undefined) throw new Error("Invalid landscape media");
+        savedRaw.current = raw; setLandscapeMedia(value); setMediaReady(true);
+      }).catch(() => { if (active) setMediaError(translation.current("landscapeMedia", "loadError")); });
+    const lifetime = { mounted, generation, landscapeDriverRef };
+    return () => { active = false; lifetime.mounted.current = false; lifetime.generation.current++; lifetime.landscapeDriverRef.current?.pause(); };
+  }, []);
+  useLayoutEffect(() => {
+    if (!isLandscape || !eligible || !showLandscapeImage) cancelLandscapeMedia();
+  }, [isLandscape, eligible, showLandscapeImage, cancelLandscapeMedia]);
+  const live = useCallback((token: number) => mounted.current && eligibleRef.current && token === generation.current && activeStorageProfile() === profile.current, []);
+  const runSelection = useCallback(async (get: () => Promise<LandscapeMedia | null | undefined>) => {
+    if (busy.current || !landscapeMediaReady || !eligibleRef.current) return;
+    busy.current = true; setMediaBusy(true); setMediaError("");
+    landscapeDriverRef.current?.pause();
+    const token = ++generation.current;
+    let next: LandscapeMedia | null | undefined, committed = false, published = false;
+    try {
+      next = await get();
+      if (next === undefined || !live(token)) return;
+      const raw = JSON.stringify(next);
+      await AsyncStorage.setItem(LANDSCAPE_MEDIA_KEY, raw);
+      published = true;
+      if (!live(token)) {
+        if (savedRaw.current === null) await AsyncStorage.removeItem(LANDSCAPE_MEDIA_KEY);
+        else await AsyncStorage.setItem(LANDSCAPE_MEDIA_KEY, savedRaw.current);
+        published = false;
+        return;
+      }
+      savedRaw.current = raw; committed = true;
+      setLandscapeMedia(next); setModalVisible(false);
+    } catch (error) {
+      captureBreadcrumb({ category: "landscapeMedia", message: "Media selection failed", level: "warning", data: { error: String(error) } });
+      if (mounted.current) setMediaError(t("landscapeMedia", published ? "restoreError" : "importError"));
+    } finally {
+      if (!committed && !published && next?.kind === "video" && next.source.kind === "file")
+        await discardUncommittedNoteVideo(next.source.assetId, profile.current).catch(() => {});
+      if (!committed && !published && next?.kind === "photo")
+        await discardLandscapePhoto(next.imageUri, profile.current).catch(() => {});
+      busy.current = false;
+      if (mounted.current) setMediaBusy(false);
+    }
+  }, [landscapeMediaReady, live, t]);
 
   const pickLandscapeImage = useCallback(async () => {
-    try {
+    await runSelection(async () => {
+      const token = generation.current;
       const ok = await ensurePermission("photo", t, {
         pendingAction: () => { void pickLandscapeImageRef.current(); },
       });
-      if (!ok) {
-        setLandscapeImageModalVisible(false);
-        return;
-      }
+      if (!ok || !live(token)) return;
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         allowsEditing: true,
         quality: 0.8,
       });
       if (!result.canceled && result.assets[0]) {
-        const uri = result.assets[0].uri;
-        setLandscapeImageUri(uri);
-        AsyncStorage.setItem("metronome_landscape_image", uri);
+        return { kind: "photo", imageUri: await retainLandscapePhoto(result.assets[0].uri, profile.current) };
       }
-    } catch (e) {
-      captureBreadcrumb({ category: "imagePicker", message: "pickLandscapeImage failed", level: "warning", data: { error: String(e) } });
-    } finally {
-      setLandscapeImageModalVisible(false);
-    }
-  }, [t]);
+    });
+  // runSelection reads the latest snapshot and never writes into another profile.
+  }, [t, runSelection, live]);
 
   useEffect(() => { pickLandscapeImageRef.current = pickLandscapeImage; }, [pickLandscapeImage]);
 
-  const removeLandscapeImage = useCallback(() => {
-    setLandscapeImageUri(null);
-    AsyncStorage.removeItem("metronome_landscape_image");
-    setLandscapeImageModalVisible(false);
-  }, []);
+  const removeLandscapeImage = () => { void runSelection(async () => null); };
+  const pickLandscapeVideo = async () => {
+    await runSelection(async () => {
+      const source = await pickNoteMedia("video");
+      return source ? { kind: "video", source } : undefined;
+    });
+  };
+  const saveLandscapeLink = async (link: string) => {
+    const videoId = parseYouTubeVideo(link);
+    if (!videoId) { setMediaError(t("landscapeMedia", "linkError")); return; }
+    await runSelection(async () => ({ kind: "video", source: { kind: "youtube", videoId } }));
+  };
 
   // Refresh stats logs while the stats panel is visible; poll every 30 s.
   useEffect(() => {
@@ -110,7 +196,8 @@ export function useLandscapePanel({
 
   return {
     landscapeImageUri,
-    setLandscapeImageUri,
+    landscapeMedia, landscapeMediaReady, landscapeMediaBusy, landscapeMediaError, landscapeDriverRef, cancelLandscapeMedia,
+    pickLandscapeVideo, saveLandscapeLink,
     landscapeImageModalVisible,
     setLandscapeImageModalVisible,
     showLandscapeImage,

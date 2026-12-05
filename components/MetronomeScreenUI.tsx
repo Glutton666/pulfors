@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import {
   View,
   Text,
-  Image,
   StyleSheet,
   Platform,
   Pressable,
@@ -14,7 +13,6 @@ import { StatusBar } from "expo-status-bar";
 import Animated from "react-native-reanimated";
 import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
-import { AnimatedModal } from "@/components/AnimatedModal";
 import { BeatIndicator } from "@/components/BeatIndicator";
 import { PlaybackVisualContext } from "@/contexts/PlaybackVisualContext";
 import { BpmSlider } from "@/components/BpmSlider";
@@ -88,6 +86,8 @@ import { saveModeKeyBindings } from "@/lib/keyboard-bindings";
 import { MODE_TUTORIALS_ENABLED } from "@/lib/tutorial-config";
 import type { PracticeBookMode } from "@/lib/practice-book-filter";
 import type { StaffNotebook } from "@/lib/staff-notebook";
+import { LandscapeMediaView } from "@/components/LandscapeMediaView";
+import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 
 type Props = ReturnType<typeof useMetronomeScreen>;
 
@@ -205,7 +205,9 @@ export function MetronomeScreenUI(props: Props) {
     setFadeOutPhase, setFadeOutMeasureInPhase,
     getPlaybackContext,
     landscapeReversed, setLandscapeReversed,
-    showLandscapeImage, setShowLandscapeImage, landscapeImageUri,
+    showLandscapeImage, setShowLandscapeImage,
+    landscapeMedia, landscapeMediaBusy, landscapeMediaReady, landscapeMediaError, landscapeDriverRef,
+    pickLandscapeVideo, saveLandscapeLink, cancelLandscapeMedia,
     landscapeImageModalVisible, setLandscapeImageModalVisible,
     landscapeContentType, setLandscapeContentType,
     landscapeStats, landscapeStatsLogs, formatStatMinutes,
@@ -268,6 +270,9 @@ export function MetronomeScreenUI(props: Props) {
     && !showReboot;
   const mainHeaderRowHeight = showMainModeHeader && !noteMode && !barMode && !isLandscape ? 52 : 44;
   const showBeatTimer = showMainModeHeader && currentMode === "beat" && !isModeDialOpen;
+  useEffect(() => {
+    if (!showMainModeHeader && !showSettings) cancelLandscapeMedia();
+  }, [showMainModeHeader, showSettings, cancelLandscapeMedia]);
   const readNotebookClock = useCallback(() => {
     const engine = props.engineRef.current;
     return engine?.getIsRunning() ? { startMs: engine.getMeasureStartTime(), elapsedMs: engine.getMeasureElapsedMs() } : null;
@@ -958,23 +963,10 @@ export function MetronomeScreenUI(props: Props) {
         />
       )}
 
-      <AnimatedModal visible={landscapeImageModalVisible} transparent onRequestClose={() => setLandscapeImageModalVisible(false)}>
-        <Pressable style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "center" as const, alignItems: "center" as const }} onPress={() => setLandscapeImageModalVisible(false)}>
-          <View style={{ backgroundColor: C.background, borderRadius: 16, padding: 24, gap: 12, minWidth: 220 }} onStartShouldSetResponder={() => true}>
-            <Text style={{ fontFamily: "SpaceGrotesk_600SemiBold", fontSize: 16, color: C.text, textAlign: "center" as const }}>{t("settings", "hubImages")}</Text>
-            <Pressable onPress={pickLandscapeImage} style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 10, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: C.surface, borderRadius: 10 }}>
-              <Ionicons name="image-outline" size={S.ms(20, 0.4)} color={C.accent} />
-              <Text style={{ fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.text }}>{landscapeImageUri ? t("settings", "changeImage") : t("settings", "addImage")}</Text>
-            </Pressable>
-            {landscapeImageUri && (
-              <Pressable onPress={removeLandscapeImage} style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 10, paddingVertical: 10, paddingHorizontal: 16, backgroundColor: C.surface, borderRadius: 10 }}>
-                <Ionicons name="trash-outline" size={S.ms(20, 0.4)} color={C.danger} />
-                <Text style={{ fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.danger }}>{t("settings", "removeImage")}</Text>
-              </Pressable>
-            )}
-          </View>
-        </Pressable>
-      </AnimatedModal>
+      <LandscapeMediaPicker visible={landscapeImageModalVisible} media={landscapeMedia}
+        busy={landscapeMediaBusy} ready={landscapeMediaReady} error={landscapeMediaError}
+        onClose={() => setLandscapeImageModalVisible(false)} onPhoto={() => void pickLandscapeImage()}
+        onVideo={() => void pickLandscapeVideo()} onLink={link => void saveLandscapeLink(link)} onRemove={removeLandscapeImage} />
 
       {/* SignalGeneratorModal은 항상 마운트 상태로 유지한다.
           TuningGuide로 전환 시 SignalGen을 visible=false로 잠시 숨긴 뒤
@@ -1776,17 +1768,15 @@ export function MetronomeScreenUI(props: Props) {
           >
             {!noteMode && (
               <>
-                {(
+                {showLandscapeImage && (
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
-                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : 0.8, minHeight: 48, maxHeight: isDesktopWeb ? 260 : undefined }}
+                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : 0.8, minHeight: 112, maxHeight: isDesktopWeb ? 260 : undefined }}
                   >
                     <View
                       style={{
-                        position: "absolute" as const,
-                        top: 4,
-                        right: 4,
-                        zIndex: 10,
+                        alignSelf: "flex-end",
+                        flexShrink: 0,
                         flexDirection: "row" as const,
                         backgroundColor: "rgba(0,0,0,0.55)",
                         borderRadius: 999,
@@ -1844,18 +1834,9 @@ export function MetronomeScreenUI(props: Props) {
                       </Pressable>
                     </View>
                     {landscapeContentType === "photo" ? (
-                      <Pressable
-                        onPress={() => setLandscapeImageModalVisible(true)}
-                        style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, alignItems: "center" as const, justifyContent: "center" as const, backgroundColor: landscapeImageUri ? "transparent" : C.surface, borderWidth: landscapeImageUri ? 0 : 1, borderColor: C.overlay10, borderStyle: "dashed" as const }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("a11y", "landscapeImagePicker")}
-                      >
-                        {landscapeImageUri ? (
-                          <Image source={{ uri: landscapeImageUri }} style={{ width: "100%" as any, height: "100%" as any, borderRadius: 10 }} resizeMode="cover" />
-                        ) : (
-                          <Ionicons name="image-outline" size={S.ms(24, 0.4)} color={C.textTertiary} />
-                        )}
-                      </Pressable>
+                      <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
+                        active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
+                        onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
                     ) : (
                       <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
                         {!loggingEnabled ? (
