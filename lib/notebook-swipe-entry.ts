@@ -5,7 +5,7 @@ import { noteDurations } from "./notebook-note-picker";
  * One-gesture note entry from the notebook drawer:
  *   pitch (up/down, left cancels)
  *   → role (move right: note roles/rest, left end returns, right end cancels)
- *   → duration (move up, then up/down; left nudge toggles the dot)
+ *   → duration (up/down; below the shortest returns to role; left toggles the dot)
  *   → release (in place: advance, inside the right stack zone: stack on this note).
  * Release in the cancel area to cancel (at the start point in unbounded callers).
  */
@@ -104,7 +104,8 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   if (next.cancelHovered) return next;
   if (next.settling) {
     // Repositioning toward a visible column is not a dot toggle, pitch-back, or stack.
-    next.settling = Math.abs(point.x - next.origin.x) > 16 || Math.abs(point.y - next.origin.y) > 14;
+    const targetX = next.origin.x + (next.stage === "role" ? swipeRoles.indexOf(next.role) * SWIPE.roleSlot : 0);
+    next.settling = Math.abs(point.x - targetX) > 16 || Math.abs(point.y - next.origin.y) > 14;
     next.turnOrigin = point;
     return next;
   }
@@ -158,12 +159,26 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
     }
     return next;
   }
+  if (point.y > swipeDurationBackY(next)) {
+    const origin = roleOrigin(point, next.bounds);
+    const selectedX = origin.x + swipeRoles.indexOf(next.role) * SWIPE.roleSlot;
+    return {
+      ...next, stage: "role", glyph: swipeDurations[0], origin, turnOrigin: point,
+      settling: Math.hypot(selectedX - point.x, origin.y - point.y) > 16,
+      dotArmed: true, stack: false, cancelHovered: false,
+    };
+  }
   next.glyph = swipeDurations[clamp(next.durationBase + Math.round(-dy / next.durationStep), 0, swipeDurations.length - 1)];
   if (dx <= -SWIPE.dot) {
     if (next.dotArmed) { next.dotted = !next.dotted; next.dotArmed = false; }
   } else if (dx > -SWIPE.dot / 2) next.dotArmed = true;
   next.stack = next.role !== "rest" && dx >= SWIPE.stack;
   return next;
+}
+
+/** Lower edge of the shortest duration cell, shared by the gesture and its hint. */
+export function swipeDurationBackY(state: SwipeEntryState): number {
+  return state.origin.y + (state.durationBase + 0.5) * state.durationStep;
 }
 
 /** Hold at a screen edge to reach pitches that cannot fit in the remaining drag room. */

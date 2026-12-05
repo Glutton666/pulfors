@@ -1,4 +1,5 @@
 - [Keyboard shortcut ownership](keyboard-shortcut-ownership.md) — RN Web focused Pressables may consume Enter before window bubbling; control markers are not global modal blockers.
+- [Metro test output race](metro-test-output-race.md) — browser-result cleanup can crash Metro during startup; keep disposable runner output outside its watched tree.
 - [Draft continuation boundaries](draft-continuation-boundaries.md) — discard ends one persistence lifetime; a still-open editor must explicitly resume before accepting replacement work.
 - [onnxruntime-react-native new arch crash](onnxruntime-new-arch-crash.md) — v1.x uses old-arch RCTBridge; crashes on startup with newArchEnabled=true; fix via react-native.config.js null platforms.
 - [Legacy Expo mockup isolation](legacy-expo-mockup-isolation.md) — artifact scaffolding can run root installs before sandbox dependencies are ready; verify both projects independently.

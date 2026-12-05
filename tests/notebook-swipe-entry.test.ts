@@ -1,6 +1,6 @@
 import {
   SWIPE, advanceSwipePitchAtEdge, durationSpacing, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, staffStepAt, staffStepY,
-  roleOrigin, durationOrigin, swipePreviewLayout, swipeDurations,
+  roleOrigin, durationOrigin, swipePreviewLayout, swipeDurations, swipeDurationBackY, swipeRoles,
   type SwipeEntryState, type SwipeRemembered,
 } from "../lib/notebook-swipe-entry";
 
@@ -101,6 +101,24 @@ describe("notebook swipe entry", () => {
     expect(finishSwipeEntry(stacked)).toEqual({ glyph: "quarter", role: "normal", dotted: true, pitches: [4], finish: "stack" });
   });
 
+  it.each([0, 1, 2, 3])("returns below 32nd to role selection, keeping role %s and pitch", (role) => {
+    const d = toDuration(role, -24);
+    const y = swipeDurationBackY(d);
+    const shortest = moveSwipeEntry(d, { x: d.origin.x, y: y - 1 });
+    expect(shortest.stage).toBe("duration");
+    expect(shortest.glyph).toBe(swipeDurations[0]);
+    const back = moveSwipeEntry(shortest, { x: d.origin.x, y: y + 1 });
+    expect(back.stage).toBe("role");
+    expect(back.role).toBe(d.role);
+    expect(back.pitch).toBe(d.pitch);
+    expect(back.stack).toBe(false);
+    expect(back.cancelHovered).toBe(false);
+    const rolePoint = { x: back.origin.x + role * SWIPE.roleSlot, y: back.origin.y };
+    const ready = moveSwipeEntry(back, rolePoint);
+    const again = moveSwipeEntry(ready, { x: rolePoint.x, y: rolePoint.y - SWIPE.enter - 1 });
+    expect(again.stage).toBe("duration");
+  });
+
   it("a deliberate left drag during pitch cancels instead of pinning a chord", () => {
     const s = path(begin(4), [[start.x, start.y - 48], [start.x - SWIPE.enter - 2, start.y - 48]]);
     expect(s.cancelHovered).toBe(true);
@@ -143,6 +161,36 @@ describe("notebook swipe entry", () => {
 });
 
 describe("bounded swipe input", () => {
+  it.each([
+    { width: 320, top: 80, bottom: 552 },
+    { width: 568, top: 70, bottom: 304 },
+    { width: 1024, top: 80, bottom: 768 },
+  ])("keeps back reachable and returns to the fixed role row at $width", (bounds) => {
+    for (const glyph of swipeDurations) for (const [roleIndex, role] of swipeRoles.entries()) {
+      let s = startSwipeEntry({ ...remembered, glyph }, 2, start, bounds);
+      s = moveSwipeEntry(s, { x: start.x + SWIPE.enter + 1, y: start.y });
+      s = moveSwipeEntry(s, s.origin);
+      const rolePoint = { x: s.origin.x + roleIndex * SWIPE.roleSlot, y: s.origin.y };
+      s = moveSwipeEntry(s, rolePoint);
+      s = moveSwipeEntry(s, { x: rolePoint.x, y: rolePoint.y - SWIPE.enter - 1 });
+      expect(s.stage).toBe("duration");
+      s = moveSwipeEntry(s, s.origin);
+      const backY = swipeDurationBackY(s) + 13;
+      expect(backY).toBeLessThan(bounds.bottom);
+      const back = moveSwipeEntry(s, { x: s.origin.x, y: backY });
+      expect(back.stage).toBe("role");
+      expect(back.origin).toEqual(roleOrigin(start, bounds));
+      expect(back.pitch).toBe(2);
+      expect(back.role).toBe(role);
+      expect(back.settling).toBe(true);
+      s = moveSwipeEntry(back, rolePoint);
+      expect(s.stage).toBe("role");
+      expect(s.settling).toBe(false);
+      s = moveSwipeEntry(s, { x: rolePoint.x, y: rolePoint.y - SWIPE.enter - 1 });
+      expect(s.stage).toBe("duration");
+    }
+  });
+
   it.each([
     { width: 390, top: 80, bottom: 820 },
     { width: 568, top: 70, bottom: 304 },

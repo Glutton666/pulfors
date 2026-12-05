@@ -473,6 +473,37 @@ test("every intermediate ledger remains visible above and below the staff, inclu
 });
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`dragging below 32nd returns to role selection at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(45000);
+    await page.setViewportSize(viewport);
+    await openNotebook(page); await chooseMode(page, "notes");
+    const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+    const x = tile.x + tile.width / 2, y = tile.y + tile.height / 2;
+    const stage = page.getByTestId("notebook-swipe-entry");
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + SWIPE.enter + 2, y);
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    if (await stage.getAttribute("data-settling") === "true")
+      await moveToSwipeItem(page, "notebook-swipe-role-strong");
+    const role = await moveToSwipeItem(page, "notebook-swipe-role-normal");
+    await page.mouse.move(role.x, role.y - SWIPE.enter - 2);
+    await expect(stage).toHaveAttribute("data-stage", "duration");
+    await moveToSwipeItem(page, "notebook-swipe-duration-quarter");
+    const shortest = await moveToSwipeItem(page, "notebook-swipe-duration-thirty_second");
+    await expect(stage).toHaveAttribute("data-stage", "duration");
+    await page.screenshot({ path: `generated-artifacts/notebook-duration-back-${viewport.width}.png` });
+    const step = Number(await stage.getAttribute("data-duration-step"));
+    await page.mouse.move(shortest.x, shortest.y + step / 2 + 4);
+    await expect(stage).toHaveAttribute("data-stage", "role");
+    await moveToSwipeItem(page, "notebook-swipe-role-normal");
+    await page.mouse.move(role.x, role.y - SWIPE.enter - 2);
+    await expect(stage).toHaveAttribute("data-stage", "duration");
+    await moveToSwipeItem(page, "notebook-swipe-duration-thirty_second");
+    await page.mouse.up();
+    await expect(stage).toHaveCount(0);
+    await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(1);
+  });
+
   test(`vertical pitch drags ignore sideways drift until an intentional right turn at ${viewport.width}`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await openNotebook(page); await chooseMode(page, "notes");
