@@ -2096,7 +2096,38 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
   });
 }
 
-test("percussion: holding a note previews a flam and applies, adjusts and removes it separately", async ({ page }) => {
+for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`holding a placed note changes tremolo strokes and restores them after saving at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(50000);
+    await page.setViewportSize(viewport);
+    await openNotebook(page); await chooseMode(page, "notes");
+    await page.keyboard.press("3");
+    const paper = page.getByTestId("notebook-drawing");
+    const head = (await paper.getByTestId("notebook-note-head").first().boundingBox())!;
+    await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+    await page.mouse.down();
+    await expect(page.getByTestId("notebook-tremolo-settings")).toBeVisible();
+    await page.mouse.up();
+    for (const count of [1, 2, 3, 0, 2]) {
+      await page.getByTestId(`notebook-tremolo-${count}`).click();
+      await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(count);
+    }
+    await page.screenshot({ path: `generated-artifacts/notebook-tremolo-${viewport.width}.png` });
+    await page.getByRole("button", { name: /Close editor|편집기 닫기/ }).click();
+    await openSettings(page);
+    await page.getByRole("tab", { name: /Practice|연습장/ }).click();
+    await page.getByTestId("notebook-save").click();
+    await closeNotice(page);
+    const saved = await latestSavedNotebook(page);
+    expect(saved.pages.flatMap((p) => p.stamps ?? []).find((s) => s.tremolo)?.tremolo).toBe(2);
+    await openSaved(page, saved.title);
+    await page.getByTestId("notebook-panel-close").click();
+    await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(2);
+  });
+}
+
+test("percussion: holding a note opens notation settings while flam editing remains available", async ({ page }) => {
+  test.setTimeout(50000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page);
   await chooseMode(page, "notes");
@@ -2123,7 +2154,12 @@ test("percussion: holding a note previews a flam and applies, adjusts and remove
     const center = await head();
     await page.mouse.move(center.x, center.y);
     await page.mouse.down();
+    await expect(page.getByTestId("notebook-tremolo-settings")).toBeVisible();
+    await page.mouse.up();
+    await page.getByTestId("notebook-edit-flam").click();
     await expect(page.getByTestId("notebook-flam-tools")).toBeVisible();
+    await page.mouse.move(center.x, center.y);
+    await page.mouse.down();
     return center;
   };
   const center = await hold();
