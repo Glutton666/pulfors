@@ -1186,6 +1186,21 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     apply();
   };
   const photoPickerBusy = useRef(false);
+  const addTextToScore = () => {
+    playback.stop();
+    resetTransient();
+    const point = constrainStaffPoint(page, placementPoint, false);
+    const stamp: StaffStamp = { id: id("stamp"), glyph: "text", text: ko ? "텍스트" : "Text", ...point,
+      x: Math.max(230, Math.min(naturalPaperWidth(page) - 230, point.x)), size: 22 };
+    const next = { ...page, stamps: [...(page.stamps ?? []), stamp] };
+    commitDocument(pageDocument(pageIndex, next), false, (result) => {
+      const targetIndex = result.pages.findIndex((item) => item.stamps?.some((s) => s.id === stamp.id));
+      if (targetIndex >= 0) setPageIndex(targetIndex);
+      setSelection({ stampIds: [stamp.id], strokeIds: [] });
+      setTool("select");
+      setObjectEditor(true);
+    });
+  };
   const addPhotoToScore = async () => {
     if (photoPickerBusy.current) return;
     photoPickerBusy.current = true;
@@ -1432,6 +1447,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         active={frontDock === "playback"} onActivate={() => { toolsKeyboard.current?.dismissHistory(); setFrontDock("playback"); }}
         onDragStart={beginDockMove} onDragEnd={endDockMove}>
         <NotebookPlaybackBar ko={ko} settings={settings} running={playback.running} preparing={playback.preparing}
+          pageIndex={pageIndex} pageCount={note.pages.length}
+          onPage={(index) => { playback.stop(); resetTransient(); setPageIndex(index); setOffset({ x: 0, y: 0 }); }}
           keyboardRef={playbackKeyboard}
           layoutKey={dockLayoutKey} pickerTop={paperTop} pickerBottom={paperTop + viewport.height}
           onSettings={updateSettings} onToggle={() => void togglePlayback()} />
@@ -1457,6 +1474,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         keyboardRef={toolsKeyboard} symbolRequest={symbolRequest} onCloseKeyboardSymbols={() => setSymbolRequest(undefined)}
         onSticking={startSticking}
         onAddPhoto={addPhotoToScore}
+        onAddText={addTextToScore}
         onPreferredWidth={mode === "ink" ? fitInkDock : undefined}
         pickerBottom={paperTop + viewport.height} layoutKey={dockLayoutKey}
         onAutoSpace={autoSpace} autoSpaceDisabled={playback.running || playback.preparing || !!dragDraft}

@@ -8,6 +8,7 @@ import type { NoteHeadType } from "@/lib/score-types";
 import { BRAVURA_CLEF_OUTLINES } from "./BravuraClefOutlines";
 import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
 import { notebookPhotoBounds } from "@/lib/notebook-photo-geometry";
+import { notebookTextLayout } from "@/lib/notebook-text";
 
 const noteDenominator: Record<string, number> = { whole: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16, "thirty_second": 32 };
 const typography: Record<string, string> = {
@@ -21,7 +22,13 @@ const typography: Record<string, string> = {
   da_capo: "D.C.", dal_segno: "D.S.", dal_segno_coda: "D.S. al Coda", da_capo_coda: "D.C. al Coda", fine: "Fine", volta1: "1.", volta2: "2.",
 };
 
-export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number }) {
+export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio, text }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number; text?: string }) {
+  if (glyph === "text") {
+    const layout = notebookTextLayout({ x, y, size, text });
+    return <G testID="notebook-text-box">{layout.lines.map((line, index) =>
+      <SvgText key={index} x={x} y={layout.y + size + index * layout.lineHeight}
+        textAnchor="middle" fontFamily="sans-serif" fontSize={size} fill="#111">{line}</SvgText>)}</G>;
+  }
   if (glyph === "photo" && imageUri && imageAspectRatio) {
     return <SvgImage testID="notebook-photo" href={imageUri} {...notebookPhotoBounds({ x, y, size, imageAspectRatio })}
       preserveAspectRatio="xMidYMid meet" />;

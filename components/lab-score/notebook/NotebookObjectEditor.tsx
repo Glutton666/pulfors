@@ -6,6 +6,7 @@ import type { StaffStamp, StaffTuplet } from "@/lib/staff-notebook";
 import { standardTupletRatio } from "@/lib/notebook-music-layout";
 import { isNotebookNote } from "@/lib/notebook-editing";
 import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
+import { NOTEBOOK_TEXT_LIMIT } from "@/lib/notebook-text";
 
 type Props = {
   ko: boolean;
@@ -35,6 +36,8 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
   const ratioNormal = group?.ratio?.normal ?? normalForCount(members.length);
   const [actualDraft, setActualDraft] = useState(String(ratioActual));
   const [normalDraft, setNormalDraft] = useState(String(ratioNormal));
+  const [textDraft, setTextDraft] = useState(selected?.text ?? "");
+  useEffect(() => { setTextDraft(selected?.text ?? ""); }, [selected?.id, selected?.text]);
   const actualValid = /^\d+$/.test(actualDraft) && Number(actualDraft) >= 1 && Number(actualDraft) <= 128;
   const normalValid = /^\d+$/.test(normalDraft) && Number(normalDraft) >= 1 && Number(normalDraft) <= 128;
 
@@ -60,7 +63,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
       <View style={styles.header}>
         <View style={styles.heading}>
           <Text style={styles.eyebrow}>{ko ? "선택 항목" : "SELECTION"}</Text>
-          <Text style={styles.title}>{group ? (ko ? "잇단음표 편집" : "Edit tuplet") : (ko ? "음표 편집" : "Edit note")}</Text>
+          <Text style={styles.title}>{selected?.glyph === "text" ? (ko ? "텍스트 상자" : "Text box") : group ? (ko ? "잇단음표 편집" : "Edit tuplet") : (ko ? "음표 편집" : "Edit note")}</Text>
         </View>
         <Pressable accessibilityRole="button" accessibilityLabel={ko ? "편집기 닫기" : "Close editor"} onPress={onClose} style={styles.close}>
           <Ionicons name="close" size={17} color={C.textSecondary} />
@@ -94,6 +97,17 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
 
       {selected ? (
         <>
+          {selected.glyph === "text" ? <View style={{ gap: 10 }}>
+            <TextInput testID="notebook-text-input" accessibilityLabel={ko ? "텍스트 내용" : "Text content"}
+              multiline maxLength={NOTEBOOK_TEXT_LIMIT} value={textDraft} onChangeText={setTextDraft}
+              placeholder={ko ? "글을 입력하세요" : "Enter text"} placeholderTextColor={C.textSecondary}
+              style={{ minHeight: 96, padding: 10, color: C.text, backgroundColor: C.surfaceLight, borderColor: C.border, borderWidth: 1, borderRadius: 8, textAlignVertical: "top" }} />
+            <Pressable testID="notebook-text-apply" accessibilityRole="button"
+              disabled={!textDraft.trim()} onPress={() => onChange(selected.id, { text: textDraft.trim() })}
+              style={[styles.applyButton, !textDraft.trim() && styles.disabled]}>
+              <Text style={styles.applyText}>{ko ? "적용" : "Apply"}</Text>
+            </Pressable>
+          </View> : <>
           <Text style={styles.label}>{ko ? "음가" : "Duration"}</Text>
           <View style={styles.durationGrid}>
             {durations.map((duration, index) => {
@@ -109,6 +123,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
             <View style={[styles.checkbox, selected.dotted && styles.checkboxChecked]}>{selected.dotted ? <Ionicons name="checkmark" size={12} color={notebookAccentContrast(C)} /> : null}</View>
             <Text style={styles.dotLabel}>{ko ? "점음표" : "Dotted"}</Text>
           </Pressable>
+          </>}
           {onFlam && isNotebookNote(selected.glyph) && <Pressable testID="notebook-edit-flam" accessibilityRole="button" onPress={() => onFlam(selected)} style={[styles.dotRow, { justifyContent: "center" }]}>
             <Text style={styles.dotLabel}>{ko ? "플램 편집" : "Edit flam"}</Text>
           </Pressable>}

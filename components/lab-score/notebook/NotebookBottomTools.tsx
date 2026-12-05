@@ -54,6 +54,7 @@ type Props = {
   onAutoSpace: () => void;
   autoSpaceDisabled: boolean;
   onChoose: (choice: Choice) => void;
+  onAddText: () => void;
   /** Staff step the swipe entry starts from (the note being followed). */
   swipePitchBase?: number;
   notationMeter?: NotebookMeter;
@@ -178,12 +179,13 @@ export function NotebookBottomTools(props: Props) {
     { label: ko ? "아티큘레이션" : "Articulations", items: ARTICULATIONS.map((item) => ({ id: item.id, label: item.labelKey })) },
     { label: ko ? "반복 · 이동 부호" : "Repeats & navigation", items: [{ id: "barline", label: ko ? "마디선" : "Barline" }, ...REPEAT_SIGNS.map((item) => ({ id: item.id, label: item.labelKey }))] },
     { label: ko ? "악기 기호" : "Instrument marks", items: [
+      { id: "text-box", label: ko ? "텍스트 상자" : "Text box" },
       { id: "percussion-sticking", label: ko ? "타악기 연주법" : "Percussion sticking" },
       ...ALL_INSTR_SYMBOLS.map((item) => ({ id: item.id, label: item.labelKey })),
     ] },
   ].map((group) => ({
     ...group,
-    items: group.items.map((item) => ({ ...item, label: ["barline", "percussion-sticking"].includes(item.id) || ("literal" in group && group.literal) ? item.label : t("scoreMode", item.label as any) })).filter((item) => {
+    items: group.items.map((item) => ({ ...item, label: ["barline", "percussion-sticking", "text-box"].includes(item.id) || ("literal" in group && group.literal) ? item.label : t("scoreMode", item.label as any) })).filter((item) => {
       if (usedMarkIds.has(item.id)) return false;
       usedMarkIds.add(item.id);
       return true;
@@ -193,6 +195,7 @@ export function NotebookBottomTools(props: Props) {
   const marks = visibleGroups.flatMap((group) => group.items);
   const chooseMark = (glyph: string) => {
     if (glyph === "meter-picker") setMeterPicker(true);
+    else if (glyph === "text-box") props.onAddText();
     else if (glyph === "percussion-sticking") props.onSticking();
     else props.onChoose({ glyph, role: "normal", dotted: false });
     closeMarks();
@@ -344,7 +347,7 @@ export function NotebookBottomTools(props: Props) {
                           <Pressable key={item.id} ref={(node) => { if (node) markButtons.current.set(item.id, node); else markButtons.current.delete(item.id); }} dataSet={{ notebookMark: item.id }}
                             testID={`notebook-symbol-${item.id}`} accessibilityRole="button" accessibilityLabel={item.label.replace(/([A-Z])/g, " $1").replace(/_/g, " ")}
                             onFocus={() => setFocusedMark(item.id)} onPress={() => chooseMark(item.id)} style={[styles.drawerGlyphButton, focusedMark === item.id && styles.drawerGlyphSelected]}>
-                            {item.id === "percussion-sticking" ? <Ionicons name="text-outline" size={23} color={C.accent} /> :
+                            {["percussion-sticking", "text-box"].includes(item.id) ? <Ionicons name="text-outline" size={23} color={C.accent} /> :
                               <NotebookGlyphPreview glyph={item.id === "meter-picker" ? `time-${props.notationMeter?.beats ?? 4}-${props.notationMeter?.unit ?? 4}` : item.id} size={22} />}
                            <Text numberOfLines={item.id === "percussion-sticking" ? 2 : 1} style={styles.drawerGlyphLabel}>{item.label.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim()}</Text>
                         </Pressable>

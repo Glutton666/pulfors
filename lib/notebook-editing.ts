@@ -5,6 +5,7 @@ import { naturalPaperWidth, notebookMeasureRegions, standardTupletRatio } from "
 import { indexNotebookSplits, notebookSourceId, restoreNotebookStamp } from "./notebook-splits";
 import { notebookRestEngraving } from "./notebook-rest-engraving";
 import { notebookPhotoBounds } from "./notebook-photo-geometry";
+import { notebookTextLayout } from "./notebook-text";
 
 export type NotebookSelection = { strokeIds: string[]; stampIds: string[] };
 export type NotebookBounds = { x: number; y: number; width: number; height: number };
@@ -30,6 +31,7 @@ export function rectangle(a: StaffPoint, b: StaffPoint): NotebookBounds {
 const intersects = (a: NotebookBounds, b: NotebookBounds) =>
   a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
 const stampBounds = (stamp: StaffStamp): NotebookBounds => {
+  if (stamp.glyph === "text") return notebookTextLayout(stamp);
   if (stamp.glyph === "photo" && stamp.imageAspectRatio) {
     return notebookPhotoBounds(stamp);
   }
