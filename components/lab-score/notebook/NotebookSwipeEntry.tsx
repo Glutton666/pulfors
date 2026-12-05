@@ -4,7 +4,7 @@ import Svg, { Ellipse, Line } from "react-native-svg";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { NotePickerChoice } from "@/lib/notebook-note-picker";
 import {
-  SWIPE, advanceSwipePitchAtEdge, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeCancelPoint, swipePreviewLayout, swipeDurations, swipeRoles,
+  SWIPE, advanceSwipePitchAtEdge, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeCancelPoint, swipeDurationBackY, swipePreviewLayout, swipeDurations, swipeRoles,
   type SwipeEntryResult, type SwipeEntryState, type SwipeRemembered, type SwipeRole,
 } from "@/lib/notebook-swipe-entry";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
@@ -213,8 +213,8 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
         state.settling ? (ko ? "선택된 항목으로 손을 옮겨 계속하세요" : "Move to the selected item to continue")
           : state.stage === "pitch" ? (ko ? "↕ 높이 · 가장자리 유지 · ← 취소 · → 세기" : "↕ Pitch · hold edge · ← Cancel · → Role")
           : state.stage === "role" ? (ko ? "↔ 기호 선택 · ↑ 길이 · 왼쪽 끝 이전 · 오른쪽 끝 취소" : "↔ Symbols · ↑ Length · left end: back · right end: cancel")
-            : rest ? (ko ? "↕ 길이 · ← 점 · 놓으면 입력" : "↕ Length · ← Dot · release to insert")
-              : (ko ? "↕ 길이 · ← 점 · → 쌓기 · 놓으면 입력" : "↕ Length · ← Dot · → Stack · release")
+            : rest ? (ko ? "↕ 길이 · 32분 아래 이전 · ← 점 · 놓으면 입력" : "↕ Length · below 1/32: back · ← Dot · release")
+              : (ko ? "↕ 길이 · 32분 아래 이전 · ← 점 · → 쌓기" : "↕ Length · below 1/32: back · ← Dot · → Stack")
         }</Text>
       </View>
     </View>
@@ -243,6 +243,9 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
           ? <Text style={[styles.chipLetter, { fontSize: Math.max(10, Math.min(16, durationChip * 0.65)), lineHeight: durationChip - 2 }]}>{durationWords.en[glyph].replace("1/", "")}</Text>
           : <NotebookGlyphPreview glyph={rest ? `rest-${glyph}` : glyph} size={durationChip - 4} role={state.role === "rest" ? undefined : state.role} dotted={glyph === state.glyph && state.dotted} fit />}
       </View>)}
+      <View testID="notebook-swipe-duration-back" style={[styles.cancel, { width: 72 }, local(state.origin.x - 36, swipeDurationBackY(state) + 2)]}>
+        <Text style={styles.zoneText} numberOfLines={1}>{ko ? "↓ 이전" : "↓ Back"}</Text>
+      </View>
       <View testID="notebook-swipe-dot" dataSet={{ dotted: String(state.dotted) }} style={[styles.zone, local(state.origin.x - SWIPE.dot - 44, state.origin.y - (swipeDurations.indexOf(state.glyph) - state.durationBase) * state.durationStep - 13), state.dotted && styles.zoneActive]}>
         <Text style={styles.zoneText}>{ko ? "점" : "Dot"}{state.dotted ? " ✓" : ""}</Text>
       </View>
