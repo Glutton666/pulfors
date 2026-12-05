@@ -3,6 +3,7 @@ import type { PracticeEntry } from "./storage";
 import { validNotebookFlam, validNotebookSticking, type NotebookFlam, type NotebookSticking } from "./notebook-percussion";
 import { isNoteHeadType } from "./notebook-notehead-rules";
 import type { NoteHeadType } from "./score-types";
+import { NOTEBOOK_TEXT_LIMIT } from "./notebook-text";
 
 export type StaffPoint = { x: number; y: number };
 /** Erasure coordinates are local to the object (stamp size / ink width units).
@@ -18,6 +19,7 @@ export type NotebookSplit = {
 export type StaffStamp = { id: string; glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; attachTo?: string; erasures?: StaffErasure[];
   durationBeats?: number; tieTo?: string; tieFrom?: string; chordId?: string; generated?: boolean; measure?: number; order?: number; split?: NotebookSplit;
   imageUri?: string; imageAspectRatio?: number;
+  text?: string;
   flam?: NotebookFlam; sticking?: NotebookSticking;
   /** Explicit opt-in. Older decorative clef and time glyphs have no section effect. */
   sectionStart?: true };
@@ -108,6 +110,7 @@ export function isNotebook(value: unknown): value is StaffNotebook {
         !!stamp && typeof stamp.id === "string" && typeof stamp.glyph === "string" && stamp.glyph.length <= 40 &&
         [stamp.x, stamp.y, stamp.size].every(Number.isFinite) && stamp.size >= 4 && stamp.size <= (stamp.glyph === "photo" ? 1800 : 200) &&
          validNotebookPhoto(stamp) &&
+         (stamp.glyph === "text" ? typeof stamp.text === "string" && stamp.text.trim().length > 0 && stamp.text.length <= NOTEBOOK_TEXT_LIMIT : stamp.text === undefined) &&
          validErasures(stamp.erasures) && (stamp.role === undefined || ["normal", "ghost", "strong"].includes(stamp.role)) &&
          (stamp.dotted === undefined || typeof stamp.dotted === "boolean") &&
          (stamp.durationBeats === undefined || Number.isFinite(stamp.durationBeats) && stamp.durationBeats > 0 && stamp.durationBeats <= 128) &&

@@ -1,5 +1,6 @@
 import type { StaffPage, StaffStamp } from "./staff-notebook";
 import { PAPER_WIDTH, rowAt } from "./staff-notebook-layout";
+import { notebookTextLayout } from "./notebook-text";
 
 export type NotebookSpacingResult = { page: StaffPage; reason: "changed" | "unchanged" | "crowded" };
 
@@ -11,6 +12,10 @@ const textSigns: Record<string, string> = {
   dal_segno_coda: "D.S. al Coda", da_capo_coda: "D.C. al Coda", fine: "Fine",
 };
 function horizontalInk(stamp: StaffStamp) {
+  if (stamp.glyph === "text") {
+    const half = notebookTextLayout(stamp).width / 2;
+    return { left: half, right: half };
+  }
   const half = textSigns[stamp.glyph] ? Math.max(20, textSigns[stamp.glyph].length * 12) : 28;
   const unit = stamp.size / 26;
   return { left: half * unit, right: half * unit };

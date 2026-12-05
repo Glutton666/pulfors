@@ -7,6 +7,59 @@ if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 }
 
+for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
+  test(`top page arrows navigate between tempo and shuffle at ${viewport.width}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openNotebook(page);
+    const previous = page.getByTestId("notebook-page-previous");
+    const next = page.getByTestId("notebook-page-next");
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeDisabled();
+    await openSettings(page);
+    await page.getByRole("button", { name: /(Add page|페이지 추가)$/ }).click();
+    await page.getByTestId("notebook-panel-close").click();
+    await expect(previous).toBeEnabled();
+    await expect(next).toBeDisabled();
+    await previous.click();
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(previous).toBeEnabled();
+    await expect(next).toBeDisabled();
+    const bpm = (await page.getByTestId("notebook-bpm").boundingBox())!;
+    const p = (await previous.boundingBox())!, n = (await next.boundingBox())!;
+    const shuffle = (await page.getByTestId("notebook-playback-random").boundingBox())!;
+    expect(bpm.x + bpm.width).toBeLessThanOrEqual(p.x);
+    expect(p.x + p.width).toBeLessThanOrEqual(n.x);
+    expect(n.x + n.width).toBeLessThanOrEqual(shuffle.x);
+    await expect(page.getByTestId("notebook-play")).toBeInViewport({ ratio: 1 });
+    await page.screenshot({ path: `generated-artifacts/notebook-page-arrows-${viewport.width}.png` });
+  });
+}
+
+test("instrument marks add an editable text box that saves and reopens", async ({ page }) => {
+  test.setTimeout(45000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page); await chooseMode(page, "notes");
+  await page.getByTestId("notebook-category-marks").click();
+  await page.getByTestId("notebook-symbol-text-box").click();
+  await expect(page.getByTestId("notebook-text-input")).toBeVisible();
+  await page.getByTestId("notebook-text-input").fill("스네어\nPlay softly");
+  await page.getByTestId("notebook-text-apply").click();
+  await expect(page.getByTestId("notebook-text-box")).toContainText("스네어");
+  await page.getByRole("button", { name: /Close editor|편집기 닫기/ }).click();
+  await page.screenshot({ path: "generated-artifacts/notebook-custom-text.png" });
+  await openSettings(page);
+  await page.getByRole("tab", { name: /Practice|연습장/ }).click();
+  await page.getByTestId("notebook-save").click();
+  await closeNotice(page);
+  const saved = await latestSavedNotebook(page);
+  expect(saved.pages.flatMap((p) => p.stamps ?? []).find((s) => s.glyph === "text")?.text).toBe("스네어\nPlay softly");
+  await openSaved(page, saved.title);
+  await page.getByTestId("notebook-panel-close").click();
+  await expect(page.getByTestId("notebook-text-box")).toContainText("Play softly");
+});
+
 test("overlapping notebook notes merge without a question and briefly highlight both notes", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.addInitScript((defaults) => localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([{

@@ -20,6 +20,7 @@ import { NotebookFlamGlyph, NotebookStickingGlyph } from "./NotebookPercussionGl
 import { notebookNoteHeadAt } from "@/lib/notebook-notehead-rules";
 import { notebookSourceId } from "@/lib/notebook-splits";
 import { notebookPhotoBounds, notebookPhotoHandles } from "@/lib/notebook-photo-geometry";
+import { notebookTextLayout } from "@/lib/notebook-text";
 import { notebookLedgerLines } from "@/lib/notebook-ledger-lines";
 import { NotebookLedgerLayer } from "./NotebookLedgerLayer";
 
@@ -140,12 +141,16 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
                   ? <Ellipse testID="notebook-selected-note-highlight" cx={stamp.x} cy={stamp.y}
                     rx={stamp.size * 0.34} ry={stamp.size * 0.25} transform={`rotate(-24 ${stamp.x} ${stamp.y})`}
                     fill="#edbd55" fillOpacity={0.34} stroke="#986a2b" strokeWidth={1.8} />
+                   : selected && stamp.glyph === "text" ? <Rect testID="notebook-selection-highlight"
+                    x={notebookTextLayout(stamp).x} y={notebookTextLayout(stamp).y}
+                    width={notebookTextLayout(stamp).width} height={notebookTextLayout(stamp).height}
+                    fill="#ebc871" fillOpacity={0.3} stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />
                    : selected && stamp.glyph !== "photo" && <Rect testID="notebook-selection-highlight" x={stamp.x - stamp.size} y={stamp.y - stamp.size * 1.5}
                     width={stamp.size * 2} height={stamp.size * 2.1} fill="#ebc871" fillOpacity={0.3}
                     stroke="#a36f36" strokeWidth={1} strokeDasharray="3 3" />}
               <NotebookObjectMask cuts={paperErasures(stamp)}>
                   <NotebookGlyph glyph={stamp.glyph} x={stamp.x} y={stamp.y} size={stamp.size} role={stamp.role} dotted={stamp.dotted}
-                    imageUri={stamp.imageUri} imageAspectRatio={stamp.imageAspectRatio}
+                    imageUri={stamp.imageUri} imageAspectRatio={stamp.imageAspectRatio} text={stamp.text}
                    noteHead={/^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph)
                      ? notebookNoteHeadAt(stamp.y, staffCount, settings) : undefined}
                    beam={beaming.stems.get(stamp.id) ?? bracketStems.get(stamp.id)} />

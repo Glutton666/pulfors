@@ -12,6 +12,9 @@ type Props = {
   preparing: boolean;
   onSettings: (patch: Partial<NotebookSettings>) => void;
   onToggle: () => void;
+  pageIndex: number;
+  pageCount: number;
+  onPage: (index: number) => void;
   layoutKey?: number;
   pickerTop?: number;
   pickerBottom?: number;
@@ -20,7 +23,7 @@ type Props = {
 
 const meters = Array.from({ length: 12 }, (_, index) => index + 1);
 
-export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettings, onToggle, layoutKey, pickerTop, pickerBottom, keyboardRef }: Props) {
+export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettings, onToggle, pageIndex, pageCount, onPage, layoutKey, pickerTop, pickerBottom, keyboardRef }: Props) {
   const { colors: C } = useTheme();
   const styles = React.useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { height: windowHeight } = useWindowDimensions();
@@ -39,6 +42,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   const shellRef = useRef<View>(null);
   const [bpmDraft, setBpmDraft] = useState(String(settings.bpm));
   const compact = barBox.width > 0 && barBox.width < 410;
+  const narrow = barBox.width > 0 && barBox.width < 300;
   const locked = Boolean(settings.source);
   const displayedBpm = settings.bpm;
   useEffect(() => setBpmDraft(String(displayedBpm)), [displayedBpm]);
@@ -75,7 +79,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           accessibilityLabel={collapsed ? (ko ? "재생바 펼치기" : "Expand playback controls") : (ko ? "재생바 접기" : "Collapse playback controls")}
           accessibilityState={{ expanded: !collapsed }}
           onPress={() => { setCollapsed((value) => !value); setMeterOpen(false); }}
-          style={[styles.collapse, compact && styles.compactCollapse]}
+          style={[styles.collapse, compact && styles.compactCollapse, narrow && { width: 20 }]}
           hitSlop={4}
         >
           <Ionicons name={collapsed ? "chevron-down" : "chevron-up"} size={16} color={C.textSecondary} />
@@ -93,7 +97,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
                 accessibilityState={{ expanded: meterOpen, disabled: locked }}
                 disabled={locked}
                 onPress={() => setMeterOpen((value) => !value)}
-                style={[styles.meterButton, compact && styles.compactMeterButton, locked && styles.locked]}
+                style={[styles.meterButton, compact && styles.compactMeterButton, narrow && { minWidth: 38, paddingHorizontal: 1, gap: 1 }, locked && styles.locked]}
               >
                 <Text style={styles.meterValue}>{displayedMeter}/4</Text>
                 <Ionicons name={meterOpen ? "chevron-up" : "chevron-down"} size={13} color={C.textSecondary} />
@@ -102,7 +106,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
             <View style={styles.divider} />
             <View style={styles.control}>
               <Text style={styles.miniLabel}>{ko ? "빠르기" : "BPM"}</Text>
-              <View style={[styles.bpmBox, compact && styles.compactBpmBox, locked && styles.locked]}>
+              <View style={[styles.bpmBox, compact && styles.compactBpmBox, narrow && { width: 38, minWidth: 38, paddingHorizontal: 0 }, locked && styles.locked]}>
                 <TextInput
                   testID="notebook-bpm"
                   accessibilityLabel={ko ? "분당 박자" : "Beats per minute"}
@@ -122,6 +126,22 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           </>
         )}
         <View style={styles.rowSpacer} />
+        <View style={styles.pageControls}>
+          {([-1, 1] as const).map((direction) => {
+            const disabled = direction < 0 ? pageIndex <= 0 : pageIndex >= pageCount - 1;
+            return <Pressable key={direction}
+              testID={direction < 0 ? "notebook-page-previous" : "notebook-page-next"}
+              accessibilityRole="button"
+              accessibilityLabel={direction < 0 ? (ko ? "이전 페이지" : "Previous page") : (ko ? "다음 페이지" : "Next page")}
+              accessibilityState={{ disabled }}
+              disabled={disabled}
+              onPress={() => onPage(pageIndex + direction)}
+              style={[styles.pageButton, disabled && styles.locked]}
+            >
+              <Ionicons name={direction < 0 ? "chevron-back" : "chevron-forward"} size={17} color={disabled ? C.textTertiary : C.text} />
+            </Pressable>;
+          })}
+        </View>
         {preparing ? <View style={styles.preparing}><View style={styles.pulse} />{!compact && <Text style={styles.preparingText}>{ko ? "준비 중" : "Preparing"}</Text>}</View> : null}
         <Pressable
           testID="notebook-playback-random"
@@ -130,7 +150,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           accessibilityState={{ checked: Boolean(settings.random) }}
           aria-checked={Boolean(settings.random)}
           onPress={() => onSettings({ random: !settings.random })}
-          style={[styles.randomButton, compact && styles.compactRandomButton, settings.random && styles.randomButtonActive]}
+          style={[styles.randomButton, compact && styles.compactRandomButton, narrow && { width: 30, minWidth: 30, paddingHorizontal: 2 }, settings.random && styles.randomButtonActive]}
         >
           <Ionicons name="shuffle-outline" size={17} color={settings.random ? notebookAccentContrast(C) : C.textSecondary} />
           {!collapsed && !compact ? <Text style={[styles.randomText, settings.random && styles.randomTextActive]}>{ko ? "무작위" : "Random"}</Text> : null}
@@ -141,7 +161,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           accessibilityLabel={running || preparing ? (ko ? "정지" : "Stop") : (ko ? "재생" : "Play")}
           accessibilityState={{ selected: running, busy: preparing }}
           onPress={onToggle}
-          style={[styles.playButton, compact && styles.compactPlayButton, (running || preparing) && styles.stopButton]}
+          style={[styles.playButton, compact && styles.compactPlayButton, narrow && { minWidth: 32, paddingHorizontal: 3 }, (running || preparing) && styles.stopButton]}
         >
           <Ionicons name={running || preparing ? "stop" : "play"} size={15} color={notebookAccentContrast(C)} />
           {!collapsed && !compact ? <Text style={styles.playText}>{running || preparing ? (ko ? "정지" : "Stop") : (ko ? "재생" : "Play")}</Text> : null}
@@ -184,6 +204,8 @@ const baseStyles = StyleSheet.create({
   randomText: { color: "#75654d", fontSize: 10, fontWeight: "700" },
   randomTextActive: { color: "#fffaf1" },
   rowSpacer: { flex: 1, minWidth: 0 },
+  pageControls: { flexDirection: "row", alignItems: "center" },
+  pageButton: { width: 28, height: 38, alignItems: "center", justifyContent: "center" },
   collapsedText: { color: "#6c604e", fontSize: 11, fontWeight: "700" },
   control: { alignItems: "center", justifyContent: "center", gap: 2 },
   miniLabel: { color: "#a0927d", fontSize: 8, fontWeight: "800", letterSpacing: 0.8 },

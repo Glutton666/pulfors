@@ -1,3 +1,4 @@
+import { notebookTextLayout } from "./notebook-text";
 import type { NotebookSettings, StaffNotebook, StaffPage, StaffStamp, StaffTuplet } from "./staff-notebook";
 import { ROW_HEIGHT, rowAt, inkInRow } from "./staff-notebook-layout";
 import { NOTEBOOK_LEFT, NOTEBOOK_SPAN, isManualBar, measuresInRow, naturalPaperWidth, notebookMeasureRegions } from "./notebook-measures";
@@ -40,6 +41,10 @@ function sameLayout(a: unknown, b: unknown): boolean {
 }
 
 export function notebookStampEnvelope(s: StaffStamp, attachments: StaffStamp[] = []) {
+  if (s.glyph === "text") {
+    const half = notebookTextLayout(s).width / 2;
+    return { left: half, right: half };
+  }
   const scale = s.size / 26;
   let left = 12 * scale, right = (s.dotted || s.role === "ghost" ? 29 : 23) * scale;
   if (s.flam) {
