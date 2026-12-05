@@ -63,7 +63,9 @@ function frameHtml(id: string, origin: string) {
   </script><script src="https://www.youtube.com/iframe_api" onerror="failed='error';send(failed)"></script></body></html>`;
 }
 
-export function NoteVideoPlayer({ source, volume, onDriver, onReading }: VideoPlayerCallbacks & { source: NoteVideoSource; volume: number }) {
+export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, onReading }: VideoPlayerCallbacks & {
+  source: NoteVideoSource; volume: number; playbackRate?: number;
+}) {
   const { colors: C } = useTheme();
   const [resolved, setResolved] = useState<{ id: string; uri: string } | null>(null);
   const callbacks = useRef({ onDriver, onReading });
@@ -96,7 +98,7 @@ export function NoteVideoPlayer({ source, volume, onDriver, onReading }: VideoPl
   return <View style={[styles.frame, audioOnly && { backgroundColor: C.surface }]} testID="note-video-player">
     {html && id ? <NoteVideoFrame key={id} html={html} origin={origin} volume={volume} onDriver={onDriver} onMessage={receive} />
       : resolved && assetId === resolved.id
-        ? <NoteVideoLocal key={assetId} uri={resolved.uri} volume={volume} audioOnly={audioOnly} onDriver={onDriver} onReading={onReading} />
+        ? <NoteVideoLocal key={assetId} uri={resolved.uri} volume={volume} playbackRate={playbackRate} audioOnly={audioOnly} onDriver={onDriver} onReading={onReading} />
         : null}
     {audioOnly && source.kind === "file" && <View style={styles.audioCard} testID="note-audio-card">
       <Ionicons name="musical-notes" size={30} color={C.accent} />

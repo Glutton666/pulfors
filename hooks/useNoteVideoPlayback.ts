@@ -5,6 +5,7 @@ import type { ScheduledTick } from "@/lib/metronome-engine-pure";
 import { soundSets, toEngineBpm, type MetronomeEngine } from "@/lib/metronome-engine";
 import { ensureWebClickBuffers, getWebAudioContext } from "@/lib/audio-renderer";
 import type { PracticeEntry } from "@/lib/storage";
+import { createNoteMediaClock, effectiveNoteMetronomeRate, readNoteMediaClock, type NoteMediaClock } from "@/lib/note-media-speed";
 
 interface Request {
   video: NoteVideoAttachment;
@@ -21,6 +22,7 @@ interface Request {
 }
 
 interface Active extends Request {
+  musicalClock: NoteMediaClock;
   key: number;
   driver: VideoDriver | null;
   phase: "setup" | "count-in" | "media" | "paused";
@@ -43,6 +45,8 @@ export interface NoteVideoPlayback {
   paused: boolean;
   countBeat: number | null;
   preparingBuffer: boolean;
+  /** Original entry's musical timeline, after independent speed conversion. */
+  musicalTimeMs?: number;
 }
 
 const MIN_START_BUFFER_SECONDS = 0.9;
@@ -160,6 +164,7 @@ export function useNoteVideoPlayback() {
     const now = performance.now();
     const item: Active = {
       ...request, key, driver: null, phase: "setup", reading: INITIAL_VIDEO_READING,
+      musicalClock: createNoteMediaClock(),
       count: request.video.countInMeasures > 0
         ? { next: 0, total: request.video.countInMeasures * request.beats, at: 0 } : undefined,
       cursor: null, seekTo: request.video.startSeconds, outputReady: request.waitForOutput !== true,
@@ -185,7 +190,8 @@ export function useNoteVideoPlayback() {
           const beat = item.count.next % item.beats;
           item.cue(beat);
           item.count.next++;
-          item.count.at = now - item.count.at > item.beatMs ? now + item.beatMs : item.count.at + item.beatMs;
+          const interval = item.beatMs / effectiveNoteMetronomeRate(item.video, item.reading.rate);
+          item.count.at = now - item.count.at > interval ? now + interval : item.count.at + interval;
           setSession((state) => state?.key === key ? { ...state, countBeat: beat + 1 } : state);
         } else {
           item.count = undefined;
@@ -198,8 +204,9 @@ export function useNoteVideoPlayback() {
       if (item.phase !== "media" || item.reading.phase !== "playing") return;
       // Extrapolate only a small distance from a recent player timestamp. A stalled
       // decoder, a suspended browser, or an ad/seek discontinuity must not free-run.
-      const position = item.reading.seconds * 1000 + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate;
-      const anchor = Math.max(0, item.video.firstBeatSeconds * 1000 + item.video.offsetMs);
+      const mediaPosition = item.reading.seconds * 1000 + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate;
+      const position = readNoteMediaClock(item.musicalClock, mediaPosition, item.reading.rate, item.video);
+      const anchor = 0;
       if (item.advanceAt !== null && position >= item.advanceAt) { stop(); item.done(); return; }
       if (!item.repeat && position >= anchor + item.durationMs) { stop(); item.done(); return; }
       const floor = Math.max(position - 35, item.cursor ?? -Infinity);
@@ -227,17 +234,19 @@ export function useNoteVideoPlayback() {
     if (Math.abs(reading.seconds - before.seconds) > 0.30 || (reading.phase === "seeking" && before.phase !== "seeking")) {
       item.cursor = null;
       item.advanceAt = null;
+      item.musicalClock = createNoteMediaClock();
       item.silence();
     }
-    if (reading.seconds !== before.seconds || reading.phase !== before.phase) item.observedAt = performance.now();
+    if (reading.seconds !== before.seconds || reading.phase !== before.phase || reading.rate !== before.rate) item.observedAt = performance.now();
     item.reading = reading;
+    const musicalTimeMs = Math.max(0, readNoteMediaClock(item.musicalClock, reading.seconds * 1000, reading.rate, item.video));
     // The clock samples quickly; UI needs updates only on status changes or a
     // new tenth of a second so it doesn't rerender the player every tick.
     setSession((state) => {
       if (!state || state.key !== key) return state;
-      if (state.reading.phase === reading.phase && state.reading.duration === reading.duration &&
+      if (state.reading.phase === reading.phase && state.reading.duration === reading.duration && state.reading.rate === reading.rate &&
           Math.floor(state.reading.seconds * 10) === Math.floor(reading.seconds * 10)) return state;
-      return { ...state, reading };
+      return { ...state, reading, musicalTimeMs };
     });
     if (before.phase === "playing" && reading.phase !== "playing") item.silence();
     if (reading.phase === "error" || reading.phase === "blocked") {

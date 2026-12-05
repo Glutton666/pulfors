@@ -5,6 +5,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { formatVideoPosition, getNoteMediaVolume, isNoteAudioSource, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteVideoPlayer } from "./NoteVideoPlayer";
+import { noteMediaRate } from "@/lib/note-media-speed";
 
 export function useVideoText() {
   const { language } = useLanguage();
@@ -119,15 +120,18 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
   </Text>;
   return <View style={s.stage} testID="note-video-stage">
     {companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
-      <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
+      <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
       {companion}
-    </View> : <NoteVideoPlayer source={session.video.source} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />}
+    </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />}
     {!statusInline && statusLabel}
     <View style={s.row}>
       {statusInline && statusLabel}
       <View style={{ flex: 1, minWidth: 0 }}><Timeline reading={session.reading} seek={seek} disabled={session.countBeat !== null} /></View>
     </View>
     {children}
+    {session.video.source.kind === "youtube" && <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+      {tr("유튜브 배속은 플레이어 설정에서 직접 조절하세요.", "Change YouTube speed directly in the player's settings.")}
+    </Text>}
     {(phase === "error" || phase === "blocked") && <OpenYouTube source={session.video.source} />}
   </View>;
 }

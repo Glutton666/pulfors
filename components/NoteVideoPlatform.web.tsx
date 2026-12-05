@@ -4,8 +4,8 @@ import type { VideoPhase } from "@/lib/note-video";
 
 const fit = { width: "100%", height: "100%", display: "block", border: 0 } as const;
 
-export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
-  uri: string; volume: number; audioOnly: boolean;
+export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
+  uri: string; volume: number; playbackRate?: number; audioOnly: boolean;
 }) {
   const ref = useRef<HTMLMediaElement | null>(null);
   const setMediaRef = useCallback((element: HTMLMediaElement | null) => { ref.current = element; }, []);
@@ -17,6 +17,12 @@ export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: 
     element.volume = volume;
     element.muted = volume === 0;
   }, [uri, volume]);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.preservesPitch = true;
+      ref.current.playbackRate = playbackRate;
+    }
+  }, [uri, playbackRate]);
   useEffect(() => {
     const element = ref.current!;
     let phase: VideoPhase = "loading";

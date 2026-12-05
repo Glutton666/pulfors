@@ -13,10 +13,13 @@ import { SetupWizard } from "./setup/SetupWizard";
 import { SettingsGroup } from "./setup/SettingsGroup";
 import { Button, MediaVolumeControl, OpenYouTube, Timeline, useVideoText } from "./NoteVideoControls";
 import { NoteVideoPlayer } from "./NoteVideoPlayer";
+import { NoteMediaSpeedControls } from "./NoteMediaSpeedControls";
+import { formatNoteMediaPercent, isNoteMediaRate, noteMediaRate, parseNoteMediaPercent } from "@/lib/note-media-speed";
 
 type MediaDraft = {
   source?: NoteVideoSource; link: string; start: string; first: string;
   count: number; offset: string; volume: number; metronomeVolume: number; step: number; assets: string[];
+  mediaPercent?: string; metronomePercent?: string; syncRates?: boolean;
 };
 function isDraft(value: unknown): value is MediaDraft {
   if (!value || typeof value !== "object") return false;
@@ -26,6 +29,8 @@ function isDraft(value: unknown): value is MediaDraft {
     Number.isInteger(d.count) && d.count >= 0 && d.count <= 16 &&
     [d.volume, d.metronomeVolume].every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
     Array.isArray(d.assets) && d.assets.every(isNoteVideoAssetId) &&
+    [d.mediaPercent, d.metronomePercent].every(v => v === undefined || typeof v === "string" && v.length <= 12) &&
+    (d.syncRates === undefined || typeof d.syncRates === "boolean") &&
     (!d.source || !!readNoteVideo({ source: d.source, startSeconds: 0, firstBeatSeconds: 0, countInMeasures: 0, offsetMs: 0 }));
 }
 export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "classic", masterVolume = 1, denominator = 4, onClose, onSave }: {
@@ -40,6 +45,9 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
     start: formatVideoPosition(video?.startSeconds ?? 0), first: formatVideoPosition(video?.firstBeatSeconds ?? 0),
     count: video?.countInMeasures ?? 0, offset: String(video?.offsetMs ?? 0),
     volume: getNoteMediaVolume(video?.volume), metronomeVolume: getNoteMediaVolume(video?.metronomeVolume), step: 0, assets: [],
+    mediaPercent: formatNoteMediaPercent(noteMediaRate(video?.mediaRate)),
+    metronomePercent: formatNoteMediaPercent(video?.syncRates !== false ? noteMediaRate(video?.mediaRate) : noteMediaRate(video?.metronomeRate)),
+    syncRates: video?.syncRates !== false,
   }));
   const [reading, setReading] = useState<VideoReading>(INITIAL_VIDEO_READING);
   const [picking, setPicking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
@@ -54,19 +62,35 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   }, [registerDriver]);
   const onReading = useCallback((state: VideoReading) => {
     setReading(state); registerReading(state);
+    if (isNoteMediaRate(state.rate) && !["loading", "error", "blocked"].includes(state.phase)) {
+      const percent = formatNoteMediaPercent(state.rate);
+      setDraft(d => d.source?.kind !== "youtube" ||
+        (d.mediaPercent === percent && (d.syncRates === false || d.metronomePercent === percent))
+        ? d : { ...d, mediaPercent: percent, ...(d.syncRates !== false ? { metronomePercent: percent } : {}) });
+    }
   }, [registerReading]);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; driver.current?.pause(); }; }, []);
   const change = (patch: Partial<MediaDraft>) => setDraft(d => ({ ...d, ...patch }));
   const source = draft.source;
+  const mediaPercent = draft.mediaPercent ?? "100", metronomePercent = draft.metronomePercent ?? "100";
+  const mediaRate = parseNoteMediaPercent(mediaPercent), metronomeRate = parseNoteMediaPercent(metronomePercent);
+  const ratesValid = mediaRate !== null && metronomeRate !== null;
+  const changeRate = (kind: "media" | "metronome", percent: string) => {
+    stop();
+    setDraft(d => ({ ...d,
+      ...(d.syncRates !== false ? { mediaPercent: percent, metronomePercent: percent }
+        : kind === "media" ? { mediaPercent: percent } : { metronomePercent: percent }) }));
+  };
   const start = parseVideoPosition(draft.start), first = parseVideoPosition(draft.first);
   const linkId = draft.link.trim() ? parseYouTubeVideo(draft.link) : null;
   const validSource = !!source && (!draft.link.trim() || source.kind === "youtube" && source.videoId === linkId);
   const positionValid = validSource && start !== null && first !== null &&
     (!reading.duration || start < reading.duration && first < reading.duration);
   const offsetValid = /^[+-]?\d{1,3}$/.test(draft.offset.trim()) && Math.abs(Number(draft.offset)) <= 500;
-  const attachment = (): NoteVideoAttachment | undefined => positionValid && offsetValid ? readNoteVideo({
+  const attachment = (): NoteVideoAttachment | undefined => positionValid && offsetValid && ratesValid ? readNoteVideo({
     source, startSeconds: start, firstBeatSeconds: first, countInMeasures: draft.count,
     offsetMs: Number(draft.offset), volume: draft.volume, metronomeVolume: draft.metronomeVolume,
+    mediaRate, metronomeRate, syncRates: draft.syncRates !== false,
   }) : undefined;
   const changeSource = (next: NoteVideoSource) => {
     stop(); setReading(INITIAL_VIDEO_READING); setError("");
@@ -130,7 +154,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
         </View>
         {source?.kind === "file" && !isNoteAudioSource(source) && <Text numberOfLines={1} style={{ color: C.textSecondary }}>{source.name}</Text>}
         {source && <View style={{ height: isNoteAudioSource(source) ? 65 : Math.min(180, height * 0.22) }}>
-          <NoteVideoPlayer source={source} volume={draft.volume} onDriver={onDriver} onReading={onReading} />
+          <NoteVideoPlayer source={source} volume={draft.volume} playbackRate={mediaRate ?? 1} onDriver={onDriver} onReading={onReading} />
         </View>}
         <SetupWizard testID="note-media-setup" step={draft.step}
           draftLoadFailed={persistence.error === "draft-load"}
@@ -168,9 +192,13 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                 {field(tr("첫 박", "First beat"), draft.first, "first", "note-video-first-beat")}
                 {!positionValid && <Text style={{ color: C.textSecondary }}>{tr("미디어와 재생 길이 안의 두 위치를 지정하세요.", "Choose media and both positions within its duration.")}</Text>}
               </> },
-            { id: "balance", title: tr("예비박과 소리 균형", "Count-in and balance"), valid: offsetValid,
-              summary: `${draft.count} ${tr("마디", "bars")} · ${Math.round(draft.volume * 100)}% / ${Math.round(draft.metronomeVolume * 100)}% · ${draft.offset} ms`, content: <>
-                <Text style={{ color: C.text }}>{entry.bpm} BPM · {tr("큐 항목의 리듬으로 미리듣습니다.", "Preview uses this queue item's rhythm.")}</Text>
+            { id: "balance", title: tr("배속·예비박·소리 균형", "Speed, count-in and balance"), valid: offsetValid && ratesValid,
+              summary: `${mediaPercent}% / ${metronomePercent}% · ${((metronomeRate ?? 1) * entry.bpm).toFixed(1)} BPM · ${draft.count} ${tr("마디", "bars")} · ${draft.offset} ms`, content: <>
+                <NoteMediaSpeedControls mediaPercent={mediaPercent} metronomePercent={metronomePercent}
+                  syncRates={draft.syncRates !== false} youtube={source?.kind === "youtube"} bpm={entry.bpm} onRate={changeRate}
+                  onSync={() => { stop(); setDraft(d => ({ ...d, syncRates: d.syncRates === false,
+                    ...(d.syncRates === false ? { metronomePercent: d.mediaPercent ?? "100" } : {}) })); }} />
+                <Text style={{ color: C.text }}>{tr("기준", "Base")} {entry.bpm} BPM · {tr("큐 항목의 리듬으로 미리듣습니다.", "Preview uses this queue item's rhythm.")}</Text>
                 <Text style={{ color: C.textSecondary }}>{tr("미디어 재생 전 예비박", "Count-in before media")}</Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   {[0, 1, 2, 4].map(count => <Button key={count} testID={`note-video-count-${count}`} text={count ? tr(`${count}마디`, `${count} bars`) : tr("끔", "Off")}
@@ -182,7 +210,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                 <MediaVolumeControl metronome volume={draft.metronomeVolume} onChange={metronomeVolume => change({ metronomeVolume })} />
                 <Button testID="note-media-mixed-preview" selected={!!preview.session}
                   text={preview.preparing ? tr("준비 중…", "Preparing…") : preview.session ? tr("미리듣기 정지", "Stop preview") : tr("메트로놈과 함께 미리듣기", "Preview with metronome")}
-                  disabled={preview.preparing || !positionValid || !offsetValid || ["loading", "error", "buffering"].includes(reading.phase)}
+                  disabled={preview.preparing || !positionValid || !offsetValid || !ratesValid || ["loading", "error", "buffering"].includes(reading.phase)}
                   onPress={() => { if (preview.session) stop(); else { const config = attachment(); if (config) void preview.start(config); } }} />
                 {preview.session?.countBeat != null && <Text style={{ color: C.accent }}>{tr("예비박", "Count-in")} {preview.session.countBeat}</Text>}
                 {(reading.phase === "blocked" || reading.phase === "error") && <Text accessibilityRole="alert" style={{ color: C.danger }}>
