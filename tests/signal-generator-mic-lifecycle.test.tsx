@@ -262,9 +262,18 @@ describe("SignalGeneratorModal native microphone lifecycle", () => {
     expect(view.queryByTestId("signal-lug-reference")).toBeNull();
     fireEvent.click(view.getByTestId("signal-analysis-play"));
     expect(replay.seekTo).toHaveBeenCalledTimes(1);
+    const preview = { play: jest.fn(), pause: jest.fn(), remove: jest.fn() };
+    require("expo-audio").createAudioPlayer.mockReturnValueOnce(preview);
     await act(async () => {
       fireEvent.click(view.getByTestId("signal-lug-candidate-0"));
     });
+    expect(require("@/lib/signal-generator-engine").generateToneBase64)
+      .toHaveBeenLastCalledWith(expect.closeTo(200, 1), expect.any(String), expect.any(Number));
+    expect(preview.play).toHaveBeenCalledTimes(1);
+    expect(view.queryByTestId("signal-lug-reference")).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(1200); });
+    expect(preview.pause).toHaveBeenCalled();
+    expect(preview.remove).toHaveBeenCalled();
     await act(async () => { fireEvent.click(view.getByTestId("signal-lug-lock-candidate")); });
     await act(async () => { resolveSeek(); });
     expect(replay.play).not.toHaveBeenCalled();

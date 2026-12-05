@@ -5,5 +5,6 @@ export const modules: ModuleMap = {
   "./components/mockups/notebook-input/Duration.tsx": () => import("../components/mockups/notebook-input/Duration.tsx"),
   "./components/mockups/notebook-input/Landscape.tsx": () => import("../components/mockups/notebook-input/Landscape.tsx"),
   "./components/mockups/notebook-input/Pitch.tsx": () => import("../components/mockups/notebook-input/Pitch.tsx"),
+  "./components/mockups/notebook-input/PitchGrid.tsx": () => import("../components/mockups/notebook-input/PitchGrid.tsx"),
   "./components/mockups/notebook-input/Role.tsx": () => import("../components/mockups/notebook-input/Role.tsx")
 };

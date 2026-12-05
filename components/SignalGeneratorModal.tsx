@@ -971,6 +971,7 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
   const referenceHeldRef = useRef(false);
   const nativeSoundRef = useRef<AudioPlayer | null>(null);
   const nativeRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lugPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const hapticFeedback = useCallback(() => {
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -1013,6 +1014,10 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
 
   const stopPlayback = useCallback(() => {
     playbackEpochRef.current++;
+    if (lugPreviewTimerRef.current) {
+      clearTimeout(lugPreviewTimerRef.current);
+      lugPreviewTimerRef.current = null;
+    }
     referenceHeldRef.current = false;
     if (nativeRestartTimerRef.current) {
       clearTimeout(nativeRestartTimerRef.current);
@@ -1027,16 +1032,17 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
     setIsPlaying(false);
   }, [stopNativeSound]);
 
-  const startPlayback = useCallback(async () => {
+  const startPlayback = useCallback(async (previewHz?: number) => {
     const epoch = ++playbackEpochRef.current;
+    const toneFrequency = previewHz ?? frequency;
     isPlayingRef.current = true;
     if (Platform.OS === "web") {
-      await engineRef.current.startWeb(frequency, waveType, VOLUME_LINEAR);
+      await engineRef.current.startWeb(toneFrequency, waveType, VOLUME_LINEAR);
     } else {
       try {
         await stopNativeSound();
         if (epoch !== playbackEpochRef.current) return;
-        const base64 = generateToneBase64(frequency, waveType, VOLUME_LINEAR);
+        const base64 = generateToneBase64(toneFrequency, waveType, VOLUME_LINEAR);
         const fileUri = (FileSystem.cacheDirectory || FileSystem.documentDirectory || "") + "signal_tone.wav";
         await FileSystem.writeAsStringAsync(fileUri, base64, { encoding: FileSystem.EncodingType.Base64 });
         if (epoch !== playbackEpochRef.current) return;
@@ -1049,8 +1055,13 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
         logger.warn("[SignalGen] native playback error:", e);
       }
     }
-    if (epoch === playbackEpochRef.current) setIsPlaying(true);
-  }, [frequency, waveType, stopNativeSound]);
+    if (epoch === playbackEpochRef.current) {
+      // A candidate is an audition, not a new locked target. Keep the target
+      // frequency effect from retuning the web preview to the old target.
+      if (previewHz === undefined) setIsPlaying(true);
+      else lugPreviewTimerRef.current = setTimeout(stopPlayback, 1200);
+    }
+  }, [frequency, waveType, stopNativeSound, stopPlayback]);
 
   const startPlaybackRef = useRef(startPlayback);
   useEffect(() => { startPlaybackRef.current = startPlayback; }, [startPlayback]);
@@ -1090,6 +1101,8 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
 
   useEffect(() => {
     return () => {
+      playbackEpochRef.current++;
+      if (lugPreviewTimerRef.current) clearTimeout(lugPreviewTimerRef.current);
       engineRef.current.stopWeb();
       stopNativeSound();
       analysisPlaybackEpochRef.current++;
@@ -1870,6 +1883,13 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
     scrollRef.current?.scrollTo?.({ y: 0, animated: true });
     startLugComparison();
   };
+  const previewLugCandidate = (hz: number) => {
+    clearMicToggleDebounce();
+    stopPlayback();
+    pauseAnalysis();
+    stopMic();
+    void startPlayback(hz);
+  };
   const unlockLug = () => {
     if (analysisPhase === "recording" || analysisPhase === "processing") {
       updateLugReference(null);
@@ -2098,6 +2118,7 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
               available={lugCandidates.available}
               reference={lugReference}
               onLock={lockLugCandidate}
+              onPreview={previewLugCandidate}
             />
           )}
           <View

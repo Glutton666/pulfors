@@ -727,7 +727,7 @@ export const translations = {
     lugBand: { ko: "감지 범위", en: "Detection band" },
     lugCandidates: { ko: "러그 기준 후보", en: "Lug reference candidates" },
     lugCandidatesUnavailable: { ko: "이 환경에서는 타격별 주파수 후보를 가져올 수 없습니다.", en: "Per-hit frequencies are unavailable in this environment." },
-    lugChoose: { ko: "1회 감지된 음도 선택할 수 있어요. 여러 번 잡힌 음을 기준으로 쓰면 더 안정적입니다.", en: "You can select any candidate. A frequency detected in multiple hits is a more reliable reference." },
+    lugChoose: { ko: "음을 누르면 기준음을 미리 들어요. 여러 번 감지된 음을 기준으로 쓰면 더 안정적입니다.", en: "Tap a candidate to hear its reference tone. A frequency detected in multiple hits is a more reliable reference." },
     lugRepeat: { ko: "뚜렷한 러그 후보가 없어요. ‘소리를 듣고 있습니다’가 뜨면 같은 러그를 두세 번 치고, 마지막 울림을 잠깐 들은 뒤 손을 떼세요.", en: "No clear lug candidates. Once you see ‘Listening,’ tap the same lug two or three times and let the last hit ring briefly before releasing." },
     lugLockCandidate: { ko: "러그 기준으로 쓰기", en: "Use as lug reference" },
     lugNext: { ko: "비교할 러그를 하나씩 쳐 주세요.", en: "Tap each lug to compare." },

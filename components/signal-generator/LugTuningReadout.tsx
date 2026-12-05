@@ -63,11 +63,12 @@ export function LugComparison({
   );
 }
 
-export function LugReferenceCandidates({ candidates, available, reference, onLock }: {
+export function LugReferenceCandidates({ candidates, available, reference, onLock, onPreview }: {
   candidates: LugReferenceCandidate[];
   available: boolean;
   reference: number | null;
   onLock: (frequency: number) => void;
+  onPreview: (frequency: number) => void;
 }) {
   const { t, language } = useLanguage();
   const { colors } = useTheme();
@@ -91,7 +92,7 @@ export function LugReferenceCandidates({ candidates, available, reference, onLoc
                 testID={`signal-lug-candidate-${index}`}
                 accessibilityRole="button"
                 accessibilityState={{ selected: chosen }}
-                onPress={() => setSelected(frequency)}
+                onPress={() => { setSelected(frequency); onPreview(frequency); }}
                 style={[styles.button, styles.choice, chosen && styles.chosen]}
               >
                 <Text style={styles.label}>{frequency.toFixed(1)} Hz · <Text style={styles.accent}>{noteLabel(frequency)}</Text></Text>
