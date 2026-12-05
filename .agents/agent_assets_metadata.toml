@@ -995,3 +995,45 @@ mtime_ms = 1796416444840
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/d6a542e3-84fc-44e9-b7ae-d8f039dd33b9/4ae18179-9518-4816-b5b0-5cf1d289bfc8"
 storage_version_token = "1796416580006836"
 content_type = "image/png"
+
+[[outputs]]
+id = "kPHuMnux_joQWweomZKKh"
+uri = "file://docs/measurements/browser-metronome/report.ko.md"
+type = "text"
+title = "메트로놈 녹음 타이밍 분석 보고서"
+description = "1,747개 주 클릭의 간격·누적 편차, 초기 짧은 간격과 추가 충격음 후보, 검출 검증 및 측정 한계를 정리했습니다."
+logical_id = "5318572b-ad17-461b-a05f-a228dceeb49b"
+content_hash = "sha256:a42ea9b4b980b9b1136f9c1499d5e676130e3394a9949027f2b849f59e9aeeff"
+size = 16072
+mtime_ms = 1796502898648
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/5318572b-ad17-461b-a05f-a228dceeb49b/92690689-ee65-4052-994a-f41312185954"
+storage_version_token = "1796502975965490"
+content_type = "text/markdown"
+
+[[outputs]]
+id = "5Ab6f6qv2VNllAmg30cqT"
+uri = "file://docs/measurements/browser-metronome/intervals.csv"
+type = "table"
+title = "클릭별 간격 측정표"
+description = "1,746개 간격과 원본 시간축, 1초 대비 편차, 정상 구간 추세 제거 잔차입니다."
+logical_id = "c483b2ef-6835-4169-b5c3-f5274e14b261"
+content_hash = "sha256:db4497d4d6268b02ed9e4814ec68ede620d1c8295333e29a31f906615d5ffde5"
+size = 193345
+mtime_ms = 1796502898651
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/c483b2ef-6835-4169-b5c3-f5274e14b261/8a2fc43d-778c-42b7-bfe6-8d5b60bcbeea"
+storage_version_token = "1796502977345278"
+content_type = "text/csv"
+
+[[outputs]]
+id = "vehxa3G4PilinsUarGeBt"
+uri = "file://generated-artifacts/browser-metronome-analysis/measurement-bundle.zip"
+type = "unspecified"
+title = "측정 자료 및 재현 스크립트"
+description = "한국어 보고서·CSV·검증 수치·실행 방법을 묶었습니다. 원본 녹음과 대용량 PCM은 포함하지 않습니다."
+logical_id = "4c08ab44-2444-4520-abb5-6d4796b1481d"
+content_hash = "sha256:75da13b6952ce149c95b8829b5ff0dcf47b001ee6aaeeb30eb9be29f8cff2e90"
+size = 130649
+mtime_ms = 1796502960728
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:93f1fe32-983d-4024-b65a-6bb27a9b1eb8/4c08ab44-2444-4520-abb5-6d4796b1481d/018a5b68-6876-4ca2-bb02-963204a06dec"
+storage_version_token = "1796502978733906"
+content_type = "application/octet-stream"

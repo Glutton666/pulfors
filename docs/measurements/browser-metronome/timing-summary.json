@@ -1,0 +1,272 @@
+{
+  "detector": {
+    "filteredThreshold": 0.005,
+    "framePeakResolutionMs": 5,
+    "minimumPeakSeparationMs": 400,
+    "onset": "Filtered stereo RMS, verified against raw stereo and raw individual channels: backtrack from strong peak's connected 20%-or-6x-noise attack, then find max(6x preceding local median,5% of local peak) crossing within preceding 1 ms; windows 0.5 ms, stride 0.125 ms, timestamp at window center",
+    "noGridSnapping": true,
+    "noNoiseGate": true,
+    "sourceTimestamp": "same sample positions as original WAV; no trim/resample; fractional-threshold onset convention, not an absolute physical emission timestamp",
+    "separateCloseTransientCheckMs": 40
+  },
+  "thresholdSensitivity": [
+    {
+      "threshold": 0.003,
+      "candidateCount": 1750
+    },
+    {
+      "threshold": 0.005,
+      "candidateCount": 1747
+    },
+    {
+      "threshold": 0.01,
+      "candidateCount": 1747
+    },
+    {
+      "threshold": 0.02,
+      "candidateCount": 1747
+    },
+    {
+      "threshold": 0.03,
+      "candidateCount": 12
+    }
+  ],
+  "rawThresholdSensitivity": [
+    {
+      "threshold": 0.003,
+      "candidateCount": 1752
+    },
+    {
+      "threshold": 0.005,
+      "candidateCount": 1750
+    },
+    {
+      "threshold": 0.01,
+      "candidateCount": 1747
+    },
+    {
+      "threshold": 0.02,
+      "candidateCount": 1747
+    },
+    {
+      "threshold": 0.03,
+      "candidateCount": 15
+    }
+  ],
+  "rawStrongCandidateCount": 1750,
+  "closeTransientCheckCount": 1748,
+  "closeTransientCheckInsideTrainCount": 1748,
+  "variantSensitivity": {
+    "rawOnsetSeconds": {
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0063037249282,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.0707842236555465,
+        "minimumMs": 998.1249999999999,
+        "maximumMs": 1001.8750000000001,
+        "absDeviationFromMedianP95Ms": 0.12499999991177901,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12499999991177901,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "absoluteIntervalDifferenceP99Ms": 0.12500000002546585,
+      "maximumAbsoluteIntervalDifferenceMs": 1.7500000000012506
+    },
+    "filtered03OnsetSeconds": {
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0062320916904,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.0390914071220842,
+        "minimumMs": 999.2499999998472,
+        "maximumMs": 1000.7500000001528,
+        "absDeviationFromMedianP95Ms": 0.12499999991177901,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12499999991177901,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "absoluteIntervalDifferenceP99Ms": 0.12500000002546585,
+      "maximumAbsoluteIntervalDifferenceMs": 0.7500000001527951
+    },
+    "filtered10OnsetSeconds": {
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0062320916904,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.027533267222414764,
+        "minimumMs": 999.8750000000011,
+        "maximumMs": 1000.1250000000255,
+        "absDeviationFromMedianP95Ms": 0.12499999979809218,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12499999979809218,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "absoluteIntervalDifferenceP99Ms": 0.12500000002546585,
+      "maximumAbsoluteIntervalDifferenceMs": 0.12500000002546585
+    },
+    "leftOnsetSeconds": {
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0062320916904,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.058228878522289335,
+        "minimumMs": 999.1250000000011,
+        "maximumMs": 1000.9999999999994,
+        "absDeviationFromMedianP95Ms": 0.12500000002546585,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "absoluteIntervalDifferenceP99Ms": 0.12500000002546585,
+      "maximumAbsoluteIntervalDifferenceMs": 0.8750000000006253
+    },
+    "rightOnsetSeconds": {
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0062320916904,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.035489624803572234,
+        "minimumMs": 999.5000000000011,
+        "maximumMs": 1000.4999999999989,
+        "absDeviationFromMedianP95Ms": 0.12499999979809218,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12499999979809218,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "absoluteIntervalDifferenceP99Ms": 0.12500000002546585,
+      "maximumAbsoluteIntervalDifferenceMs": 0.3750000000000142
+    }
+  },
+  "extraTransients": [
+    {
+      "framePeakSeconds": 904.4250000000001,
+      "rawOnsetSeconds": 904.4265,
+      "onsetSeconds": 904.42625,
+      "sourceTimestamp": "00:15:04.427",
+      "filteredDiffPeak": 0.0061605009,
+      "gapAfterPreviousClickMs": 797.6250000000391,
+      "gapUntilNextClickMs": 202.3749999999609,
+      "previousRawClick": "00:15:03.629",
+      "nextRawClick": "00:15:04.629",
+      "interpretation": "unresolved extra transient: check original waveform and channel/spectral signature; do not classify as a duplicated metronome click on timing alone"
+    }
+  ],
+  "detectedTransientCountAllRecording": 1747,
+  "startupAndShutdownCandidateTimes": [
+    {
+      "t": 0.13,
+      "stamp": "00:00:00.130",
+      "peak": 0.00084517826,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 0.98,
+      "stamp": "00:00:00.980",
+      "peak": 0.0012545773,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 2.035,
+      "stamp": "00:00:02.035",
+      "peak": 0.0011198105,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 2.735,
+      "stamp": "00:00:02.735",
+      "peak": 0.0037497042,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 3.645,
+      "stamp": "00:00:03.645",
+      "peak": 0.0026512314,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 1754.115,
+      "stamp": "00:29:14.115",
+      "peak": 0.0021046377,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 1754.79,
+      "stamp": "00:29:14.790",
+      "peak": 0.0048129344,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 1757.22,
+      "stamp": "00:29:17.220",
+      "peak": 0.0044133072,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    },
+    {
+      "t": 1757.8500000000001,
+      "stamp": "00:29:17.850",
+      "peak": 0.0018616514,
+      "interpretation": "out-of-train transient; playback command times unknown, not a missing beat"
+    }
+  ],
+  "mainTrain": {
+    "count": 1747,
+    "firstSeconds": 6.633625,
+    "first": "00:00:06.634",
+    "lastSeconds": 1752.633625,
+    "last": "00:29:12.634",
+    "intervals": {
+      "count": 1746,
+      "meanMs": 1000,
+      "medianMs": 1000,
+      "standardDeviationMs": 0.26181967422224645,
+      "minimumMs": 989.1249999999995,
+      "maximumMs": 1000.1250000000255,
+      "absDeviationFromMedianP95Ms": 0.12499999979809218,
+      "absDeviationFromMedianP99Ms": 0.12500000002546585,
+      "absDeviationFrom1000MsP95Ms": 0.12499999979809218,
+      "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+    },
+    "effectiveBpmFromLinearFit": 59.99963208481176,
+    "linearFitIntervalMs": 1000.0061319574047,
+    "maximumFixed60CumulativeOffsetMs": 10.875000000000412,
+    "lastFixed60CumulativeOffsetMs": 0,
+    "longIntervalCandidates": 0,
+    "shortIntervalCandidates": 0,
+    "detrendedResidualIntervalRmsMs": 0.2618914712459032,
+    "detrendedResidualIntervalAbsP95Ms": 0.11886804236382886,
+    "detrendedResidualIntervalAbsP99Ms": 0.11886804259475525,
+    "detrendedResidualIntervalMaxAbsMs": 10.881131957405366,
+    "stationaryTrainAfterFirstInterval": {
+      "count": 1746,
+      "first": "00:00:07.623",
+      "last": "00:29:12.634",
+      "intervals": {
+        "count": 1745,
+        "meanMs": 1000.0062320916904,
+        "medianMs": 1000,
+        "standardDeviationMs": 0.027856581150192253,
+        "minimumMs": 999.8750000000011,
+        "maximumMs": 1000.1250000000255,
+        "absDeviationFromMedianP95Ms": 0.12499999979809218,
+        "absDeviationFromMedianP99Ms": 0.12500000002546585,
+        "absDeviationFrom1000MsP95Ms": 0.12499999979809218,
+        "absDeviationFrom1000MsP99Ms": 0.12500000002546585
+      },
+      "effectiveBpm": 59.999630849543124,
+      "fitIntervalMs": 1000.0061525454682,
+      "durationSeconds": 1745.010875,
+      "cumulativeOffsetVersus60Ms": 10.874999999941792,
+      "detrendedPhaseResidualMinMs": -0.42112345440159515,
+      "detrendedPhaseResidualMaxMs": 0.23682326207108417,
+      "detrendedPhaseResidualRmsMs": 0.15533752440543855,
+      "detrendedIntervalResidualRmsMs": 0.027856694724585226,
+      "detrendedIntervalResidualAbsP99Ms": 0.1188474545572582
+    },
+    "filterVersusRawOnsetOffsetMs": {
+      "median": -0.12500000002546585,
+      "p05": -0.12500000002546585,
+      "p95": 0
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "source": "attached_assets/WAAV0002_1796498852567.WAV",
+  "sha256": "43dae5f7711f7a5d8e6d6aed49b70cc30bbc497cea8748f7f961009a13ec9cdf",
+  "sourceSize": 337590016,
+  "versions": {
+    "node": "v22.23.5",
+    "ffmpeg": "ffmpeg version 6.1.6 Copyright (c) 2000-2026 the FFmpeg developers"
+  }
+}

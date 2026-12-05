@@ -1,0 +1,52 @@
+{
+  "input": "browser-metronome-bandpass.wav",
+  "sourceBytes": 337586010,
+  "dataOffset": 90,
+  "dataBytes": 337585920,
+  "frames": 84396480,
+  "durationSeconds": 1758.26,
+  "format": {
+    "format": 1,
+    "channels": 2,
+    "sampleRate": 48000,
+    "byteRate": 192000,
+    "blockAlign": 4,
+    "bits": 16
+  },
+  "frameResolutionMs": 5,
+  "global": {
+    "rms": [
+      0.007683676273223764,
+      0.004516233076723398
+    ],
+    "peak": [
+      0.40740966796875,
+      0.20965576171875
+    ],
+    "clippedSamples": [
+      0,
+      0
+    ],
+    "rmsQuantiles": {
+      "0.5": 0.00019079080084338784,
+      "0.9": 0.0002755891182459891,
+      "0.95": 0.00032706293859519064,
+      "0.99": 0.04613824933767319,
+      "0.999": 0.05617186427116394,
+      "0.9999": 0.06700607389211655
+    },
+    "firstDifferenceRmsQuantiles": {
+      "0.5": 0.00004485582030611113,
+      "0.9": 0.00004831280602957122,
+      "0.95": 0.000049912803660845384,
+      "0.99": 0.017660051584243774,
+      "0.999": 0.023170290514826775,
+      "0.9999": 0.026649238541722298
+    }
+  },
+  "algorithm": {
+    "frameSamples": 240,
+    "frameMs": 5,
+    "firstDifference": "unfiltered adjacent-sample difference; diagnostic only, not a filtered onset timestamp"
+  }
+}

@@ -31,16 +31,19 @@ while (offset + 8 <= sourceSize) {
 }
 if (!fmt || dataOffset === undefined || fmt.format !== 1 || fmt.bits !== 16 ||
     fmt.channels !== EXPECTED_CHANNELS || fmt.sampleRate !== EXPECTED_RATE) throw new Error(`Unexpected PCM format: ${JSON.stringify(fmt)}`);
+if (dataBytes % fmt.blockAlign || dataOffset + dataBytes > sourceSize) throw new Error("Truncated or misaligned PCM data");
 const frames = Math.floor(dataBytes / fmt.blockAlign);
 const duration = frames / fmt.sampleRate;
-const allRaw = [[], []], allDiff = [[], []];
 const rmsL = new Float32Array(Math.ceil(frames / FRAME_SAMPLES));
 const rmsR = new Float32Array(rmsL.length), diffL = new Float32Array(rmsL.length);
 const diffR = new Float32Array(rmsL.length), peakL = new Float32Array(rmsL.length), peakR = new Float32Array(rmsL.length);
 let globalSquaresL = 0, globalSquaresR = 0, globalPeakL = 0, globalPeakR = 0;
 let clippedL = 0, clippedR = 0, previousL = 0, previousR = 0;
 let at = 0;
-const readBytes = Math.min(4 * 1024 * 1024, Math.floor(dataBytes / 4) * 4);
+let activeFrame = -1, count = 0, sqL = 0, sqR = 0, dsqL = 0, dsqR = 0, maxL = 0, maxR = 0;
+const requestedReadBytes = Number(process.env.ANALYSIS_READ_BYTES || 4 * 1024 * 1024);
+if (!Number.isInteger(requestedReadBytes) || requestedReadBytes < 4 || requestedReadBytes % 4) throw new Error("ANALYSIS_READ_BYTES must be a positive multiple of 4");
+const readBytes = Math.min(requestedReadBytes, Math.max(4, Math.floor(dataBytes / 4) * 4));
 const buffer = Buffer.alloc(readBytes);
 while (at < dataBytes) {
   const n = fs.readSync(fd, buffer, 0, Math.min(buffer.length, dataBytes - at), dataOffset + at);
@@ -66,6 +69,7 @@ while (at < dataBytes) {
   at += usable;
 }
 if (activeFrame >= 0 && count) finishFrame(activeFrame, count, sqL, sqR, dsqL, dsqR, maxL, maxR);
+if (at !== dataBytes) throw new Error("Could not read the entire data chunk");
 fs.closeSync(fd);
 
 function finishFrame(i, n, a, b, c, d, e, f) {
@@ -73,9 +77,6 @@ function finishFrame(i, n, a, b, c, d, e, f) {
   diffL[i] = Math.sqrt(c / n); diffR[i] = Math.sqrt(d / n);
   peakL[i] = e; peakR[i] = f;
 }
-// `var` declarations are function-scoped: initialize frame accumulators once.
-var activeFrame = -1, count = 0, sqL = 0, sqR = 0, dsqL = 0, dsqR = 0, maxL = 0, maxR = 0;
-
 fs.mkdirSync(OUT, { recursive: true });
 const nFrames = rmsL.length;
 function quantiles(array, qs) {
