@@ -476,7 +476,7 @@ test("swipe roles run S A N M; M writes a rest and stack does not apply to it", 
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
   await swipeNote(page, { role: 2, hold: async () => {
-    await expect(page.getByTestId("notebook-swipe-summary")).toContainText(/N (Ghost|고스트)/);
+    await expect(page.getByTestId("notebook-swipe-summary")).toContainText(/Ghost|고스트/);
   } });
   await swipeNote(page, { role: 3, stack: true });
   await swipeNote(page, { role: 1 });
@@ -489,25 +489,17 @@ test("swipe roles run S A N M; M writes a rest and stack does not apply to it", 
   expect(rest.x + rest.width).toBeLessThan(normal.x);
 });
 
-test("chord pitches pinned in one swipe and a stacked next swipe share one beat", async ({ page }) => {
+test("stacked swipes still share one beat after left pitch drag becomes cancel", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page); await chooseMode(page, "notes");
-  // Pin the top line (+4), then finish two steps lower (-2): one chord of two notes.
-  // (Lower notes need room below the drawer; the phone screen ends close to it.)
-  await swipeNote(page, { pins: [4], pitch: -2, role: 1, hold: async () => {
-    await expect(page.getByTestId("notebook-swipe-summary")).toContainText(/chord 2|화음 2/);
-  } });
   // Released in the stack zone: the next swipe joins the same beat.
   await swipeNote(page, { pitch: 2, role: 0, stack: true });
   await swipeNote(page, { pitch: -2, role: 1 });
   await swipeNote(page, { role: 1 });
-  await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(5);
-  const [bottom, top, stacked, joined, next] = await noteHeads(page);
-  expect(Math.abs(top.x - bottom.x)).toBeLessThan(1);
-  expect(top.y).toBeLessThan(bottom.y - 20);
+  await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(3);
+  const [stacked, joined, next] = await noteHeads(page);
   expect(Math.abs(joined.x - stacked.x)).toBeLessThan(1);
   expect(joined.y).toBeGreaterThan(stacked.y + 5);
-  expect(stacked.x).toBeGreaterThan(bottom.x + 5);
   expect(next.x).toBeGreaterThan(joined.x + 5);
   await page.screenshot({ path: "generated-artifacts/notebook-swipe-chords.png" });
 });
@@ -532,6 +524,43 @@ test("swipe entry cancels in its cancel area, on touch cancel, and with Escape w
   await expect(page.getByTestId("notebook-swipe-entry")).toHaveCount(0);
   await expect(placed).toHaveCount(0);
   await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
+});
+
+test("pitch left cancels and engraved role choices have back and cancel at their ends", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page); await chooseMode(page, "notes");
+  const tile = (await page.getByTestId("notebook-note-origin").boundingBox())!;
+  const x = tile.x + tile.width / 2, y = tile.y + tile.height / 2;
+  const stage = page.getByTestId("notebook-swipe-entry");
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x, y - 60, { steps: 8 });
+  await page.mouse.move(x - SWIPE.enter - 4, y - 60, { steps: 8 });
+  await expect(page.getByTestId("notebook-swipe-cancel")).toHaveAttribute("data-hovered", "true");
+  await page.mouse.up();
+  await expect(stage).toHaveCount(0);
+  await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(0);
+  await page.mouse.move(x, y); await page.mouse.down();
+  await page.mouse.move(x + SWIPE.enter + 2, y);
+  await moveToSwipeItem(page, "notebook-swipe-role-strong");
+  await expect(page.getByTestId("notebook-swipe-role-strong").getByTestId("notebook-strong-mark")).toHaveCount(1);
+  await expect(page.getByTestId("notebook-swipe-role-ghost").getByTestId("notebook-ghost-mark")).toHaveCount(1);
+  await expect(page.getByTestId("notebook-swipe-role-rest").getByTestId("notebook-rest-quarter")).toHaveCount(1);
+  const back = (await page.getByTestId("notebook-swipe-back").boundingBox())!;
+  const first = (await page.getByTestId("notebook-swipe-role-strong").boundingBox())!;
+  const last = (await page.getByTestId("notebook-swipe-role-rest").boundingBox())!;
+  const cancel = (await page.getByTestId("notebook-swipe-cancel").boundingBox())!;
+  expect(back.x + back.width).toBeLessThan(first.x);
+  expect(cancel.x).toBeGreaterThan(last.x + last.width);
+  await page.screenshot({ path: "generated-artifacts/notebook-role-symbols.png" });
+  await moveToSwipeItem(page, "notebook-swipe-back");
+  await expect(stage).toHaveAttribute("data-stage", "pitch");
+  await page.mouse.move(x, y - 40);
+  await page.mouse.move(x + SWIPE.enter + 2, y - 40);
+  await moveToSwipeItem(page, "notebook-swipe-role-strong");
+  await moveToSwipeItem(page, "notebook-swipe-cancel");
+  await expect(page.getByTestId("notebook-swipe-cancel")).toHaveAttribute("data-hovered", "true");
+  await page.mouse.up();
+  await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(0);
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }]) {
@@ -593,6 +622,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
       const staff = page.getByTestId("notebook-swipe-pitch");
       const summary = page.getByTestId("notebook-swipe-summary");
       const before = await staff.boundingBox(), summaryBefore = await summary.boundingBox();
+      const headBefore = await staff.getByTestId("notebook-swipe-note-head").boundingBox();
       const drawer = (await page.getByTestId("notebook-note-idle-tools").boundingBox())!;
       expect(before!.y + before!.height).toBeLessThanOrEqual(drawer.y);
       expect(summaryBefore!.y + summaryBefore!.height).toBeLessThanOrEqual(drawer.y);
@@ -605,6 +635,9 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
       expect(await summary.boundingBox()).toEqual(summaryBefore);
       await expect(staff).toBeInViewport({ ratio: 1 });
       const head = (await staff.getByTestId("notebook-swipe-note-head").boundingBox())!;
+      expect(head).toEqual(headBefore);
+      expect(Math.abs(head.x + head.width / 2 - (before!.x + before!.width / 2))).toBeLessThan(2);
+      expect(Math.abs(head.y + head.height / 2 - (before!.y + before!.height / 2))).toBeLessThan(2);
       expect(head.y).toBeGreaterThanOrEqual(before!.y);
       expect(head.y + head.height).toBeLessThanOrEqual(before!.y + before!.height);
       await expect(staff.getByTestId("notebook-swipe-ledger")).toHaveCount(limit === SWIPE.maxPitch ? 2 : 3);
@@ -1530,8 +1563,6 @@ const SWIPE_E2E = { pitchStep: SWIPE.pitchStep, enter: SWIPE.enter, roleSlot: SW
 type SwipeNote = {
   /** Staff steps above the followed note (negative is lower). */
   pitch?: number;
-  /** Chord steps pinned with a left flick before the final pitch. */
-  pins?: number[];
   /** 0 S, 1 A, 2 N, 3 M. Omit to release in the pitch stage. */
   role?: 0 | 1 | 2 | 3;
   /** Steps from the remembered length: positive is longer. */
@@ -1554,12 +1585,6 @@ async function swipeNote(page: Page, s: SwipeNote = {}) {
   const x = tile.x + tile.width / 2, y0 = tile.y + tile.height / 2;
   await page.mouse.move(x, y0); await page.mouse.down();
   await expect(page.getByTestId("notebook-swipe-entry")).toBeVisible();
-  for (const pin of s.pins ?? []) {
-    const py = y0 - pin * SWIPE_E2E.pitchStep;
-    await page.mouse.move(x, py, { steps: 4 });
-    await page.mouse.move(x - SWIPE_E2E.pin - 6, py);
-    await page.mouse.move(x, py);
-  }
   const y = y0 - (s.pitch ?? 0) * SWIPE_E2E.pitchStep;
   await page.mouse.move(x, y, { steps: 4 });
   if (s.role !== undefined) {

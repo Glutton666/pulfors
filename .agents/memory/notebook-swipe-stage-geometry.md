@@ -13,6 +13,12 @@ Keep the pitch mini-staff and status anchored independently of the pointer. When
 
 오선 미리보기는 **드로어 바로 위**에 고정한다. 화면 상단 고정으로 해석하지 않는다.
 
+높이 선택 미리보기는 가로로 넓게 표시하고 음표를 중앙에 고정한 채 오선·덧줄을 움직인다. 높이 단계의 왼쪽 드래그는 화음 고정이 아니라 취소다. 다음 세기 선택은 S·A·N·M 철자 대신 실제 기보 모양을 쓰고, 왼쪽 끝은 이전·오른쪽 끝은 취소다.
+
+**Why:** 사용자가 드로어 위 가로 오선 그림을 제시하며 이 동작과 표시를 명시했다.
+
+**How to apply:** 높이 변경 전후 음표 중심 좌표를 비교하고, 실제 기보 렌더러로 세기·쉼표를 보여준다. 기존 쌓기 기능과 방향 전환 판정은 유지한다.
+
 **Why:** Finger-relative previews moved off-screen in the user's recording. The user then rejected the screen-top position and explicitly chose “드로어 바로 위”. Clamping visuals alone would leave the actual gesture targets outside the viewport or turn the repositioning movement into another command.
 
 **How to apply:** Preserve a separate cancel area outside the bounded choice region. Test realistic continuous movement: stage transitions occur at the threshold-crossing event, not necessarily at the last point in a drag. Do not derive expected next-stage origins from that last point.
