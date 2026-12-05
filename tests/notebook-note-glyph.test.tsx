@@ -8,6 +8,7 @@ import { STAFF_TOP, STAFF_GAP, ROW_HEIGHT } from "@/lib/staff-notebook-layout";
 import { NotebookLedgerLayer } from "@/components/lab-score/notebook/NotebookLedgerLayer";
 import { notebookLedgerLines } from "@/lib/notebook-ledger-lines";
 import type { StaffStamp } from "@/lib/staff-notebook";
+import { NotebookFlamGlyph } from "@/components/lab-score/notebook/NotebookPercussionGlyphs";
 
 jest.mock("@/components/ScorePalette", () => ({ ALL_INSTR_SYMBOLS: [], ARTICULATIONS: [] }));
 jest.mock("react-native-svg", () => {
@@ -34,6 +35,14 @@ test("shared ledgers render once while each chord note keeps its own erasure vis
   const visibleRegions = [...view.container.querySelectorAll("mask > rect[fill='white'], mask > g > rect[fill='white']")];
   expect(visibleRegions.some((region) => region.getAttribute("x") === String(122 - 10.4))).toBe(true);
   expect(view.container.querySelectorAll("path[stroke='black']")).toHaveLength(1);
+});
+
+test.each([1, 2, 3] as const)("grace group draws %i small heads with a shared beam only for multiple notes", count => {
+  const view = render(<svg><NotebookFlamGlyph stamp={{ id: "main", glyph: "quarter", x: 150, y: 100, size: 26 }}
+    flam={{ offset: -24, count }} width={900} active={false} pending={false} /></svg>);
+  expect(view.getAllByTestId("notebook-grace-head")).toHaveLength(count);
+  expect(view.queryAllByTestId("notebook-grace-beam")).toHaveLength(count > 1 ? 1 : 0);
+  expect(view.getAllByTestId("notebook-flam-slash")).toHaveLength(1);
 });
 
 test.each([1, 2, 3] as const)("notes render %i tremolo strokes and removing them leaves the note unchanged", (count) => {

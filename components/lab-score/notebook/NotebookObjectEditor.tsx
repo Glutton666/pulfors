@@ -8,6 +8,8 @@ import { isNotebookNote } from "@/lib/notebook-editing";
 import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 import { NOTEBOOK_TEXT_LIMIT } from "@/lib/notebook-text";
 import { NotebookNoteGlyph } from "./NotebookNoteGlyph";
+import { NotebookFlamGlyph } from "./NotebookPercussionGlyphs";
+import { defaultFlam } from "@/lib/notebook-percussion";
 import Svg from "react-native-svg";
 
 type Props = {
@@ -105,6 +107,22 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
           })}
         </View>
         <Text style={styles.hint}>{ko ? "음표 길이는 유지하고 반복 연주를 나타냅니다. 현재는 악보 표기만 변경됩니다." : "Indicates repeated notes within the written duration. Notation only; playback is unchanged."}</Text>
+      </View>}
+      {selected && isNotebookNote(selected.glyph) && <View style={{ gap: 6 }}>
+        <Text style={styles.label}>{ko ? "꾸밈음 개수" : "Grace notes"}</Text>
+        <View style={styles.durationGrid}>
+          {([0, 1, 2, 3] as const).map(count => <Pressable key={count}
+            testID={`notebook-edit-grace-${count}`} accessibilityRole="button"
+            accessibilityLabel={count ? (ko ? `꾸밈음 ${count}개` : `${count} grace notes`) : (ko ? "꾸밈음 없음" : "No grace notes")}
+            onPress={() => onChange(selected.id, { flam: count ? { ...(selected.flam ?? defaultFlam), count } : undefined })}
+            style={[styles.durationButton, { minHeight: 64 }, (selected.flam ? selected.flam.count ?? 1 : 0) === count && styles.durationSelected]}>
+            {count ? <Svg width={60} height={48} viewBox="0 0 90 65">
+              <NotebookNoteGlyph duration="quarter" x={68} y={54} size={26} color={C.text} />
+              <NotebookFlamGlyph stamp={{ ...selected, x: 68, y: 54, size: 26 }} flam={{ offset: -21, count }}
+                width={90} active={false} pending={false} />
+            </Svg> : <Text style={styles.durationText}>{ko ? "없음" : "None"}</Text>}
+          </Pressable>)}
+        </View>
       </View>}
       <Text style={styles.label}>{ko ? "그룹 구성원" : "Group members"}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.memberList}>

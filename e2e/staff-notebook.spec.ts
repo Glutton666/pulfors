@@ -2096,6 +2096,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
   });
 }
 
+async function holdPlacedNote(page: Page) {
+  const head = (await page.getByTestId("notebook-drawing").getByTestId("notebook-note-head").first().boundingBox())!;
+  await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
+  await page.mouse.down();
+  await expect(page.getByTestId("notebook-note-hold-overlay")).toBeVisible();
+  const preview = (await page.getByTestId("notebook-note-hold-target-preview").boundingBox())!;
+  // At viewport edges the chooser is brought inside the screen. Move to its
+  // central note first; left/right categories never swap meaning.
+  await page.mouse.move(preview.x + preview.width / 2, preview.y + preview.height / 2, { steps: 5 });
+}
+async function dragToHoldChoice(page: Page, id: string) {
+  const box = (await page.getByTestId(id).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 8 });
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
   test(`holding a placed note changes tremolo strokes and restores them after saving at ${viewport.width}`, async ({ page }) => {
     test.setTimeout(50000);
@@ -2103,17 +2118,15 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await openNotebook(page); await chooseMode(page, "notes");
     await page.keyboard.press("3");
     const paper = page.getByTestId("notebook-drawing");
-    const head = (await paper.getByTestId("notebook-note-head").first().boundingBox())!;
-    await page.mouse.move(head.x + head.width / 2, head.y + head.height / 2);
-    await page.mouse.down();
-    await expect(page.getByTestId("notebook-tremolo-settings")).toBeVisible();
-    await page.mouse.up();
     for (const count of [1, 2, 3, 0, 2]) {
-      await page.getByTestId(`notebook-tremolo-${count}`).click();
+      await holdPlacedNote(page);
+      await dragToHoldChoice(page, "notebook-note-hold-category-tremolo");
+      await dragToHoldChoice(page, `notebook-note-hold-tremolo-${count}`);
+      await page.mouse.up();
+      await expect(page.getByTestId("notebook-note-hold-overlay")).toHaveCount(0);
       await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(count);
     }
     await page.screenshot({ path: `generated-artifacts/notebook-tremolo-${viewport.width}.png` });
-    await page.getByRole("button", { name: /Close editor|편집기 닫기/ }).click();
     await openSettings(page);
     await page.getByRole("tab", { name: /Practice|연습장/ }).click();
     await page.getByTestId("notebook-save").click();
@@ -2126,7 +2139,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
   });
 }
 
-test("percussion: holding a note opens notation settings while flam editing remains available", async ({ page }) => {
+test("percussion: grace drag locks count, saves once, cancels safely, and retains detailed editing", async ({ page }) => {
   test.setTimeout(50000);
   await page.setViewportSize({ width: 390, height: 844 });
   await openNotebook(page);
@@ -2136,7 +2149,7 @@ test("percussion: holding a note opens notation settings while flam editing rema
   await expect(main).toBeVisible();
   const id = (await main.getAttribute("data-testid"))!.replace("notebook-stamp-", "");
   const grace = page.getByTestId(`notebook-flam-${id}`);
-  const graceX = async () => (await grace.getByTestId("notebook-note-head").boundingBox())?.x ?? 0;
+  const graceX = async () => (await grace.getByTestId("notebook-note-head").first().boundingBox())?.x ?? 0;
   const head = async () => {
     const { x, y, width, height } = (await main.getByTestId("notebook-note-head").first().boundingBox())!;
     return { x: x + width / 2, y: y + height / 2 };
@@ -2150,40 +2163,47 @@ test("percussion: holding a note opens notation settings while flam editing rema
   await expect(grace).toHaveCount(0);
   const moved = await head();
   expect(moved.x - at.x).toBeGreaterThan(20);
-  const hold = async () => {
-    const center = await head();
-    await page.mouse.move(center.x, center.y);
-    await page.mouse.down();
-    await expect(page.getByTestId("notebook-tremolo-settings")).toBeVisible();
-    await page.mouse.up();
-    await page.getByTestId("notebook-edit-flam").click();
-    await expect(page.getByTestId("notebook-flam-tools")).toBeVisible();
-    await page.mouse.move(center.x, center.y);
-    await page.mouse.down();
-    return center;
-  };
-  const center = await hold();
-  await page.mouse.move(center.x + 32, center.y, { steps: 6 });
+  await holdPlacedNote(page);
+  await dragToHoldChoice(page, "notebook-note-hold-category-grace");
+  await dragToHoldChoice(page, "notebook-note-hold-grace-3");
   await page.mouse.up();
-  await expect(grace.getByTestId("notebook-flam-slash")).toBeVisible();
-  const initial = await graceX();
-  expect(initial).toBeGreaterThan(center.x);
-  await page.getByTestId("notebook-flam-farther").click();
-  await expect.poll(graceX).toBeGreaterThan(initial);
-  await page.getByTestId("notebook-flam-cancel").click();
+  // Releasing while choosing a count must not write anything.
   await expect(grace).toHaveCount(0);
-  await hold();
+  const addGrace = async () => {
+    await holdPlacedNote(page);
+    await dragToHoldChoice(page, "notebook-note-hold-category-grace");
+    await dragToHoldChoice(page, "notebook-note-hold-grace-3");
+    const choice = (await page.getByTestId("notebook-note-hold-grace-3").boundingBox())!;
+    await page.mouse.move(choice.x + choice.width / 2 + 24, choice.y + choice.height / 2, { steps: 6 });
+    await expect(page.getByTestId("notebook-note-hold-apply")).toBeVisible();
+    return { x: choice.x + choice.width / 2 + 24, y: choice.y + choice.height / 2 };
+  };
+  await addGrace();
+  await page.screenshot({ path: "generated-artifacts/notebook-grace-spacing.png" });
   await page.mouse.up();
-  await page.getByTestId("notebook-flam-apply").click();
-  await expect.poll(graceX).toBeLessThan(center.x);
-  await hold();
+  await expect(grace.getByTestId("notebook-grace-head")).toHaveCount(3);
+  await page.keyboard.press("Control+z");
+  await expect(grace).toHaveCount(0);
+  await page.keyboard.press("Control+Shift+z");
+  await expect(grace.getByTestId("notebook-grace-head")).toHaveCount(3);
+  const initial = await graceX();
+  await addGrace();
+  await dragToHoldChoice(page, "notebook-note-hold-cancel");
+  await page.mouse.up();
+  expect(await graceX()).toBe(initial);
+  // Original grace-head long press still exposes the precise position editor.
+  const graceHead = (await grace.getByTestId("notebook-note-head").first().boundingBox())!;
+  await page.mouse.move(graceHead.x + graceHead.width / 2, graceHead.y + graceHead.height / 2);
+  await page.mouse.down();
+  await expect(page.getByTestId("notebook-flam-tools")).toBeVisible();
   await page.mouse.up();
   await page.getByTestId("notebook-flam-right").click();
   await page.getByTestId("notebook-flam-apply").click();
-  await expect.poll(graceX).toBeGreaterThan(center.x);
-  await hold();
+  await expect.poll(graceX).toBeGreaterThan((await head()).x);
+  await holdPlacedNote(page);
+  await dragToHoldChoice(page, "notebook-note-hold-category-grace");
+  await dragToHoldChoice(page, "notebook-note-hold-grace-0");
   await page.mouse.up();
-  await page.getByTestId("notebook-flam-remove").click();
   await expect(grace).toHaveCount(0);
   await expect(main).toBeVisible();
   await page.keyboard.press("Control+z");
@@ -2268,6 +2288,69 @@ test("percussion: enter and edit both lines on tuplet and flam notes, then reope
   await page.mouse.click(x + width / 2, y + height / 2);
   await openSticking();
   await expect(position).toContainText(/3\/4 · (Note|본음)/);
+});
+
+test("note hold touch drag applies once while multitouch, rotation and Escape cancel", async ({ page }) => {
+  test.setTimeout(60000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page); await chooseMode(page, "notes"); await page.keyboard.press("3");
+  const paper = page.getByTestId("notebook-drawing");
+  const cdp = await page.context().newCDPSession(page);
+  const touch = async (type: "touchStart" | "touchMove" | "touchEnd", points: { x: number; y: number }[]) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map((p, id) => ({ ...p, id })) });
+  const centerOf = async (id: string) => {
+    const r = (await page.getByTestId(id).boundingBox())!;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  };
+  const beginTouch = async () => {
+    const head = (await paper.getByTestId("notebook-note-head").first().boundingBox())!;
+    const p = { x: head.x + head.width / 2, y: head.y + head.height / 2 };
+    await touch("touchStart", [p]);
+    await expect(page.getByTestId("notebook-note-hold-overlay")).toBeVisible();
+    await touch("touchMove", [await centerOf("notebook-note-hold-target-preview")]);
+  };
+  await beginTouch();
+  await touch("touchMove", [await centerOf("notebook-note-hold-category-tremolo")]);
+  await touch("touchMove", [await centerOf("notebook-note-hold-tremolo-2")]);
+  await touch("touchEnd", []);
+  await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(2);
+  await beginTouch();
+  const p = await centerOf("notebook-note-hold-category-tremolo");
+  await touch("touchMove", [p]);
+  await touch("touchStart", [p, { x: p.x - 40, y: p.y }]);
+  await touch("touchEnd", []);
+  await expect(page.getByTestId("notebook-note-hold-overlay")).toHaveCount(0);
+  await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(2);
+  await holdPlacedNote(page);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.mouse.up();
+  await expect(page.getByTestId("notebook-note-hold-overlay")).toHaveCount(0);
+  await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(2);
+  await holdPlacedNote(page);
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await expect(page.getByTestId("notebook-note-hold-overlay")).toHaveCount(0);
+  // A regular tap still selects. The explicit editor supplies a non-drag route.
+  await chooseMode(page, "select");
+  const head = (await paper.getByTestId("notebook-note-head").first().boundingBox())!;
+  await page.mouse.click(head.x + head.width / 2, head.y + head.height / 2);
+  await page.getByTestId("notebook-edit-selection").click();
+  const count = page.getByTestId("notebook-edit-grace-2");
+  await count.focus(); await count.press("Enter");
+  await page.getByRole("button", { name: /Close editor|편집기 닫기/ }).click();
+  await expect(paper.getByTestId("notebook-grace-head")).toHaveCount(2);
+  await page.keyboard.press("Equal"); await page.keyboard.press("Equal");
+  await holdPlacedNote(page);
+  await dragToHoldChoice(page, "notebook-note-hold-category-tremolo");
+  await dragToHoldChoice(page, "notebook-note-hold-tremolo-3");
+  await page.mouse.up();
+  await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(3);
+  await expect(paper.getByTestId("notebook-grace-head")).toHaveCount(2);
+  await holdPlacedNote(page);
+  await chooseMode(page, "ink");
+  await page.mouse.up();
+  await expect(page.getByTestId("notebook-note-hold-overlay")).toHaveCount(0);
+  await expect(paper.getByTestId("notebook-tremolo-stroke")).toHaveCount(3);
 });
 
 test("mixed selection previews, cancels, copies and pastes an independent clipboard bundle", async ({ page }) => {
