@@ -4,10 +4,18 @@ import { SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups } from "../lib/ext
 import { parseExtractionBatchDraft } from "../lib/extraction-batch-draft";
 import { DEFAULT_EXTRACTION_EFFECTS } from "../lib/sample-extraction-pure";
 
+const mockLock: { pending: Promise<unknown> } = { pending: Promise.resolve() };
 jest.mock("../lib/profile-storage", () => ({
   __esModule: true, default: { getItem: jest.fn(), setItem: jest.fn() },
 }));
-jest.mock("../lib/extracted-samples", () => ({ loadExtractedSamples: jest.fn(async () => [{ id: "a" }, { id: "b" }]) }));
+jest.mock("../lib/extracted-samples", () => ({
+  loadExtractedSamples: jest.fn(async () => [{ id: "a" }, { id: "b" }]),
+  withExtractedSampleMutation: jest.fn((run: () => Promise<unknown>) => {
+    const operation = mockLock.pending.catch(() => {}).then(run);
+    mockLock.pending = operation;
+    return operation;
+  }),
+}));
 jest.mock("../lib/setup-draft-files", () => ({ isSetupDraftFileToken: (value: unknown) => typeof value === "string" && value.startsWith("clip:") }));
 let values: Record<string, string>;
 beforeEach(() => {

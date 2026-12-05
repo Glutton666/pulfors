@@ -4,13 +4,15 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { ExtractedSample, SoundLibraryGroup } from "@/lib/extracted-sample-types";
 import { loadSoundLibraryGroups, saveSoundLibraryGroup } from "@/lib/sound-library-groups";
+import { deleteSoundLibraryGroup, deleteSoundLibrarySample } from "@/lib/sound-library-management";
+import { confirmDestructive } from "@/lib/confirm";
 import { loadAssetPCM } from "@/lib/audio-renderer";
 import { useExtractionPreview } from "@/hooks/useExtractionPreview";
 import type { CustomSoundSetConfig } from "@/lib/storage";
 import { SoundLibrarySetBuilder } from "./SoundLibrarySetBuilder";
 
-export function SoundLibraryPanel({ entries, onEdit, onNew, onUse, onCustomSoundSetsChange, onBusyChange, busy }: {
-  entries: ExtractedSample[]; onEdit: (sample: ExtractedSample) => void; onNew: () => void;
+export function SoundLibraryPanel({ entries, onEntriesChange, onEdit, onNew, onUse, onCustomSoundSetsChange, onBusyChange, busy }: {
+  entries: ExtractedSample[]; onEntriesChange: (samples: ExtractedSample[]) => void; onEdit: (sample: ExtractedSample) => void; onNew: () => void;
   onUse: (samples: ExtractedSample[], firstPad: number) => Promise<void>;
   onCustomSoundSetsChange?: (sets: Record<string, CustomSoundSetConfig>) => void;
   onBusyChange: (value: boolean) => void; busy: boolean;
@@ -30,11 +32,13 @@ export function SoundLibraryPanel({ entries, onEdit, onNew, onUse, onCustomSound
       .catch(() => { if (active.current) setError("loadError"); });
     return () => { active.current = false; generation.current++; };
   }, []);
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, errorKey = "saveError") => {
     if (inFlight.current) return;
     inFlight.current = true; onBusyChange(true); setError("");
     try { await action(); }
-    catch { if (active.current) setError("saveError"); }
+    catch (cause) {
+      if (active.current) setError(cause instanceof Error && cause.message === "deleteConflict" ? "deleteConflict" : errorKey);
+    }
     finally { inFlight.current = false; onBusyChange(false); }
   };
   const button = (key: string, press: () => void, id = key, disabled = false) =>
@@ -51,6 +55,49 @@ export function SoundLibraryPanel({ entries, onEdit, onNew, onUse, onCustomSound
   };
   const chosen = entries.filter(entry => selected.includes(entry.id));
   const pad = Number(padText);
+  const requestDeleteSample = (entry: ExtractedSample) => {
+    preview.stop(); generation.current++;
+    const memberships = groups.filter(group => group.sampleIds.includes(entry.id));
+    const memberSummary = memberships.length
+      ? memberships.map(group => `${group.name}${group.sampleIds.length === 1 ? ` (${copy("emptySetAlsoRemoved")})` : ""}`).join(", ")
+      : copy("noSetMembership");
+    confirmDestructive(copy("deleteSampleConfirm")
+      .replace("{name}", entry.name)
+      .replace("{groups}", memberSummary), {
+      title: copy("deleteSampleTitle"),
+      confirmText: copy("deleteConfirmButton"),
+      cancelText: copy("cancel"),
+      onConfirm: () => {
+        void run(async () => {
+          const result = await deleteSoundLibrarySample(entry);
+          if (!active.current) return;
+          onEntriesChange(result.samples);
+          setGroups(result.groups);
+          setSelected(current => current.filter(id => id !== entry.id));
+          if (editingGroup && !result.groups.some(group => group.id === editingGroup)) {
+            setEditingGroup(undefined); setName("");
+          }
+          if (result.cleanupPending) setError("cleanupWarning");
+        }, "deleteError");
+      },
+    });
+  };
+  const requestDeleteGroup = (group: SoundLibraryGroup) => {
+    const members = group.sampleIds.map(id => entries.find(entry => entry.id === id)?.name).filter(Boolean).join(", ");
+    confirmDestructive(copy("deleteGroupConfirm").replace("{name}", group.name).replace("{members}", members), {
+      title: copy("deleteGroupTitle"),
+      confirmText: copy("deleteConfirmButton"),
+      cancelText: copy("cancel"),
+      onConfirm: () => {
+        void run(async () => {
+          const updated = await deleteSoundLibraryGroup(group);
+          if (!active.current) return;
+          setGroups(updated);
+          if (editingGroup === group.id) { setEditingGroup(undefined); setName(""); }
+        }, "deleteError");
+      },
+    });
+  };
   if (builder) return <SoundLibrarySetBuilder samples={builder} onClose={() => setBuilder(null)}
     onBusyChange={onBusyChange} onChanged={onCustomSoundSetsChange} />;
   return <View testID="sound-library" style={{ gap: 12 }}>
@@ -68,6 +115,7 @@ export function SoundLibraryPanel({ entries, onEdit, onNew, onUse, onCustomSound
         {button("listen", () => { void audition(entry); }, `preview-${entry.id}`)}
         {button("edit", () => { preview.stop(); onEdit(entry); }, `edit-${entry.id}`)}
         {button("createMetronomeSet", () => { preview.stop(); setBuilder([entry]); }, `convert-${entry.id}`)}
+        {button("deleteSound", () => requestDeleteSample(entry), `delete-sound-${entry.id}`)}
       </View>
     </View>)}
     {!entries.length && <Text style={{ color: C.textSecondary }}>{copy("empty")}</Text>}
@@ -97,6 +145,7 @@ export function SoundLibraryPanel({ entries, onEdit, onNew, onUse, onCustomSound
       <Text style={{ color: C.text }}>{group.name}</Text>
       <Text style={{ color: C.textSecondary }}>{group.sampleIds.map(id => entries.find(entry => entry.id === id)?.name ?? copy("loadError")).join(" · ")}</Text>
       {button("selectGroup", () => { setSelected([...group.sampleIds]); setName(group.name); setEditingGroup(group.id); }, `group-${group.id}`)}
+      {button("deleteGroup", () => requestDeleteGroup(group), `delete-group-${group.id}`)}
     </View>)}
   </View>;
 }

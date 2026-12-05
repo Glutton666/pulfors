@@ -62,6 +62,48 @@ test.beforeEach(async ({ page }) => {
     localStorage.setItem("metronome_lab_unlocked", "true");
   });
 });
+test("confirming sound and set deletion keeps remaining sounds and removes empty sets", async ({ page }) => {
+  await page.addInitScript(() => {
+    const makeSample = (id: string) => ({
+      id, revision: `revision-${id}`, name: `Sound ${id}`,
+      sourceUri: `data:audio/wav;base64,${id === "alpha" ? "AAAA" : "BBBB"}`,
+      sampleUri: `data:audio/wav;base64,${id === "alpha" ? "CCCC" : "DDDD"}`,
+      sourceDuration: 3, start: 1, end: 1.2, duration: 0.2,
+      effects: { trimSilence: false, fade: false, normalize: false },
+    });
+    localStorage.setItem("metronome_extracted_samples_v1", JSON.stringify([makeSample("alpha"), makeSample("beta")]));
+    localStorage.setItem("metronome_sound_library_groups_v1", JSON.stringify([
+      { id: "alpha-only", name: "Alpha only", sampleIds: ["alpha"] },
+      { id: "shared", name: "Shared set", sampleIds: ["alpha", "beta"] },
+    ]));
+  });
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await openLibrary(page);
+
+  await page.getByTestId("library-delete-sound-alpha").click();
+  const soundDialog = page.getByTestId("web-alert");
+  await expect(soundDialog).toBeVisible();
+  await expect(soundDialog).toContainText("Sound alpha");
+  await expect(soundDialog).toContainText("Alpha only");
+  await expect(soundDialog).toContainText("Shared set");
+  await expect(soundDialog).toContainText(/last sound|마지막 소리/);
+  await page.getByTestId("web-alert-action-1").click();
+
+  await expect.poll(async () => (await records(page)).map((sound: { id: string }) => sound.id)).toEqual(["beta"]);
+  await expect.poll(async () => (await records(page, "metronome_sound_library_groups_v1"))
+    .map((item: { id: string; sampleIds: string[] }) => [item.id, ...item.sampleIds])).toEqual([["shared", "beta"]]);
+  await expect(page.getByTestId("library-sound-alpha")).toHaveCount(0);
+
+  await page.getByTestId("library-delete-group-shared").click();
+  const groupDialog = page.getByTestId("web-alert");
+  await expect(groupDialog).toContainText("Shared set");
+  await expect(groupDialog).toContainText("Sound beta");
+  await expect(groupDialog).toContainText(/remain in the library|보관함에 그대로 남습니다/);
+  await page.getByTestId("web-alert-action-1").click();
+  await expect.poll(async () => (await records(page)).map((sound: { id: string }) => sound.id)).toEqual(["beta"]);
+  await expect.poll(async () => await records(page, "metronome_sound_library_groups_v1")).toEqual([]);
+  await expect(page.getByTestId("library-sound-beta")).toBeVisible();
+});
 test("adjust candidates by typing and touch, queue independent sounds, group and optionally create a metronome set", async ({ page }) => {
   await page.goto("/", { waitUntil: "domcontentloaded" }); await openLibrary(page); await importFixture(page);
   await expect(page.getByTestId("extraction-zoom-label")).toContainText(/Zoom|배율/);

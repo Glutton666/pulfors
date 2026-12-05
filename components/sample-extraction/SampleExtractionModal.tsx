@@ -203,7 +203,7 @@ export function SampleExtractionModal({ onClose, onUse, onCustomSoundSetsChange 
       {!!draft.error && button("discard", discard, "recover-draft", busy)}
       {savedCount > 0 && <Text testID="extraction-saved" accessibilityLiveRegion="polite" style={{ color: C.accent }}>{copy("savedSeparately")} · {savedCount}</Text>}
       {library ? <ScrollView keyboardShouldPersistTaps="handled" style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ paddingBottom: 14 }}>
-        <SoundLibraryPanel entries={entries} busy={waiting} onBusyChange={setBusy} onEdit={edit} onUse={onUse}
+        <SoundLibraryPanel entries={entries} onEntriesChange={setEntries} busy={waiting} onBusyChange={setBusy} onEdit={edit} onUse={onUse}
           onCustomSoundSetsChange={onCustomSoundSetsChange} onNew={() => { draft.resume(); setLibrary(false); setSavedCount(0); setStep(clips.length ? 1 : 0); }} />
       </ScrollView> : <SetupWizard testID="extraction-setup" step={step} onStepChange={moveStep} busy={waiting || input.recording || loadingClip}
         onComplete={save} onDiscard={discard} draftLoadFailed={!!draft.error} completeLabel={copy("saveSeparately")}

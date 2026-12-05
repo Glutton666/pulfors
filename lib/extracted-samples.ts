@@ -9,8 +9,13 @@ export async function loadExtractedSamples(): Promise<ExtractedSample[]> {
   return raw ? validateExtractedSamples(JSON.parse(raw)) : [];
 }
 let queue: Promise<unknown> = Promise.resolve();
-function serialize<T>(run: () => Promise<T>): Promise<T> {
-  const next = queue.catch(() => {}).then(run);
+export function withExtractedSampleMutation<T>(run: () => Promise<T>): Promise<T> {
+  const next = queue.catch(() => {}).then(async () => {
+    if (typeof navigator !== "undefined" && navigator.locks) {
+      return navigator.locks.request("metronome-extracted-samples", run);
+    }
+    return run();
+  });
   queue = next;
   return next;
 }
@@ -29,7 +34,7 @@ export function saveExtractedSample(input: {
   pcm: Float32Array; start: number; end: number; effects: ExtractionEffects; name: string;
   previous?: ExtractedSample; signal?: AbortSignal;
 }): Promise<ExtractedSample> {
-  return serialize(async () => {
+  return withExtractedSampleMutation(async () => {
     const { pcm, start, end, effects, previous, signal } = input;
     const owned: string[] = [];
     let committed = false;
