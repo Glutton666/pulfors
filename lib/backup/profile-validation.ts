@@ -3,6 +3,7 @@ import { validateScoreDocument } from "../score-io";
 import { isNotebook } from "../staff-notebook";
 import { validateRhythmDocument } from "../rhythm-lab/engine";
 import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
+import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia } from "../landscape-media";
 
 const plainTextKeys = new Set([
   "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode",
@@ -31,6 +32,7 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     if (key === "metronome_landscape_image" && raw && !/^(file:|data:|blob:|asset:)/.test(raw)) throw new Error("Unsafe image URI");
     if (plainTextKeys.has(key) || key.startsWith("hint_shown_v1_")) continue;
     const value = JSON.parse(raw);
+    if (key === LANDSCAPE_MEDIA_KEY && readLandscapeMedia(value, false) === undefined) throw new Error("Invalid landscape media");
     if (key === EXTRACTED_SAMPLES_KEY) validateExtractedSamples(value);
     if (key === SOUND_LIBRARY_GROUPS_KEY) validateSoundLibraryGroups(value);
     inspect(value);

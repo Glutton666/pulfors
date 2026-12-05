@@ -215,15 +215,6 @@ export function useMetronomeScreen() {
     setLayerProgressMap({});
   }, []);
   // subdivisionPattern / beatSubdivisions → useSettings 소유
-  const {
-    landscapeImageUri, setLandscapeImageUri,
-    landscapeImageModalVisible, setLandscapeImageModalVisible,
-    showLandscapeImage, setShowLandscapeImage,
-    landscapeContentType, setLandscapeContentType,
-    landscapeStatsLogs, landscapeStats, formatStatMinutes,
-    pickLandscapeImage, removeLandscapeImage,
-  } = useLandscapePanel({ isLandscape, isPlaying, t });
-
   // ── 주 콘텐츠 모드 — 단일 소스오브트루스 ──────────────────────────────
   // 기존 barMode/noteMode/scoreMode boolean 세 개를 단일 enum 상태로 통합.
   const [coreMode, setCoreMode] = useState<"beat" | "bar" | "note" | "score">("beat");
@@ -255,6 +246,12 @@ export function useMetronomeScreen() {
   const noteMode = coreMode === "note";
   const setBarMode  = useCallback((v: boolean) => setCoreModeAndRef(v ? "bar" : "beat"), [setCoreModeAndRef]);
   const setNoteMode = useCallback((v: boolean) => setCoreModeAndRef(v ? "note" : "beat"), [setCoreModeAndRef]);
+  const landscapePanel = useLandscapePanel({ isLandscape, isPlaying, eligible: coreMode === "beat", t });
+  const {
+    cancelLandscapeMedia, landscapeImageModalVisible,
+    showLandscapeImage, setShowLandscapeImage,
+    landscapeContentType, setLandscapeContentType,
+  } = landscapePanel;
   // Stable proxies: stale cleanup for a different mode cannot replace the active mode.
   const _barModeRefHolder = useRef<React.MutableRefObject<boolean>>({
     get current(): boolean { return activeModeRef.current === "bar"; },
@@ -1275,9 +1272,6 @@ export function useMetronomeScreen() {
     });
 
     loadLoggingEnabled().then((val) => setLoggingEnabled(val));
-    AsyncStorage.getItem("metronome_landscape_image").then((val) => {
-      if (val) setLandscapeImageUri(val);
-    });
     Promise.all([
       AsyncStorage.getItem("metronome_onboarding_done"),
       loadTutorialState(),
@@ -2046,6 +2040,7 @@ export function useMetronomeScreen() {
   useEffect(() => registerProfileSwitchGuard(async () => {
     // The menu is the only switch entry point, so editors must be closed first.
     cancelScheduledMetronome();
+    cancelLandscapeMedia();
     stopQueueMedia();
     stopMetronome();
     stopPlaybackAudio();
@@ -2059,7 +2054,7 @@ export function useMetronomeScreen() {
     releaseNoteSampleResources(true);
     invalidatePCMCache();
   }), [
-    cancelScheduledMetronome, stopMetronome, stopPlaybackAudio, stopRoomTracking, stopQueueMedia,
+    cancelScheduledMetronome, cancelLandscapeMedia, stopMetronome, stopPlaybackAudio, stopRoomTracking, stopQueueMedia,
     invalidateSettingsLoad, releaseNoteSampleResources,
   ]);
   const completePracticeSessionRef = useRef(completePracticeSession);
@@ -4155,18 +4150,7 @@ export function useMetronomeScreen() {
     // Landscape
     landscapeReversed,
     setLandscapeReversed,
-    showLandscapeImage,
-    setShowLandscapeImage,
-    landscapeImageUri,
-    landscapeImageModalVisible,
-    setLandscapeImageModalVisible,
-    landscapeContentType,
-    setLandscapeContentType,
-    landscapeStats,
-    landscapeStatsLogs,
-    formatStatMinutes,
-    pickLandscapeImage,
-    removeLandscapeImage,
+    ...landscapePanel,
     // Native keyboard handlers
     notebookOwnsKeyboardRef,
     handleNativeKeyDown,
