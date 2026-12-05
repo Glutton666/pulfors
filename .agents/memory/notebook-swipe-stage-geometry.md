@@ -5,6 +5,12 @@ description: Keep pointer motion, fixed pitch preview, and relocated stage contr
 
 Keep the pitch mini-staff and status anchored independently of the pointer. When a subsequent stage must move inside the screen, its visible controls and hit targets must use the same geometry, and travel toward the relocated selected item must not activate dot, back, or stack.
 
+세기 선택 줄과 음가 선택 열은 화면 크기에 따른 고정 위치를 사용한다. 음높이 조절 중 손가락 위치, 이전 단계로 돌아간 위치, 기억한 음가에 따라 각 선택지의 표시 위치가 달라지면 안 된다.
+
+**Why:** 사용자가 영상으로 단계 위치가 계속 달라지는 문제를 지적하고, 같은 위치에서 편하게 동작할 수 있어야 한다고 요청했다.
+
+**How to apply:** 다음 단계 위치를 진입 순간의 포인터로 결정하지 않는다. 기존 스와이프 순서와 방향은 유지하고, 고정 선택지로 이동하는 동안 점·쌓기·뒤로 동작을 억제한다.
+
 오선 미리보기는 **드로어 바로 위**에 고정한다. 화면 상단 고정으로 해석하지 않는다.
 
 **Why:** Finger-relative previews moved off-screen in the user's recording. The user then rejected the screen-top position and explicitly chose “드로어 바로 위”. Clamping visuals alone would leave the actual gesture targets outside the viewport or turn the repositioning movement into another command.

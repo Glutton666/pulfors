@@ -133,6 +133,39 @@ describe("notebook swipe entry", () => {
 });
 
 describe("bounded swipe input", () => {
+  it.each([
+    { width: 390, top: 80, bottom: 820 },
+    { width: 568, top: 70, bottom: 304 },
+    { width: 1024, top: 80, bottom: 768 },
+  ])("keeps every choice fixed after pitch travel, backtracking and different remembered durations ($width)", (bounds) => {
+    const points = [{ x: 70, y: bounds.bottom - 30 }, { x: 200, y: bounds.top + 20 }];
+    expect(roleOrigin(points[0], bounds)).toEqual(roleOrigin(points[1], bounds));
+    const positions = swipeDurations.map((_, i) => {
+      const spacing = durationSpacing(0, points[0].y, bounds);
+      return durationOrigin(points[0], 0, spacing, bounds).y - i * spacing;
+    });
+    for (const point of points) {
+      for (let base = 0; base < swipeDurations.length; base++) {
+        const spacing = durationSpacing(base, point.y, bounds);
+        const origin = durationOrigin(point, base, spacing, bounds);
+        expect(origin.x).toBe(bounds.width / 2);
+        expect(swipeDurations.map((_, i) => origin.y - (i - base) * spacing)).toEqual(positions);
+      }
+    }
+    let s = startSwipeEntry(remembered, 4, points[0], bounds);
+    s = moveSwipeEntry(s, { x: points[0].x, y: bounds.top + 30 });
+    s = moveSwipeEntry(s, { x: points[0].x + 30, y: bounds.top + 30 });
+    const firstOrigin = s.origin;
+    expect(s.stage).toBe("role");
+    s = moveSwipeEntry(s, s.origin);
+    s = moveSwipeEntry(s, { x: s.origin.x - SWIPE.back - 1, y: s.origin.y });
+    expect(s.stage).toBe("pitch");
+    s = moveSwipeEntry(s, { x: s.last.x, y: s.last.y - 70 });
+    s = moveSwipeEntry(s, { x: s.last.x + 30, y: s.last.y });
+    expect(s.stage).toBe("role");
+    expect(s.origin).toEqual(firstOrigin);
+  });
+
   it("anchors the preview and status directly above the drawer, not the window top", () => {
     const anchor = { x: 96, y: 730 };
     const layout = swipePreviewLayout(390, 80, 820, anchor);

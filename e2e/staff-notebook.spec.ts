@@ -551,6 +551,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }
     await page.mouse.move(x + SWIPE_E2E.enter + 2, y);
     await expect(stage).toHaveAttribute("data-stage", "role");
     for (const role of ["strong", "normal", "ghost", "rest"]) await expect(page.getByTestId(`notebook-swipe-role-${role}`)).toBeInViewport({ ratio: 1 });
+    const fixedRoleBox = await page.getByTestId("notebook-swipe-role-strong").boundingBox();
     const firstRole = await moveToSwipeItem(page, "notebook-swipe-role-strong");
     const back = { x: firstRole.x - SWIPE.back - 20, y: firstRole.y };
     await page.mouse.move(back.x, back.y, { steps: 8 });
@@ -559,6 +560,7 @@ for (const viewport of [{ width: 320, height: 568 }, { width: 568, height: 320 }
     // end of this continuous left drag; travel back through that hysteresis.
     await page.mouse.move(firstRole.x + SWIPE.enter + 2, back.y, { steps: 12 });
     await expect(stage).toHaveAttribute("data-stage", "role");
+    expect(await page.getByTestId("notebook-swipe-role-strong").boundingBox()).toEqual(fixedRoleBox);
     await moveToSwipeItem(page, "notebook-swipe-role-strong");
     const role = await moveToSwipeItem(page, "notebook-swipe-role-normal");
     await page.mouse.move(role.x, role.y - SWIPE.enter - 2, { steps: 8 });

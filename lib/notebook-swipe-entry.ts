@@ -177,6 +177,14 @@ export function advanceSwipePitchAtEdge(state: SwipeEntryState): SwipeEntryState
 
 export function roleOrigin(point: StaffPoint, bounds?: SwipeBounds): StaffPoint {
   if (!bounds) return point;
+  if (bounds.width) {
+    // Centre the whole row, not its first item, above the bottom drawer.
+    // Pitch travel and backtracking must not relocate the next stage.
+    return {
+      x: (bounds.width - SWIPE.roleSlot * (swipeRoles.length - 1)) / 2,
+      y: clamp(bounds.bottom - 112, bounds.top + SWIPE.headerHeight + 48, bounds.bottom - 56),
+    };
+  }
   return {
     x: bounds.width ? clamp(point.x, 54, bounds.width - 18 - SWIPE.roleSlot * 3) : point.x,
     y: clamp(point.y, bounds.top + (bounds.width ? SWIPE.headerHeight : 0) + 20 + SWIPE.enter, bounds.bottom - (bounds.width ? 36 : 0) - 20),
@@ -185,11 +193,24 @@ export function roleOrigin(point: StaffPoint, bounds?: SwipeBounds): StaffPoint 
 
 export function durationOrigin(point: StaffPoint, base: number, spacing: number, bounds?: SwipeBounds): StaffPoint {
   if (!bounds) return point;
+  if (bounds.width) {
+    // Anchor the entire column. Only the selected item's origin changes with
+    // the remembered duration; every glyph stays at its own stable coordinate.
+    return {
+      x: bounds.width / 2,
+      y: bounds.bottom - durationFooter(bounds) - spacing / 2 - 2 - base * spacing,
+    };
+  }
   const margin = bounds.width ? spacing / 2 + 2 : 16;
   return {
     x: bounds.width ? clamp(point.x, 78, bounds.width - SWIPE.stack - 48) : point.x,
     y: clamp(point.y, bounds.top + (bounds.width ? SWIPE.headerHeight : 0) + margin + (swipeDurations.length - 1 - base) * spacing, bounds.bottom - (bounds.width ? 36 : 0) - margin - base * spacing),
   };
+}
+
+/** Keep clear of the drawer where possible, without clipping short landscapes. */
+function durationFooter(bounds: SwipeBounds) {
+  return clamp(bounds.bottom - bounds.top - SWIPE.headerHeight - 8 - swipeDurations.length * SWIPE.minDurationStep, 36, 90);
 }
 
 export function swipeCancelPoint(state: SwipeEntryState): StaffPoint {
@@ -218,7 +239,7 @@ export function durationSpacing(base: number, y: number, bounds?: SwipeBounds) {
   if (bounds.width) {
     // The column is relocated as a whole by durationOrigin. A finger near the
     // drawer must not shrink all six notes when the screen has plenty of room.
-    const available = bounds.bottom - bounds.top - SWIPE.headerHeight - 36 - 8;
+    const available = bounds.bottom - bounds.top - SWIPE.headerHeight - durationFooter(bounds) - 8;
     return clamp(Math.floor(available / swipeDurations.length), SWIPE.minDurationStep, SWIPE.durationStep);
   }
   const margin = bounds.width ? 16 : 14;
