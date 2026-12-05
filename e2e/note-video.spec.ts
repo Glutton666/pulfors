@@ -83,6 +83,9 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   await page.getByTestId("note-video-start").fill("0:00.4");
   await page.getByTestId("note-video-first-beat").fill("0:02");
   await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-rate-percent").fill("75");
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("75");
+  await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("90.0 BPM");
   await page.getByTestId("note-video-count-1").click();
   await page.getByTestId("note-media-setup-next").click();
   await page.getByTestId("note-media-setup-complete").click();
@@ -107,6 +110,7 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   await page.getByTestId("note-play-button").click();
   const stage = page.getByTestId("note-video-stage");
   const video = stage.locator("video");
+  await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).playbackRate)).toBe(0.75);
   const beat = stage.getByTestId("note-current-beat");
   await expect(stage.getByTestId("note-video-status")).toHaveText(/Count-in/);
   await expect(header).toHaveCount(0);
@@ -226,6 +230,16 @@ test("previews a real audio attachment and restores its independent volume for q
   await expect(mixed).toHaveText("Stop preview");
   await mixed.click();
   await expect.poll(() => editingAudio.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(true);
+  await page.getByTestId("note-media-rate-percent").fill("80");
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("80");
+  await page.getByTestId("note-metronome-rate-percent").fill("99.5");
+  await expect(page.getByTestId("note-media-rate-percent")).toHaveValue("99.5");
+  await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("119.4 BPM");
+  await page.getByTestId("note-media-speed-sync").click();
+  await page.getByTestId("note-media-rate-percent").fill("80");
+  await page.getByTestId("note-metronome-rate-percent").fill("90.5");
+  await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("108.6 BPM");
+  await expect.poll(() => editingAudio.evaluate(a => (a as HTMLAudioElement).playbackRate)).toBe(0.8);
   await page.screenshot({ path: testInfo.outputPath("note-audio-preview.png") });
   await page.setViewportSize({ width: 844, height: 390 });
   await expect(page.getByTestId("note-media-setup-next")).toBeInViewport({ ratio: 1 });
@@ -239,6 +253,9 @@ test("previews a real audio attachment and restores its independent volume for q
   await attachment.click();
   await expect(gain).toHaveValue("35");
   await expect(page.getByTestId("note-metronome-volume")).toHaveValue("25");
+  await expect(page.getByTestId("note-media-rate-percent")).toHaveValue("80");
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("90.5");
+  await expect(page.getByTestId("note-media-speed-sync")).toHaveText("Speed sync disabled");
   await page.getByTestId("note-media-setup-next").click();
   await page.getByTestId("note-media-setup-review-positions").click();
   await expect(page.getByTestId("note-video-first-beat")).toHaveValue("0:01.2");
@@ -258,6 +275,14 @@ test("previews a real audio attachment and restores its independent volume for q
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
   await selectMode("ArrowLeft");
   const saved = page.getByTestId(`practice-grid-${id}`);
+  const speedSnapshot = await page.evaluate((savedId) => {
+    const entries = Object.keys(localStorage).filter(key => key.endsWith("practice_book"))
+      .flatMap(key => JSON.parse(localStorage.getItem(key) ?? "[]"));
+    return { attachment: entries.find(row => row.id === savedId)?.noteQueueEntries?.[0]?.noteVideo,
+      original: entries.find(row => row.id === "audio-beat")?.bpm };
+  }, id);
+  expect(speedSnapshot.attachment).toMatchObject({ mediaRate: 0.8, metronomeRate: 0.905, syncRates: false });
+  expect(speedSnapshot.original).toBe(120);
   if (!(await saved.isVisible())) await page.getByTestId("practice-view-toggle").click();
   await saved.click();
   await expect(attachment).toHaveAttribute("aria-label", "Edit attached audio");
@@ -267,9 +292,15 @@ test("previews a real audio attachment and restores its independent volume for q
   await expect(stage.getByTestId("note-audio-card")).toContainText("audio-practice.wav");
   await expect.poll(() => playback.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(false);
   expect(await playback.evaluate((a) => (a as HTMLAudioElement).volume)).toBe(0.35);
+  expect(await playback.evaluate(a => (a as HTMLAudioElement).playbackRate)).toBe(0.8);
+  await expect(stage.getByText(/108.6 BPM/)).toBeVisible();
   const clickTimes = () => page.evaluate(() => (window as Window & { clickTimes?: number[] }).clickTimes ?? []);
   await expect.poll(async () => (await clickTimes()).length).toBeGreaterThan(0);
   expect((await clickTimes())[0]).toBeGreaterThan(1.12);
+  await expect.poll(async () => (await clickTimes()).length).toBeGreaterThanOrEqual(4);
+  const measured = (await clickTimes()).slice(0, 4);
+  const averageMediaInterval = (measured[3] - measured[0]) / 3;
+  expect(Math.abs(averageMediaInterval - 0.5 * 0.8 / 0.905)).toBeLessThan(0.05);
   await stage.getByTestId("note-video-close").click();
   await expect(stage).toHaveCount(0);
 });

@@ -35,6 +35,7 @@ import { clampNoteImageCropToFrame, fitNoteImageFrame, normalizeNoteImageCrop } 
 import { BarPlayButton } from "@/components/BarPlayButton";
 import { NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
 import { NoteMediaSetup as NoteVideoEditor } from "@/components/NoteMediaSetup";
+import { noteMediaBpm } from "@/lib/note-media-speed";
 import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNotebook";
@@ -698,13 +699,12 @@ export function NoteModeView({
     return <View style={styles.container}>
       <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}
         companion={currentEntry.queueNotebook ? <AttachedNotebookPaper item={currentEntry.queueNotebook} bpm={currentEntry.bpm}
-          mediaTimeMs={Math.max(0, videoSession.reading.seconds * 1000 -
-            Math.max(0, videoSession.video.firstBeatSeconds * 1000 + videoSession.video.offsetMs))} /> : undefined}>
+          mediaTimeMs={videoSession.musicalTimeMs ?? 0} /> : undefined}>
         <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
           <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
               <Text style={{ color: C.text, fontWeight: "700", fontSize: 16 }} numberOfLines={1}>{currentEntry.label}</Text>
-              <Text style={{ color: C.textSecondary }}>{currentEntry.bpm} BPM · {currentIndex + 1}/{queue.length}</Text>
+              <Text style={{ color: C.textSecondary }}>{noteMediaBpm(currentEntry.bpm, videoSession.video, videoSession.reading.rate).toFixed(1)} BPM · {currentIndex + 1}/{queue.length}</Text>
             </View>
             <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
               disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}

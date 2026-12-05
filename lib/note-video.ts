@@ -1,3 +1,5 @@
+import { isNoteMediaRate } from "./note-media-speed";
+
 export type NoteVideoSource =
   | { kind: "youtube"; videoId: string }
   | { kind: "file"; assetId: string; name: string };
@@ -12,6 +14,11 @@ export interface NoteVideoAttachment {
   volume?: number;
   /** Per-attachment click balance, multiplied by the user's master volume. */
   metronomeVolume?: number;
+  /** Rates belong to this queue attachment, not its source practice entry. */
+  mediaRate?: number;
+  metronomeRate?: number;
+  /** Legacy playback followed the media clock, so omitted means synchronized. */
+  syncRates?: boolean;
 }
 
 export const MAX_NOTE_VIDEO_SECONDS = 24 * 60 * 60;
@@ -68,10 +75,16 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
       !bounded(data.firstBeatSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(data.offsetMs, -500, 500) ||
       !bounded(data.countInMeasures, 0, 16) || !Number.isInteger(data.countInMeasures)) return;
+  if ((data.mediaRate !== undefined && !isNoteMediaRate(data.mediaRate)) ||
+      (data.metronomeRate !== undefined && !isNoteMediaRate(data.metronomeRate)) ||
+      (data.syncRates !== undefined && typeof data.syncRates !== "boolean")) return;
   return { source, startSeconds: data.startSeconds, firstBeatSeconds: data.firstBeatSeconds,
     countInMeasures: data.countInMeasures, offsetMs: data.offsetMs,
     ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}),
-    ...(bounded(data.metronomeVolume, 0, 1) ? { metronomeVolume: data.metronomeVolume } : {}) };
+    ...(bounded(data.metronomeVolume, 0, 1) ? { metronomeVolume: data.metronomeVolume } : {}),
+    ...(isNoteMediaRate(data.mediaRate) ? { mediaRate: data.mediaRate } : {}),
+    ...(isNoteMediaRate(data.metronomeRate) ? { metronomeRate: data.metronomeRate } : {}),
+    ...(typeof data.syncRates === "boolean" ? { syncRates: data.syncRates } : {}) };
 }
 
 export function parseVideoPosition(input: string): number | null {

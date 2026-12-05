@@ -5,8 +5,8 @@ import WebView from "react-native-webview";
 import type { VideoPlayerCallbacks } from "./NoteVideoPlayer";
 import type { VideoPhase } from "@/lib/note-video";
 
-export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
-  uri: string; volume: number; audioOnly: boolean;
+export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDriver, onReading }: VideoPlayerCallbacks & {
+  uri: string; volume: number; playbackRate?: number; audioOnly: boolean;
 }) {
   // The video and the app's own metronome need to be audible together.
   const player = useVideoPlayer(null, (p) => {
@@ -19,6 +19,10 @@ export function NoteVideoLocal({ uri, volume, audioOnly, onDriver, onReading }: 
     player.volume = volume;
     player.muted = volume === 0;
   }, [player, volume]);
+  useEffect(() => {
+    player.preservesPitch = true;
+    player.playbackRate = playbackRate;
+  }, [player, playbackRate]);
   useEffect(() => {
     let active = true;
     let ended = false;
