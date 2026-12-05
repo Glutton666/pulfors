@@ -3,7 +3,7 @@ import type { StaffPoint } from "@/lib/staff-notebook";
 import { flamOffset, flamVerticalOffset, type NotebookFlam } from "@/lib/notebook-percussion";
 
 type Draft = { id: string; flam: NotebookFlam };
-type Press = { start: StaffPoint; units: number; biasX: number; biasY: number; activated: boolean; timer?: ReturnType<typeof setTimeout> };
+type Press = { start: StaffPoint; units: number; biasX: number; biasY: number; activated: boolean; holdOnly?: boolean; timer?: ReturnType<typeof setTimeout> };
 
 export function useNotebookFlamGesture() {
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -14,20 +14,22 @@ export function useNotebookFlamGesture() {
   }, []);
   useEffect(() => cancelPress, [cancelPress]);
   const close = useCallback(() => { cancelPress(); setDraft(null); }, [cancelPress]);
-  const begin = (start: StaffPoint, units: number, candidate: Draft, grabGrace: boolean, onHold: () => void, immediately = false) => {
+  const begin = (start: StaffPoint, units: number, candidate: Draft, grabGrace: boolean, onHold: () => void, immediately = false, onNoteHold?: () => void) => {
     cancelPress();
     const state: Press = {
       start, units,
       biasX: grabGrace ? candidate.flam.offset : 0,
       biasY: grabGrace ? candidate.flam.verticalOffset ?? 0 : 0,
       activated: immediately,
+      holdOnly: !!onNoteHold && !immediately,
     };
     press.current = state;
     if (!immediately) state.timer = setTimeout(() => {
       if (press.current !== state) return;
       state.activated = true;
-      setDraft(candidate);
       onHold();
+      if (state.holdOnly) onNoteHold?.();
+      else setDraft(candidate);
     }, 470);
   };
   const moveOrEnd = (point: StaffPoint, end: boolean) => {
@@ -36,7 +38,7 @@ export function useNotebookFlamGesture() {
     const dx = point.x - state.start.x;
     const dy = point.y - state.start.y;
     const moved = Math.hypot(dx, dy);
-    if (state.activated && moved >= 6) {
+    if (state.activated && !state.holdOnly && moved >= 6) {
       setDraft((old) => old && ({
         ...old, flam: {
           ...old.flam,

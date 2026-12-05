@@ -20,6 +20,8 @@ export type StaffStamp = { id: string; glyph: string; x: number; y: number; size
   durationBeats?: number; tieTo?: string; tieFrom?: string; chordId?: string; generated?: boolean; measure?: number; order?: number; split?: NotebookSplit;
   imageUri?: string; imageAspectRatio?: number;
   text?: string;
+  /** Measured, single-note tremolo strokes; does not change the written duration. */
+  tremolo?: 1 | 2 | 3;
   flam?: NotebookFlam; sticking?: NotebookSticking;
   /** Explicit opt-in. Older decorative clef and time glyphs have no section effect. */
   sectionStart?: true };
@@ -127,6 +129,8 @@ export function isNotebook(value: unknown): value is StaffNotebook {
          (stamp.generated === undefined || typeof stamp.generated === "boolean") &&
          (stamp.measure === undefined || Number.isInteger(stamp.measure) && stamp.measure >= 0 && stamp.measure <= 100000) &&
          (stamp.order === undefined || Number.isFinite(stamp.order)) &&
+          (stamp.tremolo === undefined || [1, 2, 3].includes(stamp.tremolo) &&
+            !stamp.generated && !stamp.attachTo && /^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph)) &&
           (stamp.flam === undefined && stamp.sticking === undefined ||
             !stamp.generated && !stamp.attachTo && !stamp.split?.index && /^(whole|half|quarter|eighth|sixteenth|thirty_second)$/.test(stamp.glyph) &&
             validNotebookFlam(stamp.flam) && validNotebookSticking(stamp.sticking)) &&

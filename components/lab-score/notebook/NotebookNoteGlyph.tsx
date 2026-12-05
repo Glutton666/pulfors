@@ -23,6 +23,7 @@ export interface NotebookNoteGlyphProps {
   color?: string;
   beam?: RenderedBeamStem;
   noteHead?: NoteHeadType;
+  tremolo?: 1 | 2 | 3;
 }
 
 const flagCountByDuration: Record<NotebookNoteDuration, number> = {
@@ -39,8 +40,8 @@ const WHOLE_HEAD_TOP = -5;
 const NOTE_HEAD_RADIUS_Y = 3.85;
 
 /** Top of the actual ink in unscaled glyph coordinates, not the preview box. */
-export function notebookNoteTop(duration: NotebookNoteDuration, y: number, scale: number, beam?: RenderedBeamStem) {
-  if (duration === "whole") return WHOLE_HEAD_TOP;
+export function notebookNoteTop(duration: NotebookNoteDuration, y: number, scale: number, beam?: RenderedBeamStem, tremolo?: 1 | 2 | 3) {
+  if (duration === "whole") return tremolo ? Math.min(WHOLE_HEAD_TOP, -24.4 - (tremolo - 1) * 3) : WHOLE_HEAD_TOP;
   if (!beam) return STEM_TOP;
   return Math.min(-NOTE_HEAD_RADIUS_Y, (beam.stemY - y) / scale);
 }
@@ -53,6 +54,7 @@ export function NotebookNoteGlyph({
   color = "#111111",
   beam,
   noteHead = "normal",
+  tremolo,
 }: NotebookNoteGlyphProps) {
   const isWhole = duration === "whole";
   const isOpen = isWhole || duration === "half";
@@ -131,6 +133,15 @@ export function NotebookNoteGlyph({
         />
       )}
       {head}
+      {tremolo && <G testID="notebook-tremolo">
+        {Array.from({ length: tremolo }, (_, i) => {
+          const centerY = (isWhole ? -20 : beamedStemEnd * 0.52) + (i - (tremolo - 1) / 2) * 6;
+          const centerX = isWhole ? 0 : beamedStemX;
+          return <Line key={i} testID="notebook-tremolo-stroke"
+            x1={centerX - 7} y1={centerY + 3} x2={centerX + 7} y2={centerY - 3}
+            stroke={color} strokeWidth={2.8} />;
+        })}
+      </G>}
     </G>
   );
 }

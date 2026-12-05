@@ -679,13 +679,13 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (phase === "start" && tool === "select" && !dragDraft && !settings.random) {
       const hit = hitPercussion();
       percussionFocus.current = hit ?? null;
-      const source = mode === "notes" && hit && page.stamps?.find((s) => s.id === hit.id);
+      const source = hit && page.stamps?.find((s) => s.id === hit.id);
       if (source && displayed.stamps?.some((s) => s.id === source.id) && (!flam.draft || flam.draft.id === source.id)) {
         flam.begin(screen, 26 / (source.size * paperScale * zoom * layoutScale),
           { id: source.id, flam: flam.draft?.flam ?? source.flam ?? defaultFlam }, hit.part === "flam", () => {
             selectionGesture.current = null; sectionGesture.current = null; editSnapshot.current = null;
             setSelectionBox(null); setDragDraft(null); setSelection({ stampIds: [source.id], strokeIds: [] }); setFrontDock("tools");
-          }, !!flam.draft);
+          }, !!flam.draft, hit.part === "note" && !flam.draft ? () => setObjectEditor(true) : undefined);
       }
       if (flam.draft) return;
       if (!hit) {
@@ -1103,7 +1103,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         const original = restoreNotebookStamp(s);
         const edited = { ...original, ...patch, durationBeats: "glyph" in patch || "dotted" in patch ? undefined : original.durationBeats, generated: false };
         if (!s.split) return edited;
-        return { ...s, role: edited.role, split: { ...s.split, original: { ...s.split.original,
+        return { ...s, role: edited.role, tremolo: edited.tremolo, split: { ...s.split, original: { ...s.split.original,
           glyph: edited.glyph, dotted: edited.dotted, durationBeats: edited.durationBeats } } };
       }) };
     const group = next.tuplets?.find((g) => g.id === selectedGroup?.id || g.stampIds.includes(stampId));

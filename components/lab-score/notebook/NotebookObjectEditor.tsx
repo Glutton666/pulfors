@@ -7,6 +7,8 @@ import { standardTupletRatio } from "@/lib/notebook-music-layout";
 import { isNotebookNote } from "@/lib/notebook-editing";
 import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 import { NOTEBOOK_TEXT_LIMIT } from "@/lib/notebook-text";
+import { NotebookNoteGlyph } from "./NotebookNoteGlyph";
+import Svg from "react-native-svg";
 
 type Props = {
   ko: boolean;
@@ -59,7 +61,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
   };
 
   return (
-    <View testID="notebook-object-editor" style={styles.panel}>
+    <ScrollView testID="notebook-object-editor" style={styles.panel} contentContainerStyle={{ padding: 12, gap: 9 }} keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <View style={styles.heading}>
           <Text style={styles.eyebrow}>{ko ? "선택 항목" : "SELECTION"}</Text>
@@ -85,6 +87,25 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
         </View>
       ) : null}
 
+      {selected && isNotebookNote(selected.glyph) && <View testID="notebook-tremolo-settings" style={{ gap: 6 }}>
+        <Text style={styles.label}>{ko ? "트레몰로 줄임표" : "Tremolo strokes"}</Text>
+        <View style={styles.durationGrid}>
+          {([0, 1, 2, 3] as const).map((count) => {
+            const active = (selected.tremolo ?? 0) === count;
+            return <Pressable key={count} testID={`notebook-tremolo-${count}`} accessibilityRole="button"
+              accessibilityLabel={count ? (ko ? `빗금 ${count}개` : `${count} tremolo strokes`) : (ko ? "빗금 없음" : "No tremolo")}
+              accessibilityState={{ selected: active }}
+              onPress={() => onChange(selected.id, { tremolo: count || undefined })}
+              style={[styles.durationButton, { minWidth: 56, minHeight: 64 }, active && styles.durationSelected]}>
+              <Svg width={44} height={43} viewBox="0 0 44 60">
+                <NotebookNoteGlyph duration="quarter" x={20} y={51} size={26} color={C.text} tremolo={count || undefined} />
+              </Svg>
+              <Text style={[styles.durationText, active && styles.durationTextSelected]}>{count ? `${count}` : ko ? "없음" : "None"}</Text>
+            </Pressable>;
+          })}
+        </View>
+        <Text style={styles.hint}>{ko ? "음표 길이는 유지하고 반복 연주를 나타냅니다. 현재는 악보 표기만 변경됩니다." : "Indicates repeated notes within the written duration. Notation only; playback is unchanged."}</Text>
+      </View>}
       <Text style={styles.label}>{ko ? "그룹 구성원" : "Group members"}</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.memberList}>
         {members.map((stamp, index) => (
@@ -135,12 +156,12 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
       ) : (
         <Text style={styles.empty}>{ko ? "편집할 구성원이 없습니다." : "No editable members."}</Text>
       )}
-    </View>
+    </ScrollView>
   );
 }
 
 const baseStyles = StyleSheet.create({
-  panel: { backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#e5ddcf", borderRadius: 13, padding: 12, gap: 9 },
+  panel: { backgroundColor: "#fffdf8", borderWidth: 1, borderColor: "#e5ddcf", borderRadius: 13, flexShrink: 1 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   heading: { flex: 1 },
   eyebrow: { color: "#947d5d", fontSize: 9, letterSpacing: 1.15, fontWeight: "800" },

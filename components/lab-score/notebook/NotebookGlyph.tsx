@@ -22,7 +22,7 @@ const typography: Record<string, string> = {
   da_capo: "D.C.", dal_segno: "D.S.", dal_segno_coda: "D.S. al Coda", da_capo_coda: "D.C. al Coda", fine: "Fine", volta1: "1.", volta2: "2.",
 };
 
-export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio, text }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number; text?: string }) {
+export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = false, beam, onStaff = true, noteHead, imageUri, imageAspectRatio, text, tremolo }: { glyph: string; x: number; y: number; size: number; role?: NotebookNoteRole; dotted?: boolean; beam?: NotebookBeamStem; onStaff?: boolean; noteHead?: NoteHeadType; imageUri?: string; imageAspectRatio?: number; text?: string; tremolo?: 1 | 2 | 3 }) {
   if (glyph === "text") {
     const layout = notebookTextLayout({ x, y, size, text });
     return <G testID="notebook-text-box">{layout.lines.map((line, index) =>
@@ -53,9 +53,9 @@ export function NotebookGlyph({ glyph, x, y, size, role = "normal", dotted = fal
     const scale = size / 26;
     // Leave a small gap from the visible head, stem or beam, not from
     // a presumed stem tip; cap the gap even in enlarged picker glyphs.
-    const accentBottom = notebookNoteTop(duration, y, scale, beam) - Math.min(3.5, 3.5 / scale);
+    const accentBottom = notebookNoteTop(duration, y, scale, beam, tremolo) - Math.min(3.5, 3.5 / scale);
     return <G>
-      <NotebookNoteGlyph duration={duration} x={x} y={y} size={size} beam={beam} noteHead={noteHead} />
+      <NotebookNoteGlyph duration={duration} x={x} y={y} size={size} beam={beam} noteHead={noteHead} tremolo={tremolo} />
       <G transform={`translate(${x} ${y}) scale(${scale})`}>
         {role === "ghost" && <Path testID="notebook-ghost-mark" d="M-12 -9 Q-18 0 -12 9 M12 -9 Q18 0 12 9" fill="none" stroke="#111" strokeWidth={1.4} />}
         {role === "strong" && <Path testID="notebook-strong-mark" d={`M-7 -7 L7 -3.5 L-7 0`}

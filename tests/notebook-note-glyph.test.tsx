@@ -36,6 +36,19 @@ test("shared ledgers render once while each chord note keeps its own erasure vis
   expect(view.container.querySelectorAll("path[stroke='black']")).toHaveLength(1);
 });
 
+test.each([1, 2, 3] as const)("notes render %i tremolo strokes and removing them leaves the note unchanged", (count) => {
+  const base = { id: "note", stemX: 124.8, headY: 102, scale: 1, levels: 1 };
+  for (const beam of [undefined, { ...base, direction: "up" as const, stemY: 45 }, { ...base, direction: "down" as const, stemY: 155 }]) {
+    const view = render(<svg><NotebookGlyph glyph="quarter" x={120} y={102} size={26} beam={beam} tremolo={count} /></svg>);
+    expect(view.getAllByTestId("notebook-tremolo-stroke")).toHaveLength(count);
+    expect(view.getByTestId("notebook-note-head")).toBeTruthy();
+    view.rerender(<svg><NotebookGlyph glyph="quarter" x={120} y={102} size={26} beam={beam} /></svg>);
+    expect(view.queryAllByTestId("notebook-tremolo-stroke")).toHaveLength(0);
+    expect(view.getByTestId("notebook-note-head")).toBeTruthy();
+    view.unmount();
+  }
+});
+
 test("photo stamps render a data-backed image at the selected size and preserve its aspect ratio", () => {
   const imageUri = "data:image/jpeg;base64,ZmFrZQ==";
   const view = render(<svg><NotebookGlyph glyph="photo" x={120} y={90} size={96}
