@@ -1,167 +1,291 @@
-import React, { useState } from "react";
+import React, { PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { NotebookGlyphPreview } from "./_glyphs";
 import type { NotebookDuration } from "./_glyphs";
-import type { SwipeRole, SwipeStage } from "./_swipe-source";
+import {
+  moveSwipeEntry, startSwipeEntry, swipeDurations, swipePreviewLayout,
+  swipeRoleLetter, swipeRoles, swipeCancelPoint as getCancelPoint, SWIPE,
+} from "./_swipe-source";
+import type { SwipeRole, SwipeStage, SwipeState } from "./_swipe-source";
 
 type Props = { initialStage: SwipeStage; landscape?: boolean };
-const durations: NotebookDuration[] = ["whole", "half", "quarter", "eighth", "sixteenth", "thirty_second"];
-const durationNames: Record<NotebookDuration, string> = {
+type InsertedNote = { id: number; glyph: string; role: SwipeRole; pitches: number[]; dotted: boolean };
+const roleName: Record<SwipeRole, string> = {
+  strong: "강하게", normal: "보통", ghost: "고스트", rest: "쉼표",
+};
+const durationName: Record<NotebookDuration, string> = {
   whole: "온음표", half: "2분음표", quarter: "4분음표", eighth: "8분음표",
   sixteenth: "16분음표", thirty_second: "32분음표",
 };
-const durationDenominators: Record<NotebookDuration, number> = {
-  whole: 1, half: 2, quarter: 4, eighth: 8, sixteenth: 16, thirty_second: 32,
+const durationValue: Record<NotebookDuration, string> = {
+  whole: "1/1", half: "1/2", quarter: "1/4", eighth: "1/8",
+  sixteenth: "1/16", thirty_second: "1/32",
 };
-const roles: { id: SwipeRole; letter: string; label: string; descriptor: string }[] = [
-  { id: "strong", letter: "S", label: "스트롱", descriptor: "강하게" },
-  { id: "normal", letter: "A", label: "노멀", descriptor: "기본" },
-  { id: "ghost", letter: "N", label: "고스트", descriptor: "여리게" },
-  { id: "rest", letter: "M", label: "쉼표", descriptor: "소리 없음" },
-];
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+
+function referenceState(stage: SwipeStage, width: number, height: number): SwipeState {
+  const bounds = { top: 52, bottom: height, width };
+  let state = startSwipeEntry("quarter", "normal", false, 4, { x: width / 2, y: height - 42 }, bounds);
+  if (stage === "pitch") return state;
+  state = moveSwipeEntry(state, { x: state.last.x + SWIPE.enter + 10, y: state.last.y });
+  if (stage === "role") return state;
+  if (state.settling) state = moveSwipeEntry(state, state.origin);
+  state = moveSwipeEntry(state, { x: state.origin.x + SWIPE.roleSlot, y: state.origin.y });
+  state = moveSwipeEntry(state, { x: state.last.x, y: state.last.y - SWIPE.enter - 10 });
+  if (state.settling) state = moveSwipeEntry(state, state.origin);
+  return state;
+}
 
 export function NotebookRefinement({ initialStage, landscape = false }: Props) {
-  const [stage, setStage] = useState<SwipeStage>(initialStage);
-  const [pitch, setPitch] = useState(0);
-  const [role, setRole] = useState<SwipeRole>("normal");
-  const [duration, setDuration] = useState<NotebookDuration>("sixteenth");
-  const [dotted, setDotted] = useState(false);
-  const [stack, setStack] = useState(false);
-  const [chordPinned, setChordPinned] = useState(false);
-  const [inserted, setInserted] = useState(false);
-  const isRest = role === "rest";
-  const activeRole = roles.find((item) => item.id === role)!;
-  const noteHeadRatio = isRest ? 0.5 : duration === "whole" ? 0.5 : role === "strong" ? 0.875 : 45 / 53;
-  const staffScale = landscape ? 72 / 176 : 0.5;
-  const staffInset = landscape ? (104 - 224 * staffScale) / 2 : 0;
-  const headY = isRest ? 152 : 152 - pitch * 6;
+  const frameRef = useRef<HTMLElement>(null);
+  const stateRef = useRef<SwipeState | null>(null);
+  const pointerRef = useRef<number | null>(null);
+  const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  const edgeDirectionRef = useRef<-1 | 0 | 1>(0);
+  const [gesture, setGesture] = useState<SwipeState | null>(null);
+  const [inserted, setInserted] = useState<InsertedNote[]>([]);
+  const [cancelled, setCancelled] = useState(false);
+  const remembered = useMemo(() => inserted.reduce(
+    (previous, note) => ({
+      glyph: note.glyph.replace(/^rest-/, "") as SwipeState["glyph"],
+      role: note.role === "rest" ? previous.role : note.role,
+      dotted: note.dotted,
+    }),
+    { glyph: "quarter" as SwipeState["glyph"], role: "normal" as SwipeRole, dotted: false },
+  ), [inserted]);
+  const stage = gesture?.stage ?? initialStage;
+  const width = landscape ? 844 : 390;
+  const height = landscape ? 390 : 844;
+  const reference = useMemo(() => referenceState(initialStage, width, height), [initialStage, width, height]);
+  const lastInserted = inserted[inserted.length - 1];
+  const display = gesture ?? (lastInserted ? {
+    ...reference,
+    glyph: lastInserted.glyph.replace(/^rest-/, "") as SwipeState["glyph"],
+    role: lastInserted.role,
+    pitch: lastInserted.pitches[0] ?? reference.pitch,
+    pinned: lastInserted.pitches.slice(1),
+    dotted: lastInserted.dotted,
+  } : reference);
+  const isRest = display.role === "rest";
+  const shownPitch = display.pitch;
+  const currentGlyph = isRest ? `rest-${display.glyph}` : display.glyph;
+  const rootBounds = { top: 52, bottom: height, width };
+  const pitchY = clamp(24 + (4 - shownPitch) * 2.6, 8, 40);
+  const pitchStaffSvgY = clamp(52 + (4 - shownPitch) * 5.6, 18, 86);
 
-  const changePitch = (amount: number) => {
-    setPitch((value) => Math.max(-8, Math.min(8, value + amount)));
-    setInserted(false);
+  const pointFromEvent = (event: PointerEvent | ReactPointerEvent<HTMLElement>) => {
+    const bounds = frameRef.current?.getBoundingClientRect();
+    return {
+      x: event.clientX - (bounds?.left ?? 0),
+      y: event.clientY - (bounds?.top ?? 0),
+    };
   };
-  const chooseRole = (next: SwipeRole) => {
-    setRole(next);
-    setInserted(false);
+
+  const updateGesture = (next: SwipeState) => {
+    stateRef.current = next;
+    setGesture({ ...next, pinned: [...next.pinned] });
   };
-  const chooseDuration = (next: NotebookDuration) => {
-    setDuration(next);
-    setInserted(false);
+
+  const beginGesture = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0 || !event.isPrimary || pointerRef.current !== null) return;
+    event.preventDefault();
+    const point = pointFromEvent(event);
+    const next = startSwipeEntry(remembered.glyph, remembered.role, remembered.dotted, display.pitch, point, rootBounds);
+    pointerRef.current = event.pointerId;
+    lastPointerRef.current = point;
+    edgeDirectionRef.current = 0;
+    setCancelled(false);
+    updateGesture(next);
+    try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Global pointer listeners remain available. */ }
   };
-  const cancel = () => {
-    setDotted(false);
-    setStack(false);
-    setChordPinned(false);
-    setInserted(false);
-    setStage("pitch");
+
+  const cancelGesture = () => {
+    pointerRef.current = null;
+    stateRef.current = null;
+    lastPointerRef.current = null;
+    edgeDirectionRef.current = 0;
+    setGesture(null);
+    setCancelled(true);
   };
+
+  const finishGesture = () => {
+    const state = stateRef.current;
+    if (!state) return;
+    if (state.cancelHovered) {
+      cancelGesture();
+      return;
+    }
+    const rest = state.role === "rest";
+    setInserted((items) => [...items, {
+      id: Date.now(),
+      glyph: rest ? `rest-${state.glyph}` : state.glyph,
+      role: state.role,
+      pitches: rest ? [] : [state.pitch, ...state.pinned.filter((pitch) => pitch !== state.pitch)],
+      dotted: state.dotted,
+    }]);
+    pointerRef.current = null;
+    stateRef.current = null;
+    lastPointerRef.current = null;
+    edgeDirectionRef.current = 0;
+    setGesture(null);
+  };
+
+  useEffect(() => {
+    if (!gesture) return;
+    const move = (event: PointerEvent) => {
+      if (event.pointerId !== pointerRef.current || !stateRef.current) return;
+      const point = pointFromEvent(event);
+      const previous = lastPointerRef.current;
+      if (stateRef.current.stage === "pitch" && previous) {
+        const dy = point.y - previous.y;
+        if (point.y <= rootBounds.top + SWIPE.edgeZone && dy < 0) edgeDirectionRef.current = -1;
+        else if (point.y >= rootBounds.bottom - SWIPE.edgeZone && dy > 0) edgeDirectionRef.current = 1;
+        else if (point.y > rootBounds.top + SWIPE.edgeZone && point.y < rootBounds.bottom - SWIPE.edgeZone) edgeDirectionRef.current = 0;
+      } else edgeDirectionRef.current = 0;
+      lastPointerRef.current = point;
+      updateGesture(moveSwipeEntry(stateRef.current, point));
+    };
+    const up = (event: PointerEvent) => {
+      if (event.pointerId === pointerRef.current) finishGesture();
+    };
+    const cancel = (event: PointerEvent) => {
+      if (event.pointerId === pointerRef.current) cancelGesture();
+    };
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", cancel, true);
+    window.addEventListener("blur", cancelGesture);
+    return () => {
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("blur", cancelGesture);
+    };
+  }, [gesture, rootBounds.bottom, rootBounds.top]);
+
+  useEffect(() => {
+    if (!gesture) return;
+    const timer = window.setInterval(() => {
+      const state = stateRef.current;
+      const point = lastPointerRef.current;
+      const direction = edgeDirectionRef.current;
+      if (!state || !point || !direction || state.stage !== "pitch") return;
+      // The extracted helper predates the production edge timer. Advance through
+      // its pitch transition using a one-step virtual move, then restore the
+      // actual pointer coordinate so the next physical move remains continuous.
+      const moved = moveSwipeEntry(state, { x: point.x, y: state.last.y + direction * SWIPE.pitchStep });
+      updateGesture({ ...moved, last: point });
+    }, 180);
+    return () => window.clearInterval(timer);
+  }, [gesture]);
+
+  const overlayLayout = swipePreviewLayout(width, rootBounds.top, height, {
+    x: display.start.x,
+    y: height - 86,
+  });
+  const summaryWidth = overlayLayout.summaryWidth;
+  const summaryX = clamp(display.start.x - summaryWidth / 2, 8, width - summaryWidth - 8);
+  const pointerX = display.last.x;
+  const pointerY = display.last.y;
+  const durationIndex = swipeDurations.indexOf(display.glyph);
+  const durationChip = Math.min(48, display.durationStep - 4);
+  const cancelPoint = getCancelPoint(display);
 
   return (
-    <main className={`notebook-input refinement${landscape ? " refinement--landscape" : ""}`} aria-label="PulFors 노트 입력 미리보기">
+    <main ref={frameRef} className={`notebook-input refinement${landscape ? " refinement--landscape" : ""}`} aria-label="PulFors 노트 입력 미리보기">
       <header className="refine-header">
         <div className="refine-brand"><span className="brand-mark">P</span><span>PulFors</span></div>
         <div className="refine-score"><span className="score-kicker">악보</span><strong>노트 입력</strong><span className="score-index">01 <i>/</i> 01</span></div>
-        <div className="refine-context"><span className="context-dot" />입력 미리보기</div>
+        <span className="refine-context"><i />한 번의 드래그로 입력</span>
       </header>
 
       <section className="refine-paper" aria-label="악보 용지">
-        <div className="paper-heading"><span>악보</span><small> </small></div>
-        <div className="paper-meta"><span>악보 미리보기</span></div>
+        <div className="paper-heading"><span>악보</span><small>NOTEBOOK · 01</small></div>
         {[0, 1, 2].map((row) => (
           <div className={`score-staff${row === 0 ? " score-staff--active" : ""}`} key={row}>
-            <div className="staff-clef" aria-hidden="true" />
             <div className="staff-lines"><i /><i /><i /><i /><i /></div>
-            {row === 0 && <div className="authored-note" aria-label="악보의 기존 음표"><NotebookGlyphPreview glyph="quarter" size={27} /></div>}
-            <span className="bar-number">{row + 1}</span>
+            {row === 0 && <span className="bar-number">1</span>}
           </div>
         ))}
-        <div className="paper-footnote">악보 영역 · 입력 미리보기와 분리됨</div>
+        <div className="authored-note"><NotebookGlyphPreview glyph="quarter" size={30} /></div>
+        {inserted.map((note, index) => (
+          <span className="score-added-note" key={note.id} style={{
+            left: `${Math.min(87, 27 + index * 10)}%`,
+            top: `${118 + (note.pitches.length ? clamp(4 - note.pitches[0], -5, 5) * 5 : 0)}px`,
+          }}>
+            <NotebookGlyphPreview glyph={note.glyph} size={30} role={note.role === "strong" || note.role === "ghost" ? note.role : "normal"} dotted={note.dotted} />
+          </span>
+        ))}
       </section>
 
-      <section className="entry-anchor" aria-label="현재 입력 미리보기">
-        <div className="anchor-topline"><span className="anchor-label">현재 입력</span><span className="anchor-position">악보에 추가할 항목</span></div>
+      <section className="entry-anchor" aria-label="입력 중인 음표 미리보기">
+        <div className="anchor-heading">
+          <span>현재 입력</span>
+          <span>{gesture ? ({ pitch: "음높이", role: "세기", duration: "음가" })[gesture.stage] : "음높이"}</span>
+        </div>
         <div className="anchor-card">
-          <div className="anchor-staff" aria-label={`음높이 ${pitch >= 0 ? "+" : ""}${pitch}`}>
+          <div className="anchor-staff">
             <div className="mini-staff">
-              <svg className="staff-notation" viewBox="0 0 176 224" aria-hidden="true">
-                {[128, 140, 152, 164, 176].map((y) => <line key={y} x1="8" x2="168" y1={y} y2={y} />)}
-                {Array.from({ length: 12 }, (_, index) => {
-                  const ledger = pitch > 0 ? 128 - (index + 1) * 12 : 176 + (index + 1) * 12;
-                  return !isRest && ((pitch > 0 && headY <= ledger) || (pitch < 0 && headY >= ledger))
-                    ? <line className="ledger-line" key={`ledger-${index}`} x1="68" x2="108" y1={ledger} y2={ledger} /> : null;
-                })}
+              <svg className="staff-notation" viewBox="0 0 176 104" aria-hidden="true">
+                {[30, 41, 52, 63, 74].map((y) => <line key={y} x1="8" x2="168" y1={y} y2={y} />)}
+                {!isRest && Math.abs(shownPitch - 4) > 2 && <line className="ledger-line" x1="65" x2="111" y1={shownPitch < 2 ? pitchStaffSvgY - 11 : pitchStaffSvgY + 11} y2={shownPitch < 2 ? pitchStaffSvgY - 11 : pitchStaffSvgY + 11} />}
               </svg>
-              <span className="pitch-note" style={{ left: `${(landscape ? 36 : 44) - (isRest ? 28 : 56 * 20 / 53)}px`, top: `${headY * staffScale + staffInset - (isRest ? 28 : noteHeadRatio * 56)}px` }}>
-                <NotebookGlyphPreview glyph={isRest ? `rest-${duration}` : duration} size={56} role={isRest ? undefined : role === "strong" || role === "ghost" ? role : "normal"} dotted={dotted} />
+              <span className="pitch-preview" style={{ top: `${pitchY - 28}px` }}>
+                <NotebookGlyphPreview glyph={currentGlyph} size={48} role={isRest ? undefined : display.role === "strong" || display.role === "ghost" ? display.role : "normal"} dotted={display.dotted} />
               </span>
             </div>
-            <span className="pitch-readout">{isRest ? "음높이 없음" : <>음높이 <b>{pitch >= 0 ? "+" : ""}{pitch}</b></>}{chordPinned && <i>화음</i>}</span>
+            <span className="pitch-readout">{isRest ? "음높이 없음" : <>음높이 <b>{shownPitch >= 0 ? "+" : ""}{shownPitch}</b></>}{display.pinned.length > 0 && <i>화음 {display.pinned.length}</i>}</span>
           </div>
-          <div className="anchor-divider" />
+          <span className="anchor-divider" />
           <div className="anchor-detail">
-            <div className="anchor-tags"><span className="stage-tag">{stage === "pitch" ? "음높이" : stage === "role" ? "세기" : "음가"}</span><span className="selected-name">{activeRole.label}</span></div>
-            <strong>{isRest ? `쉼표 · 1/${durationDenominators[duration]}` : durationNames[duration]}</strong>
-            <span className="anchor-sub">{isRest ? "음높이 없이 음가 선택" : `${activeRole.descriptor} · ${dotted ? "점음표" : "기본"}`}{stack && !isRest ? " · 쌓기" : ""}</span>
+            <span className="anchor-overline">{gesture ? ({ pitch: "음높이", role: "세기", duration: "음가" })[gesture.stage] : initialStage === "pitch" ? "음높이" : initialStage === "role" ? "세기" : "음가"} 미리보기</span>
+            <strong>{isRest ? "쉼표" : durationName[display.glyph]}</strong>
+            <span>{roleName[display.role]}{display.dotted ? " · 점음표" : ""}{display.stack && !isRest ? " · 쌓기" : ""}</span>
           </div>
-        {inserted && <span className="insert-state" role="status">입력 동작 미리보기</span>}
+          {cancelled && <span className="cancel-state" role="status">입력 취소</span>}
         </div>
       </section>
 
-      <section className="input-drawer" aria-label="노트 입력 조작">
-        <div className="drawer-head">
-          <div><span className="drawer-eyebrow">노트 입력</span><strong>{stage === "pitch" ? "음높이" : stage === "role" ? "세기 선택" : "음가 선택"}</strong></div>
-          <div className="stage-steps" aria-label="입력 단계">
-            {(["pitch", "role", "duration"] as const).map((item, index) => (
-              <button type="button" key={item} className={stage === item ? "is-current" : ""}
-                aria-pressed={stage === item} onClick={() => setStage(item)}>{["음높이", "세기", "음가"][index]}</button>
+      {gesture && (
+        <div className="gesture-overlay" data-stage={gesture.stage} aria-hidden="true">
+          <div className={`gesture-summary${gesture.stage === "duration" ? " gesture-summary--duration" : ""}`} style={{ left: summaryX, top: gesture.stage === "pitch" ? Math.max(rootBounds.top + 6, overlayLayout.summaryY - 76) : rootBounds.top + 4, width: summaryWidth }}>
+            {gesture.stage === "duration" && <span className="summary-glyph"><NotebookGlyphPreview glyph={currentGlyph} size={42} role={isRest ? undefined : gesture.role === "strong" || gesture.role === "ghost" ? gesture.role : "normal"} dotted={gesture.dotted} /></span>}
+            <span className="summary-copy">
+              <b>{isRest ? "" : `음높이 ${gesture.pitchBase - gesture.pitch >= 0 ? "+" : ""}${gesture.pitchBase - gesture.pitch} · `}{gesture.stage !== "pitch" ? `${swipeRoleLetter[gesture.role]} ${roleName[gesture.role]} · ` : ""}{durationValue[gesture.glyph]}{isRest ? " 쉼표" : " 음표"}{gesture.dotted ? " · 점" : ""}{gesture.stack ? " · 쌓기" : ""}</b>
+              <small>{gesture.settling ? "표시된 항목으로 손을 옮겨 계속하세요" : gesture.stage === "pitch" ? "↕ 음높이 · 끝에 머물기 · ← 화음 · → 세기" : gesture.stage === "role" ? "←→ S · A · N · M · ↑ 음가" : isRest ? "↕ 음가 · ← 점 · 놓으면 입력" : "↕ 음가 · ← 점 · → 쌓기 · 놓으면 입력"}</small>
+            </span>
+          </div>
+          {gesture.stage === "role" && swipeRoles.map((role, index) => (
+            <div className={`gesture-chip${role === gesture.role ? " is-selected" : ""}`} key={role} style={{ left: gesture.origin.x + index * SWIPE.roleSlot - 18, top: gesture.origin.y - 18 }}>
+              <b>{swipeRoleLetter[role]}</b><small>{role === "strong" ? "강" : role === "normal" ? "보통" : role === "ghost" ? "여리게" : "쉼표"}</small>
+            </div>
+          ))}
+          {gesture.stage === "duration" && <>
+            {swipeDurations.map((duration, index) => (
+              <div className={`gesture-chip gesture-chip--duration${duration === gesture.glyph ? " is-selected" : ""}`} key={duration}
+                style={{ width: durationChip, height: durationChip, left: gesture.origin.x - durationChip / 2, top: gesture.origin.y - (index - gesture.durationBase) * gesture.durationStep - durationChip / 2 }}>
+                <NotebookGlyphPreview glyph={isRest ? `rest-${duration}` : duration} size={durationChip - 6} role={isRest ? undefined : gesture.role === "strong" || gesture.role === "ghost" ? gesture.role : "normal"} dotted={duration === gesture.glyph && gesture.dotted} />
+              </div>
             ))}
-          </div>
+            <div className={`gesture-zone${gesture.dotted ? " is-on" : ""}`} style={{ left: gesture.origin.x - SWIPE.dot - 44, top: gesture.origin.y - (durationIndex - gesture.durationBase) * gesture.durationStep - 13 }}>점{gesture.dotted ? " ✓" : ""}</div>
+            {!isRest && <div className={`gesture-zone${gesture.stack ? " is-on" : ""}`} style={{ left: gesture.origin.x + SWIPE.stack, top: gesture.origin.y - (durationIndex - gesture.durationBase) * gesture.durationStep - 13 }}>쌓기</div>}
+          </>}
+          {gesture.stage !== "pitch" && <div className={`gesture-cancel${gesture.cancelHovered ? " is-on" : ""}`} style={{ left: cancelPoint.x - 58, top: cancelPoint.y - 11 }}>여기서 놓으면 취소</div>}
+          <span className="gesture-finger" style={{ left: pointerX, top: pointerY }} />
         </div>
+      )}
 
-        {stage === "pitch" && <div className="stage-content pitch-controls">
-          <div className="pitch-copy"><span>음높이 단계</span><strong>음높이 조절</strong><small>화음 고정 · 세기 단계</small></div>
-          <div className="pitch-stepper">
-            <button type="button" aria-label="음높이 낮추기" onClick={() => changePitch(-1)}>−</button>
-            <span>{pitch >= 0 ? "+" : ""}{pitch}<small>오선 음높이</small></span>
-            <button type="button" aria-label="음높이 높이기" onClick={() => changePitch(1)}>+</button>
-          </div>
-          <button type="button" className={`compact-modifier${chordPinned ? " is-on" : ""}`} onClick={() => setChordPinned((value) => !value)} aria-pressed={chordPinned}><span className="chord-symbol">화</span><span>화음</span><small>{chordPinned ? "고정됨" : "고정 선택"}</small></button>
-          <button type="button" className="continue-button" onClick={() => setStage("role")}>세기 선택 <span>→</span></button>
-        </div>}
-
-        {stage === "role" && <div className="stage-content role-controls">
-          <div className="role-grid">
-            {roles.map((item) => <button type="button" className={`role-choice${role === item.id ? " is-selected" : ""}${item.id === "rest" ? " role-choice--rest" : ""}`}
-              key={item.id} onClick={() => chooseRole(item.id)} aria-pressed={role === item.id}>
-              <span className="role-letter">{item.letter}</span><span className="role-text"><strong>{item.label}</strong><small>{item.descriptor}</small></span>
-              {role === item.id && <span className="choice-check">선택</span>}
-            </button>)}
-          </div>
-          <div className="role-footer"><button type="button" className="back-button" onClick={() => setStage("pitch")}>음높이로</button><span>세기 선택 후 음가 단계</span><button type="button" className="continue-button" onClick={() => setStage("duration")}>음가 선택 <span>→</span></button></div>
-        </div>}
-
-        {stage === "duration" && <div className="stage-content duration-controls">
-          <div className="duration-list" role="group" aria-label="음가 선택">
-            {durations.map((item) => <button type="button" key={item} className={`duration-choice${duration === item ? " is-selected" : ""}`}
-              onClick={() => chooseDuration(item)} aria-pressed={duration === item}>
-              <span className="duration-glyph"><NotebookGlyphPreview glyph={isRest ? `rest-${item}` : item} size={landscape ? 40 : 46} role={isRest ? undefined : role === "strong" || role === "ghost" ? role : "normal"} dotted={duration === item && dotted} /></span>
-              <span className="duration-caption"><strong>{isRest ? "쉼표" : item === "whole" ? "온음표" : `${durationDenominators[item]}분`}</strong><small>1/{durationDenominators[item]}</small></span>
-              {duration === item && <span className="duration-tick">●</span>}
-            </button>)}
-          </div>
-          <div className="duration-actions">
-            <button type="button" className={`action-chip${dotted ? " is-on" : ""}`} onClick={() => setDotted((value) => !value)} aria-pressed={dotted}><span className="action-dot">·</span><span>{dotted ? "점음표 적용" : "점음표"}</span></button>
-            {!isRest && <button type="button" className={`action-chip${stack ? " is-on" : ""}`} onClick={() => setStack((value) => !value)} aria-pressed={stack}><span className="stack-mark"><i /><i /></span><span>{stack ? "쌓기 적용" : "쌓기"}</span></button>}
-            <button type="button" className="cancel-chip" onClick={cancel}>취소</button>
-            <button type="button" className="insert-button" onClick={() => setInserted(true)}>놓아 입력 <span>↵</span></button>
-          </div>
-        </div>}
+      <section className="input-drawer" aria-label="노트 입력 도구">
+        <div className="drawer-row">
+          <button className="drawer-note" type="button" onPointerDown={beginGesture} aria-label="음표를 누르고 끌어 한 번의 동작으로 입력">
+            <span className="drawer-icon"><NotebookGlyphPreview glyph="quarter" size={39} /></span>
+            <span className="drawer-label">음표</span>
+          </button>
+          <div className="drawer-category" aria-hidden="true"><b className="tuplet-mark">3</b><span>잇단음표</span></div>
+          <div className="drawer-category" aria-hidden="true"><b className="marks-mark"><i /><i /><i /></b><span>기호</span></div>
+          <div className="drawer-more" aria-hidden="true">•••</div>
+        </div>
+        <span className="drawer-footnote">길게 누른 채 움직이고, 놓으면 입력됩니다</span>
       </section>
-      <footer className="refine-toolbar" aria-label="보조 도구">
-        <button type="button" className="tool-main" onClick={() => { setStage("pitch"); setInserted(false); }}><span className="tool-icon"><NotebookGlyphPreview glyph="quarter" size={29} /></span><span><strong>노트</strong><small>입력 도구</small></span><i>활성</i></button>
-        <button type="button" className="tool-secondary" disabled><span className="tool-symbol">3</span><span>잇단음표</span></button>
-        <button type="button" className="tool-secondary" disabled><span className="tool-symbol">+</span><span>기호</span></button>
-        <button type="button" className="tool-more" aria-label="보조 도구 더 보기" disabled>•••</button>
-      </footer>
     </main>
   );
 }
