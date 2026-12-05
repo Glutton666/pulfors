@@ -15,7 +15,7 @@ const source = (stamps: StaffStamp[]): StaffNotebook => ({
 });
 
 test("two independent lines and sizes stay with their note or grace note after reflow, folding, movement and copy", () => {
-  const withFlam = { ...stamp("b", "half", 240), sticking: value, flam: { offset: -23, sticking: { size: 18, lines: ["L", ""] as [string, string] } } };
+  const withFlam = { ...stamp("b", "half", 240), sticking: value, flam: { offset: -23, count: 3 as const, sticking: { size: 18, lines: ["L", ""] as [string, string] } } };
   const document = source([{ ...stamp("a", "half", 130), dotted: true }, withFlam]);
   const spread = layoutNotebookMusic(document, { allowCrowded: true }).note;
   expect(isNotebook(JSON.parse(JSON.stringify(spread)))).toBe(true);

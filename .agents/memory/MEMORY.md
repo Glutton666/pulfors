@@ -131,3 +131,4 @@
 - [사운드 세트와 S/A/N](sound-set-selection.md) — 제외된 네 세트는 다시 노출하지 않는다. 사용자 녹음의 S/A/N은 음량뿐 아니라 음색도 구분해야 한다.
 - [샘플 추출 범위](sample-extraction-scope.md) — 파일·녹음만 입력하고 재편집용 원본은 앞뒤 최대 3초씩 독립 보관; 링크·원본 공유는 제외한다.
 - [Recorder duration boundary](recorder-duration-boundary.md) — 녹음 종료 지연은 잘라 보존하고 파일 입력 제한과 구분한다; Expo 웹의 중복 종료 타이머를 피한다.
+- [오선노트 길게 누르기](notebook-note-hold-policy.md) — 왼쪽 꾸밈음·오른쪽 트레몰로만 사용한다. 꾸밈음 개수 선택 중 해제는 취소하고, 간격 조정 뒤 해제해야 적용한다.

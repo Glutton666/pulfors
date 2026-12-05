@@ -6,6 +6,7 @@ import { indexNotebookSplits, notebookSourceId, restoreNotebookStamp } from "./n
 import { notebookRestEngraving } from "./notebook-rest-engraving";
 import { notebookPhotoBounds } from "./notebook-photo-geometry";
 import { notebookTextLayout } from "./notebook-text";
+import { flamBounds } from "./notebook-percussion";
 
 export type NotebookSelection = { strokeIds: string[]; stampIds: string[] };
 export type NotebookBounds = { x: number; y: number; width: number; height: number };
@@ -30,7 +31,7 @@ export function rectangle(a: StaffPoint, b: StaffPoint): NotebookBounds {
 }
 const intersects = (a: NotebookBounds, b: NotebookBounds) =>
   a.x <= b.x + b.width && a.x + a.width >= b.x && a.y <= b.y + b.height && a.y + a.height >= b.y;
-const stampBounds = (stamp: StaffStamp): NotebookBounds => {
+const stampBounds = (stamp: StaffStamp, paperWidth = 900): NotebookBounds => {
   if (stamp.glyph === "text") return notebookTextLayout(stamp);
   if (stamp.glyph === "photo" && stamp.imageAspectRatio) {
     return notebookPhotoBounds(stamp);
@@ -40,7 +41,12 @@ const stampBounds = (stamp: StaffStamp): NotebookBounds => {
     const margin = stamp.size * 0.3;
     return { x: rest.x - margin, y: rest.y - margin, width: rest.width + 2 * margin, height: rest.height + 2 * margin };
   }
-  return { x: stamp.x - stamp.size * 0.75, y: stamp.y - stamp.size * 1.4, width: stamp.size * 1.5, height: stamp.size * 1.9 };
+  const main = { x: stamp.x - stamp.size * 0.75, y: stamp.y - stamp.size * 1.4, width: stamp.size * 1.5, height: stamp.size * 1.9 };
+  if (!stamp.flam) return main;
+  const grace = flamBounds(stamp, stamp.flam, paperWidth);
+  const x = Math.min(main.x, grace.x), y = Math.min(main.y, grace.y);
+  return { x, y, width: Math.max(main.x + main.width, grace.x + grace.width) - x,
+    height: Math.max(main.y + main.height, grace.y + grace.height) - y };
 };
 const pointIn = (p: StaffPoint, r: NotebookBounds) => p.x >= r.x && p.x <= r.x + r.width && p.y >= r.y && p.y <= r.y + r.height;
 function segmentHits(a: StaffPoint, b: StaffPoint, r: NotebookBounds) {
@@ -74,18 +80,18 @@ export function includeAttached(page: StaffPage, selection: NotebookSelection, i
 export function selectRectangle(page: StaffPage, bounds: NotebookBounds): NotebookSelection {
   return includeAttached(page, {
     strokeIds: page.strokes.filter((s) => strokeIntersects(s, bounds)).map((s) => s.id),
-    stampIds: (page.stamps ?? []).filter((s) => intersects(stampBounds(s), bounds)).map((s) => s.id),
+    stampIds: (page.stamps ?? []).filter((s) => intersects(stampBounds(s, naturalPaperWidth(page)), bounds)).map((s) => s.id),
   });
 }
 export function hitObject(page: StaffPage, point: StaffPoint): { kind: "stroke" | "stamp"; id: string } | null {
-  const stamp = [...(page.stamps ?? [])].reverse().filter((s) => !erasedAt(s, point) && pointIn(point, stampBounds(s)))
+  const stamp = [...(page.stamps ?? [])].reverse().filter((s) => !erasedAt(s, point) && pointIn(point, stampBounds(s, naturalPaperWidth(page))))
     .sort((a, b) => Math.hypot(point.x - a.x, point.y - a.y) - Math.hypot(point.x - b.x, point.y - b.y))[0];
   if (stamp) return { kind: "stamp", id: stamp.id };
   const stroke = [...page.strokes].reverse().find((s) => !erasedAt(s, point) && strokeIntersects(s, { x: point.x - 7, y: point.y - 7, width: 14, height: 14 }));
   return stroke ? { kind: "stroke", id: stroke.id } : null;
 }
 export function selectionBounds(page: StaffPage, selection: NotebookSelection): NotebookBounds | null {
-  const regions = (page.stamps ?? []).filter((s) => selection.stampIds.includes(s.id)).map(stampBounds);
+  const regions = (page.stamps ?? []).filter((s) => selection.stampIds.includes(s.id)).map(s => stampBounds(s, naturalPaperWidth(page)));
   page.strokes.filter((s) => selection.strokeIds.includes(s.id)).forEach((s) => s.points.forEach((p) =>
     regions.push({ x: p.x - s.width / 2, y: p.y - s.width / 2, width: s.width, height: s.width })));
   if (!regions.length) return null;

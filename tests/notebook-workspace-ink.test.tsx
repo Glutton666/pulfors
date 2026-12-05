@@ -22,6 +22,7 @@ jest.mock("@/lib/storage", () => ({ loadPracticeBook: () => Promise.resolve([]) 
 jest.mock("@/components/lab-score/notebook/NotebookPaper", () => ({ NotebookPaper: (props: any) => { mockPaper = props; return null; } }));
 jest.mock("@/components/lab-score/notebook/NotebookBottomTools", () => ({ NotebookBottomTools: (props: any) => { mockTools = props; return null; } }));
 jest.mock("@/components/lab-score/notebook/NotebookObjectEditor", () => ({ NotebookObjectEditor: () => null }));
+jest.mock("@/components/lab-score/notebook/NotebookNoteHoldOverlay", () => ({ NotebookNoteHoldOverlay: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookPlaybackBar", () => ({ NotebookPlaybackBar: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookSettingsPanel", () => ({ NotebookSettingsPanel: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookModeMenu", () => ({ NotebookModeMenu: () => null }));

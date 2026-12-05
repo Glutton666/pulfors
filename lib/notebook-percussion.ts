@@ -2,7 +2,7 @@ import type { StaffNotebook, StaffPoint, StaffStamp } from "./staff-notebook";
 import { rowAt } from "./staff-notebook-layout";
 
 export type NotebookSticking = { lines: [string, string]; size: number };
-export type NotebookFlam = { offset: number; verticalOffset?: number; sticking?: NotebookSticking };
+export type NotebookFlam = { offset: number; verticalOffset?: number; sticking?: NotebookSticking; count?: 1 | 2 | 3 };
 export type PercussionTarget = { id: string; part: "note" | "flam" };
 
 export const stickingLetters = ["R", "L", "K", "U", "D", "T"] as const;
@@ -24,6 +24,7 @@ export function validNotebookSticking(value?: NotebookSticking): boolean {
 export function validNotebookFlam(value?: NotebookFlam): boolean {
   return value === undefined || !!value && Number.isInteger(value.offset) && Math.abs(value.offset) >= 16
     && Math.abs(value.offset) <= 60 &&
+    (value.count === undefined || [1, 2, 3].includes(value.count)) &&
     (value.verticalOffset === undefined || Number.isInteger(value.verticalOffset) && Math.abs(value.verticalOffset) <= 60) &&
     validNotebookSticking(value.sticking);
 }
@@ -44,6 +45,25 @@ export function flamPosition(note: StaffStamp, flam: NotebookFlam, width: number
     x: Math.max(edge, Math.min(width - edge, note.x + flam.offset * scale)),
     y: note.y - 2 * scale + (flam.verticalOffset ?? 0) * scale,
   };
+}
+
+/** The closest grace head retains the legacy single-flam anchor. Others extend away from the note. */
+export function flamPositions(note: StaffStamp, flam: NotebookFlam, width: number): StaffPoint[] {
+  const point = flamPosition(note, flam, width);
+  const scale = note.size / 26, gap = 10 * scale;
+  const count = flam.count ?? 1;
+  const side = Math.sign(flam.offset);
+  const span = gap * (count - 1);
+  const closest = Math.max(9 * scale + (side < 0 ? span : 0),
+    Math.min(width - 9 * scale - (side > 0 ? span : 0), point.x));
+  return Array.from({ length: count }, (_, i) => ({ x: closest + side * i * gap, y: point.y }))
+    .sort((a, b) => a.x - b.x);
+}
+
+export function flamBounds(note: StaffStamp, flam: NotebookFlam, width: number) {
+  const points = flamPositions(note, flam, width), scale = note.size / 26;
+  return { x: points[0].x - 8 * scale, y: points[0].y - 27 * scale,
+    width: points[points.length - 1].x - points[0].x + 18 * scale, height: 35 * scale };
 }
 
 export function updateSticking(stamp: StaffStamp, part: PercussionTarget["part"], next: NotebookSticking): StaffStamp {

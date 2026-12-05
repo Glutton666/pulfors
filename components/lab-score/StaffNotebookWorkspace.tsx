@@ -33,7 +33,9 @@ import { defaultNotebookBindings, loadNotebookBindings, notebookKeyAction, saveN
 import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/NotebookKeyboardDialog";
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
-import { defaultFlam, flamPosition, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
+import { useNotebookNoteHold } from "@/hooks/useNotebookNoteHold";
+import { NotebookNoteHoldOverlay } from "@/components/lab-score/notebook/NotebookNoteHoldOverlay";
+import { defaultFlam, flamPositions, notebookPercussionOrder, samePercussionTarget, updateSticking, type NotebookFlam, type NotebookSticking, type PercussionTarget } from "@/lib/notebook-percussion";
 import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
 import { staffStepAt, staffStepY } from "@/lib/notebook-swipe-entry";
 import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
@@ -178,6 +180,11 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const [unitRows, setUnitRows] = useState<{ first: number; last: number } | null>(null);
   const [objectEditor, setObjectEditor] = useState(false);
   const flam = useNotebookFlamGesture();
+  const noteHold = useNotebookNoteHold(change => {
+    if (!active || playback.running || playback.preparing) return;
+    if ("flam" in change.patch) commitPercussion(change.id, stamp => ({ ...stamp, flam: change.patch.flam }), () => {});
+    else editObject(change.id, change.patch);
+  });
   const [sticking, setSticking] = useState<{ target: PercussionTarget | null } | null>(null);
   const percussionFocus = useRef<PercussionTarget | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
@@ -295,6 +302,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       materializedNotebookSections(performanceNote, playback.rows, playbackPage), !viewPolicy.portrait && viewPolicy.zoom === 1) : null,
   [playbackPage, playback.rows, performanceNote, settings, viewPolicy.portrait, viewPolicy.columns, viewPolicy.zoom, portraitBoost, hasSections, rowBase]);
   const resetTransient = () => {
+    noteHold.cancel();
     photoResize.current = null; setPhotoResizeDraft(null);
     stopBarHold();
     flam.close(); setSticking(null);
@@ -410,6 +418,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     setSticking({ target: target ? { id: target.id, part: target.part } : null });
   };
   const startSticking = () => {
+    noteHold.cancel();
     if (settings.random) {
       notify(ko ? "무작위 재생을 끈 뒤 연주법을 편집해 주세요." : "Turn off random play before editing sticking.");
       return;
@@ -469,18 +478,20 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
   };
   const openPanel = (next: "menu" | "settings") => {
+    noteHold.cancel();
     flam.close(); closeSticking();
     toolsKeyboard.current?.dismissHistory();
     setPanel((old) => old === next ? null : next);
   };
   useEffect(() => {
-    if ((!flam.draft && !percussionOpen) || Platform.OS === "web") return;
+    if ((!flam.draft && !percussionOpen && !noteHold.state) || Platform.OS === "web") return;
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      flam.close(); setSticking(null); return true;
+      noteHold.cancel(); flam.close(); setSticking(null); return true;
     });
     return () => sub.remove();
-  }, [flam.draft?.id, flam.close, percussionOpen]);
+  }, [flam.draft?.id, flam.close, percussionOpen, noteHold.state, noteHold.cancel]);
   const requestExit = (next: () => void) => {
+    noteHold.cancel();
       const changed = savedSnapshot.current !== JSON.stringify(note);
       const continueExit = () => { playback.stop(); next(); };
       if (!changed) { continueExit(); return; }
@@ -505,6 +516,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     return () => sub.remove();
   }, [panel, closePanel]);
   useEffect(() => { if (!active) { playback.stop(); resetTransient(); setPanel(null); setToolPopup(null); setKeyboardDialog(null); setSymbolRequest(undefined); } }, [active, playback.stop]);
+  useEffect(() => { noteHold.cancel(); }, [windowSize.width, windowSize.height, displayScale, pageIndex, tool, noteHold.cancel]);
   useEffect(() => {
     let alive = true;
     setPatternLoading(true); setPatternError("");
@@ -596,6 +608,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       return;
     }
     if (phase === "cancel") {
+      noteHold.cancel();
       photoResize.current = null; setPhotoResizeDraft(null);
       stopBarHold();
       flam.close();
@@ -606,6 +619,10 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       editSnapshot.current = null; return;
     }
     if (toolPopup || panel || decision || objectEditor) return;
+    const holdPoint = { x: screen.x - paperScrollOffset.current.x,
+      y: screen.y + 72 - paperScrollOffset.current.y };
+    if (phase !== "start" && noteHold.moveOrEnd(holdPoint, phase === "end")) return;
+    if (noteHold.state) return;
     if (phase === "end" || phase === "move" && barHold.current &&
       Math.hypot(screen.x - barHold.current.start.x, screen.y - barHold.current.start.y) > 8) stopBarHold();
     if (phase === "start") { editSnapshot.current = { selection, draft: dragDraft }; sectionGesture.current = null; setKeyboardCursor(null); toolsKeyboard.current?.dismissHistory(); }
@@ -662,8 +679,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         const parent = notebookSourceId(stamp);
         const main = { id: parent, part: "note" as const, d: Math.hypot(doc.x - stamp.x, doc.y - stamp.y) };
         const value = flam.draft?.id === stamp.id ? flam.draft.flam : stamp.flam;
-        const point = value && flamPosition(stamp, value, width);
-        return [main, ...(point ? [{ id: parent, part: "flam" as const, d: Math.hypot(doc.x - point.x, doc.y - point.y) }] : [])];
+        const points = value ? flamPositions(stamp, value, width) : [];
+        return [main, ...points.map(point => ({ id: parent, part: "flam" as const, d: Math.hypot(doc.x - point.x, doc.y - point.y) }))];
       }).filter((hit) => hit.d <= Math.max(12, 12 / (paperScale * zoom * layoutScale))).sort((a, b) => a.d - b.d)[0];
     };
     if (sticking) {
@@ -679,13 +696,17 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (phase === "start" && tool === "select" && !dragDraft && !settings.random) {
       const hit = hitPercussion();
       percussionFocus.current = hit ?? null;
-      const source = hit && page.stamps?.find((s) => s.id === hit.id);
-      if (source && displayed.stamps?.some((s) => s.id === source.id) && (!flam.draft || flam.draft.id === source.id)) {
-        flam.begin(screen, 26 / (source.size * paperScale * zoom * layoutScale),
-          { id: source.id, flam: flam.draft?.flam ?? source.flam ?? defaultFlam }, hit.part === "flam", () => {
+      const source = hit && editingNote.pages.flatMap(p => p.stamps ?? []).find((s) => s.id === hit.id && !s.split?.index);
+      if (source && displayed.stamps?.some((s) => notebookSourceId(s) === source.id) && (!flam.draft || flam.draft.id === source.id)) {
+        const onHold = () => {
             selectionGesture.current = null; sectionGesture.current = null; editSnapshot.current = null;
             setSelectionBox(null); setDragDraft(null); setSelection({ stampIds: [source.id], strokeIds: [] }); setFrontDock("tools");
-          }, !!flam.draft, hit.part === "note" && !flam.draft ? () => setObjectEditor(true) : undefined);
+        };
+        if (hit.part === "note" && !flam.draft) {
+          noteHold.begin(source, holdPoint, viewport.width, viewport.height,
+            26 / (source.size * paperScale * zoom * layoutScale), onHold);
+        } else flam.begin(screen, 26 / (source.size * paperScale * zoom * layoutScale),
+          { id: source.id, flam: flam.draft?.flam ?? source.flam ?? defaultFlam }, hit.part === "flam", onHold, !!flam.draft);
       }
       if (flam.draft) return;
       if (!hit) {
@@ -1103,7 +1124,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         const original = restoreNotebookStamp(s);
         const edited = { ...original, ...patch, durationBeats: "glyph" in patch || "dotted" in patch ? undefined : original.durationBeats, generated: false };
         if (!s.split) return edited;
-        return { ...s, role: edited.role, tremolo: edited.tremolo, split: { ...s.split, original: { ...s.split.original,
+        return { ...s, role: edited.role, tremolo: edited.tremolo, flam: s.split.index ? undefined : edited.flam, split: { ...s.split, original: { ...s.split.original,
           glyph: edited.glyph, dotted: edited.dotted, durationBeats: edited.durationBeats } } };
       }) };
     const group = next.tuplets?.find((g) => g.id === selectedGroup?.id || g.stampIds.includes(stampId));
@@ -1290,6 +1311,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (event.key === "Escape") {
       if (event.repeat) return;
       if (decision) setDecision(null);
+      else if (noteHold.state) noteHold.cancel();
       else if (flam.draft) flam.close();
       else if (sticking) closeSticking();
       else if (objectEditor) setObjectEditor(false);
@@ -1302,7 +1324,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       else return;
       event.preventDefault(); return;
     }
-    if (editable || decision || event.code === "Tab" || !bindingsLoaded) return;
+    if (editable || decision || noteHold.state || event.code === "Tab" || !bindingsLoaded) return;
     if (objectEditor || toolPopup || toolsKeyboard.current?.route(event) || playbackKeyboard.current?.(event)) return;
     const action = notebookKeyAction(event, keyboardBindings);
     if (!action || (panel && !["help", "save"].includes(action))) return;
@@ -1382,22 +1404,28 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   };
   return (
     <View testID="notebook-workspace"
-      dataSet={(keyboardDialog || decision || objectEditor || panel || toolPopup || flam.draft || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
+      dataSet={(keyboardDialog || decision || objectEditor || panel || toolPopup || flam.draft || noteHold.state || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
       style={[styles.root, { backgroundColor: C.background }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
         paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y));
       }}>
         <ScrollView testID="notebook-horizontal-scroll" ref={horizontalScroll} horizontal style={styles.paperScroll}
-          disableScrollViewPanResponder scrollEnabled={Platform.OS === "web" || playback.running}
+          disableScrollViewPanResponder scrollEnabled={!noteHold.state && (Platform.OS === "web" || playback.running)}
           onContentSizeChange={(width) => { paperContentSize.current.width = width; }}
-          scrollEventThrottle={16} onScroll={(event) => { paperScrollOffset.current.x = event.nativeEvent.contentOffset.x; }}
+          scrollEventThrottle={16} onScroll={(event) => {
+            if (paperScrollOffset.current.x !== event.nativeEvent.contentOffset.x) noteHold.cancel();
+            paperScrollOffset.current.x = event.nativeEvent.contentOffset.x;
+          }}
           contentContainerStyle={{ minWidth: "100%" }}
           showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled">
         <ScrollView testID="notebook-vertical-scroll" ref={paperScroll} style={{ height: viewport.height, width: Math.max(viewport.width, PAPER_WIDTH * paperScale * zoom) }}
-          disableScrollViewPanResponder scrollEnabled={Platform.OS === "web" || playback.running}
+          disableScrollViewPanResponder scrollEnabled={!noteHold.state && (Platform.OS === "web" || playback.running)}
           onContentSizeChange={(_width, height) => { paperContentSize.current.height = height; }}
-          scrollEventThrottle={16} onScroll={(event) => { paperScrollOffset.current.y = event.nativeEvent.contentOffset.y; }}
+          scrollEventThrottle={16} onScroll={(event) => {
+            if (paperScrollOffset.current.y !== event.nativeEvent.contentOffset.y) noteHold.cancel();
+            paperScrollOffset.current.y = event.nativeEvent.contentOffset.y;
+          }}
           contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 72,
             paddingBottom: following ? viewport.height / 2 : 148 }]}
           nestedScrollEnabled showsVerticalScrollIndicator>
@@ -1421,10 +1449,15 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             })() : selectionBox}
             openTupletIds={tupletIds ?? undefined}
             onTouch={toolPopup || panel || dockMoving || decision || objectEditor ? undefined : onPaperTouch}
-            onPan={panPaper}
-            onZoomBy={toolPopup || panel || dockMoving || decision || objectEditor ? undefined : (ratio) => changeZoom((current) => current * ratio)}
+            onPan={noteHold.state ? undefined : panPaper}
+            onZoomBy={toolPopup || panel || dockMoving || decision || objectEditor || noteHold.state ? undefined : (ratio) => changeZoom((current) => current * ratio)}
           />
         </ScrollView></ScrollView>
+        {noteHold.state && (() => {
+          const stamp = editingNote.pages.flatMap(p => p.stamps ?? []).find(s => s.id === noteHold.state!.id);
+          return stamp && <NotebookNoteHoldOverlay state={noteHold.state} stamp={stamp} ko={ko}
+            width={viewport.width} height={viewport.height} onChoose={noteHold.choose} onApply={noteHold.apply} onCancel={noteHold.cancel} />;
+        })()}
         {panel === "menu" ? (
           <View style={[StyleSheet.absoluteFill, { zIndex: 35 }]} pointerEvents="box-none">
             <Pressable testID="notebook-panel-close" style={styles.dismissSurface} onPress={closePanel} accessibilityLabel={t.close} />
@@ -1486,7 +1519,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         onChoose={(choice) => { beginStamp(choice, !!currentKeyboardCursor); }} swipePitchBase={swipePitchBase} notationMeter={sectionRegion.meter} onTuplet={closeTuplet} tupletCount={tupletIds?.length ?? null}
         selectionCount={selectionCount(selection) || (unitRows ? unitRows.last - unitRows.first + 1 : 0)} onClearSelection={() => { setSelection(emptySelection()); setDragDraft(null); setSelectionBox(null); setUnitRows(null); }}
         selectionUnit={selectionUnit} onSelectionUnit={(unit) => { setSelectionUnit(unit); setSelection(emptySelection()); setDragDraft(null); setUnitRows(null); setSelectionBox(null); }}
-        onEditSelection={() => { playback.stop(); setObjectEditor(true); }}
+        onEditSelection={() => { noteHold.cancel(); playback.stop(); setObjectEditor(true); }}
         onSaveClipboard={saveClipboard} onDeleteSelection={deleteSelection} onResizeSelection={resizeSelection}
         clipboard={clipboard} onPaste={pasteClipboard} />
       </View>
