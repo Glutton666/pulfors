@@ -1,0 +1,52 @@
+{
+  "input": "WAAV0002_1796498852567.WAV",
+  "sourceBytes": 337590016,
+  "dataOffset": 4096,
+  "dataBytes": 337585920,
+  "frames": 84396480,
+  "durationSeconds": 1758.26,
+  "format": {
+    "format": 1,
+    "channels": 2,
+    "sampleRate": 48000,
+    "byteRate": 192000,
+    "blockAlign": 4,
+    "bits": 16
+  },
+  "frameResolutionMs": 5,
+  "global": {
+    "rms": [
+      0.008076938650470062,
+      0.005128584702773823
+    ],
+    "peak": [
+      0.407440185546875,
+      0.274871826171875
+    ],
+    "clippedSamples": [
+      0,
+      0
+    ],
+    "rmsQuantiles": {
+      "0.5": 0.001514883479103446,
+      "0.9": 0.0018575390568003058,
+      "0.95": 0.002020691055804491,
+      "0.99": 0.04709618166089058,
+      "0.999": 0.05770615488290787,
+      "0.9999": 0.0920558050274849
+    },
+    "firstDifferenceRmsQuantiles": {
+      "0.5": 0.00020641236915253103,
+      "0.9": 0.00022121297661215067,
+      "0.95": 0.00022745749447494745,
+      "0.99": 0.018778039142489433,
+      "0.999": 0.025674551725387573,
+      "0.9999": 0.02895958721637726
+    }
+  },
+  "algorithm": {
+    "frameSamples": 240,
+    "frameMs": 5,
+    "firstDifference": "unfiltered adjacent-sample difference; diagnostic only, not a filtered onset timestamp"
+  }
+}

@@ -1,0 +1,557 @@
+{
+  "checksPassed": [
+    "Known synthetic onsets and off-grid interval recovered within 0.125 ms interval tolerance",
+    "Earlier weak impulse not selected as the main attack",
+    "64 KiB and 4 MiB streaming chunks produced identical envelopes",
+    "Causal filtering produced no pre-echo",
+    "Impulse response peak within 8 samples of input",
+    "Filtered impulse response identical across 2048-sample packet boundary",
+    "FFT recovered known 64-bin sinusoid"
+  ],
+  "knownSyntheticOnsetsSeconds": [
+    0.1,
+    1.10025
+  ],
+  "detectedSyntheticOnsetsSeconds": [
+    0.099875,
+    1.100125
+  ],
+  "filter": {
+    "ffmpeg": "highpass=f=300:poles=2,lowpass=f=8000:poles=2; Q=0.707; continuous causal IIR; no gate/trim/resampling",
+    "impulsePeakDelaySamples": 1,
+    "impulsePeakDelayMs": 0.020833333333333332,
+    "responseEnergyFractionAfter20Ms": 0,
+    "groupDelay": [
+      {
+        "frequencyHz": 1000,
+        "groupDelayMs": 0.09907247928870692
+      },
+      {
+        "frequencyHz": 2000,
+        "groupDelayMs": 0.04458856721620159
+      },
+      {
+        "frequencyHz": 3000,
+        "groupDelayMs": 0.036938873362290146
+      },
+      {
+        "frequencyHz": 6000,
+        "groupDelayMs": 0.03777294702254445
+      }
+    ]
+  },
+  "spectra": [
+    {
+      "label": "regular-click",
+      "centerSeconds": 903.635,
+      "channel": "left",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 12.91020199578048,
+          "fraction": 0.001121449877484881
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 3.00881411552059,
+          "fraction": 0.00026136184564177757
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 2.910142454999656,
+          "fraction": 0.0002527906922517224
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 8736.542671729198,
+          "fraction": 0.758903285328483
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 2592.747899078465,
+          "fraction": 0.22522008677486594
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 106.92120675764748,
+          "fraction": 0.00928775353461466
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 57.022380273298864,
+          "fraction": 0.004953271946657979
+        }
+      ]
+    },
+    {
+      "label": "regular-click",
+      "centerSeconds": 903.635,
+      "channel": "right",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 28.344578514006724,
+          "fraction": 0.006906241260529186
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 2.0059808698958435,
+          "fraction": 0.0004887632336695686
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 1.1996814598370273,
+          "fraction": 0.00029230597284500516
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 2703.4233779973974,
+          "fraction": 0.6586971850217715
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 1273.445037021819,
+          "fraction": 0.3102786888628531
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 65.80022587070604,
+          "fraction": 0.016032421672308457
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 29.978675916508994,
+          "fraction": 0.0073043939760231895
+        }
+      ]
+    },
+    {
+      "label": "extra-transient",
+      "centerSeconds": 904.43,
+      "channel": "left",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 15.161680150639677,
+          "fraction": 0.03583539399173986
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 197.67193659512662,
+          "fraction": 0.467207569254633
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 76.38469177504976,
+          "fraction": 0.1805390627885678
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 47.13429561508871,
+          "fraction": 0.11140427954606187
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 57.89163403384894,
+          "fraction": 0.13682979022223113
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 20.024299964968076,
+          "fraction": 0.0473284406163349
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 8.823786569018889,
+          "fraction": 0.020855463580431326
+        }
+      ]
+    },
+    {
+      "label": "extra-transient",
+      "centerSeconds": 904.43,
+      "channel": "right",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 55.47320688544456,
+          "fraction": 0.06567717448290594
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 9.287558879000853,
+          "fraction": 0.010995950284180385
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 302.1442705785344,
+          "fraction": 0.3577219182365956
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 408.76814404803696,
+          "fraction": 0.48395862123379035
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 33.50781901237575,
+          "fraction": 0.03967138370712924
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 27.191914344686158,
+          "fraction": 0.03219370581239606
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 8.261577948618559,
+          "fraction": 0.009781246243002396
+        }
+      ]
+    },
+    {
+      "label": "background",
+      "centerSeconds": 903.85,
+      "channel": "left",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 13.160021077977442,
+          "fraction": 0.8313628922066032
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 2.215990313803726,
+          "fraction": 0.13999157793665365
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 0.26091737527152886,
+          "fraction": 0.016483030114267248
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 0.043898618066972664,
+          "fraction": 0.002773223679793714
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 0.024581353346957626,
+          "fraction": 0.001552886951456157
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 0.0233326939950616,
+          "fraction": 0.0014740049311294354
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 0.10071307091182076,
+          "fraction": 0.00636238418009649
+        }
+      ]
+    },
+    {
+      "label": "background",
+      "centerSeconds": 903.85,
+      "channel": "right",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 45.20959203474492,
+          "fraction": 0.9440753869916491
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 2.247795518915641,
+          "fraction": 0.04693889789510797
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 0.2181338308202936,
+          "fraction": 0.004555112565257668
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 0.052249606421241906,
+          "fraction": 0.0010910863200089395
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 0.020939118101714095,
+          "fraction": 0.00043725468723423115
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 0.034838037430442094,
+          "fraction": 0.0007274945910570799
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 0.10414457141945924,
+          "fraction": 0.0021747669496849985
+        }
+      ]
+    },
+    {
+      "label": "startup-click",
+      "centerSeconds": 6.64,
+      "channel": "left",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 14.024374085779518,
+          "fraction": 0.00014635293745996196
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 1.9286179383623347,
+          "fraction": 0.000020126310007910398
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 16.09128922502383,
+          "fraction": 0.00016792246350502091
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 76094.04313424947,
+          "fraction": 0.7940879691161956
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 18139.492874374417,
+          "fraction": 0.18929672368698688
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 1001.8167539058517,
+          "fraction": 0.010454571721628152
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 558.3125673875385,
+          "fraction": 0.005826333764216436
+        }
+      ]
+    },
+    {
+      "label": "startup-click",
+      "centerSeconds": 6.64,
+      "channel": "right",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 36.225698356688554,
+          "fraction": 0.001389182796579654
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 3.764092727091304,
+          "fraction": 0.00014434539838872068
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 5.332327611198304,
+          "fraction": 0.00020448405742979036
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 17371.044942353306,
+          "fraction": 0.6661446952636504
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 8019.062148097867,
+          "fraction": 0.3075149323873231
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 456.4735262663358,
+          "fraction": 0.017504843206595143
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 185.08183845415772,
+          "fraction": 0.007097516890033354
+        }
+      ]
+    },
+    {
+      "label": "noisy-early-click",
+      "centerSeconds": 15.63,
+      "channel": "left",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 371.97184326957046,
+          "fraction": 0.012541264473928896
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 342.74918172012104,
+          "fraction": 0.011556004073834149
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 325.4946228671412,
+          "fraction": 0.010974255777903669
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 21563.362305623436,
+          "fraction": 0.7270223123474132
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 6553.486246991995,
+          "fraction": 0.22095490757406444
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 311.38343115474447,
+          "fraction": 0.010498488080671739
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 191.3880287113218,
+          "fraction": 0.006452767672184016
+        }
+      ]
+    },
+    {
+      "label": "noisy-early-click",
+      "centerSeconds": 15.63,
+      "channel": "right",
+      "bands": [
+        {
+          "lowHz": 20,
+          "highHz": 100,
+          "energy": 210.50960593859864,
+          "fraction": 0.02797775349401514
+        },
+        {
+          "lowHz": 100,
+          "highHz": 300,
+          "energy": 272.88673865414717,
+          "fraction": 0.0362679787072442
+        },
+        {
+          "lowHz": 300,
+          "highHz": 1000,
+          "energy": 183.415983762787,
+          "fraction": 0.024376878944300108
+        },
+        {
+          "lowHz": 1000,
+          "highHz": 3000,
+          "energy": 3944.729320126358,
+          "fraction": 0.5242737690141337
+        },
+        {
+          "lowHz": 3000,
+          "highHz": 6000,
+          "energy": 2711.640625319052,
+          "fraction": 0.36039026647392974
+        },
+        {
+          "lowHz": 6000,
+          "highHz": 12000,
+          "energy": 145.9469869388326,
+          "fraction": 0.019397066492822718
+        },
+        {
+          "lowHz": 12000,
+          "highHz": 20000,
+          "energy": 55.04904698710486,
+          "fraction": 0.00731628687355439
+        }
+      ]
+    }
+  ],
+  "correlations": [
+    {
+      "label": "next-regular-click",
+      "channel": "left",
+      "normalizedCorrelationWithin1Ms": 0.9926510118924959
+    },
+    {
+      "label": "extra-transient",
+      "channel": "left",
+      "normalizedCorrelationWithin1Ms": 0.13264696132799475
+    },
+    {
+      "label": "next-regular-click",
+      "channel": "right",
+      "normalizedCorrelationWithin1Ms": 0.9907583469596022
+    },
+    {
+      "label": "extra-transient",
+      "channel": "right",
+      "normalizedCorrelationWithin1Ms": 0.07906967160827404
+    }
+  ]
+}
