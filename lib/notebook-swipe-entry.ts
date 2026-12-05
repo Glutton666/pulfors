@@ -3,8 +3,8 @@ import { noteDurations } from "./notebook-note-picker";
 
 /**
  * One-gesture note entry from the notebook drawer:
- *   pitch (up/down, left flick pins a chord pitch)
- *   → role (move right: S A N M, far left returns to pitch)
+ *   pitch (up/down, left cancels)
+ *   → role (move right: note roles/rest, left end returns, right end cancels)
  *   → duration (move up, then up/down; left nudge toggles the dot)
  *   → release (in place: advance, inside the right stack zone: stack on this note).
  * Release in the cancel area to cancel (at the start point in unbounded callers).
@@ -24,7 +24,7 @@ export const SWIPE = {
   enter: 28,
   directionRatio: 1.5,
   directionSlop: 6,
-  roleSlot: 38,
+  roleSlot: 44,
   back: 34,
   durationStep: 56,
   /** Room for a full-size selected note and its instruction, even in landscape. */
@@ -96,10 +96,11 @@ export function startSwipeEntry(remembered: SwipeRemembered, pitch: number, star
 
 export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): SwipeEntryState {
   const next: SwipeEntryState = { ...state, last: point, pinned: [...state.pinned] };
-  // Only later stages cancel; a fresh pitch press must never cancel itself.
+  // A fresh pitch press never cancels itself. Role commands wait until the
+  // fixed row has been reached, so repositioning cannot trigger either end.
   const homePoint = swipeCancelPoint(state);
   const home = Math.hypot(point.x - homePoint.x, point.y - homePoint.y);
-  next.cancelHovered = next.stage !== "pitch" && home <= SWIPE.cancelRadius;
+  next.cancelHovered = next.stage !== "pitch" && !next.settling && home <= SWIPE.cancelRadius;
   if (next.cancelHovered) return next;
   if (next.settling) {
     // Repositioning toward a visible column is not a dot toggle, pitch-back, or stack.
@@ -109,17 +110,19 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   }
   const dx = point.x - next.origin.x, dy = point.y - next.origin.y;
   if (next.stage === "pitch") {
+    const turnX = point.x - next.turnOrigin.x;
+    const turnY = Math.abs(point.y - next.turnOrigin.y);
+    const leftTurn = -turnX >= SWIPE.enter && -turnX >= turnY * SWIPE.directionRatio;
+    if (leftTurn) {
+      next.cancelHovered = true;
+      next.pitchEdge = 0;
+      return next;
+    }
     next.pitchPosition = clampPitch(next.pitchPosition + (point.y - state.last.y) / SWIPE.pitchStep);
     next.pitch = Math.round(next.pitchPosition);
     next.pitchEdge = !next.bounds ? 0 : point.y <= next.bounds.top + SWIPE.edgeZone && point.y < state.last.y ? -1
       : point.y >= next.bounds.bottom - SWIPE.edgeZone && point.y > state.last.y ? 1
         : point.y === state.last.y ? next.pitchEdge : 0;
-    if (dx <= -SWIPE.pin && next.pinArmed) {
-      if (!next.pinned.includes(next.pitch)) next.pinned.push(next.pitch);
-      next.pinArmed = false;
-    } else if (dx >= 0) next.pinArmed = true;
-    const turnX = point.x - next.turnOrigin.x;
-    const turnY = Math.abs(point.y - next.turnOrigin.y);
     // Vertical pitch movement continually resets horizontal drift. Unlike
     // comparing the whole swipe's dx/dy, this still allows a right turn after
     // raising the pitch a long way, and is independent of move-event frequency.
@@ -136,8 +139,7 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   }
   if (next.stage === "role") {
     if (dx < -SWIPE.back) {
-      // Continuing left after going back must not pin: re-arming needs a move to the right.
-      return { ...next, stage: "pitch", origin: { x: point.x + SWIPE.pin, y: point.y }, turnOrigin: point, pitchPosition: next.pitch, pitchEdge: 0, pinArmed: false };
+      return { ...next, stage: "pitch", origin: point, turnOrigin: point, pitchPosition: next.pitch, pitchEdge: 0, pinArmed: false };
     }
     next.role = swipeRoles[clamp(Math.round(dx / SWIPE.roleSlot), 0, swipeRoles.length - 1)];
     const turnX = Math.abs(point.x - next.turnOrigin.x);
@@ -166,7 +168,7 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
 
 /** Hold at a screen edge to reach pitches that cannot fit in the remaining drag room. */
 export function advanceSwipePitchAtEdge(state: SwipeEntryState): SwipeEntryState {
-  if (state.stage !== "pitch" || !state.bounds) return state;
+  if (state.stage !== "pitch" || !state.bounds || state.cancelHovered) return state;
   const { top, bottom } = state.bounds;
   const direction = state.last.y <= top + SWIPE.edgeZone && state.pitchEdge === -1 ? -1
     : state.last.y >= bottom - SWIPE.edgeZone && state.pitchEdge === 1 ? 1 : 0;
@@ -214,6 +216,15 @@ function durationFooter(bounds: SwipeBounds) {
 }
 
 export function swipeCancelPoint(state: SwipeEntryState): StaffPoint {
+  if (state.stage === "pitch") {
+    return {
+      x: clamp(state.start.x - SWIPE.enter - 20, 30, (state.bounds?.width ?? Infinity) - 30),
+      y: state.start.y,
+    };
+  }
+  if (state.stage === "role") {
+    return { x: state.origin.x + swipeRoles.length * SWIPE.roleSlot, y: state.origin.y };
+  }
   return {
     x: state.bounds?.width ? 58 : state.start.x,
     y: state.bounds?.width ? state.bounds.bottom - 13 : state.start.y,

@@ -4,7 +4,7 @@ import Svg, { Ellipse, Line } from "react-native-svg";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { NotePickerChoice } from "@/lib/notebook-note-picker";
 import {
-  SWIPE, advanceSwipePitchAtEdge, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeCancelPoint, swipePreviewLayout, swipeDurations, swipeRoleLetter, swipeRoles,
+  SWIPE, advanceSwipePitchAtEdge, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, swipeCancelPoint, swipePreviewLayout, swipeDurations, swipeRoles,
   type SwipeEntryResult, type SwipeEntryState, type SwipeRemembered, type SwipeRole,
 } from "@/lib/notebook-swipe-entry";
 import { NotebookGlyphPreview } from "./NotebookGlyph";
@@ -43,10 +43,10 @@ export function swipeSummary(state: SwipeEntryState, ko: boolean) {
   const rest = state.role === "rest";
   if (!rest) {
     const delta = state.pitchBase - state.pitch;
-    parts.push(`${ko ? "높이" : "Pitch"} ${delta > 0 ? "+" : ""}${delta}${state.pinned.length ? ` (${ko ? "화음" : "chord"} ${new Set([...state.pinned, state.pitch]).size})` : ""}`);
+    parts.push(`${ko ? "높이" : "Pitch"} ${delta > 0 ? "+" : ""}${delta}`);
   }
-  if (state.stage !== "pitch") parts.push(`${swipeRoleLetter[state.role]} ${roleWords[lang][state.role]}`);
-  parts.push(`${durationWords[lang][state.glyph]}${ko ? (rest ? "쉼표" : "음표") : ""}${state.dotted ? (ko ? " · 점" : " · dotted") : ""}`);
+  if (state.stage !== "pitch") parts.push(roleWords[lang][state.role]);
+  parts.push(`${durationWords[lang][state.glyph]}${ko ? (rest ? "쉼표" : "음표") : (rest ? " rest" : " note")}${state.dotted ? (ko ? " · 점" : " · dotted") : ""}`);
   if (state.stack) parts.push(ko ? "쌓기" : "Stack");
   return parts.join(" · ");
 }
@@ -61,7 +61,6 @@ export function useNotebookSwipeEntry(options: Options) {
     durationPreview: { ...themed.durationPreview, backgroundColor: C.white },
     selected: { ...themed.selected, backgroundColor: C.white, borderColor: C.accent },
     chipLetter: { ...themed.chipLetter, color: "#3d2f22" },
-    chipWord: { ...themed.chipWord, color: "#7a6650" },
     summaryText: { ...themed.summaryText, color: C.text },
     hintText: { ...themed.hintText, color: C.textSecondary },
   }), [themed, C]);
@@ -192,16 +191,17 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
   const chip = (x: number, y: number, size = CHIP) => ({ ...local(x - size / 2, y - size / 2), width: size, height: size, borderRadius: size / 2 });
   const durationChip = Math.min(54, state.durationStep - 4);
   const compactDurations = durationChip < 40;
-  const lang = ko ? "ko" : "en";
   const rest = state.role === "rest";
   const preview = swipePreviewLayout(width, top, bottom, { x: state.start.x, y: dock.y });
-  const { summaryWidth, staffX, staffY, staffHeight } = preview;
+  const { summaryWidth, staffY, staffHeight } = preview;
   const summaryX = state.stage === "pitch" ? preview.summaryX : (width - summaryWidth) / 2;
   const summaryY = state.stage === "pitch" ? preview.summaryY : top + 6;
-  const step = 6, staffTop = 48;
-  const heads = rest ? [] : [...new Set([...state.pinned, state.pitch])];
-  const ledgers = [...new Set(heads.flatMap(notebookLedgerSteps))];
+  const step = 6;
+  const staffWidth = Math.max(1, width - 16);
+  const staffCenterY = staffHeight / 2;
+  const ledgers = rest ? [] : notebookLedgerSteps(state.pitch);
   const cancelPoint = swipeCancelPoint(state);
+  const cancelWidth = state.stage === "role" ? 44 : state.stage === "pitch" ? 60 : 116;
   return <View testID="notebook-swipe-entry" dataSet={{ stage: state.stage, settling: String(state.settling), pitch: String(state.pitch), durationStep: String(state.durationStep) }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
     <View testID="notebook-swipe-summary" style={[styles.summary, local(summaryX, summaryY), { width: summaryWidth }, state.stage === "duration" && styles.durationSummary]}>
       {state.stage === "duration" && <View testID="notebook-swipe-selected-preview" style={styles.durationPreview}>
@@ -211,26 +211,30 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
         <Text style={styles.summaryText} numberOfLines={1}>{swipeSummary(state, ko)}</Text>
         <Text style={styles.hintText} numberOfLines={2}>{
         state.settling ? (ko ? "선택된 항목으로 손을 옮겨 계속하세요" : "Move to the selected item to continue")
-          : state.stage === "pitch" ? (ko ? "↕ 높이 · 가장자리 유지 · ← 화음 · → 세기" : "↕ Pitch · hold edge · ← Chord · → Role")
-          : state.stage === "role" ? (ko ? "좌우 S·A·N·M · ↑ 길이 · ← 높이" : "↔ S·A·N·M · ↑ Length · ← Back")
+          : state.stage === "pitch" ? (ko ? "↕ 높이 · 가장자리 유지 · ← 취소 · → 세기" : "↕ Pitch · hold edge · ← Cancel · → Role")
+          : state.stage === "role" ? (ko ? "↔ 기호 선택 · ↑ 길이 · 왼쪽 끝 이전 · 오른쪽 끝 취소" : "↔ Symbols · ↑ Length · left end: back · right end: cancel")
             : rest ? (ko ? "↕ 길이 · ← 점 · 놓으면 입력" : "↕ Length · ← Dot · release to insert")
               : (ko ? "↕ 길이 · ← 점 · → 쌓기 · 놓으면 입력" : "↕ Length · ← Dot · → Stack · release")
         }</Text>
       </View>
     </View>
-    {state.stage === "pitch" && <View testID="notebook-swipe-pitch" style={[styles.staffCard, local(staffX, staffY)]}>
-      <Svg width={104} height={staffHeight} viewBox="0 0 104 132">
-        {[0, 2, 4, 6, 8].map((line) => <Line key={line} x1={8} x2={96} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
-        {ledgers.map((line) => <Line testID="notebook-swipe-ledger" key={line} x1={36} x2={68} y1={staffTop + line * step} y2={staffTop + line * step} stroke={lineColor} strokeWidth={1} />)}
-        {heads.map((head) => <React.Fragment key={head}>
-          <Ellipse testID="notebook-swipe-note-head" cx={52} cy={staffTop + head * step} rx={7} ry={5.1} fill={head === state.pitch ? accent : lineColor} />
-        </React.Fragment>)}
+    {state.stage === "pitch" && <View testID="notebook-swipe-pitch" style={[styles.staffCard, local(8, staffY), { width: staffWidth, height: staffHeight, overflow: "hidden" }]}>
+      <Svg width={staffWidth} height={staffHeight} viewBox={`0 0 ${staffWidth} ${staffHeight}`}>
+        {[0, 2, 4, 6, 8].map((line) => {
+          const y = staffCenterY + (line - state.pitch) * step;
+          return <Line key={line} x1={12} x2={staffWidth - 12} y1={y} y2={y} stroke={lineColor} strokeWidth={1} />;
+        })}
+        {ledgers.map((ledger) => {
+          const y = staffCenterY + (ledger - state.pitch) * step;
+          return <Line testID="notebook-swipe-ledger" key={ledger} x1={staffWidth / 2 - 18} x2={staffWidth / 2 + 18} y1={y} y2={y} stroke={lineColor} strokeWidth={1} />;
+        })}
+        {!rest && <Ellipse testID="notebook-swipe-note-head" cx={staffWidth / 2} cy={staffCenterY} rx={7} ry={5.1} fill={accent} />}
       </Svg>
     </View>}
     {state.stage === "role" && swipeRoles.map((role: SwipeRole, i) => <View key={role} testID={`notebook-swipe-role-${role}`} dataSet={{ selected: String(role === state.role) }}
-      style={[styles.chip, chip(state.origin.x + i * SWIPE.roleSlot, state.origin.y), role === state.role && styles.selected]}>
-      <Text style={[styles.chipLetter, role === state.role && { color: accent }]}>{swipeRoleLetter[role]}</Text>
-      <Text style={styles.chipWord} numberOfLines={1}>{roleWords[lang][role]}</Text>
+      style={[styles.chip, chip(state.origin.x + i * SWIPE.roleSlot, state.origin.y, 40), role === state.role && styles.selected]}>
+      <NotebookGlyphPreview glyph={role === "rest" ? "rest-quarter" : "quarter"} size={36}
+        role={role === "rest" ? undefined : role} fit />
     </View>)}
     {state.stage === "duration" && <>
       {swipeDurations.map((glyph, i) => <View key={glyph} testID={`notebook-swipe-duration-${glyph}`} dataSet={{ selected: String(glyph === state.glyph) }}
@@ -246,10 +250,16 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
         <Text style={styles.zoneText}>{ko ? "쌓기" : "Stack"}</Text>
       </View>}
     </>}
-    {state.stage !== "pitch" && <View testID="notebook-swipe-cancel" dataSet={{ hovered: String(state.cancelHovered) }}
-      style={[styles.cancel, local(cancelPoint.x - 58, cancelPoint.y - 11), state.cancelHovered && styles.zoneActive]}>
-      <Text style={styles.zoneText} numberOfLines={1}>{ko ? "여기서 놓으면 취소" : "Release to cancel"}</Text>
+    {state.stage === "role" && <View testID="notebook-swipe-back"
+      style={[styles.cancel, styles.back, local(state.origin.x - SWIPE.roleSlot - 22, state.origin.y - 11)]}>
+      <Text style={styles.zoneText} numberOfLines={1}>{ko ? "이전" : "Back"}</Text>
     </View>}
+    <View testID="notebook-swipe-cancel" dataSet={{ hovered: String(state.cancelHovered) }}
+      style={[styles.cancel, { width: cancelWidth, paddingHorizontal: state.stage === "duration" ? 6 : 2 }, local(cancelPoint.x - cancelWidth / 2, cancelPoint.y - 11), state.cancelHovered && styles.zoneActive]}>
+      <Text style={styles.zoneText} numberOfLines={1}>
+        {state.stage === "pitch" ? (ko ? "← 취소" : "← Cancel") : state.stage === "role" ? (ko ? "취소" : "Cancel") : (ko ? "여기서 놓으면 취소" : "Release to cancel")}
+      </Text>
+    </View>
   </View>;
 }
 
@@ -265,9 +275,9 @@ const baseStyles = StyleSheet.create({
   chip: { position: "absolute", alignItems: "center", justifyContent: "center", backgroundColor: "#fffdf7", borderWidth: 1, borderColor: "#e3d6bf" },
   selected: { backgroundColor: "#f1e4c9", borderColor: "#d2b994", borderWidth: 2 },
   chipLetter: { color: "#3d2f22", fontSize: 13, fontWeight: "900", lineHeight: 14 },
-  chipWord: { color: "#7a6650", fontSize: 6.5, fontWeight: "700" },
   zone: { position: "absolute", minWidth: 44, height: 26, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#f5ece0", borderWidth: 1, borderColor: "#cdbb9e", paddingHorizontal: 6 },
   zoneActive: { backgroundColor: "#eed2bd", borderColor: "#ad7456" },
   zoneText: { color: "#634a38", fontSize: 10, fontWeight: "800" },
   cancel: { position: "absolute", width: 116, height: 22, paddingHorizontal: 6, borderRadius: 6, alignItems: "center", justifyContent: "center", backgroundColor: "#f5ece0", borderWidth: 1, borderColor: "#cdbb9e" },
+  back: { width: 44 },
 });

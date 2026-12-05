@@ -101,14 +101,24 @@ describe("notebook swipe entry", () => {
     expect(finishSwipeEntry(stacked)).toEqual({ glyph: "quarter", role: "normal", dotted: true, pitches: [4], finish: "stack" });
   });
 
-  it("left flicks during pitch pin chord notes, primary first", () => {
-    const up = start.y - SWIPE.pitchStep * 4;
-    const s = path(begin(4), [
-      [start.x - SWIPE.pin, up], [start.x, up],
-      [start.x, start.y + SWIPE.pitchStep * 4],
-    ]);
-    expect(s.pinned).toEqual([0]);
-    expect(finishSwipeEntry(s)!.pitches).toEqual([8, 0]);
+  it("a deliberate left drag during pitch cancels instead of pinning a chord", () => {
+    const s = path(begin(4), [[start.x, start.y - 48], [start.x - SWIPE.enter - 2, start.y - 48]]);
+    expect(s.cancelHovered).toBe(true);
+    expect(s.pinned).toEqual([]);
+    expect(finishSwipeEntry(s)).toBeNull();
+    const restored = moveSwipeEntry(s, { x: start.x, y: start.y - 48 });
+    expect(restored.cancelHovered).toBe(false);
+    expect(finishSwipeEntry(restored)).not.toBeNull();
+  });
+
+  it("the right end of the role row cancels and the left end returns to pitch", () => {
+    const s = path(begin(), [[start.x + SWIPE.enter, start.y]]);
+    expect(finishSwipeEntry(moveSwipeEntry(s, {
+      x: s.origin.x + 4 * SWIPE.roleSlot, y: s.origin.y,
+    }))).toBeNull();
+    expect(moveSwipeEntry(s, {
+      x: s.origin.x - SWIPE.roleSlot, y: s.origin.y,
+    }).stage).toBe("pitch");
   });
 
   it("M enters a rest without pitch that never stacks, and is not remembered as the role", () => {
