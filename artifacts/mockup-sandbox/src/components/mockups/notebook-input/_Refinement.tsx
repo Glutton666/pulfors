@@ -50,7 +50,7 @@ export function NotebookRefinement({ initialStage, landscape = false }: Props) {
       role: note.role === "rest" ? previous.role : note.role,
       dotted: note.dotted,
     }),
-    { glyph: "quarter" as SwipeState["glyph"], role: "normal" as SwipeRole, dotted: false },
+    { glyph: "quarter" as SwipeState["glyph"], role: "normal" as Exclude<SwipeRole, "rest">, dotted: false },
   ), [inserted]);
   const stage = gesture?.stage ?? initialStage;
   const width = landscape ? 844 : 390;
