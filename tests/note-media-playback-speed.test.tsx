@@ -42,7 +42,7 @@ test.each([{ sync: true, target: 0.5 }, { sync: false, target: 0.9 }])(
     hook.unmount();
   });
 
-test.each([true, false])("count-in uses the actual metronome speed when synchronization is %s", sync => {
+test.each([true, false])("legacy count-in is ignored and media starts immediately when synchronization is %s", sync => {
   jest.useFakeTimers();
   const hook = renderHook(() => useNoteVideoPlayback()), cues: number[] = [];
   const driver = { play: jest.fn(), pause: jest.fn(), seek: jest.fn() };
@@ -56,10 +56,13 @@ test.each([true, false])("count-in uses the actual metronome speed when synchron
     hook.result.current.onDriver(key, driver);
     hook.result.current.onReading(key, { phase: "ready", seconds: 0, duration: 100, rate: 0.5, bufferedAheadSeconds: 10 });
   });
-  const target = sync ? 0.5 : 0.8;
-  act(() => jest.advanceTimersByTime(1000 / target + 24));
-  expect(cues).toHaveLength(2);
-  expect(Math.abs(cues[1] - cues[0] - 500 / target)).toBeLessThan(13);
   expect(driver.play).toHaveBeenCalledTimes(1);
+  expect(hook.result.current.session?.countBeat).toBeNull();
+  act(() => jest.advanceTimersByTime(2200));
+  expect(cues).toHaveLength(0);
+  expect(driver.play).toHaveBeenCalledTimes(1);
+  act(() => { hook.result.current.toggle(); hook.result.current.toggle(); });
+  expect(driver.play).toHaveBeenCalledTimes(2);
+  expect(cues).toHaveLength(0);
   hook.unmount();
 });

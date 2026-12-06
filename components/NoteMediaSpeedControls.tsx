@@ -17,22 +17,31 @@ export function NoteMediaSpeedControls({ mediaPercent, metronomePercent, syncRat
     return <View style={{ gap: 6 }}>
       <Text style={{ color: C.text, fontWeight: "600" }}>{title}</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+        <Button text="−" label={`${title} −1%`} testID={`note-${kind}-rate-step--1`}
+          disabled={disabled || rate !== null && rate <= MIN_NOTE_MEDIA_RATE} onPress={() => step(-1)} />
         <TextInput testID={`note-${kind}-rate-percent`} accessibilityLabel={title} value={percent}
           editable={!disabled} keyboardType="decimal-pad" maxLength={8}
           onChangeText={value => onRate(kind, value)}
           style={{ width: 88, minHeight: 44, borderRadius: 8, borderWidth: 1, borderColor: C.border,
             paddingHorizontal: 10, fontSize: 16, color: C.text, opacity: disabled ? 0.6 : 1 }} />
         <Text style={{ color: C.text }}>%</Text>
+        <Button text="+" label={`${title} +1%`} testID={`note-${kind}-rate-step-1`}
+          disabled={disabled || rate !== null && rate >= MAX_NOTE_MEDIA_RATE} onPress={() => step(1)} />
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         {kind === "metronome" && <Text testID="note-metronome-effective-bpm" style={{ color: C.accent, fontWeight: "600" }}>
           {rate === null ? "—" : (bpm * rate).toFixed(1)} BPM
         </Text>}
-        {!disabled && <Button text="100%" testID={`note-${kind}-rate-reset`} onPress={() => onRate(kind, "100")} />}
+        <Button text="100%" disabled={disabled} testID={`note-${kind}-rate-reset`} onPress={() => onRate(kind, "100")} />
       </View>
-      {!disabled && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-        {[-1, -0.1, 0.1, 1].map(amount => <Button key={amount}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        {[-0.1, 0.1].map(amount => <Button key={amount} disabled={disabled}
           text={`${amount > 0 ? "+" : "−"}${Math.abs(amount)}%`}
           testID={`note-${kind}-rate-step-${amount}`} onPress={() => step(amount)} />)}
-      </View>}
+      </View>
+      {disabled && <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+        {tr("직접 조절하려면 배속 동기화를 끄세요.", "Turn off speed sync to adjust this directly.")}
+      </Text>}
       {rate === null && <Text accessibilityRole="alert" style={{ color: C.danger }}>
         {tr("25~400% 범위의 숫자를 입력하세요.", "Enter a number from 25 to 400%.")}
       </Text>}

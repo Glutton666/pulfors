@@ -86,7 +86,8 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   await page.getByTestId("note-media-rate-percent").fill("75");
   await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("75");
   await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("90.0 BPM");
-  await page.getByTestId("note-video-count-1").click();
+  await expect(page.getByTestId("note-video-count-input")).toHaveCount(0);
+  await expect(page.getByText("Count-in before media", { exact: true })).toHaveCount(0);
   await page.getByTestId("note-media-setup-next").click();
   await page.getByTestId("note-media-setup-complete").click();
   await page.getByTestId("save-note-mode").click();
@@ -112,18 +113,17 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   const video = stage.locator("video");
   await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).playbackRate)).toBe(0.75);
   const beat = stage.getByTestId("note-current-beat");
-  await expect(stage.getByTestId("note-video-status")).toHaveText(/Count-in/);
+  await expect(stage.getByText(/Count-in/)).toHaveCount(0);
   await expect(header).toHaveCount(0);
   const playerBounds = (await stage.getByTestId("note-video-player").boundingBox())!;
   expect(playerBounds.y).toBeLessThan(headerBounds.y + headerBounds.height - 24);
   expect(playerBounds.height).toBeGreaterThan(225);
   await expect(stage.getByTestId("note-video-close")).toBeInViewport({ ratio: 1 });
-  expect(await video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(false);
   await expect(beat).toHaveText("—");
   await expect(beat).toHaveText(/[12]/, { timeout: 7000 });
   const clickTimes = await page.evaluate(() => (window as Window & { noteClickTimes?: number[] }).noteClickTimes ?? []);
-  expect(clickTimes.filter((time) => time === -1)).toHaveLength(2);
+  expect(clickTimes.filter((time) => time === -1)).toHaveLength(0);
   expect(clickTimes.find((time) => time >= 0)).toBeGreaterThan(1.92);
   await stage.getByTestId("note-play-button").click();
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(true);
@@ -235,9 +235,17 @@ test("previews a real audio attachment and restores its independent volume for q
   await page.getByTestId("note-metronome-rate-percent").fill("99.5");
   await expect(page.getByTestId("note-media-rate-percent")).toHaveValue("99.5");
   await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("119.4 BPM");
+  await page.getByTestId("note-metronome-rate-step-1").click();
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("100.5");
+  await expect(page.getByTestId("note-media-rate-percent")).toHaveValue("100.5");
+  await page.getByTestId("note-metronome-rate-step--1").click();
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("99.5");
   await page.getByTestId("note-media-speed-sync").click();
   await page.getByTestId("note-media-rate-percent").fill("80");
-  await page.getByTestId("note-metronome-rate-percent").fill("90.5");
+  await page.getByTestId("note-metronome-rate-percent").fill("90.4");
+  await page.getByTestId("note-metronome-rate-step-0.1").click();
+  await expect(page.getByTestId("note-metronome-rate-percent")).toHaveValue("90.5");
+  await expect(page.getByTestId("note-media-rate-percent")).toHaveValue("80");
   await expect(page.getByTestId("note-metronome-effective-bpm")).toHaveText("108.6 BPM");
   await expect.poll(() => editingAudio.evaluate(a => (a as HTMLAudioElement).playbackRate)).toBe(0.8);
   await page.screenshot({ path: testInfo.outputPath("note-audio-preview.png") });
@@ -281,7 +289,7 @@ test("previews a real audio attachment and restores its independent volume for q
     return { attachment: entries.find(row => row.id === savedId)?.noteQueueEntries?.[0]?.noteVideo,
       original: entries.find(row => row.id === "audio-beat")?.bpm };
   }, id);
-  expect(speedSnapshot.attachment).toMatchObject({ mediaRate: 0.8, metronomeRate: 0.905, syncRates: false });
+  expect(speedSnapshot.attachment).toMatchObject({ mediaRate: 0.8, metronomeRate: 0.905, syncRates: false, countInMeasures: 0 });
   expect(speedSnapshot.original).toBe(120);
   if (!(await saved.isVisible())) await page.getByTestId("practice-view-toggle").click();
   await saved.click();
