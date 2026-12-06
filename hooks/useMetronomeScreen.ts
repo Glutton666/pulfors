@@ -58,6 +58,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
+import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
 import { MetronomeEngine, soundSets, toEngineBpm } from "@/lib/metronome-engine";
 import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
 import {
@@ -2903,6 +2904,11 @@ export function useMetronomeScreen() {
       }
       const center = dialCenterRef.current;
       if (center.x === 0 && center.y === 0) return null;
+      const dotRadiusFromCenter = getResponsiveBeatDotLayout(
+        S.dotSize,
+        S.dialRadius,
+        beatsPerMeasure,
+      ).dotRadiusFromCenter;
 
       const distToCenter = Math.sqrt(
         (pageX - center.x) ** 2 + (pageY - center.y) ** 2
@@ -2914,8 +2920,8 @@ export function useMetronomeScreen() {
 
       for (let i = 0; i < beatsPerMeasure; i++) {
         const angle = (beatDirection === "ccw" ? -1 : 1) * i / beatsPerMeasure * 2 * Math.PI - Math.PI / 2;
-        const dotX = center.x + S.dotRadiusFromCenter * Math.cos(angle);
-        const dotY = center.y + S.dotRadiusFromCenter * Math.sin(angle);
+        const dotX = center.x + dotRadiusFromCenter * Math.cos(angle);
+        const dotY = center.y + dotRadiusFromCenter * Math.sin(angle);
 
         const dist = Math.sqrt((pageX - dotX) ** 2 + (pageY - dotY) ** 2);
         if (dist < closestDist) {

@@ -175,3 +175,43 @@ test("16-beat limit explains why insertion cannot apply without changing the ori
   expect((await settings(page)).beatsPerMeasure).toBe(16);
   await expect(page.getByTestId("dial-beat-16")).toHaveCount(0);
 });
+
+test("16-beat markers stay visually separated across compact and wide viewports", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await seed(page);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((key) => key !== "metronome_settings" && key.endsWith("metronome_settings")) ?? "metronome_settings";
+    const saved = JSON.parse(localStorage.getItem(key)!);
+    saved.beatsPerMeasure = 16;
+    saved.beatTypes = Array(16).fill("normal");
+    localStorage.setItem(key, JSON.stringify(saved));
+  });
+  await page.reload();
+  await expect(page.getByTestId("dial-beat-15")).toBeVisible();
+
+  for (const viewport of [
+    { width: 320, height: 568 },
+    { width: 667, height: 375 },
+    { width: 1024, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.waitForTimeout(150);
+    const dots = await Promise.all(
+      Array.from({ length: 16 }, (_, index) =>
+        page.getByTestId(`dial-beat-${index}`).boundingBox(),
+      ),
+    );
+    expect(dots.every(Boolean)).toBe(true);
+    for (let index = 0; index < dots.length; index++) {
+      const current = dots[index]!;
+      const next = dots[(index + 1) % dots.length]!;
+      const currentX = current.x + current.width / 2;
+      const currentY = current.y + current.height / 2;
+      const nextX = next.x + next.width / 2;
+      const nextY = next.y + next.height / 2;
+      const centerDistance = Math.hypot(currentX - nextX, currentY - nextY);
+      const combinedRadius = (current.width + next.width) / 2;
+      expect(centerDistance).toBeGreaterThan(combinedRadius);
+    }
+  }
+});

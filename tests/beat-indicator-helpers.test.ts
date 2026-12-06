@@ -2,6 +2,46 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { getLayerCountForBeat, formatRepeat, findPillDropTarget, mergePillToLayer } from "../components/beat-indicator-helpers";
 import type { LoopBlock, BeatType } from "../components/beat-indicator.types";
+import { getResponsiveBeatDotLayout } from "../lib/beat-indicator-layout";
+
+test("beat dot layout preserves the preferred size when the dial has room", () => {
+  const layout = getResponsiveBeatDotLayout(40, 150, 4);
+  assert.equal(layout.dotSize, 40);
+  assert.equal(layout.dotRadiusFromCenter, 122);
+});
+
+test("beat dot layout shrinks dense markers enough to leave a visible gap", () => {
+  const totalBeats = 16;
+  const layout = getResponsiveBeatDotLayout(46, 130, totalBeats);
+  const adjacentCenterDistance =
+    2 * layout.dotRadiusFromCenter * Math.sin(Math.PI / totalBeats);
+
+  assert.ok(layout.dotSize < 46);
+  assert.ok(layout.dotSize <= adjacentCenterDistance * 0.78 + 0.001);
+  assert.ok(layout.dotRadiusFromCenter + layout.dotSize / 2 <= 130 - 8 + 0.001);
+});
+
+test("beat dot layout scales down for a compact dial without crossing its boundary", () => {
+  const layout = getResponsiveBeatDotLayout(40, 60, 16);
+  const adjacentCenterDistance =
+    2 * layout.dotRadiusFromCenter * Math.sin(Math.PI / 16);
+
+  assert.ok(layout.dotSize < 16);
+  assert.ok(layout.dotSize <= adjacentCenterDistance * 0.78 + 0.001);
+  assert.ok(layout.dotRadiusFromCenter - layout.dotSize / 2 >= 0);
+  assert.ok(layout.dotRadiusFromCenter + layout.dotSize / 2 <= 52 + 0.001);
+});
+
+test("beat dot layout handles one beat and invalid dimensions safely", () => {
+  assert.deepEqual(getResponsiveBeatDotLayout(30, 60, 1), {
+    dotSize: 30,
+    dotRadiusFromCenter: 37,
+  });
+  assert.deepEqual(getResponsiveBeatDotLayout(30, Number.NaN, 0), {
+    dotSize: 0,
+    dotRadiusFromCenter: 0,
+  });
+});
 
 test("getLayerCountForBeat: empty blocks returns 0", () => {
   assert.equal(getLayerCountForBeat(0, [], 4), 0);
