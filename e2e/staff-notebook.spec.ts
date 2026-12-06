@@ -1026,6 +1026,35 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
   });
 }
 
+test("long-pressing Play lets the user choose a playback pass mode", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page);
+  const play = page.getByTestId("notebook-play");
+  await play.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(700);
+  await page.mouse.up();
+  const menu = page.getByTestId("notebook-playback-mode-menu");
+  await expect(menu).toBeVisible();
+  for (const mode of ["once", "repeat", "reshuffle"])
+    await expect(page.getByTestId(`notebook-play-mode-${mode}`)).toBeVisible();
+  await page.getByTestId("notebook-play-mode-once").click();
+  await expect(play).toHaveAttribute("aria-label", /정지|Stop/, { timeout: 30000 });
+  await play.click();
+  await expect(play).toHaveAttribute("aria-label", /재생|Play/);
+  await openSettings(page);
+  const groupSize = page.getByTestId("notebook-random-group-size");
+  await groupSize.fill("3");
+  await groupSize.press("Enter");
+  await expect(groupSize).toHaveValue("3");
+  const duplicates = page.getByTestId("notebook-random-duplicates");
+  await duplicates.fill("2");
+  await duplicates.press("Enter");
+  await expect(duplicates).toHaveValue("2");
+  await page.getByTestId("notebook-random-consecutive").click();
+  await expect(page.getByTestId("notebook-random-consecutive")).toHaveAttribute("aria-checked", "true");
+});
+
 test("tuplet toggle bounds beams, including leading/middle/trailing rests and cancellation", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await openNotebook(page);

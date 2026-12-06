@@ -53,12 +53,16 @@ export function NotebookSettingsPanel(props: Props) {
   const [beatsDraft, setBeatsDraft] = useState(String(meter.beats));
   const [noteheadStep, setNoteheadStep] = useState(4);
   const [bpmDraft, setBpmDraft] = useState(String(settings.bpm));
+  const [randomGroupDraft, setRandomGroupDraft] = useState(String(settings.randomGroupSize ?? 1));
+  const [randomDuplicateDraft, setRandomDuplicateDraft] = useState(String(settings.randomDuplicateGroups ?? 0));
   const [tab, setTab] = useState<"theme" | "sound" | "practice" | "keyboard">("theme");
 
   useEffect(() => setRowsDraft(String(currentRows)), [currentRows, note.id]);
   useEffect(() => setZoomDraft(String(Math.round(props.scale * 100))), [props.scale]);
   useEffect(() => setBeatsDraft(String(meter.beats)), [meter.beats]);
   useEffect(() => setBpmDraft(String(settings.bpm)), [settings.bpm]);
+  useEffect(() => setRandomGroupDraft(String(settings.randomGroupSize ?? 1)), [settings.randomGroupSize]);
+  useEffect(() => setRandomDuplicateDraft(String(settings.randomDuplicateGroups ?? 0)), [settings.randomDuplicateGroups]);
 
   const eligible = patterns.filter((entry) => !entry.scoreId && (!entry.mode || entry.mode === "beat" || entry.mode === "bar"));
   const unsupported = patterns.filter((entry) => !entry.scoreId && (entry.mode === "note" || entry.mode === "rhythm"));
@@ -94,6 +98,20 @@ export function NotebookSettingsPanel(props: Props) {
     const beats = Number.isFinite(parsed) ? Math.max(1, Math.min(12, Math.round(parsed))) : meter.beats;
     setBeatsDraft(String(beats));
     if (beats !== meter.beats) props.onSettings({ notationMeter: { beats, unit: meter.unit } });
+  };
+  const commitRandomGroupSize = (text = randomGroupDraft) => {
+    const parsed = Number(text);
+    const value = text.trim() && Number.isFinite(parsed)
+      ? Math.max(1, Math.min(32, Math.round(parsed))) : settings.randomGroupSize ?? 1;
+    setRandomGroupDraft(String(value));
+    if (value !== settings.randomGroupSize) props.onSettings({ randomGroupSize: value });
+  };
+  const commitRandomDuplicates = (text = randomDuplicateDraft) => {
+    const parsed = Number(text);
+    const value = text.trim() && Number.isFinite(parsed)
+      ? Math.max(0, Math.min(64, Math.round(parsed))) : settings.randomDuplicateGroups ?? 0;
+    setRandomDuplicateDraft(String(value));
+    if (value !== settings.randomDuplicateGroups) props.onSettings({ randomDuplicateGroups: value });
   };
   const noteheadOptions: { value: NoteHeadType; ko: string; en: string }[] = [
     { value: "normal", ko: "기본", en: "Normal" },
@@ -375,21 +393,59 @@ export function NotebookSettingsPanel(props: Props) {
         </View>
       </View>
       </SettingsGroup>
-      <SettingsGroup title={ko ? "배치·무작위" : "Placement and shuffle"} summary={settings.random ? (ko ? "무작위 켜짐" : "Shuffle on") : (ko ? "무작위 꺼짐" : "Shuffle off")} testID="notebook-settings-random">
-      {toggle(t.random, settings.random, (random) => props.onSettings({ random }), "notebook-random")}
-      <View style={styles.fieldGroup}>
-        <Text style={styles.fieldLabel}>{ko ? "무작위 단위" : "Shuffle unit"}</Text>
-        <View style={styles.segment}>
-          <Pressable testID="notebook-random-unit-measure" accessibilityRole="button" accessibilityState={{ selected: (settings.randomUnit ?? "row") === "measure" }} onPress={() => props.onSettings({ randomUnit: "measure" })} style={[styles.segmentButton, (settings.randomUnit ?? "row") === "measure" && styles.segmentSelected]}><Text style={[styles.segmentText, (settings.randomUnit ?? "row") === "measure" && styles.segmentTextSelected]}>{ko ? "마디" : "Measure"}</Text></Pressable>
-          <Pressable testID="notebook-random-unit-row" accessibilityRole="button" accessibilityState={{ selected: (settings.randomUnit ?? "row") === "row" }} onPress={() => props.onSettings({ randomUnit: "row" })} style={[styles.segmentButton, (settings.randomUnit ?? "row") === "row" && styles.segmentSelected]}><Text style={[styles.segmentText, (settings.randomUnit ?? "row") === "row" && styles.segmentTextSelected]}>{ko ? "줄" : "Row"}</Text></Pressable>
+      <SettingsGroup title={ko ? "배치·스냅" : "Placement and snap"} summary={settings.snap ? (ko ? "오선에 맞춤" : "Snapping on") : (ko ? "자유 배치" : "Free placement")} testID="notebook-settings-placement">
+        {toggle(ko ? "오선 줄 · 칸에 맞추기" : "Snap notes to staff lines & spaces", settings.snap, (snap) => props.onSettings({ snap }), "notebook-snap")}
+      </SettingsGroup>
+      <SettingsGroup title={ko ? "랜덤 재생" : "Random playback"}
+        summary={settings.random ? (ko ? "무작위 켜짐" : "Shuffle on") : (ko ? "무작위 꺼짐" : "Shuffle off")}
+        testID="notebook-settings-random">
+        {toggle(t.random, settings.random, (random) => props.onSettings({ random }), "notebook-random")}
+        <Text style={styles.meta}>{ko ? "악보 원본은 유지합니다. 먼저 모든 묶음을 한 번씩 포함하고, 설정한 수만큼 추가 묶음을 넣습니다." : "The original score stays unchanged. Every group appears once, then the selected number of extra groups is added."}</Text>
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{ko ? "섞을 단위" : "Shuffle unit"}</Text>
+          <View style={styles.segment}>
+            <Pressable testID="notebook-random-unit-measure" accessibilityRole="button" accessibilityState={{ selected: (settings.randomUnit ?? "row") === "measure" }} onPress={() => props.onSettings({ randomUnit: "measure" })} style={[styles.segmentButton, (settings.randomUnit ?? "row") === "measure" && styles.segmentSelected]}><Text style={[styles.segmentText, (settings.randomUnit ?? "row") === "measure" && styles.segmentTextSelected]}>{ko ? "마디" : "Measure"}</Text></Pressable>
+            <Pressable testID="notebook-random-unit-row" accessibilityRole="button" accessibilityState={{ selected: (settings.randomUnit ?? "row") === "row" }} onPress={() => props.onSettings({ randomUnit: "row" })} style={[styles.segmentButton, (settings.randomUnit ?? "row") === "row" && styles.segmentSelected]}><Text style={[styles.segmentText, (settings.randomUnit ?? "row") === "row" && styles.segmentTextSelected]}>{ko ? "줄" : "Row"}</Text></Pressable>
+          </View>
         </View>
-      </View>
-      {toggle(ko ? "기호도 무작위화" : "Randomize signs", settings.randomSigns ?? false, (randomSigns) => props.onSettings({ randomSigns }), "notebook-random-signs")}
-      {!settings.randomSigns ? toggle(ko ? "줄 안에서 섞기" : "Shuffle within each row", settings.randomInside ?? false, (randomInside) => props.onSettings({ randomInside }), "notebook-random-inside") : null}
-      <Text style={styles.meta}>{ko ? "기호 무작위화가 켜지면 부호 자체를 섞습니다. 끄면 부호와 그 안의 음표를 한 덩어리로 묶어 이동합니다." : "With sign randomization on, signs are shuffled themselves. Off keeps each sign and its contained notes together as one block."}</Text>
-      {props.onReshuffle ? <Pressable testID="notebook-reshuffle" accessibilityRole="button" onPress={props.onReshuffle} style={styles.outlineButton}><Ionicons name="shuffle-outline" size={16} color={C.textSecondary} /><Text style={styles.buttonText}>{ko ? "다시 섞기" : "Reshuffle"}</Text></Pressable> : null}
-      {toggle(ko ? "오선 줄 · 칸에 맞추기" : "Snap notes to staff lines & spaces", settings.snap, (snap) => props.onSettings({ snap }), "notebook-snap")}
-
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{ko ? "한 묶음에 포함할 줄·마디 수" : "Rows or measures per group"}</Text>
+          <TextInput testID="notebook-random-group-size" accessibilityLabel={ko ? "한 묶음의 줄 또는 마디 수" : "Rows or measures per group"}
+            value={randomGroupDraft} onChangeText={setRandomGroupDraft} onBlur={() => commitRandomGroupSize()}
+            onSubmitEditing={(event) => commitRandomGroupSize(event.nativeEvent.text)} keyboardType="number-pad"
+            returnKeyType="done" style={styles.numberInput} />
+          <Text style={styles.meta}>{ko ? "악보의 첫 줄·마디부터 묶고, 마지막에 남는 단위는 작은 묶음으로 둡니다. 붙임줄·잇단음표 같은 보호 구간은 나누지 않습니다." : "Groups start at the first row or measure; a shorter final group stays intact. Protected ties and tuplets are never split."}</Text>
+        </View>
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{ko ? "추가할 중복 묶음 수" : "Extra groups to repeat"}</Text>
+          <TextInput testID="notebook-random-duplicates" accessibilityLabel={ko ? "추가 중복 묶음 수" : "Number of extra groups"}
+            value={randomDuplicateDraft} onChangeText={setRandomDuplicateDraft} onBlur={() => commitRandomDuplicates()}
+            onSubmitEditing={(event) => commitRandomDuplicates(event.nativeEvent.text)} keyboardType="number-pad"
+            returnKeyType="done" style={styles.numberInput} />
+          <Text style={styles.meta}>{ko ? "같은 묶음 연속 출현을 끄면, 연속 없이 배치할 수 없는 중복 수는 재생할 수 없습니다." : "With consecutive repeats off, a duplicate count that cannot be interleaved will not play."}</Text>
+        </View>
+        {toggle(ko ? "같은 묶음이 연속으로 나와도 허용" : "Allow the same group consecutively",
+          settings.randomAllowConsecutive ?? false, (randomAllowConsecutive) => props.onSettings({ randomAllowConsecutive }), "notebook-random-consecutive")}
+        {toggle(ko ? "기호도 무작위화" : "Randomize signs", settings.randomSigns ?? false, (randomSigns) => props.onSettings({ randomSigns }), "notebook-random-signs")}
+        {!settings.randomSigns ? toggle(ko ? "보호 구간 안에서만 섞기" : "Shuffle only inside protected sections", settings.randomInside ?? false, (randomInside) => props.onSettings({ randomInside }), "notebook-random-inside") : null}
+        <Text style={styles.meta}>{ko ? "반복·이동 기호, 붙임줄과 잇단음표는 한 덩어리로 보호합니다. 기호를 무작위화하지 않으면 기호와 그 안의 음표를 함께 옮깁니다." : "Repeat/navigation marks, ties and tuplets stay protected as a unit. With sign randomization off, signs move together with their notes."}</Text>
+        <View style={styles.fieldGroup}>
+          <Text style={styles.fieldLabel}>{ko ? "재생 버튼 길게 눌러 선택할 방식" : "Long-press Play to choose"}</Text>
+          <View style={[styles.segment, { flexWrap: "wrap" }]}>
+            {([
+              ["once", ko ? "한 번" : "Once"],
+              ["repeat", ko ? "현재 순서 반복" : "Repeat order"],
+              ["reshuffle", ko ? "매회 다시 섞기" : "Reshuffle each pass"],
+            ] as const).map(([playbackMode, label]) => (
+              <Pressable key={playbackMode} testID={`notebook-playback-setting-${playbackMode}`}
+                accessibilityRole="button" accessibilityState={{ selected: (settings.playbackMode ?? "once") === playbackMode }}
+                onPress={() => props.onSettings({ playbackMode })} style={[styles.segmentButton, (settings.playbackMode ?? "once") === playbackMode && styles.segmentSelected]}>
+                <Text style={[styles.segmentText, (settings.playbackMode ?? "once") === playbackMode && styles.segmentTextSelected]}>{label}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+        {props.onReshuffle ? <Pressable testID="notebook-reshuffle" accessibilityRole="button" onPress={props.onReshuffle} style={styles.outlineButton}><Ionicons name="shuffle-outline" size={16} color={C.textSecondary} /><Text style={styles.buttonText}>{ko ? "다시 섞기" : "Reshuffle"}</Text></Pressable> : null}
       </SettingsGroup>
       </>}
       {tab === "practice" && <SettingsGroup title={ko ? "보관함" : "Library"} summary={note.title} testID="notebook-settings-library">

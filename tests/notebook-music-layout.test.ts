@@ -409,6 +409,28 @@ test("randomization preserves ownership when the last written note moves to anot
   expect(result.pages.find((p) => p.id === result.lastNote!.pageId)!.stamps!.some((s) => s.id === "a")).toBe(true);
   expect(source.lastNote.pageId).toBe("p");
 });
+
+test("duplicated protected blocks remap tie and tuplet links without altering the source", () => {
+  const source = notebook([
+    { ...stamp("first", "quarter", 80, 102), tieTo: "second" },
+    { ...stamp("second", "quarter", 80, 102 + ROW_HEIGHT), tieFrom: "first" },
+  ], { random: true, randomUnit: "row", randomGroupSize: 1, randomDuplicateGroups: 1, randomAllowConsecutive: true });
+  source.pages[0].staffCount = 2;
+  source.pages[0].tuplets = [{ id: "cross-row", stampIds: ["first", "second"] }];
+  const before = JSON.stringify(source);
+  const output = randomizeNotebook(source);
+  const stamps = output.pages.flatMap((page) => page.stamps ?? []);
+  const copiedFirst = stamps.find((item) => item.id.startsWith("random-copy-") && item.id.endsWith("-first"))!;
+  const copiedSecond = stamps.find((item) => item.id.startsWith("random-copy-") && item.id.endsWith("-second"))!;
+  expect(copiedFirst.tieTo).toBe(copiedSecond.id);
+  expect(copiedSecond.tieFrom).toBe(copiedFirst.id);
+  expect(output.pages.flatMap((page) => page.tuplets ?? [])).toContainEqual({
+    id: expect.stringMatching(/^random-copy-\d+-cross-row$/),
+    stampIds: [copiedFirst.id, copiedSecond.id],
+  });
+  expect(JSON.stringify(source)).toBe(before);
+});
+
 test("invalid navigation fails explicitly instead of quietly changing shuffle policy", () => {
   const source = notebook([stamp("bad", "dal_segno")], { random: true, randomSigns: true });
   expect(() => randomizeNotebook(source)).toThrow("Check navigation signs");

@@ -593,13 +593,40 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     playback.stop();
     updateSettings({ source: entry, bpm: entry.bpm });
   };
-  const togglePlayback = async () => {
+  const togglePlayback = async (requestedMode?: "once" | "repeat" | "reshuffle") => {
     try {
       if (playback.running || playback.preparing) playback.stop();
       else if (tupletIds !== null || dragDraft) Alert.alert(ko ? "편집을 먼저 마쳐 주세요" : "Finish or cancel the pending edit first");
-      else if (randomized.error) Alert.alert(t.playbackError, randomized.error);
-      else { resetTransient(); await playback.start(performanceNote); }
-    } catch { Alert.alert(t.playbackError); }
+      else {
+        const mode = requestedMode ?? settings.playbackMode ?? "once";
+        const random = settings.random || mode === "reshuffle";
+        const seed = settings.randomSeed ?? 1;
+        const base = { ...editingNote, settings: { ...settings, random, randomSeed: seed, playbackMode: mode } };
+        const makeOrder = (randomSeed: number) => randomizeNotebook({
+          ...editingNote,
+          settings: { ...settings, random: true, randomSeed, playbackMode: mode },
+        });
+        const first = random ? makeOrder(seed) : base;
+        if (random && randomized.error && settings.random) {
+          const message = randomized.error === "RANDOM_CONSECUTIVE_UNAVAILABLE"
+            ? (ko ? "연속 중복을 끄려면 선택한 중복 수를 줄이거나 연속 중복을 허용해 주세요." : "Reduce extra groups or allow consecutive repeats.")
+            : randomized.error;
+          Alert.alert(t.playbackError, message); return;
+        }
+        setNote((previous) => ({ ...previous, settings: { ...previous.settings!, random, playbackMode: mode } }));
+        let nextSeed = seed + 1;
+        resetTransient();
+        await playback.start(first, {
+          mode,
+          ...(mode === "reshuffle" ? { onNextCycle: () => makeOrder(nextSeed++) } : {}),
+        });
+      }
+    } catch (error) {
+      const message = error instanceof Error && error.message === "RANDOM_CONSECUTIVE_UNAVAILABLE"
+        ? (ko ? "연속 중복을 끄려면 선택한 중복 수를 줄이거나 연속 중복을 허용해 주세요." : "Reduce extra groups or allow consecutive repeats.")
+        : undefined;
+      Alert.alert(t.playbackError, message);
+    }
   };
   const onPaperTouch = (screen: StaffPoint, phase: "start" | "move" | "end" | "cancel") => {
     if (phase === "start" && (playback.running || playback.preparing || settings.random)) {
@@ -1484,7 +1511,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           onPage={(index) => { playback.stop(); resetTransient(); setPageIndex(index); setOffset({ x: 0, y: 0 }); }}
           keyboardRef={playbackKeyboard}
           layoutKey={dockLayoutKey} pickerTop={paperTop} pickerBottom={paperTop + viewport.height}
-          onSettings={updateSettings} onToggle={() => void togglePlayback()} />
+          onSettings={updateSettings} onToggle={(mode) => void togglePlayback(mode)} />
       </NotebookFloatingDock>
       <NotebookFloatingDock id="tools" ko={ko} bounds={viewport} maxWidth={mode === "notes" ? 600 : mode === "ink" ? inkDockWidth : 680} edge="bottom"
         active={frontDock === "tools"} onActivate={() => setFrontDock("tools")}

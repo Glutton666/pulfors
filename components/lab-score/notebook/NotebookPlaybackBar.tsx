@@ -11,7 +11,7 @@ type Props = {
   running: boolean;
   preparing: boolean;
   onSettings: (patch: Partial<NotebookSettings>) => void;
-  onToggle: () => void;
+  onToggle: (mode?: "once" | "repeat" | "reshuffle") => void;
   pageIndex: number;
   pageCount: number;
   onPage: (index: number) => void;
@@ -29,6 +29,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   const { height: windowHeight } = useWindowDimensions();
   const [collapsed, setCollapsed] = useState(false);
   const [meterOpen, setMeterOpen] = useState(false);
+  const [modeMenuOpen, setModeMenuOpen] = useState(false);
   useEffect(() => {
     if (!keyboardRef) return;
     keyboardRef.current = (event) => {
@@ -57,6 +58,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   const roomAbove = Math.max(0, barBox.y - topLimit - 8);
   const roomBelow = Math.max(0, bottomLimit - (barBox.y + barBox.height) - 8);
   const openAbove = roomBelow < Math.min(244, meters.length * 31 + 8) && roomAbove > roomBelow;
+  const modeMenuAbove = roomBelow < 148 && roomAbove > roomBelow;
   const menuMaxHeight = Math.max(40, Math.min(244, openAbove ? roomAbove : roomBelow));
 
   const commitBpm = (text = bpmDraft) => {
@@ -160,12 +162,35 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           accessibilityRole="button"
           accessibilityLabel={running || preparing ? (ko ? "정지" : "Stop") : (ko ? "재생" : "Play")}
           accessibilityState={{ selected: running, busy: preparing }}
-          onPress={onToggle}
+          onLongPress={() => { if (!running && !preparing) { setMeterOpen(false); setModeMenuOpen(true); } }}
+          onPress={() => { setModeMenuOpen(false); onToggle(); }}
           style={[styles.playButton, compact && styles.compactPlayButton, narrow && { minWidth: 32, paddingHorizontal: 3 }, (running || preparing) && styles.stopButton]}
         >
           <Ionicons name={running || preparing ? "stop" : "play"} size={15} color={notebookAccentContrast(C)} />
           {!collapsed && !compact ? <Text style={styles.playText}>{running || preparing ? (ko ? "정지" : "Stop") : (ko ? "재생" : "Play")}</Text> : null}
         </Pressable>
+        {modeMenuOpen && !running && !preparing ? (
+          <>
+            <Pressable testID="notebook-playback-mode-dismiss" accessibilityRole="button"
+              accessibilityLabel={ko ? "재생 방식 메뉴 닫기" : "Close playback mode menu"}
+              onPress={() => setModeMenuOpen(false)} style={StyleSheet.absoluteFill} />
+            <View testID="notebook-playback-mode-menu" accessibilityRole="menu"
+              style={[styles.modeMenu, { [modeMenuAbove ? "bottom" : "top"]: barBox.height + 4,
+                right: 0, backgroundColor: C.surface, borderColor: C.border }]}>
+              {([
+                ["once", ko ? "한 번 재생" : "Play once"],
+                ["repeat", ko ? "현재 순서 반복" : "Repeat this order"],
+                ["reshuffle", ko ? "매회 새 순서로 반복" : "Shuffle each pass"],
+              ] as const).map(([mode, label]) => (
+                <Pressable key={mode} testID={`notebook-play-mode-${mode}`} accessibilityRole="menuitem"
+                  accessibilityState={{ selected: settings.playbackMode === mode }}
+                  onPress={() => { setModeMenuOpen(false); onToggle(mode); }} style={styles.modeMenuOption}>
+                  <Text style={[styles.modeMenuText, { color: C.text }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        ) : null}
       </View>
       {!collapsed && meterOpen && !locked ? (
         <ScrollView
@@ -232,4 +257,8 @@ const baseStyles = StyleSheet.create({
   meterOptionActive: { backgroundColor: "#eee5d7" },
   meterOptionText: { color: "#776b58", fontSize: 11, fontWeight: "600" },
   meterOptionTextActive: { color: "#5b4830" },
+  modeMenu: { position: "absolute", zIndex: 40, width: 214, borderWidth: 1, borderRadius: 12, padding: 5,
+    shadowColor: "#403321", shadowOpacity: 0.17, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 9 },
+  modeMenuOption: { minHeight: 42, justifyContent: "center", paddingHorizontal: 12, borderRadius: 8 },
+  modeMenuText: { fontSize: 13, fontWeight: "600" },
 });
