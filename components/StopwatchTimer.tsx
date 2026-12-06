@@ -149,6 +149,7 @@ function StopwatchTimer({
   const panelWidth = S.ms(260, 0.3);
   const handleWidth = S.ms(28, 0.3);
   const landscapeHandleWidth = Math.max(handleWidth, S.ms(40, 0.3));
+  const panelClosedOffset = -(panelWidth + (isLandscape ? landscapeHandleWidth : 0));
   const handleHeight = S.ms(80, 0.3);
   const styles = useMemo(
     () => make_styles(C, S, handleWidth, handleHeight, panelWidth),
@@ -199,7 +200,7 @@ function StopwatchTimer({
     return () => sub.remove();
   }, [bumpTick]);
 
-  const slideX = useSharedValue(-panelWidth);
+  const slideX = useSharedValue(panelClosedOffset);
   const pulseOpacity = useSharedValue(1);
   const finishingPulse = useSharedValue(1);
   const handleGlow = useSharedValue(0);
@@ -210,11 +211,11 @@ function StopwatchTimer({
   const thermoBreakOpacity = useSharedValue(0);
 
   const settlePanel = useCallback((isOpen: boolean) => {
-    slideX.value = withTiming(isOpen ? 0 : -panelWidth, {
+    slideX.value = withTiming(isOpen ? 0 : panelClosedOffset, {
       duration: isOpen ? 200 : 180,
       easing: isOpen ? Easing.out(Easing.quad) : Easing.in(Easing.quad),
     });
-  }, [panelWidth, slideX]);
+  }, [panelClosedOffset, slideX]);
 
   useEffect(() => {
     settlePanel(open);
