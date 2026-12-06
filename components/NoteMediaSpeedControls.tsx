@@ -27,11 +27,11 @@ export function NoteMediaSpeedControls({ mediaPercent, metronomePercent, syncRat
         <Text style={{ color: C.text }}>%</Text>
         <Button text="+" label={`${title} +1%`} testID={`note-${kind}-rate-step-1`}
           disabled={disabled || rate !== null && rate >= MAX_NOTE_MEDIA_RATE} onPress={() => step(1)} />
-      </View>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         {kind === "metronome" && <Text testID="note-metronome-effective-bpm" style={{ color: C.accent, fontWeight: "600" }}>
           {rate === null ? "—" : (bpm * rate).toFixed(1)} BPM
         </Text>}
+      </View>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
         <Button text="100%" disabled={disabled} testID={`note-${kind}-rate-reset`} onPress={() => onRate(kind, "100")} />
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -65,9 +65,8 @@ export function NoteMediaSpeedControls({ mediaPercent, metronomePercent, syncRat
         : tr("미디어와 메트로놈 배속을 각각 조절합니다.", "Adjust media and metronome speeds independently.")}
     </Text>
     {field("metronome", tr("현재 메트로놈 배속 조절", "Current metronome speed"), metronomePercent, youtube && syncRates)}
-    <Text style={{ color: C.textSecondary, fontSize: 12 }}>
-      {tr("표시 BPM은 항목의 기본 템포 기준입니다. 마디마다 다른 BPM에도 같은 비율을 적용하며 원본 연습 항목은 바꾸지 않습니다.",
-        "BPM is based on the item's base tempo. The same ratio applies to every bar's tempo without changing the original practice entry.")}
+    <Text numberOfLines={1} style={{ color: C.textSecondary, fontSize: 12 }}>
+      {tr("기준 BPM × 배속 비율 = 현재 BPM · 모든 마디에 적용", "Base BPM × speed ratio = current BPM · applies to every bar")}
     </Text>
   </View>;
 }
