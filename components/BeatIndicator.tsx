@@ -38,6 +38,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
+import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
 import { make_styles } from "./BeatIndicator.styles";
 import { DialBeatDot } from "./DialBeatDot";
 import { useCircularSubdivision } from "@/hooks/useCircularSubdivision";
@@ -275,6 +276,10 @@ export function BeatIndicator({
   const { t } = useLanguage();
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
+  const beatDotLayout = useMemo(
+    () => getResponsiveBeatDotLayout(S.dotSize, S.dialRadius, beatsPerMeasure),
+    [S.dotSize, S.dialRadius, beatsPerMeasure],
+  );
 
 
   // 원형 다이얼 — 각도 기반 threshold (45°)
@@ -1457,8 +1462,8 @@ export function BeatIndicator({
                 playbackVisual={isPlaying && playbackVisual?.beat === beat ? playbackVisual : null}
                 beatDirection={beatDirection}
                 dDialRadius={S.dialRadius}
-                dDotRadiusFromCenter={S.dotRadiusFromCenter}
-                dDotSize={S.dotSize}
+                dDotRadiusFromCenter={beatDotLayout.dotRadiusFromCenter}
+                dDotSize={beatDotLayout.dotSize}
                 circularHandlers={Platform.OS !== "web" && circularInputEnabled && !!onCircularSubdivisionCommit && !barMode && !beatStaffNotation && !isPlaying && !isPreparing && !isPatternDragging ? circular.nativeHandlers[beat] : undefined}
               />
             ))}
