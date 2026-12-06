@@ -48,9 +48,13 @@ export type NotebookSettings = {
   showBarlines?: boolean;
   minScale?: number;
   randomUnit?: "measure" | "row";
+  randomGroupSize?: number;
+  randomDuplicateGroups?: number;
+  randomAllowConsecutive?: boolean;
   randomSigns?: boolean;
   randomInside?: boolean;
   randomSeed?: number;
+  playbackMode?: "once" | "repeat" | "reshuffle";
   noteheadByStaffPositionEnabled?: boolean;
   noteheadByStaffStep?: Partial<Record<number, NoteHeadType>>;
 };
@@ -58,7 +62,8 @@ export const DEFAULT_NOTEBOOK_SETTINGS: NotebookSettings = {
   follow: false, lineUnit: "measure", playbackZoom: 1, bpm: 84,
   random: false, offsetX: 0, offsetY: 0, snap: true, beatsPerMeasure: 1, followSymbols: false,
   autoSpacing: false, autoScale: false, showBarlines: false, minScale: 0.65,
-  randomUnit: "row", randomSigns: false, randomInside: false, randomSeed: 1,
+  randomUnit: "row", randomGroupSize: 1, randomDuplicateGroups: 0, randomAllowConsecutive: false,
+  randomSigns: false, randomInside: false, randomSeed: 1, playbackMode: "once",
   noteheadByStaffPositionEnabled: false, noteheadByStaffStep: {},
 };
 export type StaffNotebook = { id: string; title: string; updatedAt: number; pages: StaffPage[]; settings?: NotebookSettings; lastNote?: { pageId: string; stampId: string } };
@@ -92,10 +97,13 @@ export function isNotebook(value: unknown): value is StaffNotebook {
       ![2, 4, 8, 16].includes(settings.notationMeter.unit)) ||
     settings.rowsPerPage !== undefined && (!Number.isInteger(settings.rowsPerPage) || settings.rowsPerPage < 1 || settings.rowsPerPage > 200) ||
     settings.followSymbols !== undefined && typeof settings.followSymbols !== "boolean" ||
-    ["autoSpacing", "autoScale", "showBarlines", "randomSigns", "randomInside"].some((key) => settings[key as keyof NotebookSettings] !== undefined && typeof settings[key as keyof NotebookSettings] !== "boolean") ||
+     ["autoSpacing", "autoScale", "showBarlines", "randomSigns", "randomInside", "randomAllowConsecutive"].some((key) => settings[key as keyof NotebookSettings] !== undefined && typeof settings[key as keyof NotebookSettings] !== "boolean") ||
     settings.measuresPerRow !== undefined && (!Number.isInteger(settings.measuresPerRow) || settings.measuresPerRow < 1 || settings.measuresPerRow > 32) ||
+     settings.randomGroupSize !== undefined && (!Number.isInteger(settings.randomGroupSize) || settings.randomGroupSize < 1 || settings.randomGroupSize > 32) ||
+     settings.randomDuplicateGroups !== undefined && (!Number.isInteger(settings.randomDuplicateGroups) || settings.randomDuplicateGroups < 0 || settings.randomDuplicateGroups > 64) ||
     settings.minScale !== undefined && (!Number.isFinite(settings.minScale) || settings.minScale < 0.2 || settings.minScale > 1) ||
     settings.randomUnit !== undefined && !["measure", "row"].includes(settings.randomUnit) ||
+     settings.playbackMode !== undefined && !["once", "repeat", "reshuffle"].includes(settings.playbackMode) ||
     settings.randomSeed !== undefined && (!Number.isInteger(settings.randomSeed) || settings.randomSeed < 0))) return false;
   if (settings && (settings.noteheadByStaffPositionEnabled !== undefined && typeof settings.noteheadByStaffPositionEnabled !== "boolean" ||
     settings.noteheadByStaffStep !== undefined && (!settings.noteheadByStaffStep || typeof settings.noteheadByStaffStep !== "object" ||

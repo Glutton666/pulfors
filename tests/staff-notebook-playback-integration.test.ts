@@ -188,6 +188,48 @@ test("queue notebook can reserve the next measure boundary and releases it on st
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
+test("same-order repeat loops the rendered pass until the user stops it", async () => {
+  const note = makeNote("measure", 2);
+  const complete = jest.fn();
+  const { result } = renderHook(() => useNotebookPlayback(note, true));
+  await act(async () => { await result.current.start(note, { mode: "repeat", onComplete: complete }); });
+  expect(renderer.playWebRenderedLoop).toHaveBeenCalledTimes(1);
+  expect(jest.mocked(renderer.playWebRenderedLoop).mock.calls[0][5]).toBe(true);
+  act(() => { presentedMs = 4001; jest.advanceTimersByTime(30); });
+  expect(result.current.running).toBe(true);
+  expect(complete).not.toHaveBeenCalled();
+  act(() => result.current.stop());
+  expect(stopOutput).toHaveBeenCalled();
+});
+
+test("new-order repeat starts another prepared pass only after the prior pass ends", async () => {
+  const note = makeNote("measure", 1);
+  const next = { ...note, settings: { ...note.settings!, random: true, randomSeed: 4 } };
+  const onNextCycle = jest.fn(() => next);
+  render.mockImplementation(async () => ({ pcm: new Float32Array(SR * 2) }));
+  jest.mocked(renderer.loadAssetPCM).mockResolvedValue(new Float32Array([amplitude.normal]));
+  jest.mocked(renderer.playWebRenderedLoop).mockImplementation((_pcm, _onEnded) => {
+    outputRunning = true;
+    return {
+      stop: stopOutput,
+      isRunning: () => outputRunning,
+      getPresentedPositionSeconds: () => presentedMs / 1000,
+      getPositionSeconds: () => 999,
+    };
+  });
+  const { result } = renderHook(() => useNotebookPlayback(note, true));
+  await act(async () => { await result.current.start(note, { mode: "reshuffle", onNextCycle }); });
+  expect(jest.mocked(renderer.playWebRenderedLoop).mock.calls[0][5]).toBe(false);
+  await act(async () => {
+    jest.mocked(renderer.playWebRenderedLoop).mock.calls[0][1]?.();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(onNextCycle).toHaveBeenCalledTimes(1);
+  expect(renderer.playWebRenderedLoop).toHaveBeenCalledTimes(2);
+  expect(result.current.running).toBe(true);
+  act(() => result.current.stop());
+});
+
 test.each([1, 4] as const)("simple 3/4 meter drives actual PCM and %s-measure row timing", async (perRow) => {
   const note = makeNote(perRow === 4 ? "phrase" : "measure", 2);
   note.settings = { ...DEFAULT_NOTEBOOK_SETTINGS, bpm: 120, beatsPerMeasure: 3, notationMeter: { beats: 3, unit: 4 }, lineUnit: perRow === 4 ? "phrase" : "measure" };

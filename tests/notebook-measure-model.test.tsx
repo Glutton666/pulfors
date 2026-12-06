@@ -127,6 +127,54 @@ test.each(["row", "measure"] as const)("random %s preserves all content, boundar
   expect(randomizeNotebook(note)).toEqual(output);
 });
 
+test("random groups keep their size, add independently identified copies, and extend the temporary score", () => {
+  const note = fixture(null, false);
+  const page = note.pages[0];
+  page.staffCount = 3;
+  page.measureCounts = [4, 4, 4];
+  page.stamps = [stamp("row0", 100), { ...stamp("row1", 100), y: 102 + ROW_HEIGHT },
+    { ...stamp("row2", 100), y: 102 + ROW_HEIGHT * 2 }];
+  note.settings = { ...note.settings!, random: true, randomUnit: "row", randomGroupSize: 2,
+    randomDuplicateGroups: 1, randomAllowConsecutive: false, randomSeed: 17, rowsPerPage: 3 };
+  const before = JSON.stringify(note);
+  const output = randomizeNotebook(note);
+  const stamps = output.pages.flatMap((p) => p.stamps ?? []);
+  expect(stamps.filter((item) => !item.generated).length).toBeGreaterThanOrEqual(4);
+  expect(stamps.filter((item) => !item.generated).length).toBeLessThanOrEqual(5);
+  expect(new Set(stamps.map((item) => item.id)).size).toBe(stamps.length);
+  const copied = stamps.filter((item) => item.id.startsWith("random-copy-"));
+  expect([1, 2]).toContain(copied.length);
+  if (copied.length === 2) expect(copied.map((item) => item.id.replace(/^random-copy-\d+-/, "")).sort()).toEqual(["row0", "row1"]);
+  expect(output.pages.length).toBeGreaterThanOrEqual(1);
+  expect(buildNotebookNotationPlan(output).chunks.length).toBeGreaterThan(12);
+  const rows = stamps.sort((a, b) => output.pages.findIndex((page) => page.stamps?.some((stamp) => stamp.id === a.id)) -
+    output.pages.findIndex((page) => page.stamps?.some((stamp) => stamp.id === b.id)) || a.y - b.y).map((item) => ({
+    sourceId: item.id.replace(/^random-copy-\d+-/, ""),
+    copy: item.id.match(/^random-copy-(\d+)-/)?.[1] ?? "original",
+  }));
+  const groups: string[] = [];
+  for (let index = 0; index < rows.length;) {
+    if (rows[index].sourceId === "row2") { groups.push(`last:${rows[index].copy}`); index++; }
+    else {
+      expect(rows.slice(index, index + 2).map((row) => row.sourceId).sort()).toEqual(["row0", "row1"]);
+      expect(rows[index].copy).toBe(rows[index + 1].copy);
+      groups.push(`first-two:${rows[index].copy}`);
+      index += 2;
+    }
+  }
+  const identities = groups.map((group) => group.split(":")[0]);
+  expect(identities.every((identity, index) => index === 0 || identity !== identities[index - 1])).toBe(true);
+  expect(JSON.stringify(note)).toBe(before);
+  expect(randomizeNotebook(note)).toEqual(output);
+});
+
+test("random groups reject an impossible no-consecutive duplicate request explicitly", () => {
+  const note = fixture(null, false);
+  note.pages[0].staffCount = 1;
+  note.settings = { ...note.settings!, random: true, randomUnit: "row", randomDuplicateGroups: 1, randomAllowConsecutive: false };
+  expect(() => randomizeNotebook(note)).toThrow("RANDOM_CONSECUTIVE_UNAVAILABLE");
+});
+
 test("repeat signs use the uneven manual regions, ignoring stale saved measure indices", () => {
   const note = fixture(600, false);
   note.pages[0].stamps!.push(stamp("start", 70, "repeat_start", 3), stamp("end", 750, "repeat_end", 0));

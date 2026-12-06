@@ -15,7 +15,55 @@ function shuffle<T>(items: T[], rng: () => number) {
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   return out;
 }
+function shuffleGroupsWithoutNeighbors<T extends { identity: number }>(items: T[], rng: () => number) {
+  const remaining = [...items], result: T[] = [];
+  while (remaining.length) {
+    const prior = result.at(-1)?.identity;
+    const eligible = remaining.filter((item) => item.identity !== prior);
+    const choices = eligible.length ? eligible : remaining;
+    const counts = new Map<number, number>();
+    choices.forEach((item) => counts.set(item.identity, (counts.get(item.identity) ?? 0) + 1));
+    const mostCommon = Math.max(...counts.values());
+    const candidates = choices.map((item) => ({ item }))
+      .filter(({ item }) => counts.get(item.identity) === mostCommon);
+    const selected = candidates[Math.floor(rng() * candidates.length)] ?? candidates[0];
+    result.push(selected.item);
+    remaining.splice(remaining.indexOf(selected.item), 1);
+  }
+  return result;
+}
 type Packet = { stamps: StaffStamp[]; strokes: StaffStroke[]; groups: StaffTuplet[]; left: number; width: number; y: number; origin: number; measureCount: number };
+
+function duplicatePacketGroup(group: Packet[], copyIndex: number, tuplets: StaffTuplet[]) {
+  const stamps = group.flatMap((packet) => packet.stamps);
+  const idMap = new Map(stamps.map((stamp) => [stamp.id, `random-copy-${copyIndex}-${stamp.id}`]));
+  const copiedTuplets = tuplets.filter((tuplet) => tuplet.stampIds.every((id) => idMap.has(id)))
+    .map((tuplet) => ({ ...tuplet, id: `random-copy-${copyIndex}-${tuplet.id}`,
+      stampIds: tuplet.stampIds.map((id) => idMap.get(id)!) }));
+  const copyStamp = (stamp: StaffStamp): StaffStamp => ({
+    ...stamp,
+    id: idMap.get(stamp.id)!,
+    ...(stamp.attachTo ? { attachTo: idMap.get(stamp.attachTo) ?? stamp.attachTo } : {}),
+    ...(stamp.tieTo ? { tieTo: idMap.get(stamp.tieTo) ?? stamp.tieTo } : {}),
+    ...(stamp.tieFrom ? { tieFrom: idMap.get(stamp.tieFrom) ?? stamp.tieFrom } : {}),
+    ...(stamp.chordId ? { chordId: `random-copy-${copyIndex}-${stamp.chordId}` } : {}),
+    ...(stamp.split ? { split: { ...stamp.split, sourceId: idMap.get(stamp.split.sourceId) ?? stamp.split.sourceId,
+      original: { ...stamp.split.original,
+        ...(stamp.split.original.tieTo ? { tieTo: idMap.get(stamp.split.original.tieTo) ?? stamp.split.original.tieTo } : {}),
+        ...(stamp.split.original.tieFrom ? { tieFrom: idMap.get(stamp.split.original.tieFrom) ?? stamp.split.original.tieFrom } : {}) } } } : {}),
+  });
+  return {
+    packets: group.map((packet) => ({
+      ...packet,
+      stamps: packet.stamps.filter((stamp) => !isNavigationSign(stamp)).map(copyStamp),
+      strokes: packet.strokes.map((stroke) => ({ ...stroke, id: `random-copy-${copyIndex}-${stroke.id}` })),
+      groups: packet.groups.filter((tuplet) => copiedTuplets.some((copy) => copy.id === `random-copy-${copyIndex}-${tuplet.id}`))
+        .map((tuplet) => copiedTuplets.find((copy) => copy.id === `random-copy-${copyIndex}-${tuplet.id}`)!),
+    })),
+    tuplets: copiedTuplets,
+  };
+}
+
 function validate(note: StaffNotebook) {
   const perRow = measuresInRow(note.settings);
   const base = buildNotebookNotationPlan(note, 1);
@@ -102,11 +150,55 @@ export function randomizeNotebook(note: StaffNotebook): StaffNotebook {
     }
     blocks.push(block); i = end + 1;
   }
-  const order = shuffle(blocks, rng).flat();
+  const groupSize = settings.randomGroupSize ?? 1;
+  const playGroups: { packets: Packet[]; identity: number }[] = [];
+  let pending: Packet[] = [];
+  blocks.forEach((block) => {
+    if (pending.length && pending.length + block.length > groupSize) {
+      playGroups.push({ packets: pending, identity: playGroups.length });
+      pending = [];
+    }
+    pending.push(...block);
+    if (pending.length >= groupSize) {
+      playGroups.push({ packets: pending, identity: playGroups.length });
+      pending = [];
+    }
+  });
+  if (pending.length) playGroups.push({ packets: pending, identity: playGroups.length });
+  const duplicated: typeof playGroups = [];
+  const duplicateCount = settings.randomDuplicateGroups ?? 0;
+  const copiesPerGroup = new Map<number, number>();
+  if (!settings.randomAllowConsecutive && duplicateCount) {
+    const maxCopies = Math.ceil((playGroups.length + duplicateCount) / 2) - 1;
+    if (maxCopies < 0 || duplicateCount > playGroups.length * maxCopies)
+      throw new Error("RANDOM_CONSECUTIVE_UNAVAILABLE");
+  }
+  for (let copy = 0; copy < duplicateCount && playGroups.length; copy++) {
+    let candidates = playGroups.map((_, index) => index);
+    if (!settings.randomAllowConsecutive) {
+      const maxCopies = Math.ceil((playGroups.length + duplicateCount) / 2) - 1;
+      candidates = candidates.filter((index) => (copiesPerGroup.get(index) ?? 0) < maxCopies);
+    }
+    const selected = candidates[Math.floor(rng() * candidates.length)] ?? 0;
+    duplicated.push({ packets: playGroups[selected].packets, identity: selected });
+    copiesPerGroup.set(selected, (copiesPerGroup.get(selected) ?? 0) + 1);
+  }
+  const arrangedGroups = settings.randomAllowConsecutive
+    ? shuffle([...playGroups, ...duplicated], rng)
+    : shuffleGroupsWithoutNeighbors([...playGroups, ...duplicated], rng);
+  const extraTuplets: StaffTuplet[] = [];
+  const order = arrangedGroups.flatMap((group, index) => {
+    const duplicateIndex = duplicated.findIndex((copy) => copy === group);
+    if (duplicateIndex < 0) return group.packets;
+    const copy = duplicatePacketGroup(group.packets, duplicateIndex + 1 + index, allGroups);
+    extraTuplets.push(...copy.tuplets);
+    return copy.packets;
+  });
+  const outputGroups = [...allGroups, ...extraTuplets];
   const build = (signDestinations?: number[]): StaffNotebook => {
     // In measure mode the boundaries belong to the destination grid, not to
     // shuffled content. Build targets from the original geometry before clearing.
-    const pages = note.pages.map((p) => ({ ...p, measureCounts: [...(p.measureCounts ?? Array(p.staffCount ?? 7).fill(perRow))],
+    const pages: StaffPage[] = note.pages.map((p) => ({ ...p, measureCounts: [...(p.measureCounts ?? Array(p.staffCount ?? 7).fill(perRow))],
       stamps: rowMode ? [] as StaffStamp[] : (p.stamps ?? []).filter(isManualBar).map((s) => ({ ...s })),
       strokes: [] as StaffStroke[], tuplets: [] as StaffTuplet[] }));
     const targets: { page: StaffPage; row: number; measure: number; left: number; width: number }[] = [];
@@ -114,6 +206,19 @@ export function randomizeNotebook(note: StaffNotebook): StaffNotebook {
       const rs = rowMode ? Array.from({ length: p.staffCount ?? 7 }, (_, row) => ({ row, index: 0, left: 38, right: naturalPaperWidth(p) - 38 })) : notebookMeasureRegions(note.pages[pi], settings);
       rs.forEach((r) => targets.push({ page: p, row: r.row, measure: r.index, left: r.left, width: r.right - r.left }));
     });
+    const rowsPerPage = settings.rowsPerPage ?? 7;
+    const unitsPerRow = rowMode ? 1 : perRow;
+    let generatedPage = 0;
+    while (targets.length < order.length) {
+      const staffCount = Math.max(1, Math.min(rowsPerPage, Math.ceil((order.length - targets.length) / unitsPerRow)));
+      const p: StaffPage = { id: `${note.id}:random:${settings.randomSeed ?? 1}:${++generatedPage}`,
+        staffCount, measureCounts: Array(staffCount).fill(perRow), stamps: [], strokes: [], tuplets: [] };
+      pages.push(p);
+      const addedRegions = rowMode
+        ? Array.from({ length: staffCount }, (_, row) => ({ row, index: 0, left: 38, right: naturalPaperWidth(p) }))
+        : notebookMeasureRegions(p, settings);
+      addedRegions.forEach((region) => targets.push({ page: p, row: region.row, measure: region.index, left: region.left, width: region.right - region.left }));
+    }
     order.forEach((packet, index) => {
       const target = targets[index], factor = target.width / packet.width;
       if (rowMode) target.page.measureCounts![target.row] = packet.measureCount;
@@ -125,14 +230,14 @@ export function randomizeNotebook(note: StaffNotebook): StaffNotebook {
       const t = targets[signDestinations[i]], startSign = /^(repeat_start|segno|coda|volta)/.test(stamp.glyph);
       t.page.stamps!.push({ ...stamp, x: t.left + t.width * (startSign ? .06 : .9), y: t.row * ROW_HEIGHT + 102, measure: rowMode ? startSign ? 0 : perRow - 1 : t.measure });
     });
-    pages.forEach((p) => { p.stamps = p.stamps.map((s) => ({ ...s, measure: notebookStampMeasure(p, s, settings) })); });
-    for (const group of allGroups) {
-      const page = pages.find((p) => group.stampIds.every((id) => p.stamps.some((s) => s.id === id)));
+    pages.forEach((p) => { p.stamps = (p.stamps ?? []).map((s) => ({ ...s, measure: notebookStampMeasure(p, s, settings) })); });
+    for (const group of outputGroups) {
+      const page = pages.find((p) => group.stampIds.every((id) => (p.stamps ?? []).some((s) => s.id === id)));
       if (!page) throw new Error("RANDOM_GROUP_PAGE_BOUNDARY");
-      page.tuplets.push(group);
+      page.tuplets!.push(group);
     }
-    pages.forEach((p) => { const s = p.stamps.filter((s) => !s.generated).at(-1); p.anchor = s ? { x: s.x, y: s.y } : undefined; });
-    const owner = note.lastNote && pages.find((p) => p.stamps.some((s) => s.id === note.lastNote!.stampId));
+    pages.forEach((p) => { const s = (p.stamps ?? []).filter((s) => !s.generated).at(-1); p.anchor = s ? { x: s.x, y: s.y } : undefined; });
+    const owner = note.lastNote && pages.find((p) => (p.stamps ?? []).some((s) => s.id === note.lastNote!.stampId));
     return { ...note, pages, lastNote: owner && note.lastNote ? { ...note.lastNote, pageId: owner.id } : undefined };
   };
   if (!settings.randomSigns || !signs.length) { const result = build(); if (signs.length) validate(result); return result; }
