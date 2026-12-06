@@ -59,9 +59,12 @@ for (const mode of ["stopwatch", "timer"] as const) {
 
 test("landscape stopwatch applies a measure condition and its decrease has no increase cue", async ({ page }) => {
   test.setTimeout(90000);
-  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.setViewportSize({ width: 844, height: 390 });
   const handle = page.getByTestId("landscape-panel-toggle");
   await expect(handle).toBeVisible();
+  const handleBounds = await handle.boundingBox();
+  expect(handleBounds!.x).toBeGreaterThanOrEqual(0);
+  expect(handleBounds!.width).toBeGreaterThanOrEqual(40);
   await handle.click();
   const toggle = page.getByTestId("stopwatch-landscape-panel").getByTestId("trainer-toggle");
   await expect(toggle).toBeVisible();
@@ -74,8 +77,8 @@ test("landscape stopwatch applies a measure condition and its decrease has no in
   const trainer = toggle.locator("..");
   const bounds = await trainer.boundingBox();
   expect(bounds!.x).toBeGreaterThanOrEqual(0);
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(1366);
-  await page.screenshot({ path: "/tmp/tempo-trainer-landscape.png" });
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(844);
+  await page.screenshot({ path: "/tmp/tempo-trainer-landscape-phone.png" });
   await page.getByTestId("stopwatch-start").click();
   await expect(page.getByTestId("bpm-display")).toHaveText("98", { timeout: 15000 });
   await handle.click();

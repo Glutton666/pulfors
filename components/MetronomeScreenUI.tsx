@@ -545,6 +545,7 @@ export function MetronomeScreenUI(props: Props) {
           isMetronomePlaying={isPlaying}
           currentBeat={currentBeat}
           topInset={insets.top || webTopInset}
+          leftInset={insets.left}
           isLandscape
         />
       )}

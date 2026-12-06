@@ -81,6 +81,7 @@ interface StopwatchTimerProps {
   isMetronomePlaying: boolean;
   currentBeat: number;
   topInset: number;
+  leftInset?: number;
   isLandscape?: boolean;
   visible?: boolean;
 }
@@ -103,6 +104,7 @@ function StopwatchTimer({
   isMetronomePlaying,
   currentBeat,
   topInset,
+  leftInset = 0,
   isLandscape = false,
   visible = true,
 }: StopwatchTimerProps, ref) {
@@ -146,6 +148,7 @@ function StopwatchTimer({
   const S = useScale();
   const panelWidth = S.ms(260, 0.3);
   const handleWidth = S.ms(28, 0.3);
+  const landscapeHandleWidth = Math.max(handleWidth, S.ms(40, 0.3));
   const handleHeight = S.ms(80, 0.3);
   const styles = useMemo(
     () => make_styles(C, S, handleWidth, handleHeight, panelWidth),
@@ -807,12 +810,12 @@ function StopwatchTimer({
       <View
         testID="stopwatch-timer-landscape"
         pointerEvents="box-none"
-        style={[styles.landscapeOverlay, { top: topInset + 60 }]}
+        style={[styles.landscapeOverlay, { top: topInset + 60, left: Math.max(0, leftInset) }]}
       >
       <Animated.View
         testID="stopwatch-landscape-panel"
         pointerEvents={open ? "auto" : "none"}
-        style={[styles.landscapeDrawerContent, { left: handleWidth, width: panelWidth }, panelStyle]}
+        style={[styles.landscapeDrawerContent, { left: landscapeHandleWidth, width: panelWidth }, panelStyle]}
       >
       <View style={[styles.landscapeContainer, { flexDirection: "column" as const, alignItems: "stretch" as const, overflow: "hidden" as const, gap: S.ms(4, 0.3), width: panelWidth }]}>
         <View style={{ flexDirection: "row" as const, alignItems: "center" as const, justifyContent: "center" as const, gap: S.ms(4, 0.3) }}>
@@ -931,7 +934,7 @@ function StopwatchTimer({
         onPress={togglePanel}
         style={({ pressed }) => [
           styles.landscapeHandle,
-          { width: handleWidth, backgroundColor: C.surface, borderColor: open ? C.accent : C.border },
+          { width: landscapeHandleWidth, backgroundColor: C.surface, borderColor: open ? C.accent : C.border },
           pressed && styles.handlePressed,
         ]}
       >
@@ -1407,10 +1410,10 @@ const make_styles = (
   },
   landscapeHandle: {
     minHeight: S.ms(72, 0.3),
+    borderRadius: S.ms(10, 0.3),
     borderTopRightRadius: S.ms(10, 0.3),
     borderBottomRightRadius: S.ms(10, 0.3),
     borderWidth: 1,
-    borderLeftWidth: 0,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: S.ms(6, 0.3),
