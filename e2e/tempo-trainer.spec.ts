@@ -63,7 +63,9 @@ test("landscape stopwatch applies a measure condition and its decrease has no in
   const handle = page.getByTestId("landscape-panel-toggle");
   await expect(handle).toBeVisible();
   const handleBounds = await handle.boundingBox();
-  expect(handleBounds!.x).toBeGreaterThanOrEqual(0);
+  // Keep the touch target wide, but tuck its outer edge slightly offscreen.
+  expect(handleBounds!.x).toBeGreaterThanOrEqual(-12);
+  expect(handleBounds!.x).toBeLessThan(0);
   expect(handleBounds!.width).toBeGreaterThanOrEqual(40);
   const closedTrainerToggle = await page.getByTestId("stopwatch-landscape-panel").getByTestId("trainer-toggle").boundingBox();
   expect(closedTrainerToggle).not.toBeNull();
