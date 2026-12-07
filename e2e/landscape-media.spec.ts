@@ -60,9 +60,14 @@ test("local video imports into profile storage, plays independently, and restore
   const video = page.locator("video");
   await expect(video).toBeVisible({ timeout: 30000 });
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
+  const stopped = await page.getByTestId("play-button").textContent();
+  // Starting media alone leaves the metronome stopped.
   await page.getByTestId("landscape-media-play").click();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
-  const stopped = await page.getByTestId("play-button").textContent();
+  await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("landscape-media-play").click();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+  // Starting the metronome also starts the paused media.
   await page.getByTestId("play-button").click();
   await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "true");
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);

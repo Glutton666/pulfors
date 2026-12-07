@@ -69,6 +69,55 @@ test("picker remains cancellable while import is pending", () => {
   fireEvent.click(view.getByTestId("landscape-media-close"));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
+test("metronome start plays media once; independent media pause and metronome stop do not toggle it", () => {
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+  act(() => mockReading(reading("playing")));
+  fireEvent.click(view.getByTestId("landscape-media-play"));
+  expect(mockDriver.pause).toHaveBeenCalledTimes(1);
+  act(() => mockReading(reading("paused")));
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  expect(mockDriver.pause).toHaveBeenCalledTimes(1);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  expect(mockDriver.play).toHaveBeenCalledTimes(2);
+});
+test("an ended video restarts from zero when the metronome starts", () => {
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => mockReading(reading("ended")));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  expect(mockDriver.seek).toHaveBeenCalledWith(0);
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+});
+test("waits for media readiness but cancels a pending start when the metronome stops", () => {
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => mockReading(reading("loading")));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  act(() => mockReading(reading("ready")));
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => mockReading(reading("loading")));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => mockReading(reading("ready")));
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+});
+test("backgrounding cancels a pending media start", () => {
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => mockReading(reading("loading")));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  act(() => mockAppStateChange("background"));
+  act(() => mockAppStateChange("active"));
+  act(() => mockReading(reading("ready")));
+  expect(mockDriver.play).not.toHaveBeenCalled();
+});
 test("backgrounding pauses and rejects late play callbacks without resuming on return", () => {
   const view = render(<LandscapeMediaView media={media} active driverRef={{ current: null }} onEdit={jest.fn()} />);
   act(() => mockAppStateChange("background"));

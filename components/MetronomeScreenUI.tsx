@@ -1836,6 +1836,7 @@ export function MetronomeScreenUI(props: Props) {
                     </View>
                     {landscapeContentType === "photo" ? (
                       <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
+                        metronomePlaying={isPlaying}
                         active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
                         onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
                     ) : (
