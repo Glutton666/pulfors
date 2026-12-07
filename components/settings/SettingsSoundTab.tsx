@@ -8,6 +8,7 @@ import {
   PanResponder,
   LayoutChangeEvent,
   Switch,
+  ScrollView,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { SettingsGroup } from "@/components/setup/SettingsGroup";
@@ -70,6 +71,8 @@ interface SettingsSoundTabProps {
   previewCustomSample: (sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => void;
   playCustomSampleUri: (uri: string, duration: number) => Promise<void>;
 }
+
+export const SOUND_SET_LIST_MAX_HEIGHT = 204; // ~4 rows (46px each + 2px gap + subtle peek of 5th row)
 
 export function SettingsSoundTab({
   scope,
@@ -324,7 +327,14 @@ export function SettingsSoundTab({
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "soundSet")}</Text>
         </View>
 
-        <View style={{ marginTop: Spacing.sm, gap: Spacing.xxs }}>
+        <ScrollView
+          testID="sound-set-scroll-list"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
+          persistentScrollbar
+          style={{ marginTop: Spacing.sm, maxHeight: SOUND_SET_LIST_MAX_HEIGHT }}
+          contentContainerStyle={{ gap: Spacing.xxs, paddingRight: 4 }}
+        >
             {soundOptions.map((opt) => {
               const isMain = soundSet === opt.key;
               const overlay = soundSetOverlays[opt.key];
@@ -413,19 +423,19 @@ export function SettingsSoundTab({
                 </View>
               );
             })}
+        </ScrollView>
 
-            {isGlobal && Object.keys(customSoundSets).length < 3 && (
-              <Pressable
-                testID="settings-custom-sound-add"
-                accessibilityRole="button"
-                style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, borderStyle: "dashed", marginTop: Spacing.xs }}
-                onPress={() => { const slot = getNextCustomSlot(); if (slot) openCustomEditor(slot); }}
-              >
-                <Ionicons name="add-circle-outline" size={S.ms(16, 0.4)} color={C.textSecondary} />
-                <Text style={{ color: C.textSecondary, fontSize: FontSize.small }}>{t("settings", "soundSetAddNew")}</Text>
-              </Pressable>
-            )}
-        </View>
+        {isGlobal && Object.keys(customSoundSets).length < 3 && (
+          <Pressable
+            testID="settings-custom-sound-add"
+            accessibilityRole="button"
+            style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingVertical: 10, paddingHorizontal: 12, borderRadius: Radius.md, borderWidth: StyleSheet.hairlineWidth, borderColor: C.border, borderStyle: "dashed", marginTop: Spacing.xs }}
+            onPress={() => { const slot = getNextCustomSlot(); if (slot) openCustomEditor(slot); }}
+          >
+            <Ionicons name="add-circle-outline" size={S.ms(16, 0.4)} color={C.textSecondary} />
+            <Text style={{ color: C.textSecondary, fontSize: FontSize.small }}>{t("settings", "soundSetAddNew")}</Text>
+          </Pressable>
+        )}
         <SoundSetOverlayPicker
           visible={overlayBase !== null}
           base={overlayBase}
