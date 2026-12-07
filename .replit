@@ -6,7 +6,7 @@ channel = "stable-24_05"
 
 [deployment]
 deploymentTarget = "autoscale"
-build = ["sh", "-c", "npm run release:web:build && npm run release:web:verify"]
+build = ["sh", "-c", "npm run release:web:check"]
 run = ["npm", "run", "server:prod"]
 
 [[ports]]

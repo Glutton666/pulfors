@@ -29,7 +29,7 @@
     "server:prod": "NODE_ENV=production node dist/server/index.js",
     "expo:dev": "expo start --tunnel",
     "expo:static:build": "expo export --platform web --output-dir static-build",
-    "release:shared:check": "npm run typecheck && npm run typecheck:server && npm test -- --runInBand",
+    "release:shared:check": "npm run typecheck && npm run typecheck:server && npx tsx scripts/check-i18n-keys.ts && npm test -- --runInBand",
     "release:web:build": "npm run expo:static:build && npm run server:build",
     "release:web:verify": "node scripts/verify-web-release.mjs",
     "release:web:check": "npm run release:shared:check && npm run lint && npm run release:web:build && node scripts/verify-web-release.mjs",
