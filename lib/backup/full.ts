@@ -4,7 +4,7 @@ import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { Platform } from "react-native";
 import { logger } from "../logger";
-import { captureBreadcrumb } from "../error-tracking";
+import { captureBreadcrumb, reportOperationalFailure } from "../error-tracking";
 import {
   ALL_KEYS,
   isProfileBackupKey,
@@ -31,10 +31,29 @@ import { CURRENT_SCHEMA_VERSION, migrateBackup, UnsupportedBackupVersionError } 
 import { BackupFileSchema, formatZodError } from "./schema";
 import { addProfileData, getActiveProfileId, readProfileData } from "../profiles";
 import { flushAllPersisters } from "../persist";
-import { drainProfileWrites } from "../profile-storage";
+import ProfileAsyncStorage, { drainProfileWrites } from "../profile-storage";
 import { validateProfileBackupData } from "./profile-validation";
 
 export type ImportBackupErrorCode = "unsupported_version" | "invalid" | "io";
+
+export const LAST_BACKUP_AT_KEY = "metronome_last_backup_at_v1";
+
+export async function getLastBackupTimestamp(): Promise<string | null> {
+  try {
+    const raw = await ProfileAsyncStorage.getItem(LAST_BACKUP_AT_KEY);
+    return raw && raw.trim().length > 0 ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+async function recordLastBackupTimestamp(iso: string): Promise<void> {
+  try {
+    await ProfileAsyncStorage.setItem(LAST_BACKUP_AT_KEY, iso);
+  } catch {
+    /* non-fatal metadata write */
+  }
+}
 
 export interface ImportBackupResult {
   success: boolean;
@@ -77,6 +96,9 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
 
     if (Platform.OS === "web") {
       downloadJsonWeb(json, filename);
+      if (profileId === getActiveProfileId()) {
+        await recordLastBackupTimestamp(backup._meta.createdAt);
+      }
       return true;
     }
 
@@ -86,6 +108,11 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
     const canShare = await Sharing.isAvailableAsync();
     if (!canShare) {
       logger.warn("[Backup] Sharing not available on this device");
+      reportOperationalFailure({
+        domain: "backup",
+        code: "sharing_unavailable",
+        operation: "backup-export",
+      });
       return false;
     }
     await Sharing.shareAsync(fileUri, {
@@ -93,10 +120,19 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
       dialogTitle: "Metronome Backup",
       UTI: "public.json",
     });
+    if (profileId === getActiveProfileId()) {
+      await recordLastBackupTimestamp(backup._meta.createdAt);
+    }
     return true;
   } catch (e) {
     logger.warn("[Backup] Export error:", e);
-    captureBreadcrumb({ category: "backup.export", message: "Export error", level: "error", data: { error: String(e) } });
+    captureBreadcrumb({ category: "backup.export", message: "Export error", level: "error" });
+    reportOperationalFailure({
+      domain: "backup",
+      code: "export_failed",
+      operation: "backup-export",
+      error: e,
+    });
     return false;
   }
 }
@@ -142,7 +178,13 @@ export async function importBackup(): Promise<ImportBackupResult> {
     return await restoreFromJson(json);
   } catch (e) {
     logger.warn("[Backup] Import error:", e);
-    captureBreadcrumb({ category: "backup.import", message: "Import error", level: "error", data: { error: String(e) } });
+    captureBreadcrumb({ category: "backup.import", message: "Import error", level: "error" });
+    reportOperationalFailure({
+      domain: "backup",
+      code: "import_io_failed",
+      operation: "backup-import",
+      error: e,
+    });
     return { success: false, keyCount: 0, errorCode: "io" };
   }
 }
@@ -261,7 +303,13 @@ async function restoreFromJsonInternal(
     return { success: true, keyCount: pairs.length, profileId: profile.id };
   } catch (e) {
     logger.warn("[Backup] Restore error:", e);
-    captureBreadcrumb({ category: "backup.restore", message: "Restore error", level: "error", data: { error: String(e) } });
+    captureBreadcrumb({ category: "backup.restore", message: "Restore error", level: "error" });
+    reportOperationalFailure({
+      domain: "backup",
+      code: "restore_io_failed",
+      operation: "backup-restore",
+      error: e,
+    });
     return { success: false, keyCount: 0, errorCode: "io" };
   }
 }
@@ -334,7 +382,13 @@ export async function rollbackPendingRestoreIfAny(): Promise<boolean> {
     return true;
   } catch (e) {
     logger.warn("[Backup] Boot rollback failed:", e);
-    captureBreadcrumb({ category: "backup.restore", message: "Boot rollback failed", level: "error", data: { error: String(e) } });
+    captureBreadcrumb({ category: "backup.restore", message: "Boot rollback failed", level: "error" });
+    reportOperationalFailure({
+      domain: "backup",
+      code: e instanceof SnapshotCorruptError ? "rollback_corrupt_snapshot" : "rollback_io_failed",
+      operation: "backup-boot-rollback",
+      error: e,
+    });
     if (e instanceof SnapshotCorruptError) {
       // 스냅샷이 구조적으로 손상되어 다시 시도해도 의미가 없다 → 키 폐기로
       // 무한 재시도를 막는다.

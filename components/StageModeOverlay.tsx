@@ -37,7 +37,6 @@ import Animated, {
 import type { SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import AsyncStorage from "@/lib/profile-storage";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePlaybackVisual } from "@/contexts/PlaybackVisualContext";
 import * as Haptics from "expo-haptics";
@@ -57,32 +56,13 @@ import { withAlpha } from "@/lib/color-contrast";
 import type { AudioLifecycleSnapshot } from "@/lib/audio-lifecycle";
 import { getStageNoteImageUri } from "@/lib/stage-note-image";
 import {
-  loadCurrentStageSetlist,
   reconcileStageSetlist,
 } from "@/lib/stage-practice-sync";
-
-// ─── 스테이지 설정 타입 ──────────────────────────────────────────────
-const STAGE_SETLIST_KEY  = "stage_setlist_v1";
-
-const hiddenLegacyScore = (entry: PracticeEntry) => !!entry.scoreId || entry.mode === "score";
-async function readStoredStageSetlist(): Promise<PracticeEntry[]> {
-  try {
-    const raw = await AsyncStorage.getItem(STAGE_SETLIST_KEY);
-    if (raw) return JSON.parse(raw) as PracticeEntry[];
-  } catch {}
-  return [];
-}
-
-async function loadStageSetlist(): Promise<PracticeEntry[]> {
-  return (await readStoredStageSetlist()).filter((entry) => !hiddenLegacyScore(entry));
-}
-
-async function saveStageSetlist(list: PracticeEntry[]): Promise<void> {
-  try {
-    const archived = (await readStoredStageSetlist()).filter(hiddenLegacyScore);
-    await AsyncStorage.setItem(STAGE_SETLIST_KEY, JSON.stringify([...list, ...archived]));
-  } catch {}
-}
+import {
+  createStageSetlistController,
+  type StageSetlistLoadState,
+  type StageSetlistSaveStatus,
+} from "@/lib/stage-setlist-storage";
 
 // ─── 모드 배지 ────────────────────────────────────────────────────────
 const MODE_BADGE: Record<string, { label: string; color: string }> = {
@@ -366,6 +346,20 @@ export function StageModeOverlay({
 
   // ── 설정 & 셋 리스트 상태 ──────────────────────────────────────────
   const [setlist,  setSetlist]        = useState<PracticeEntry[]>([]);
+  const [setlistLoadState, setSetlistLoadState] = useState<StageSetlistLoadState>("loading");
+  const [setlistSaveStatus, setSetlistSaveStatus] = useState<StageSetlistSaveStatus>("idle");
+  const setlistControllerRef = useRef<ReturnType<typeof createStageSetlistController> | null>(null);
+  if (!setlistControllerRef.current) {
+    setlistControllerRef.current = createStageSetlistController({
+      onChange: (next) => {
+        setSetlist(next.entries);
+        setSetlistLoadState(next.loadState);
+        setSetlistSaveStatus(next.saveStatus);
+      },
+    });
+  }
+  const visibleRef = useRef(visible);
+  visibleRef.current = visible;
   const [pickerOpen,   setPickerOpen]   = useState(false);
   const [confirmExit,  setConfirmExit]  = useState(false);
 
@@ -420,7 +414,7 @@ export function StageModeOverlay({
 
   // ── practiceBook 변경 시 셋리스트 재검증 ────────────────────────
   useEffect(() => {
-    if (!visible || !practiceBookReady) return;
+    if (!visible || !practiceBookReady || setlistLoadState !== "ready") return;
     const current = setlistRef.current;
     if (current.length === 0) return;
     const protectedSlotId = isPlaying ? activeEntryId : undefined;
@@ -429,40 +423,37 @@ export function StageModeOverlay({
       refreshed.length !== current.length ||
       refreshed.some((entry, index) => JSON.stringify(entry) !== JSON.stringify(current[index]))
     ) {
-      setSetlist(refreshed);
-      saveStageSetlist(refreshed).catch(() => {});
+      setlistControllerRef.current?.mutate(() => refreshed);
     }
-  }, [practiceBook, practiceBookReady, visible, isPlaying, activeEntryId]);
+  }, [practiceBook, practiceBookReady, visible, isPlaying, activeEntryId, setlistLoadState]);
 
-  // ── 마운트 시 로드 ────────────────────────────────────────────────
+  const openSetlist = useCallback((forceReload = false) => {
+    void setlistControllerRef.current?.open({
+      forceReload,
+      reconcile: (loaded) =>
+        practiceBookReadyRef.current
+          ? reconcileStageSetlist(
+              loaded,
+              practiceBookRef.current,
+              isPlayingRef.current ? activeEntryRef.current?.id : undefined,
+            )
+          : loaded,
+    }).then((state) => {
+      if (!visibleRef.current || state.loadState !== "ready") return;
+      if (state.entries.length > 0) {
+        const activeInList = activeEntryId ? state.entries.find((e) => e.id === activeEntryId) : null;
+        onSelectEntry?.(activeInList ?? state.entries[0]!);
+      }
+    });
+  }, [activeEntryId, onSelectEntry]);
+
+  // ── 마운트 시 로드 (같은 프로필 재오픈 시 미저장/실패 상태 유지) ──
   useEffect(() => {
     if (!visible) return;
-    let cancelled = false;
-    loadCurrentStageSetlist(loadStageSetlist, () => ({
-      practiceBook: practiceBookRef.current,
-      practiceBookReady: practiceBookReadyRef.current,
-      protectedSlotId: isPlayingRef.current ? activeEntryRef.current?.id : undefined,
-    })).then((list) => {
-      if (cancelled) return;
-      // 방어: 연습장 로드가 셋리스트보다 먼저 끝나도 완료 시점의 최신
-      // practiceBook/ref를 사용해 수정·삭제 항목을 즉시 반영한다.
-      if (
-        practiceBookReadyRef.current &&
-        JSON.stringify(list) !== JSON.stringify(setlistRef.current)
-      ) {
-        saveStageSetlist(list).catch(() => {});
-      }
-      setSetlist(list);
-      // 활성 항목이 있으면 재-선택(BPM 재적용), 없으면 첫 항목 선택
-      if (list.length > 0) {
-        const activeInList = activeEntryId ? list.find((e) => e.id === activeEntryId) : null;
-        onSelectEntry?.(activeInList ?? list[0]!);
-      }
-    }).catch(() => {});
+    openSetlist(false);
     setConfirmExit(false);
     setPickerOpen(false);
     setContextEntryId(null);
-    return () => { cancelled = true; };
   }, [visible]);
 
   // ── BT 키보드 캡처 입력창 포커스 — 소프트 키보드 없이 ────────────
@@ -498,8 +489,7 @@ export function StageModeOverlay({
   }, [visible, settings.keepAwake]);
 
   const updateSetlist = useCallback((next: PracticeEntry[]) => {
-    setSetlist(next);
-    saveStageSetlist(next).catch(() => {});
+    setlistControllerRef.current?.mutate(() => next);
   }, []);
 
   // ── 플래시 오버레이 ───────────────────────────────────────────────
@@ -657,33 +647,26 @@ export function StageModeOverlay({
   // ── 셋 리스트 조작 ───────────────────────────────────────────────
   // 슬롯 ID = "originalId__slot__timestamp_random" — 같은 항목 중복 추가 허용
   const addToSetlist = useCallback((entry: PracticeEntry) => {
-    setSetlist((prev) => {
+    setlistControllerRef.current?.mutate((prev) => {
       const slotId = `${entry.id}__slot__${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const slot: PracticeEntry = { ...entry, id: slotId };
-      const next = [...prev, slot];
-      saveStageSetlist(next).catch(() => {});
-      return next;
+      return [...prev, slot];
     });
   }, []);
 
   const removeFromSetlist = useCallback((id: string) => {
-    setSetlist((prev) => {
-      const next = prev.filter((e) => e.id !== id);
-      saveStageSetlist(next).catch(() => {});
-      return next;
-    });
-    setContextEntryId(null);
+    const applied = setlistControllerRef.current?.mutate((prev) => prev.filter((e) => e.id !== id));
+    if (applied) setContextEntryId(null);
   }, []);
 
   const moveInSetlist = useCallback((id: string, dir: -1 | 1) => {
-    setSetlist((prev) => {
+    setlistControllerRef.current?.mutate((prev) => {
       const idx = prev.findIndex((e) => e.id === id);
       if (idx < 0) return prev;
       const newIdx = idx + dir;
       if (newIdx < 0 || newIdx >= prev.length) return prev;
       const next = [...prev];
       [next[idx], next[newIdx]] = [next[newIdx]!, next[idx]!];
-      saveStageSetlist(next).catch(() => {});
       return next;
     });
   }, []);
@@ -858,9 +841,10 @@ export function StageModeOverlay({
     <View style={styles.bpmReadOnly}>
       <Text style={[styles.bpmReadOnlyLabel, { color: faint }]}>{t("stageMode", "bpmLabel")}</Text>
       <Pressable
-        onLongPress={onBeatDenominatorCycle}
+        onLongPress={isPlaying ? undefined : onBeatDenominatorCycle}
         delayLongPress={500}
-        accessibilityLabel="Beat denominator cycle"
+        accessibilityLabel={`${bpm} BPM, ${beatsPerMeasure}/${beatDenominator}`}
+        accessibilityHint={isPlaying ? undefined : t("stageMode", "bpmDenomLongPressHint")}
         hitSlop={12}
       >
         <Text style={[styles.bpmReadOnlyNumber, { color: text }]}>{bpm}</Text>
@@ -884,7 +868,7 @@ export function StageModeOverlay({
     <Pressable
       style={({ pressed }) => [styles.playPauseBtn, pressed && { opacity: 0.6 }]}
       onPress={onPlayPause}
-      onLongPress={() => {
+      onLongPress={isPlaying ? undefined : () => {
         if (Platform.OS !== "web") {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
         }
@@ -894,7 +878,7 @@ export function StageModeOverlay({
       testID="stage-mode-play-pause"
       accessibilityRole="button"
       accessibilityLabel={isPlaying ? t("stageMode", "pause") : t("stageMode", "play")}
-      accessibilityHint={t("stageMode", "longPressHint")}
+      accessibilityHint={isPlaying ? undefined : t("stageMode", "longPressHint")}
     >
       <Ionicons
         name={isPlaying ? "pause-circle" : "play-circle"}
@@ -962,9 +946,13 @@ export function StageModeOverlay({
             flexDirection: "row" as const,
             alignItems: "center" as const,
             gap: 8,
+            minHeight: 44,
+            paddingHorizontal: 8,
             opacity: pressed ? 0.7 : 1,
           })}
           accessibilityRole="button"
+          accessibilityLabel={t("stageMode", "title")}
+          accessibilityHint={t("stageMode", "switchModeHint")}
         >
           <Ionicons name="mic-outline" size={22} color={faint} />
           <Text style={[styles.topTitle, { color: faint, fontSize: 20, fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
@@ -973,10 +961,11 @@ export function StageModeOverlay({
         </Pressable>
 
         <Pressable
-          style={({ pressed }) => [styles.topBarBtn, { minWidth: 44, justifyContent: "flex-end" }, pressed && { opacity: 0.6 }]}
+          style={({ pressed }) => [styles.topBarBtn, { minWidth: 44, minHeight: 44, justifyContent: "flex-end" }, pressed && { opacity: 0.6 }]}
           onPress={() => {
             onOpenModeSettings?.();
           }}
+          accessibilityRole="button"
           accessibilityLabel={t("stageMode", "settings")}
         >
           <Ionicons name="settings-outline" size={20} color={modeSettingsVisible ? text : faint} />
@@ -1061,6 +1050,8 @@ export function StageModeOverlay({
                 style={({ pressed }) => [pressed && { opacity: 0.6 }]}
                 onPress={onPlayPause}
                 testID="stage-mode-play-pause"
+                accessibilityRole="button"
+                accessibilityLabel={isPlaying ? t("stageMode", "pause") : t("stageMode", "play")}
               >
                 <Ionicons
                   name={isPlaying ? "pause-circle" : "play-circle"}
@@ -1211,9 +1202,108 @@ export function StageModeOverlay({
             <Text style={[styles.setlistLabel, { color: faint }]}>
               {t("stageMode", "setList")}
             </Text>
+            {setlistSaveStatus === "saving" ? (
+              <Text testID="stage-setlist-saving" style={{ fontSize: 11, color: accentColor }}>
+                {t("stageMode", "setlistSaving")}
+              </Text>
+            ) : setlist.length > 0 && setlistLoadState === "ready" ? (
+              <Text style={{ fontSize: 11, color: faint }} numberOfLines={1}>
+                {t("stageMode", "setlistHint")}
+              </Text>
+            ) : null}
           </View>
 
-          {setlist.length === 0 ? (
+          {setlistSaveStatus === "error" && (
+            <View
+              testID="stage-setlist-save-error"
+              accessibilityRole="alert"
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 8,
+                marginHorizontal: 12,
+                marginBottom: 8,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+                borderWidth: 1,
+                borderColor: "#FF6B6B",
+                backgroundColor: isDark ? "rgba(255,107,107,0.14)" : "rgba(255,107,107,0.10)",
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 12, color: text }}>
+                {t("stageMode", "setlistSaveError")}
+              </Text>
+              <Pressable
+                testID="stage-setlist-retry-save"
+                accessibilityRole="button"
+                accessibilityLabel={t("stageMode", "setlistRetrySave")}
+                onPress={() => { void setlistControllerRef.current?.retrySave(); }}
+                style={{
+                  minHeight: 36,
+                  paddingHorizontal: 10,
+                  justifyContent: "center",
+                  borderRadius: 8,
+                  backgroundColor: accentColor,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff" }}>
+                  {t("stageMode", "setlistRetrySave")}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+
+          {setlistLoadState === "loading" ? (
+            <View
+              testID="stage-setlist-loading"
+              style={[styles.emptySetlistCenter, { minHeight: 56, justifyContent: "center" }]}
+            >
+              <Text style={{ fontSize: 12, color: faint }}>
+                {t("stageMode", "setlistLoading")}
+              </Text>
+            </View>
+          ) : setlistLoadState === "error" ? (
+            <View
+              testID="stage-setlist-load-error"
+              accessibilityRole="alert"
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 10,
+                marginHorizontal: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 10,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: "#FF6B6B",
+                backgroundColor: isDark ? "rgba(255,107,107,0.14)" : "rgba(255,107,107,0.10)",
+              }}
+            >
+              <Text style={{ flex: 1, fontSize: 12, color: text }}>
+                {t("stageMode", "setlistLoadError")}
+              </Text>
+              <Pressable
+                testID="stage-setlist-retry-load"
+                accessibilityRole="button"
+                accessibilityLabel={t("stageMode", "setlistRetryLoad")}
+                onPress={() => openSetlist(true)}
+                style={{
+                  minHeight: 40,
+                  paddingHorizontal: 12,
+                  justifyContent: "center",
+                  borderRadius: 8,
+                  backgroundColor: accentColor,
+                }}
+              >
+                <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff" }}>
+                  {t("stageMode", "setlistRetryLoad")}
+                </Text>
+              </Pressable>
+            </View>
+          ) : setlist.length === 0 ? (
             /* 셋리스트 비어있을 때: + 버튼 가운데 정렬 */
             <View style={styles.emptySetlistCenter}>
               <Pressable
@@ -1222,8 +1312,11 @@ export function StageModeOverlay({
                   emptyBeatLandscape && styles.addBtnEmptyLandscape,
                   { borderColor: cardBdr, backgroundColor: pressed ? btnBg : cardBg },
                 ]}
-                onPress={() => setPickerOpen(true)}
+                onPress={() => { if (setlistLoadState === "ready") setPickerOpen(true); }}
+                disabled={setlistLoadState !== "ready"}
                 testID="stage-setlist-add"
+                accessibilityRole="button"
+                accessibilityLabel={t("stageMode", "setlistAddLabel")}
               >
                 <Ionicons name="add" size={22} color={faint} />
               </Pressable>
@@ -1241,8 +1334,11 @@ export function StageModeOverlay({
                   styles.addBtn,
                   { borderColor: cardBdr, backgroundColor: pressed ? btnBg : cardBg },
                 ]}
-                onPress={() => setPickerOpen(true)}
+                onPress={() => { if (setlistLoadState === "ready") setPickerOpen(true); }}
+                disabled={setlistLoadState !== "ready"}
                 testID="stage-setlist-add"
+                accessibilityRole="button"
+                accessibilityLabel={t("stageMode", "setlistAddLabel")}
               >
                 <Ionicons name="add" size={22} color={faint} />
               </Pressable>
@@ -1265,6 +1361,9 @@ export function StageModeOverlay({
                   }}
                   onLongPress={() => setContextEntryId(isCtx ? null : item.id)}
                   delayLongPress={400}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${seqNum}. ${item.label}, ${item.bpm} BPM`}
+                  accessibilityHint={t("stageMode", "setlistHint")}
                   style={[
                     styles.setCard,
                     {
@@ -1303,9 +1402,10 @@ export function StageModeOverlay({
                       {!isCtx && (
                         <Pressable
                           onPress={(e) => { e.stopPropagation?.(); removeFromSetlist(item.id); }}
-                          hitSlop={8}
+                          hitSlop={10}
                           style={({ pressed }) => [{ opacity: pressed ? 0.5 : 1 }]}
-                          accessibilityLabel="Remove from setlist"
+                          accessibilityRole="button"
+                          accessibilityLabel={t("stageMode", "setlistRemoveItem")}
                         >
                           <Ionicons name="close" size={13} color={faint} />
                         </Pressable>
@@ -1324,6 +1424,8 @@ export function StageModeOverlay({
                         ]}
                         onPress={() => { if (index > 0) moveInSetlist(item.id, -1); }}
                         disabled={index === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("stageMode", "setlistMovePrev")}
                       >
                         <Ionicons name="arrow-back" size={18} color={text} />
                       </Pressable>
@@ -1335,6 +1437,8 @@ export function StageModeOverlay({
                         ]}
                         onPress={() => { if (index < setlist.length - 1) moveInSetlist(item.id, 1); }}
                         disabled={index >= setlist.length - 1}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("stageMode", "setlistMoveNext")}
                       >
                         <Ionicons name="arrow-forward" size={18} color={text} />
                       </Pressable>
@@ -1344,6 +1448,8 @@ export function StageModeOverlay({
                           { backgroundColor: pressed ? "rgba(255,107,107,0.15)" : "transparent" },
                         ]}
                         onPress={() => removeFromSetlist(item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("stageMode", "setlistRemoveItem")}
                       >
                         <Ionicons name="trash-outline" size={18} color="#FF6B6B" />
                       </Pressable>

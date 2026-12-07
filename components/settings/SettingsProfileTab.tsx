@@ -34,6 +34,22 @@ import { make_styles } from "@/components/SettingsModal.styles";
 import { primaryInstrumentText } from "@/lib/primary-instrument-search";
 import { PrimaryInstrumentInput } from "@/components/PrimaryInstrumentInput";
 import { alertInfo, confirmDestructive } from "@/lib/confirm";
+import { getLastBackupTimestamp } from "@/lib/backup";
+
+function formatBackupTimestamp(iso: string, language: string): string {
+  try {
+    const date = new Date(iso);
+    if (!Number.isNaN(date.getTime())) {
+      return date.toLocaleString(language === "ko" ? "ko-KR" : "en-US", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      });
+    }
+  } catch {
+    /* fallback below */
+  }
+  return iso.slice(0, 16).replace("T", " ");
+}
 
 export interface SettingsProfileTabProps {
   visible: boolean;
@@ -70,7 +86,17 @@ export function SettingsProfileTab({
   const { language, t } = useLanguage();
 
   const [localUsername, setLocalUsername] = useState(username);
+  const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   const [practiceRooms, setPracticeRooms] = useState<PracticeRoom[]>([]);
+
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    void getLastBackupTimestamp().then((ts) => {
+      if (active) setLastBackupAt(ts);
+    });
+    return () => { active = false; };
+  }, [visible]);
   const [showAddRoom, setShowAddRoom] = useState(false);
   const [newRoomName, setNewRoomName] = useState("");
   const [addingRoom, setAddingRoom] = useState(false);
@@ -403,13 +429,27 @@ export function SettingsProfileTab({
           <Ionicons name="cloud-download-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "backupData")}</Text>
         </View>
-        <View style={{ flexDirection: "row", gap: 10, marginTop: 6 }}>
+        <Text
+          testID="settings-backup-last-at"
+          style={[styles.offsetHint, { color: C.textSecondary, marginTop: 4, marginBottom: 8 }]}
+        >
+          {lastBackupAt
+            ? t("settings", "backupLastAt").replace("%s", formatBackupTimestamp(lastBackupAt, language))
+            : t("settings", "backupNever")}
+        </Text>
+        <View style={{ flexDirection: "row", gap: 10, marginTop: 2 }}>
           <Pressable
             testID="settings-backup-export"
-            style={[styles.addRoomBtn, { borderColor: C.accentDim, flex: 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("settings", "createBackup")}
+            style={[styles.addRoomBtn, { borderColor: C.accentDim, flex: 1, minHeight: 44 }]}
             onPress={async () => {
-              const { exportBackup } = await import("@/lib/backup");
+              const { exportBackup, getLastBackupTimestamp: readLastTs } = await import("@/lib/backup");
               const ok = await exportBackup();
+              if (ok) {
+                const updatedTs = await readLastTs();
+                setLastBackupAt(updatedTs ?? new Date().toISOString());
+              }
               alertInfo(
                 ok ? t("settings", "complete") : t("settings", "error"),
                 ok ? t("settings", "backupSuccess") : t("settings", "backupFail")
@@ -421,7 +461,9 @@ export function SettingsProfileTab({
           </Pressable>
           <Pressable
             testID="settings-backup-import"
-            style={[styles.addRoomBtn, { borderColor: C.accentDim, flex: 1 }]}
+            accessibilityRole="button"
+            accessibilityLabel={t("settings", "restoreBackup")}
+            style={[styles.addRoomBtn, { borderColor: C.accentDim, flex: 1, minHeight: 44 }]}
             onPress={() => {
               confirmDestructive(
                 t("settings", "restoreWarning"),
@@ -437,6 +479,43 @@ export function SettingsProfileTab({
             <Ionicons name="push-outline" size={S.ms(15, 0.4)} color={C.accent} />
             <Text style={[styles.addRoomBtnText, { color: C.accent }]}>{t("settings", "restoreBackup")}</Text>
           </Pressable>
+        </View>
+        <View
+          testID="settings-backup-scope-info"
+          style={{
+            marginTop: 12,
+            padding: 12,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: C.border,
+            backgroundColor: C.surface,
+            gap: 8,
+          }}
+        >
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: C.text }}>
+              {t("settings", "backupIncludedTitle")}
+            </Text>
+            <Text style={{ fontSize: 12, lineHeight: 17, color: C.textSecondary }}>
+              {t("settings", "backupIncludedBody")}
+            </Text>
+          </View>
+          <View style={{ gap: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: C.text }}>
+              {t("settings", "backupExcludedTitle")}
+            </Text>
+            <Text style={{ fontSize: 12, lineHeight: 17, color: C.textSecondary }}>
+              {t("settings", "backupExcludedBody")}
+            </Text>
+          </View>
+          <View testID="settings-backup-transfer-steps" style={{ gap: 2 }}>
+            <Text style={{ fontSize: 12, fontWeight: "700", color: C.text }}>
+              {t("settings", "backupTransferTitle")}
+            </Text>
+            <Text style={{ fontSize: 12, lineHeight: 18, color: C.textSecondary }}>
+              {t("settings", "backupTransferSteps")}
+            </Text>
+          </View>
         </View>
       </View>
 

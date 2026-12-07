@@ -42,7 +42,7 @@ import {
 } from "react-native-reanimated";
 import { safePlayAndConfirm, notifyAudioPoolFallback, detectPoolCutoffRisk } from "@/lib/audio-utils";
 import { registerMetronomeBridge, notifyUserMetronomeToggle } from "@/lib/audio-session";
-import { captureBreadcrumb } from "@/lib/error-tracking";
+import { captureBreadcrumb, reportPlaybackFailure } from "@/lib/error-tracking";
 import { sanitizeDeepLinkEntry } from "@/lib/deep-link-import";
 import {
   loadCustomSoundSets,
@@ -2014,8 +2014,7 @@ export function useMetronomeScreen() {
     loadedPracticeNoteRef,
     addPracticeLog: (data) => addActivityLog({ type: "practice_session", data }),
     checkCompletedGoals,
-    capturePlaybackError: (message, error, level = "error") =>
-      captureBreadcrumb({ category: "metronome", message, level, data: { error: String(error) } }),
+    capturePlaybackError: reportPlaybackFailure,
     onPlaybackStopped: finishRandomBarPlay,
     previewNextRandomBarChunk,
   });

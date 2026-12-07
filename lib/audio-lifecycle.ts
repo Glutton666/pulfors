@@ -1,3 +1,5 @@
+import { reportOperationalFailure } from "@/lib/error-tracking";
+
 export type AudioLifecyclePhase =
   | "idle"
   | "preparing"
@@ -53,7 +55,16 @@ export function markAudioRecovering(reason: Exclude<AudioLifecycleReason, null>)
 }
 
 export function markAudioRecoveryFailed(reason: Exclude<AudioLifecycleReason, null> = "watchdog"): void {
+  const alreadyFailed = snapshot.phase === "recoveryFailed" && snapshot.reason === reason;
   update({ phase: "recoveryFailed", reason });
+  if (!alreadyFailed) {
+    reportOperationalFailure({
+      domain: "recovery",
+      code: reason,
+      operation: "audio-recovery",
+      recoverable: true,
+    });
+  }
 }
 
 export function markAudioRecoverySucceeded(): void {
