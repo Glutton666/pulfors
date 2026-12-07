@@ -396,6 +396,7 @@ export function SettingsModal({
           ]}
           showsVerticalScrollIndicator={false}
           bounces={false}
+          nestedScrollEnabled
           scrollEnabled={activeTab !== "practice"}
           onStartShouldSetResponder={() => true}
         >
@@ -451,6 +452,7 @@ export function SettingsModal({
                     contentContainerStyle={{ paddingLeft: 16, paddingBottom: 16 }}
                     showsVerticalScrollIndicator={false}
                     bounces={false}
+                    nestedScrollEnabled
                   >
                     <Animated.View style={{ opacity: tabFadeAnim, transform: [{ translateY: tabSlideAnim }] }}>
                       {renderTabContent()}

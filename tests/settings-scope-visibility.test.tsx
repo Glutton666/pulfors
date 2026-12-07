@@ -3,7 +3,7 @@ import React from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 
 import { SettingsThemeTab } from "@/components/settings/SettingsThemeTab";
-import { SettingsSoundTab } from "@/components/settings/SettingsSoundTab";
+import { SettingsSoundTab, SOUND_SET_LIST_MAX_HEIGHT } from "@/components/settings/SettingsSoundTab";
 import type { SettingsScope } from "@/components/SettingsModal";
 
 jest.mock("@expo/vector-icons", () => ({
@@ -356,5 +356,16 @@ describe("sound settings scope visibility", () => {
 
   test("bar sample volume is configured at the sample instead of the settings tab", () => {
     expect(renderSound("bar").queryByText("sampleVolume")).toBeNull();
+  });
+
+  test("sound set list is bounded to about four visible rows inside a scroll container while keeping custom add accessible", () => {
+    expect(SOUND_SET_LIST_MAX_HEIGHT).toBeGreaterThanOrEqual(184);
+    expect(SOUND_SET_LIST_MAX_HEIGHT).toBeLessThanOrEqual(220);
+    const view = renderSound("global");
+    const scrollList = view.getByTestId("sound-set-scroll-list");
+    expect(scrollList.contains(view.getByTestId("sound-set-row-classic"))).toBe(true);
+    expect(scrollList.contains(view.getByTestId("sound-set-row-drySnap"))).toBe(true);
+    const addBtn = view.getByTestId("settings-custom-sound-add");
+    expect(scrollList.contains(addBtn)).toBe(false);
   });
 });
