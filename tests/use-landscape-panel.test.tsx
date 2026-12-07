@@ -51,7 +51,16 @@ test("validates links before saving and does not autoplay the selected source", 
   expect(hook.result.current.landscapeMediaError).toBe("linkError");
   expect(mockData.has(LANDSCAPE_MEDIA_KEY)).toBe(false);
   await act(() => hook.result.current.saveLandscapeLink("https://youtu.be/dQw4w9WgXcQ"));
-  expect(hook.result.current.landscapeMedia).toEqual({ kind: "video", source: { kind: "youtube", videoId: "dQw4w9WgXcQ" } });
+  expect(hook.result.current.landscapeMedia).toEqual({
+    kind: "media",
+    attachment: {
+      source: { kind: "youtube", videoId: "dQw4w9WgXcQ" },
+      startSeconds: 0,
+      firstBeatSeconds: 0,
+      countInMeasures: 0,
+      offsetMs: 0,
+    },
+  });
   expect(driver.play).not.toHaveBeenCalled();
   expect(driver.pause).toHaveBeenCalled();
 });
