@@ -18,6 +18,7 @@ import { NoteVideoPlayer } from "./NoteVideoPlayer";
 export interface LandscapeMediaViewProps {
   media: LandscapeMedia | null;
   active: boolean;
+  metronomePlaying?: boolean;
   driverRef: React.MutableRefObject<VideoDriver | null>;
   onEdit: () => void;
   error?: string;
@@ -40,7 +41,7 @@ function pauseDriver(driver: VideoDriver | null) {
 }
 
 export function LandscapeMediaView({
-  media, active, driverRef, onEdit, error,
+  media, active, metronomePlaying = false, driverRef, onEdit, error,
 }: LandscapeMediaViewProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
@@ -52,6 +53,7 @@ export function LandscapeMediaView({
   const foreground = useRef(AppState.currentState === "active" || AppState.currentState == null);
   const driver = useRef<VideoDriver | null>(null);
   const externalDriverRef = useRef(driverRef);
+  const metronomeStart = useRef({ playing: metronomePlaying, identity, pending: false });
   activeRef.current = active;
   externalDriverRef.current = driverRef;
 
@@ -83,7 +85,10 @@ export function LandscapeMediaView({
   }, [active]);
 
   useEffect(() => {
-    const pause = () => pauseDriver(driver.current);
+    const pause = () => {
+      metronomeStart.current.pending = false;
+      pauseDriver(driver.current);
+    };
     const subscription = AppState.addEventListener("change", (state) => {
       foreground.current = state === "active";
       if (state !== "active") pause();
@@ -107,9 +112,31 @@ export function LandscapeMediaView({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setReading(null);
   }, [identity]);
+
+  // A metronome start also starts media, but media controls never drive the
+  // metronome. Consume this request once so manually pausing media stays paused.
+  useEffect(() => {
+    const request = metronomeStart.current;
+    const changedSource = request.identity !== identity;
+    const starting = metronomePlaying && !request.playing;
+    request.playing = metronomePlaying;
+    request.identity = identity;
+    if (changedSource || !active || !foreground.current || !metronomePlaying) {
+      request.pending = false;
+      return;
+    }
+    if (starting && media?.kind === "video") request.pending = true;
+    if (!request.pending || !driver.current || !reading) return;
+    if (reading.phase === "loading" || reading.phase === "buffering") return;
+    request.pending = false;
+    if (reading.phase === "ready" || reading.phase === "paused" || reading.phase === "ended") {
+      if (reading.phase === "ended") driver.current.seek(0);
+      driver.current.play();
+    }
+  }, [metronomePlaying, active, identity, media?.kind, reading]);
 
   const label = (key: string) => copy(t, key);
   const isVideo = media?.kind === "video";
@@ -163,6 +190,7 @@ export function LandscapeMediaView({
             <Pressable
               onPress={() => {
                 if (activeRef.current && foreground.current) {
+                  metronomeStart.current.pending = false;
                   if (isPlaying) driver.current?.pause();
                   else { if (reading?.phase === "ended") driver.current?.seek(0); driver.current?.play(); }
                 }
