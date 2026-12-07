@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLandscapePanel } from "@/hooks/useLandscapePanel";
+import { useMetronomePracticeCamera } from "@/hooks/useMetronomePracticeCamera";
+import { upsertPracticeNoteGoal } from "@/lib/practice-note-goal";
 import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { useNotificationBridge } from "@/hooks/useNotificationBridge";
 import {
@@ -149,7 +151,7 @@ import {
   type PlaybackContext,
   type PlaybackMode,
 } from "@/lib/playback-context";
-import { PracticeSessionTracker, loadLoggingEnabled, saveLoggingEnabled, addActivityLog, loadGoals, saveGoals } from "@/lib/activity-log";
+import { PracticeSessionTracker, loadLoggingEnabled, saveLoggingEnabled, addActivityLog } from "@/lib/activity-log";
 import { loadNoteSamples, saveNoteSamples, sampleSlotKeys, loadNoteSampleNames, saveNoteSampleNames, loadNoteSampleSources, saveNoteSampleSources, loadNoteSampleChannels, saveNoteSampleChannels, loadNoteSampleVolumes, saveNoteSampleVolumes, loadNoteSampleSpeeds, saveNoteSampleSpeeds, loadNoteSampleMetroChannels, removeNoteSampleMetroChannel } from "@/lib/note-samples";
 import type { NoteSampleMetroChannelMap } from "@/lib/note-samples";
 import type { SampleChannel } from "@/lib/stereo-channel";
@@ -158,7 +160,6 @@ import {
   getWebAudioContext,
 } from "@/lib/audio-renderer";
 import { invalidatePCMCache } from "@/lib/pcm-cache";
-import type { Goal } from "@/lib/activity-log";
 import {
   loadModeKeyBindings,
   DEFAULT_BINDINGS,
@@ -248,6 +249,7 @@ export function useMetronomeScreen() {
   const setBarMode  = useCallback((v: boolean) => setCoreModeAndRef(v ? "bar" : "beat"), [setCoreModeAndRef]);
   const setNoteMode = useCallback((v: boolean) => setCoreModeAndRef(v ? "note" : "beat"), [setCoreModeAndRef]);
   const landscapePanel = useLandscapePanel({ isLandscape, isPlaying, eligible: coreMode === "beat", t });
+  const camRef = useRef<ReturnType<typeof useMetronomePracticeCamera>["practiceCamera"] | null>(null);
   const {
     cancelLandscapeMedia, landscapeImageModalVisible,
     showLandscapeImage, setShowLandscapeImage,
@@ -1462,6 +1464,8 @@ export function useMetronomeScreen() {
     engine.setOnBeat((beat: number, isAccent: boolean) => {
       // 폴리곤 모드: 메인 비트에서만 트리거 (서브비트·레이어비트 제외)
       polygonOnBeatRef.current?.();
+      const beatType = beatTypesRef.current[beat] ?? (isAccent ? "accent" : "normal");
+      camRef.current?.recordBeatClick(beat, beatType, engine.getBpm(), soundSetRef.current);
       pendingBeat = beat;
       pendingAccent = isAccent;
       hasBeatUpdate = true;
@@ -3266,6 +3270,7 @@ export function useMetronomeScreen() {
     resetPlaybackVisuals();
     const playback = getPlaybackContext({ mode: "note" });
     showPausedNotification(playback.bpm, playback.modeLabel, languageRef.current);
+    camRef.current?.onNoteQueueFinished(endReason);
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopQueueMedia]);
   noteStartPlayingEntryRef.current = noteStartPlayingEntry;
   finishNoteQueuePlaybackRef.current = finishNoteQueuePlayback;
@@ -3568,6 +3573,10 @@ export function useMetronomeScreen() {
     } else {
       const q = noteQueueRef.current;
       if (q.length === 0) return;
+      if (camRef.current?.owner === "note_normal" && camRef.current?.status === "recording") {
+        camRef.current.restartNoteQueueWhileRecording();
+        return;
+      }
       let startIndex = 0;
       if (notePlayModeRef.current === "random") {
         const indices = createShuffledIndices(q.length);
@@ -3811,29 +3820,17 @@ export function useMetronomeScreen() {
     return () => clearTimeout(timer);
   }, [handleLoadPracticeEntry]);
 
-  const handleSetPracticeNoteGoal = useCallback(async (entry: PracticeEntry, targetMinutes: number) => {
-    const goals = await loadGoals();
-    const existing = goals.find((g) => g.type === "session_goal" && g.practiceNoteId === entry.id);
-    if (existing) {
-      const updated = goals.map((g) =>
-        g.id === existing.id ? { ...g, target: targetMinutes, label: `♫ ${entry.label}` } : g
-      );
-      await saveGoals(updated);
-      Alert.alert(t("main", "goalEdited"), `"${entry.label}" ${t("main", "goalEditedMsg")}`);
-      return;
-    }
-    const newGoal: Goal = {
-      id: Crypto.randomUUID(),
-      type: "session_goal",
-      target: targetMinutes,
-      label: `♫ ${entry.label}`,
-      practiceNoteId: entry.id,
-      practiceNoteLabel: entry.label,
-    };
-    const updated = [...goals, newGoal];
-    await saveGoals(updated);
-    Alert.alert(t("main", "goalSet"), `"${entry.label}" ${t("main", "goalSetMsg")} (${targetMinutes}${t("duration", "m")})`);
-  }, []);
+  const handleSetPracticeNoteGoal = useCallback(
+    (entry: PracticeEntry, targetMinutes: number) => upsertPracticeNoteGoal(entry, targetMinutes, t),
+    [],
+  );
+
+  const cam = useMetronomePracticeCamera({
+    isPlaying, isPlayingRef, bpm, volume, audioOffsetMs, language, landscapeReversed, setLandscapeReversed,
+    persistSettings, startMetronome, stopMetronome, noteIsPlaying, noteIsPlayingRef,
+    noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback,
+  });
+  camRef.current = cam.practiceCamera;
 
   const tempoLabel = getTempoLabelI18n(bpm, language);
 
@@ -4157,6 +4154,7 @@ export function useMetronomeScreen() {
     landscapeReversed,
     setLandscapeReversed,
     ...landscapePanel,
+    ...cam,
     // Native keyboard handlers
     notebookOwnsKeyboardRef,
     handleNativeKeyDown,

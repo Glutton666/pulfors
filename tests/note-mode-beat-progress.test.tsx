@@ -340,7 +340,10 @@ describe("Note mode source header", () => {
 
     fireEvent.click(getByTestId("toggle-note-source-section"));
     expect(queryByTestId("note-queue-source")).toBeNull();
+    expect(queryByTestId("load-note-practice-sources")).toBeNull();
 
+    // Expand source shelf to access 불러오기 inside the collapsible shelf
+    fireEvent.click(getByTestId("toggle-note-source-section"));
     await act(async () => {
       fireEvent.click(getByTestId("load-note-practice-sources"));
     });

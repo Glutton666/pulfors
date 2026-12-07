@@ -104,6 +104,8 @@ interface SettingsModalProps {
   stageSettings?: import("@/lib/storage").StageSettings;
   stagePracticeBook?: import("@/lib/storage").PracticeEntry[];
   onStageSettingsChange?: (patch: Partial<import("@/lib/storage").StageSettings>) => void;
+  practiceCameraSettings?: import("@/lib/practice-camera-types").PracticeCameraSettings;
+  onPracticeCameraSettingsChange?: (patch: Partial<import("@/lib/practice-camera-types").PracticeCameraSettings>) => void;
   practiceBookContent?: React.ReactNode;
   profileContent?: React.ReactNode;
 }
@@ -173,6 +175,8 @@ export function SettingsModal({
   stageSettings,
   stagePracticeBook,
   onStageSettingsChange,
+  practiceCameraSettings,
+  onPracticeCameraSettingsChange,
   practiceBookContent,
   profileContent,
 }: SettingsModalProps) {
@@ -311,6 +315,8 @@ export function SettingsModal({
             stageSettings={stageSettings}
             stagePracticeBook={stagePracticeBook}
             onStageSettingsChange={onStageSettingsChange}
+            practiceCameraSettings={practiceCameraSettings}
+            onPracticeCameraSettingsChange={onPracticeCameraSettingsChange}
           />
         );
       case "sound":

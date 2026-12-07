@@ -16,7 +16,7 @@ import { confirmDestructive } from "@/lib/confirm";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
-import { Spacing, Radius } from "@/constants/tokens";
+import { Spacing, Radius, FontSize } from "@/constants/tokens";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePlaybackVisual } from "@/contexts/PlaybackVisualContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -42,6 +42,7 @@ import { NoteQueueNotebookPaper, NoteQueueNotebookPicker } from "./NoteQueueNote
 import { AttachedNotebookPaper, type NotebookAudioClock } from "./AttachedNotebookPaper";
 import { createQueueNotebook, usesNotebookAudio, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 import { NoteAttachmentChooser } from "./NoteAttachmentChooser";
+import type { PracticeCameraStatus } from "@/lib/practice-camera-types";
 
 interface NoteModeViewProps {
   queue: PracticeEntry[];
@@ -80,6 +81,12 @@ interface NoteModeViewProps {
   previewSoundSet?: string;
   previewMasterVolume?: number;
   previewDenominator?: 2 | 4 | 8;
+  noteCameraStatus?: PracticeCameraStatus;
+  noteCameraElapsedSec?: number;
+  noteCountInBeat?: number | null;
+  onOpenNoteCamera?: () => void;
+  onResumeNoteCameraWithCountIn?: () => void;
+  onStopNoteCamera?: () => void;
 }
 
 export const NOTE_SOURCE_HEADER_LAYOUT = {
@@ -509,6 +516,12 @@ export function NoteModeView({
   onSourceSelectionChange,
   onOpenSettings,
   previewSoundSet = "classic", previewMasterVolume = 1, previewDenominator = 4,
+  noteCameraStatus = "idle",
+  noteCameraElapsedSec = 0,
+  noteCountInBeat = null,
+  onOpenNoteCamera,
+  onResumeNoteCameraWithCountIn,
+  onStopNoteCamera,
 }: NoteModeViewProps) {
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
@@ -1017,16 +1030,58 @@ export function NoteModeView({
             )}
           </View>
         </Pressable>
-        <Pressable
-          testID="load-note-practice-sources"
-          onPress={openSourcePicker}
-          style={[styles.loadSourcesButton, { borderColor: C.accent }]}
-          accessibilityRole="button"
-        >
-          <Ionicons name="library-outline" size={S.ms(15, 0.4)} color={C.accent} />
-          <Text style={styles.loadSourcesButtonText}>{t("noteMode", "loadSources")}</Text>
-        </Pressable>
       </View>
+      {!sourceCollapsed && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm, marginBottom: Spacing.xs }}>
+          <Pressable
+            testID="load-note-practice-sources"
+            onPress={openSourcePicker}
+            style={[styles.loadSourcesButton, { borderColor: C.accent, flex: 1, justifyContent: "center" }]}
+            accessibilityRole="button"
+          >
+            <Ionicons name="library-outline" size={S.ms(15, 0.4)} color={C.accent} />
+            <Text style={styles.loadSourcesButtonText}>{t("noteMode", "loadSources")}</Text>
+          </Pressable>
+          {onOpenNoteCamera && (
+            <Pressable
+              testID="note-on-air-button"
+              disabled={noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
+              onPress={() => {
+                if (noteCameraStatus === "idle" || noteCameraStatus === "error") {
+                  onOpenNoteCamera();
+                }
+              }}
+              style={[
+                styles.loadSourcesButton,
+                {
+                  borderColor: noteCameraStatus === "recording" ? "#E5484D" : C.accent,
+                  backgroundColor: noteCameraStatus === "recording" ? "rgba(229,72,77,0.14)" : "transparent",
+                  opacity: noteCameraStatus !== "idle" && noteCameraStatus !== "error" ? 0.65 : 1,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: noteCameraStatus !== "idle" && noteCameraStatus !== "error",
+              }}
+              accessibilityLabel={t("practiceCamera", "onAir")}
+            >
+              <Ionicons
+                name="radio-button-on"
+                size={S.ms(14, 0.4)}
+                color={noteCameraStatus === "recording" ? "#E5484D" : C.accent}
+              />
+              <Text
+                style={[
+                  styles.loadSourcesButtonText,
+                  noteCameraStatus === "recording" && { color: "#E5484D" },
+                ]}
+              >
+                {t("practiceCamera", "onAir")}
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
       {!sourceCollapsed && barEntries.length > 0 && (
         <View style={[styles.sourceListFrame, { height: sourceListHeight }]}>
           <View style={styles.sourceContainer} testID="note-queue-source">
@@ -1205,6 +1260,85 @@ export function NoteModeView({
       if (video && editorEntry.queueNotebook) setNotebookEditor(videoEditor);
     }} />;
 
+  const renderNoteCameraBar = () => {
+    if (
+      noteCameraStatus !== "recording" &&
+      noteCameraStatus !== "paused_background" &&
+      noteCameraStatus !== "count_in"
+    ) {
+      return null;
+    }
+    const mins = Math.floor(noteCameraElapsedSec / 60);
+    const secs = noteCameraElapsedSec % 60;
+    const formatted = `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+    return (
+      <View
+        testID="note-camera-status-bar"
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          gap: Spacing.sm,
+          paddingHorizontal: 10,
+          paddingVertical: 7,
+          marginBottom: Spacing.xs,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: noteCameraStatus === "recording" ? "#E5484D" : C.accent,
+          backgroundColor: C.surface,
+        }}
+      >
+        <View
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: Radius.xs,
+            backgroundColor: noteCameraStatus === "recording" ? "#E5484D" : C.accent,
+          }}
+        />
+        <Text style={{ flex: 1, fontSize: FontSize.small, fontWeight: "700", color: C.text }} numberOfLines={1}>
+          {noteCameraStatus === "count_in"
+            ? `${t("practiceCamera", "noteCountInStatus")} ${noteCountInBeat ?? ""}`
+            : noteCameraStatus === "paused_background"
+              ? t("practiceCamera", "noteResumePrompt")
+              : `${t("practiceCamera", "onAir")} · ${formatted}`}
+        </Text>
+        {noteCameraStatus === "paused_background" && onResumeNoteCameraWithCountIn && (
+          <Pressable
+            testID="note-camera-resume-btn"
+            onPress={onResumeNoteCameraWithCountIn}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 7,
+              backgroundColor: C.accent,
+            }}
+          >
+            <Text style={{ fontSize: FontSize.caption, fontWeight: "700", color: C.background }}>
+              {t("practiceCamera", "noteResumeButton")}
+            </Text>
+          </Pressable>
+        )}
+        {onStopNoteCamera && (
+          <Pressable
+            testID="note-camera-stop-btn"
+            onPress={onStopNoteCamera}
+            style={{
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 7,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: "#E5484D",
+            }}
+          >
+            <Text style={{ fontSize: FontSize.caption, fontWeight: "700", color: "#E5484D" }}>
+              {t("practiceCamera", "noteStopAndSave")}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  };
+
   if (isLandscape) {
     return (
       <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
@@ -1214,6 +1348,7 @@ export function NoteModeView({
           testID="note-queue-workspace"
           style={[styles.noteQueueWorkspace, { flex: 2, marginTop: 0 }]}
         >
+          {renderNoteCameraBar()}
           {renderQueueSection()}
         </View>
         <View style={[styles.landscapeRightPanel, { justifyContent: "space-between" as const }]}>
@@ -1228,6 +1363,7 @@ export function NoteModeView({
     <View style={[styles.container, S.isTablet && { maxWidth: 720, alignSelf: "center" as const, width: "100%" as const }]}>
       {videoEditorModal}
       {notebookModal}
+      {renderNoteCameraBar()}
       {renderSourceSection()}
       <View testID="note-queue-workspace" style={styles.noteQueueWorkspace}>
         <HintBanner

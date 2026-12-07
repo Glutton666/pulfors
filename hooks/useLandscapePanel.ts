@@ -1,10 +1,10 @@
 import { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import * as ImagePicker from "expo-image-picker";
 import AsyncStorage, { activeStorageProfile } from "@/lib/profile-storage";
-import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia, type LandscapeMedia } from "@/lib/landscape-media";
+import { LANDSCAPE_MEDIA_KEY, getLandscapeMediaAttachment, readLandscapeMedia, type LandscapeMedia } from "@/lib/landscape-media";
 import { discardUncommittedNoteVideo, pickNoteMedia } from "@/lib/note-video-files";
 import { discardLandscapePhoto, retainLandscapePhoto } from "@/lib/landscape-media-files";
-import { parseYouTubeVideo, type VideoDriver } from "@/lib/note-video";
+import { parseYouTubeVideo, type NoteVideoAttachment, type VideoDriver } from "@/lib/note-video";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import { ensurePermission } from "@/lib/permissions";
 import { computeLandscapeStats } from "@/lib/index.helpers";
@@ -29,6 +29,7 @@ export interface UseLandscapePanelResult {
   cancelLandscapeMedia: () => void;
   pickLandscapeVideo: () => Promise<void>;
   saveLandscapeLink: (link: string) => Promise<void>;
+  saveLandscapeMediaAttachment: (attachment?: NoteVideoAttachment) => Promise<void>;
   landscapeImageModalVisible: boolean;
   setLandscapeImageModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
   showLandscapeImage: boolean;
@@ -126,8 +127,9 @@ export function useLandscapePanel({
       captureBreadcrumb({ category: "landscapeMedia", message: "Media selection failed", level: "warning", data: { error: String(error) } });
       if (mounted.current) setMediaError(t("landscapeMedia", published ? "restoreError" : "importError"));
     } finally {
-      if (!committed && !published && next?.kind === "video" && next.source.kind === "file")
-        await discardUncommittedNoteVideo(next.source.assetId, profile.current).catch(() => {});
+      const nextAttachment = getLandscapeMediaAttachment(next);
+      if (!committed && !published && nextAttachment?.source.kind === "file")
+        await discardUncommittedNoteVideo(nextAttachment.source.assetId, profile.current).catch(() => {});
       if (!committed && !published && next?.kind === "photo")
         await discardLandscapePhoto(next.imageUri, profile.current).catch(() => {});
       busy.current = false;
@@ -160,14 +162,41 @@ export function useLandscapePanel({
   const pickLandscapeVideo = async () => {
     await runSelection(async () => {
       const source = await pickNoteMedia("video");
-      return source ? { kind: "video", source } : undefined;
+      return source
+        ? {
+            kind: "media",
+            attachment: {
+              source,
+              startSeconds: 0,
+              firstBeatSeconds: 0,
+              countInMeasures: 0,
+              offsetMs: 0,
+            },
+          }
+        : undefined;
     });
   };
   const saveLandscapeLink = async (link: string) => {
     const videoId = parseYouTubeVideo(link);
     if (!videoId) { setMediaError(t("landscapeMedia", "linkError")); return; }
-    await runSelection(async () => ({ kind: "video", source: { kind: "youtube", videoId } }));
+    await runSelection(async () => ({
+      kind: "media",
+      attachment: {
+        source: { kind: "youtube", videoId },
+        startSeconds: 0,
+        firstBeatSeconds: 0,
+        countInMeasures: 0,
+        offsetMs: 0,
+      },
+    }));
   };
+  const saveLandscapeMediaAttachment = useCallback(async (attachment?: NoteVideoAttachment) => {
+    await runSelection(async () =>
+      attachment
+        ? { kind: "media", attachment: { ...attachment, countInMeasures: 0 } }
+        : null,
+    );
+  }, [runSelection]);
 
   // Refresh stats logs while the stats panel is visible; poll every 30 s.
   useEffect(() => {
@@ -197,7 +226,7 @@ export function useLandscapePanel({
   return {
     landscapeImageUri,
     landscapeMedia, landscapeMediaReady, landscapeMediaBusy, landscapeMediaError, landscapeDriverRef, cancelLandscapeMedia,
-    pickLandscapeVideo, saveLandscapeLink,
+    pickLandscapeVideo, saveLandscapeLink, saveLandscapeMediaAttachment,
     landscapeImageModalVisible,
     setLandscapeImageModalVisible,
     showLandscapeImage,

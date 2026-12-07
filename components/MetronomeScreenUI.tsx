@@ -88,6 +88,13 @@ import type { PracticeBookMode } from "@/lib/practice-book-filter";
 import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
+import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
+import {
+  CameraAnglePreviewModal,
+  NoteRecordingSaveModal,
+  ReplaySavePromptModal,
+  TimelapseSaveModal,
+} from "@/components/PracticeCameraModals";
 
 type Props = ReturnType<typeof useMetronomeScreen>;
 
@@ -207,7 +214,8 @@ export function MetronomeScreenUI(props: Props) {
     landscapeReversed, setLandscapeReversed,
     showLandscapeImage, setShowLandscapeImage,
     landscapeMedia, landscapeMediaBusy, landscapeMediaReady, landscapeMediaError, landscapeDriverRef,
-    pickLandscapeVideo, saveLandscapeLink, cancelLandscapeMedia,
+    pickLandscapeVideo, saveLandscapeLink, saveLandscapeMediaAttachment, cancelLandscapeMedia,
+    practiceCamera, practiceCameraSettings, updatePracticeCameraSettings,
     landscapeImageModalVisible, setLandscapeImageModalVisible,
     landscapeContentType, setLandscapeContentType,
     landscapeStats, landscapeStatsLogs, formatStatMinutes,
@@ -967,7 +975,45 @@ export function MetronomeScreenUI(props: Props) {
       <LandscapeMediaPicker visible={landscapeImageModalVisible} media={landscapeMedia}
         busy={landscapeMediaBusy} ready={landscapeMediaReady} error={landscapeMediaError}
         onClose={() => setLandscapeImageModalVisible(false)} onPhoto={() => void pickLandscapeImage()}
-        onVideo={() => void pickLandscapeVideo()} onLink={link => void saveLandscapeLink(link)} onRemove={removeLandscapeImage} />
+        onVideo={() => void pickLandscapeVideo()} onLink={link => void saveLandscapeLink(link)}
+        onSaveAttachment={(att) => void saveLandscapeMediaAttachment(att)}
+        bpm={bpm} beatsPerMeasure={beatsPerMeasure} beatTypes={beatTypes}
+        soundSet={soundSet} masterVolume={volume} denominator={beatDenominator}
+        onRemove={removeLandscapeImage} />
+
+      <CameraAnglePreviewModal
+        visible={practiceCamera.status === "preview" || practiceCamera.status === "error"}
+        stream={practiceCamera.liveStream}
+        facing={practiceCameraSettings.facing}
+        errorMessage={practiceCamera.errorMessage}
+        onStart={() => {
+          if (practiceCamera.owner === "note_normal") practiceCamera.startNoteRecording();
+          else practiceCamera.startBeatTimelapse();
+        }}
+        onCancel={practiceCamera.cancelPreview}
+      />
+
+      <ReplaySavePromptModal
+        visible={practiceCamera.replaySavePromptVisible}
+        error={practiceCamera.replaySaveError}
+        onSaveYes={() => void practiceCamera.confirmReplaySave()}
+        onSaveNo={practiceCamera.exitReplayWithoutSaving}
+      />
+
+      <TimelapseSaveModal
+        pending={practiceCamera.pendingTimelapseSave}
+        isMetronomePlaying={isPlaying}
+        onStopMetronome={() => { if (isPlaying) togglePlayPause(); }}
+        onToggleOverlay={practiceCamera.toggleTimelapseOverlay}
+        onSave={() => void practiceCamera.exportAndSaveTimelapse()}
+        onDiscard={practiceCamera.discardPendingTimelapse}
+      />
+
+      <NoteRecordingSaveModal
+        pending={practiceCamera.pendingNoteSave}
+        onSave={() => void practiceCamera.savePendingNoteVideo()}
+        onDiscard={practiceCamera.discardPendingNoteVideo}
+      />
 
       {/* SignalGeneratorModal은 항상 마운트 상태로 유지한다.
           TuningGuide로 전환 시 SignalGen을 visible=false로 잠시 숨긴 뒤
@@ -1343,6 +1389,8 @@ export function MetronomeScreenUI(props: Props) {
           setLandscapeReversed(val);
           persistSettings({ landscapeReversed: val });
         }}
+        practiceCameraSettings={practiceCameraSettings}
+        onPracticeCameraSettingsChange={updatePracticeCameraSettings}
         showLandscapeImage={showLandscapeImage}
         onShowLandscapeImageChange={(val) => {
           setShowLandscapeImage(val);
@@ -1481,6 +1529,12 @@ export function MetronomeScreenUI(props: Props) {
             onLoadPracticeSources={handleNoteLoadPracticeSources}
             onSourceSelectionChange={handleNoteSourceSelectionChange}
             onOpenSettings={() => openScopedSettings("note")}
+            noteCameraStatus={practiceCamera.owner === "note_normal" ? practiceCamera.status : "idle"}
+            noteCameraElapsedSec={practiceCamera.elapsedSec}
+            noteCountInBeat={practiceCamera.noteCountInBeat}
+            onOpenNoteCamera={() => void practiceCamera.openNotePreview()}
+            onResumeNoteCameraWithCountIn={practiceCamera.resumeNoteRecordingWithCountIn}
+            onStopNoteCamera={practiceCamera.stopNoteRecording}
           />
           </View>
         ) : (
@@ -1702,6 +1756,38 @@ export function MetronomeScreenUI(props: Props) {
             onEasterEggTrigger={handleEasterEggTrigger}
             easterEggEnabled={!usesSharedEasterEggGesture(currentMode, showPolygon)}
           />
+          {practiceCamera.owner === "beat_timelapse" && practiceCamera.status === "paused_replay" && (
+            <Pressable
+              testID="replay-tap-beat-to-save"
+              accessibilityRole="button"
+              accessibilityLabel={t("practiceCamera", "replayTapBeatToExit")}
+              onPress={() => practiceCamera.setReplaySavePromptVisible(true)}
+              style={[
+                StyleSheet.absoluteFillObject,
+                {
+                  backgroundColor: "rgba(10,12,16,0.38)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  zIndex: 40,
+                },
+              ]}
+            >
+              <View
+                style={{
+                  backgroundColor: C.surface,
+                  borderColor: C.accent,
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ color: C.text, fontSize: 12, fontWeight: "700" }}>
+                  {t("practiceCamera", "replayTapBeatToExit")}
+                </Text>
+              </View>
+            </Pressable>
+          )}
         </View>
 
         {!isLandscape && !barMode && (windowHeight > 600 || S.isTablet) && (
@@ -1776,65 +1862,159 @@ export function MetronomeScreenUI(props: Props) {
                   >
                     <View
                       style={{
-                        alignSelf: "flex-end",
+                        width: "100%" as any,
                         flexShrink: 0,
                         flexDirection: "row" as const,
-                        backgroundColor: "rgba(0,0,0,0.55)",
-                        borderRadius: 999,
-                        padding: Spacing.xxs,
-                        gap: Spacing.xxs,
+                        alignItems: "center" as const,
+                        justifyContent: "space-between" as const,
+                        marginBottom: 4,
                       }}
                     >
-                      <Pressable
-                        onPress={() => {
-                          setLandscapeContentType("photo");
-                          persistSettings({ landscapeContentType: "photo" });
-                        }}
-                        hitSlop={6}
+                      {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
+                      <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
+                        <Pressable
+                          testID="beat-on-air-button"
+                          onPress={() => {
+                            if (practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle") {
+                              practiceCamera.toggleBeatViewMode();
+                            } else {
+                              void practiceCamera.openBeatPreview();
+                            }
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("practiceCamera", "onAir")}
+                          style={{
+                            flexDirection: "row" as const,
+                            alignItems: "center" as const,
+                            gap: 4,
+                            paddingHorizontal: 8,
+                            paddingVertical: 4,
+                            borderRadius: 999,
+                            backgroundColor:
+                              practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle"
+                                ? "#E5484D"
+                                : "rgba(0,0,0,0.55)",
+                          }}
+                        >
+                          <Ionicons
+                            name="radio-button-on"
+                            size={S.ms(12, 0.3)}
+                            color="#FFFFFF"
+                          />
+                          <Text style={{ color: "#FFFFFF", fontSize: S.ms(10, 0.3), fontWeight: "800" }}>
+                            {t("practiceCamera", "onAir")}
+                          </Text>
+                        </Pressable>
+                        {practiceCamera.owner === "beat_timelapse" &&
+                          practiceCamera.status !== "idle" &&
+                          practiceCamera.status !== "paused_replay" && (
+                            <Pressable
+                              testID="beat-camera-view-toggle"
+                              onPress={practiceCamera.toggleBeatViewMode}
+                              accessibilityRole="button"
+                              accessibilityLabel={t(
+                                "practiceCamera",
+                                practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
+                              )}
+                              style={{
+                                paddingHorizontal: 8,
+                                paddingVertical: 4,
+                                borderRadius: 999,
+                                backgroundColor: "rgba(0,0,0,0.55)",
+                              }}
+                            >
+                              <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.3), fontWeight: "600" }}>
+                                {t(
+                                  "practiceCamera",
+                                  practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
+                                )}
+                              </Text>
+                            </Pressable>
+                          )}
+                      </View>
+                      <View
                         style={{
-                          paddingHorizontal: Spacing.sm,
-                          paddingVertical: Spacing.xs,
+                          flexShrink: 0,
+                          flexDirection: "row" as const,
+                          backgroundColor: "rgba(0,0,0,0.55)",
                           borderRadius: 999,
-                          backgroundColor: landscapeContentType === "photo" ? C.accent : "transparent",
-                          alignItems: "center" as const,
-                          justifyContent: "center" as const,
+                          padding: Spacing.xxs,
+                          gap: Spacing.xxs,
                         }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("a11y", "landscapePhotoMode")}
-                        accessibilityState={{ selected: landscapeContentType === "photo" }}
                       >
-                        <Ionicons
-                          name="image-outline"
-                          size={S.ms(14, 0.3)}
-                          color={landscapeContentType === "photo" ? onAccentColor(C.accent) : C.textSecondary}
-                        />
-                      </Pressable>
-                      <Pressable
-                        onPress={() => {
-                          setLandscapeContentType("stats");
-                          persistSettings({ landscapeContentType: "stats" });
-                        }}
-                        hitSlop={6}
-                        style={{
-                          paddingHorizontal: Spacing.sm,
-                          paddingVertical: Spacing.xs,
-                          borderRadius: 999,
-                          backgroundColor: landscapeContentType === "stats" ? C.accent : "transparent",
-                          alignItems: "center" as const,
-                          justifyContent: "center" as const,
-                        }}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("a11y", "landscapeStatsMode")}
-                        accessibilityState={{ selected: landscapeContentType === "stats" }}
-                      >
-                        <Ionicons
-                          name="stats-chart"
-                          size={S.ms(14, 0.3)}
-                          color={landscapeContentType === "stats" ? onAccentColor(C.accent) : C.textSecondary}
-                        />
-                      </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setLandscapeContentType("photo");
+                            persistSettings({ landscapeContentType: "photo" });
+                          }}
+                          hitSlop={6}
+                          style={{
+                            paddingHorizontal: Spacing.sm,
+                            paddingVertical: Spacing.xs,
+                            borderRadius: 999,
+                            backgroundColor: landscapeContentType === "photo" ? C.accent : "transparent",
+                            alignItems: "center" as const,
+                            justifyContent: "center" as const,
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("a11y", "landscapePhotoMode")}
+                          accessibilityState={{ selected: landscapeContentType === "photo" }}
+                        >
+                          <Ionicons
+                            name="image-outline"
+                            size={S.ms(14, 0.3)}
+                            color={landscapeContentType === "photo" ? onAccentColor(C.accent) : C.textSecondary}
+                          />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            setLandscapeContentType("stats");
+                            persistSettings({ landscapeContentType: "stats" });
+                          }}
+                          hitSlop={6}
+                          style={{
+                            paddingHorizontal: Spacing.sm,
+                            paddingVertical: Spacing.xs,
+                            borderRadius: 999,
+                            backgroundColor: landscapeContentType === "stats" ? C.accent : "transparent",
+                            alignItems: "center" as const,
+                            justifyContent: "center" as const,
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("a11y", "landscapeStatsMode")}
+                          accessibilityState={{ selected: landscapeContentType === "stats" }}
+                        >
+                          <Ionicons
+                            name="stats-chart"
+                            size={S.ms(14, 0.3)}
+                            color={landscapeContentType === "stats" ? onAccentColor(C.accent) : C.textSecondary}
+                          />
+                        </Pressable>
+                      </View>
                     </View>
-                    {landscapeContentType === "photo" ? (
+                    {practiceCamera.owner === "beat_timelapse" &&
+                    (practiceCamera.status === "paused_replay" ||
+                      (practiceCamera.status !== "idle" && practiceCamera.beatViewMode === "camera")) ? (
+                      <BeatLandscapeCameraView
+                        status={practiceCamera.status}
+                        facing={practiceCameraSettings.facing}
+                        stream={practiceCamera.liveStream}
+                        videoElementRef={practiceCamera.videoElementRef}
+                        elapsedSec={practiceCamera.elapsedSec}
+                        frameCount={practiceCamera.frameCount}
+                        replaySelection={practiceCamera.replaySelection}
+                        replayClipUrl={practiceCamera.replayClipUrl}
+                        replayTrimRange={practiceCamera.replayTrimRange}
+                        getReplayClickEvents={practiceCamera.getReplayClickEvents}
+                        onTapPauseResume={practiceCamera.tapBeatCamera}
+                        onEnterReplay={practiceCamera.enterBeatReplay}
+                        onFinishTimelapse={practiceCamera.finishBeatTimelapse}
+                        onAdjustReplayRange={practiceCamera.adjustReplayRange}
+                        onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
+                        onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
+                        onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
+                      />
+                    ) : landscapeContentType === "photo" ? (
                       <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
                         metronomePlaying={isPlaying}
                         active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
