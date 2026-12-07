@@ -1,4 +1,5 @@
 - [Keyboard shortcut ownership](keyboard-shortcut-ownership.md) — RN Web focused Pressables may consume Enter before window bubbling; control markers are not global modal blockers.
+- [연습 카메라 범위](practice-camera-scope.md) — 가로 미디어에 실시간 카메라, 기본 2초·30FPS 타임랩스와 최대 60초 다시 보기를 검토한다.
 - [Metro test output race](metro-test-output-race.md) — browser-result cleanup can crash Metro during startup; keep disposable runner output outside its watched tree.
 - [Draft continuation boundaries](draft-continuation-boundaries.md) — discard ends one persistence lifetime; a still-open editor must explicitly resume before accepting replacement work.
 - [onnxruntime-react-native new arch crash](onnxruntime-new-arch-crash.md) — v1.x uses old-arch RCTBridge; crashes on startup with newArchEnabled=true; fix via react-native.config.js null platforms.
