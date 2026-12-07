@@ -13,7 +13,6 @@ import React, {
 import { View, Text, Pressable, FlatList, Platform, Animated } from "react-native";
 import * as Haptics from "expo-haptics";
 
-import { HintBanner } from "@/components/HintTooltip";
 import type { BeatType, BarRepeat, LoopBlock } from "@/components/beat-indicator.types";
 import type { ProgressInfo } from "@/lib/metronome-engine";
 import type { CustomSoundSetConfig } from "@/lib/storage";
@@ -559,12 +558,6 @@ export function BarModeView({
 
   return (
     <View style={{ flex: 1, backgroundColor: C.background }} testID="beat-indicator-bar-mode">
-
-      <HintBanner
-        hintKey="bar_mode_intro"
-        message={t("barModeView", "hintLongPress")}
-        icon="hand-left-outline"
-      />
 
       {/* ── Symbol drawer ── */}
       <BarSymbolDrawer
