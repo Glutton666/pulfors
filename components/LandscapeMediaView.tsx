@@ -11,8 +11,18 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { type LandscapeMedia } from "@/lib/landscape-media";
-import { type VideoDriver, type VideoReading } from "@/lib/note-video";
+import {
+  computeBeatMediaSyncStart,
+  getLandscapeMediaAttachment,
+  type LandscapeMedia,
+} from "@/lib/landscape-media";
+import {
+  getNoteMediaVolume,
+  isNoteAudioSource,
+  type VideoDriver,
+  type VideoReading,
+} from "@/lib/note-video";
+import { formatNoteMediaPercent, noteMediaRate } from "@/lib/note-media-speed";
 import { NoteVideoPlayer } from "./NoteVideoPlayer";
 
 export interface LandscapeMediaViewProps {
@@ -28,25 +38,36 @@ const copy = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
   (t as (section: string, key: string) => string)("landscapeMedia", key);
 
 function mediaIdentity(media: LandscapeMedia) {
-  return media.kind === "photo"
-    ? `photo:${media.imageUri}`
-    : media.source.kind === "youtube"
-      ? `youtube:${media.source.videoId}`
-      : `file:${media.source.assetId}`;
+  if (media.kind === "photo") return `photo:${media.imageUri}`;
+  const attachment = getLandscapeMediaAttachment(media);
+  if (!attachment) return "empty";
+  return attachment.source.kind === "youtube"
+    ? `youtube:${attachment.source.videoId}`
+    : `file:${attachment.source.assetId}`;
 }
 
 function pauseDriver(driver: VideoDriver | null) {
   // expo-video can have disposed the native handle before onDriver(null).
-  try { driver?.pause(); } catch { /* An already released player cannot keep playing. */ }
+  try {
+    driver?.pause();
+  } catch {
+    /* An already released player cannot keep playing. */
+  }
 }
 
 export function LandscapeMediaView({
-  media, active, metronomePlaying = false, driverRef, onEdit, error,
+  media,
+  active,
+  metronomePlaying = false,
+  driverRef,
+  onEdit,
+  error,
 }: LandscapeMediaViewProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const [reading, setReading] = useState<VideoReading | null>(null);
   const identity = media ? mediaIdentity(media) : "empty";
+  const attachment = getLandscapeMediaAttachment(media);
   const [retry, setRetry] = useState({ identity, count: 0 });
   const retryKey = retry.identity === identity ? retry.count : 0;
   const activeRef = useRef(active);
@@ -54,8 +75,16 @@ export function LandscapeMediaView({
   const driver = useRef<VideoDriver | null>(null);
   const externalDriverRef = useRef(driverRef);
   const metronomeStart = useRef({ playing: metronomePlaying, identity, pending: false });
+  const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   activeRef.current = active;
   externalDriverRef.current = driverRef;
+
+  const clearDelayTimer = useCallback(() => {
+    if (delayTimerRef.current !== null) {
+      clearTimeout(delayTimerRef.current);
+      delayTimerRef.current = null;
+    }
+  }, []);
 
   const onDriver = useCallback((next: VideoDriver | null) => {
     if (next) {
@@ -81,11 +110,15 @@ export function LandscapeMediaView({
   }, []);
 
   useLayoutEffect(() => {
-    if (!active) pauseDriver(driver.current);
-  }, [active]);
+    if (!active) {
+      clearDelayTimer();
+      pauseDriver(driver.current);
+    }
+  }, [active, clearDelayTimer]);
 
   useEffect(() => {
     const pause = () => {
+      clearDelayTimer();
       metronomeStart.current.pending = false;
       pauseDriver(driver.current);
     };
@@ -110,14 +143,16 @@ export function LandscapeMediaView({
       driver.current = null;
       externalDriverRef.current.current = null;
     };
-  }, []);
+  }, [clearDelayTimer]);
 
   useLayoutEffect(() => {
+    clearDelayTimer();
     setReading(null);
-  }, [identity]);
+  }, [identity, clearDelayTimer]);
 
-  // A metronome start also starts media, but media controls never drive the
-  // metronome. Consume this request once so manually pausing media stays paused.
+  // A metronome start also starts attached media using startSeconds / firstBeatSeconds /
+  // offsetMs / mediaRate. Consume this request once on false -> true so manually pausing
+  // or seeking media afterward is never overridden on rerenders.
   useEffect(() => {
     const request = metronomeStart.current;
     const changedSource = request.identity !== identity;
@@ -125,28 +160,52 @@ export function LandscapeMediaView({
     request.playing = metronomePlaying;
     request.identity = identity;
     if (changedSource || !active || !foreground.current || !metronomePlaying) {
+      clearDelayTimer();
       request.pending = false;
       return;
     }
-    if (starting && media?.kind === "video") request.pending = true;
-    if (!request.pending || !driver.current || !reading) return;
+    if (starting && attachment) request.pending = true;
+    if (!request.pending || !driver.current || !reading || !attachment) return;
     if (reading.phase === "loading" || reading.phase === "buffering") return;
     request.pending = false;
     if (reading.phase === "ready" || reading.phase === "paused" || reading.phase === "ended") {
-      if (reading.phase === "ended") driver.current.seek(0);
-      driver.current.play();
+      const { seekSeconds, mediaDelayMs } = computeBeatMediaSyncStart(attachment);
+      const target = driver.current;
+      if (seekSeconds > 0 || reading.phase === "ended") {
+        target.seek(seekSeconds);
+      }
+      if (mediaDelayMs > 0) {
+        clearDelayTimer();
+        delayTimerRef.current = setTimeout(() => {
+          delayTimerRef.current = null;
+          if (activeRef.current && foreground.current && driver.current === target) {
+            target.play();
+          }
+        }, mediaDelayMs);
+      } else {
+        target.play();
+      }
     }
-  }, [metronomePlaying, active, identity, media?.kind, reading]);
+  }, [metronomePlaying, active, identity, attachment, reading, clearDelayTimer]);
 
   const label = (key: string) => copy(t, key);
-  const isVideo = media?.kind === "video";
+  const isPlayable = !!attachment;
+  const isAudio = isPlayable && isNoteAudioSource(attachment.source);
+  const mediaRate = attachment ? noteMediaRate(attachment.mediaRate) : 1;
+  const mediaVolume = attachment ? getNoteMediaVolume(attachment.volume) : 1;
   const isPlaying = reading?.phase === "playing";
-  const isLoading = isVideo && (!reading || reading.phase === "loading" || reading.phase === "buffering");
+  const isLoading =
+    isPlayable && (!reading || reading.phase === "loading" || reading.phase === "buffering");
   const readingError = reading?.phase === "error" || reading?.phase === "blocked";
   const showError = !!error || readingError;
-  const errorText = error || (reading?.phase === "blocked" ? label("blocked") : label("playbackError"));
-  const sourceTitle = media?.kind === "video"
-    ? media.source.kind === "file" ? media.source.name : label("videoBadge")
+  const errorText =
+    error || (reading?.phase === "blocked" ? label("blocked") : label("playbackError"));
+  const sourceTitle = attachment
+    ? attachment.source.kind === "file"
+      ? attachment.source.name
+      : isAudio
+        ? label("audioBadge")
+        : label("videoBadge")
     : "";
 
   return (
@@ -170,13 +229,14 @@ export function LandscapeMediaView({
             <Ionicons name="pencil" size={16} color={C.text} />
           </Pressable>
         </View>
-      ) : media?.kind === "video" ? (
+      ) : attachment ? (
         <>
           <View style={styles.playerArea}>
             <NoteVideoPlayer
-              key={`${mediaIdentity(media)}:${retryKey}`}
-              source={media.source}
-              volume={1}
+              key={`${mediaIdentity(media!)}:${retryKey}`}
+              source={attachment.source}
+              volume={mediaVolume}
+              playbackRate={mediaRate}
               onDriver={onDriver}
               onReading={onReading}
             />
@@ -190,9 +250,16 @@ export function LandscapeMediaView({
             <Pressable
               onPress={() => {
                 if (activeRef.current && foreground.current) {
+                  clearDelayTimer();
                   metronomeStart.current.pending = false;
-                  if (isPlaying) driver.current?.pause();
-                  else { if (reading?.phase === "ended") driver.current?.seek(0); driver.current?.play(); }
+                  if (isPlaying) {
+                    driver.current?.pause();
+                  } else {
+                    if (reading?.phase === "ended") {
+                      driver.current?.seek(Math.max(0, attachment.startSeconds || 0));
+                    }
+                    driver.current?.play();
+                  }
                 }
               }}
               accessibilityRole="button"
@@ -202,9 +269,17 @@ export function LandscapeMediaView({
             >
               <Ionicons name={isPlaying ? "pause" : "play"} size={17} color={C.background} />
             </Pressable>
+            {isAudio && (
+              <Ionicons name="musical-notes" size={14} color={C.accent} />
+            )}
             <Text numberOfLines={1} style={[styles.sourceTitle, { color: C.textSecondary }]}>
               {sourceTitle}
             </Text>
+            {mediaRate !== 1 && (
+              <Text style={[styles.rateBadge, { color: C.accent }]}>
+                {formatNoteMediaPercent(mediaRate)}%
+              </Text>
+            )}
             <Pressable
               onPress={onEdit}
               accessibilityRole="button"
@@ -216,8 +291,14 @@ export function LandscapeMediaView({
             </Pressable>
           </View>
           {showError && (
-            <View style={[styles.errorRow, { backgroundColor: C.surface }]} accessibilityRole="alert" testID="landscape-media-error">
-              <Text numberOfLines={2} style={[styles.errorText, { color: C.textSecondary }]}>{errorText}</Text>
+            <View
+              style={[styles.errorRow, { backgroundColor: C.surface }]}
+              accessibilityRole="alert"
+              testID="landscape-media-error"
+            >
+              <Text numberOfLines={2} style={[styles.errorText, { color: C.textSecondary }]}>
+                {errorText}
+              </Text>
               <Pressable
                 onPress={() => {
                   setReading(null);
@@ -241,7 +322,9 @@ export function LandscapeMediaView({
             style={styles.emptyPrompt}
           >
             <Ionicons name="image-outline" size={20} color={C.textTertiary} />
-            <Text numberOfLines={1} style={[styles.emptyText, { color: C.textTertiary }]}>{label("empty")}</Text>
+            <Text numberOfLines={1} style={[styles.emptyText, { color: C.textTertiary }]}>
+              {label("empty")}
+            </Text>
           </Pressable>
           <Pressable
             onPress={onEdit}
@@ -254,9 +337,15 @@ export function LandscapeMediaView({
           </Pressable>
         </View>
       )}
-      {error && media?.kind !== "video" && (
-        <View style={[styles.errorRow, { backgroundColor: C.surface }]} accessibilityRole="alert" testID="landscape-media-error">
-          <Text numberOfLines={2} style={[styles.errorText, { color: C.textSecondary }]}>{error}</Text>
+      {error && !isPlayable && (
+        <View
+          style={[styles.errorRow, { backgroundColor: C.surface }]}
+          accessibilityRole="alert"
+          testID="landscape-media-error"
+        >
+          <Text numberOfLines={2} style={[styles.errorText, { color: C.textSecondary }]}>
+            {error}
+          </Text>
         </View>
       )}
     </View>
@@ -276,28 +365,83 @@ const styles = StyleSheet.create({
   photoWrap: { flex: 1, minHeight: 0 },
   photo: { width: "100%", height: "100%" },
   photoEdit: {
-    position: "absolute", right: 5, bottom: 5, width: 36, height: 36,
-    borderRadius: 18, alignItems: "center", justifyContent: "center", opacity: 0.94,
+    position: "absolute",
+    right: 5,
+    bottom: 5,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    opacity: 0.94,
   },
   playerArea: { flex: 1, minHeight: 0 },
   loadingBadge: {
-    position: "absolute", top: 5, left: 6, backgroundColor: "rgba(12,14,17,0.78)",
-    borderRadius: 5, paddingHorizontal: 7, paddingVertical: 3,
+    position: "absolute",
+    top: 5,
+    left: 6,
+    backgroundColor: "rgba(12,14,17,0.78)",
+    borderRadius: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   statusText: { fontSize: 11, fontWeight: "600" },
-  videoControls: { height: 40, flexDirection: "row", alignItems: "center", paddingHorizontal: 5, gap: 7 },
-  controlButton: { width: 36, height: 36, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  videoControls: {
+    height: 40,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 5,
+    gap: 7,
+  },
+  controlButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   editButton: { borderWidth: StyleSheet.hairlineWidth, backgroundColor: "transparent" },
   sourceTitle: { flex: 1, fontSize: 11, fontWeight: "600" },
+  rateBadge: { fontSize: 11, fontWeight: "700" },
   errorRow: {
-    minHeight: 38, flexDirection: "row", alignItems: "center", gap: 8,
-    paddingHorizontal: 8, paddingVertical: 4,
+    minHeight: 38,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
   },
   errorText: { flex: 1, fontSize: 11 },
-  retryButton: { minHeight: 36, justifyContent: "center", paddingHorizontal: 11, borderRadius: 7 },
+  retryButton: {
+    minHeight: 36,
+    justifyContent: "center",
+    paddingHorizontal: 11,
+    borderRadius: 7,
+  },
   retryText: { fontSize: 11, fontWeight: "700" },
-  empty: { flex: 1, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
+  empty: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   emptyText: { fontSize: 12, fontWeight: "600" },
-  emptyPrompt: { flex: 1, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
-  emptyEdit: { position: "absolute", right: 5, bottom: 5, width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  emptyPrompt: {
+    flex: 1,
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  emptyEdit: {
+    position: "absolute",
+    right: 5,
+    bottom: 5,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

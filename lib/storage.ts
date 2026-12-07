@@ -1,6 +1,11 @@
 import { enqueueSettingsStorageOperation } from "./profile-identity";
 import AsyncStorage from "@/lib/profile-storage";
 import { DEFAULT_TEMPO_TRAINER, normalizeTempoTrainer, type TempoTrainerConfig } from "./tempo-trainer";
+import {
+  DEFAULT_PRACTICE_CAMERA_SETTINGS,
+  type PracticeCameraSettings,
+} from "./practice-camera-types";
+import { sanitizePracticeCameraSettings } from "./practice-camera-state";
 import * as Crypto from "expo-crypto";
 import type { BeatType } from "./metronome-engine";
 import type { ThemeColor } from "@/constants/colors";
@@ -359,6 +364,7 @@ export interface MetronomeSettings {
   beatDenominator?: 2 | 4 | 8;
   barRandomStrategy?: BarRandomStrategy;
   beatStaffNotation?: boolean;
+  practiceCamera?: PracticeCameraSettings;
   /**
    * Per-mode overrides. The legacy top-level fields remain the migration
    * source and are intentionally kept for older builds.
@@ -386,6 +392,7 @@ export interface ModeSettings {
   beatStaffNotation?: boolean;
   barRandomStrategy?: BarRandomStrategy;
   stageOptions?: StageSettings;
+  practiceCamera?: PracticeCameraSettings;
 }
 
 export interface StageSettings {
@@ -464,6 +471,7 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   barRandomStrategy: "independent",
   beatStaffNotation: false,
   circularSubdivisionEnabled: true,
+  practiceCamera: { ...DEFAULT_PRACTICE_CAMERA_SETTINGS },
 };
 
 function clampMetronomeVolume(value: unknown): number | undefined {
@@ -520,6 +528,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         );
       const merged = normalizeSettingsVolumes({ ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings);
       merged.tempoTrainer = normalizeTempoTrainer(parsed.tempoTrainer);
+      merged.practiceCamera = sanitizePracticeCameraSettings(parsed.practiceCamera);
       merged.volume = clampMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
       // Ignore legacy opt-out values, including ones restored from old backups.
       merged.circularSubdivisionEnabled = true;
