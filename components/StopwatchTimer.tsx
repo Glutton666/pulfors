@@ -811,7 +811,7 @@ function StopwatchTimer({
       <View
         testID="stopwatch-timer-landscape"
         pointerEvents="box-none"
-        style={[styles.landscapeOverlay, { top: topInset + 60, left: Math.max(0, leftInset) }]}
+        style={[styles.landscapeOverlay, { top: topInset + 60, left: Math.max(0, leftInset) - S.ms(8, 0.3) }]}
       >
       <Animated.View
         testID="stopwatch-landscape-panel"
