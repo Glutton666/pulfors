@@ -562,6 +562,7 @@ export function useMetronomeScreen() {
     audioOffsetMs, setAudioOffsetMs,
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
+    barLandscapeReversed, setBarLandscapeReversed,
     beatDirection, setBeatDirection,
      username, setUsername, primaryInstrumentId,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,
@@ -3825,7 +3826,8 @@ export function useMetronomeScreen() {
   );
 
   const cam = useMetronomePracticeCamera({
-    isPlaying, isPlayingRef, bpm, volume, audioOffsetMs, language, landscapeReversed, setLandscapeReversed,
+    isPlaying, isPlayingRef, bpm, volume, audioOffsetMs, language,
+    landscapeReversed: barMode ? barLandscapeReversed : landscapeReversed, setLandscapeReversed: barMode ? setBarLandscapeReversed : setLandscapeReversed,
     persistSettings, startMetronome, stopMetronome, noteIsPlaying, noteIsPlayingRef,
     noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback,
   });
@@ -4150,8 +4152,7 @@ export function useMetronomeScreen() {
     setFadeOutPhase,
     setFadeOutMeasureInPhase,
     // Landscape
-    landscapeReversed,
-    setLandscapeReversed,
+    landscapeReversed, setLandscapeReversed, barLandscapeReversed, setBarLandscapeReversed,
     ...landscapePanel,
     ...cam,
     // Native keyboard handlers
