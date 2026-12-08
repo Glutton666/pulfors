@@ -81,6 +81,8 @@ interface SettingsModalProps {
   onCustomSoundSetsChange: (configs: Record<string, CustomSoundSetConfig>) => void;
   landscapeReversed: boolean;
   onLandscapeReversedChange: (val: boolean) => void;
+  barLandscapeReversed?: boolean;
+  onBarLandscapeReversedChange?: (val: boolean) => void;
   showLandscapeImage: boolean;
   onShowLandscapeImageChange: (val: boolean) => void;
   beatDirection: "cw" | "ccw";
@@ -155,6 +157,8 @@ export function SettingsModal({
   onCustomSoundSetsChange,
   landscapeReversed,
   onLandscapeReversedChange,
+  barLandscapeReversed = false,
+  onBarLandscapeReversedChange,
   beatDirection,
   onBeatDirectionChange,
   barMetronomeChannel,
@@ -294,6 +298,8 @@ export function SettingsModal({
             onLoggingEnabledChange={onLoggingEnabledChange}
             landscapeReversed={landscapeReversed}
             onLandscapeReversedChange={onLandscapeReversedChange}
+            barLandscapeReversed={barLandscapeReversed}
+            onBarLandscapeReversedChange={onBarLandscapeReversedChange}
             beatDirection={beatDirection}
             onBeatDirectionChange={onBeatDirectionChange}
             barMetronomeChannel={barMetronomeChannel}

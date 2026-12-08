@@ -45,6 +45,8 @@ interface SettingsThemeTabProps {
   onLoggingEnabledChange: (val: boolean) => void;
   landscapeReversed: boolean;
   onLandscapeReversedChange: (val: boolean) => void;
+  barLandscapeReversed?: boolean;
+  onBarLandscapeReversedChange?: (val: boolean) => void;
   beatDirection: "cw" | "ccw";
   onBeatDirectionChange: (val: "cw" | "ccw") => void;
   barMetronomeChannel: SampleChannel;
@@ -76,6 +78,8 @@ export function SettingsThemeTab({
   onLoggingEnabledChange,
   landscapeReversed,
   onLandscapeReversedChange,
+  barLandscapeReversed = false,
+  onBarLandscapeReversedChange,
   beatDirection,
   onBeatDirectionChange,
   barMetronomeChannel,
@@ -207,6 +211,110 @@ export function SettingsThemeTab({
   }, [addHubImage]);
 
   const TRIPLE_OPTS = getTripleOptions(t);
+  const renderPracticeCameraControls = () =>
+    onPracticeCameraSettingsChange ? (
+      <>
+        <View style={[styles.divider, { backgroundColor: C.border }]} />
+        <View testID="settings-practice-camera" style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="videocam-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("practiceCamera", "settingsTitle")}</Text>
+          </View>
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "facingLabel")}</Text>
+          <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+            {(["front", "back"] as const).map((dir) => {
+              const selected = practiceCameraSettings.facing === dir;
+              return (
+                <Pressable
+                  key={dir}
+                  testID={`settings-camera-facing-${dir}`}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: selected }}
+                  onPress={() => onPracticeCameraSettingsChange({ facing: dir })}
+                  style={[
+                    styles.toggleRow,
+                    {
+                      flex: 1,
+                      borderColor: selected ? C.accent : C.border,
+                      backgroundColor: selected ? C.accentDim : C.surface,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.toggleLabel, { color: selected ? C.accent : C.textSecondary }]}>
+                    {t("practiceCamera", dir === "front" ? "facingFront" : "facingBack")}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "micDesc")}</Text>
+          <Pressable
+            testID="settings-camera-mic-toggle"
+            accessibilityRole="switch"
+            accessibilityLabel={t("practiceCamera", "micLabel")}
+            accessibilityState={{ checked: practiceCameraSettings.micEnabled }}
+            onPress={() => onPracticeCameraSettingsChange({ micEnabled: !practiceCameraSettings.micEnabled })}
+            style={[
+              styles.toggleRow,
+              {
+                marginBottom: 10,
+                borderColor: practiceCameraSettings.micEnabled ? C.accent : C.border,
+                backgroundColor: practiceCameraSettings.micEnabled ? C.accentDim : C.surface,
+              },
+            ]}
+          >
+            <Ionicons
+              name={practiceCameraSettings.micEnabled ? "mic" : "mic-off-outline"}
+              size={S.ms(18, 0.4)}
+              color={practiceCameraSettings.micEnabled ? C.accent : C.textTertiary}
+            />
+            <Text style={[styles.toggleLabel, { color: practiceCameraSettings.micEnabled ? C.accent : C.textSecondary }]}>
+              {t("practiceCamera", "micLabel")}: {practiceCameraSettings.micEnabled ? "ON" : "OFF"}
+            </Text>
+          </Pressable>
+
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "timelapseIntervalDesc")}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Pressable
+              testID="settings-timelapse-interval-minus"
+              onPress={() =>
+                onPracticeCameraSettingsChange({
+                  timelapseIntervalSec: Math.max(
+                    TIMELAPSE_MIN_INTERVAL_SEC,
+                    practiceCameraSettings.timelapseIntervalSec - 1,
+                  ),
+                })
+              }
+              style={[styles.toggleRow, { paddingHorizontal: 14, borderColor: C.border, backgroundColor: C.surface }]}
+            >
+              <Text style={[styles.toggleLabel, { color: C.text }]}>−</Text>
+            </Pressable>
+            <Text
+              testID="settings-timelapse-interval-value"
+              style={[styles.toggleLabel, { color: C.accent, minWidth: 54, textAlign: "center" }]}
+            >
+              {practiceCameraSettings.timelapseIntervalSec}s
+            </Text>
+            <Pressable
+              testID="settings-timelapse-interval-plus"
+              onPress={() =>
+                onPracticeCameraSettingsChange({
+                  timelapseIntervalSec: Math.min(
+                    TIMELAPSE_MAX_INTERVAL_SEC,
+                    practiceCameraSettings.timelapseIntervalSec + 1,
+                  ),
+                })
+              }
+              style={[styles.toggleRow, { paddingHorizontal: 14, borderColor: C.border, backgroundColor: C.surface }]}
+            >
+              <Text style={[styles.toggleLabel, { color: C.text }]}>+</Text>
+            </Pressable>
+          </View>
+        </View>
+      </>
+    ) : null;
+
   const renderFeedbackControls = () => (
     <>
       <View testID="settings-theme-flash" style={styles.section}>
@@ -457,108 +565,7 @@ export function SettingsThemeTab({
             <Text style={[styles.toggleLabel, { color: landscapeReversed ? C.accent : C.textSecondary }]}>{landscapeReversed ? "ON" : "OFF"}</Text>
           </Pressable>
         </View>
-        {onPracticeCameraSettingsChange && (
-          <>
-            <View style={[styles.divider, { backgroundColor: C.border }]} />
-            <View testID="settings-practice-camera" style={styles.section}>
-              <View style={styles.sectionHeader}>
-                <Ionicons name="videocam-outline" size={S.ms(18, 0.4)} color={C.accent} />
-                <Text style={[styles.sectionLabel, { color: C.text }]}>{t("practiceCamera", "settingsTitle")}</Text>
-              </View>
-              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "facingLabel")}</Text>
-              <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
-                {(["front", "back"] as const).map((dir) => {
-                  const selected = practiceCameraSettings.facing === dir;
-                  return (
-                    <Pressable
-                      key={dir}
-                      testID={`settings-camera-facing-${dir}`}
-                      accessibilityRole="radio"
-                      accessibilityState={{ checked: selected }}
-                      onPress={() => onPracticeCameraSettingsChange({ facing: dir })}
-                      style={[
-                        styles.toggleRow,
-                        {
-                          flex: 1,
-                          borderColor: selected ? C.accent : C.border,
-                          backgroundColor: selected ? C.accentDim : C.surface,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.toggleLabel, { color: selected ? C.accent : C.textSecondary }]}>
-                        {t("practiceCamera", dir === "front" ? "facingFront" : "facingBack")}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "micDesc")}</Text>
-              <Pressable
-                testID="settings-camera-mic-toggle"
-                accessibilityRole="switch"
-                accessibilityLabel={t("practiceCamera", "micLabel")}
-                accessibilityState={{ checked: practiceCameraSettings.micEnabled }}
-                onPress={() => onPracticeCameraSettingsChange({ micEnabled: !practiceCameraSettings.micEnabled })}
-                style={[
-                  styles.toggleRow,
-                  {
-                    marginBottom: 10,
-                    borderColor: practiceCameraSettings.micEnabled ? C.accent : C.border,
-                    backgroundColor: practiceCameraSettings.micEnabled ? C.accentDim : C.surface,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={practiceCameraSettings.micEnabled ? "mic" : "mic-off-outline"}
-                  size={S.ms(18, 0.4)}
-                  color={practiceCameraSettings.micEnabled ? C.accent : C.textTertiary}
-                />
-                <Text style={[styles.toggleLabel, { color: practiceCameraSettings.micEnabled ? C.accent : C.textSecondary }]}>
-                  {t("practiceCamera", "micLabel")}: {practiceCameraSettings.micEnabled ? "ON" : "OFF"}
-                </Text>
-              </Pressable>
-
-              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "timelapseIntervalDesc")}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <Pressable
-                  testID="settings-timelapse-interval-minus"
-                  onPress={() =>
-                    onPracticeCameraSettingsChange({
-                      timelapseIntervalSec: Math.max(
-                        TIMELAPSE_MIN_INTERVAL_SEC,
-                        practiceCameraSettings.timelapseIntervalSec - 1,
-                      ),
-                    })
-                  }
-                  style={[styles.toggleRow, { paddingHorizontal: 14, borderColor: C.border, backgroundColor: C.surface }]}
-                >
-                  <Text style={[styles.toggleLabel, { color: C.text }]}>−</Text>
-                </Pressable>
-                <Text
-                  testID="settings-timelapse-interval-value"
-                  style={[styles.toggleLabel, { color: C.accent, minWidth: 54, textAlign: "center" }]}
-                >
-                  {practiceCameraSettings.timelapseIntervalSec}s
-                </Text>
-                <Pressable
-                  testID="settings-timelapse-interval-plus"
-                  onPress={() =>
-                    onPracticeCameraSettingsChange({
-                      timelapseIntervalSec: Math.min(
-                        TIMELAPSE_MAX_INTERVAL_SEC,
-                        practiceCameraSettings.timelapseIntervalSec + 1,
-                      ),
-                    })
-                  }
-                  style={[styles.toggleRow, { paddingHorizontal: 14, borderColor: C.border, backgroundColor: C.surface }]}
-                >
-                  <Text style={[styles.toggleLabel, { color: C.text }]}>+</Text>
-                </Pressable>
-              </View>
-            </View>
-          </>
-        )}
+        {renderPracticeCameraControls()}
         <View style={[styles.divider, { backgroundColor: C.border }]} />
         <View testID="settings-beat-hub-images" style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -740,6 +747,33 @@ export function SettingsThemeTab({
             })}
           </View>
         </View>
+        {onBarLandscapeReversedChange && (
+          <>
+            <View style={[styles.divider, { backgroundColor: C.border }]} />
+            <View testID="settings-bar-landscape-reversed" style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="swap-horizontal-outline" size={S.ms(18, 0.4)} color={C.accent} />
+                <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "landscapeReversed")}</Text>
+              </View>
+              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
+              <Pressable
+                testID="settings-bar-landscape-swap"
+                accessibilityRole="switch"
+                accessibilityLabel={t("settings", "landscapeReversed")}
+                accessibilityState={{ checked: barLandscapeReversed }}
+                onPress={() => {
+                  onBarLandscapeReversedChange(!barLandscapeReversed);
+                  if (Platform.OS !== "web") Haptics.selectionAsync();
+                }}
+                style={[styles.toggleRow, { borderColor: barLandscapeReversed ? C.accent : C.border, backgroundColor: barLandscapeReversed ? C.accentDim : C.surface }]}
+              >
+                <Ionicons name={barLandscapeReversed ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={barLandscapeReversed ? C.accent : C.textTertiary} />
+                <Text style={[styles.toggleLabel, { color: barLandscapeReversed ? C.accent : C.textSecondary }]}>{barLandscapeReversed ? "ON" : "OFF"}</Text>
+              </Pressable>
+            </View>
+          </>
+        )}
+        {renderPracticeCameraControls()}
       </SettingsGroup>}
 
       {!(showsBeatControls || showsBarControls) && renderFeedbackControls()}
