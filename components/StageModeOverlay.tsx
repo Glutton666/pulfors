@@ -14,6 +14,11 @@
  *  - 설정 패널: 우측에서 슬라이드-인
  */
 
+import {
+  MODE_HEADER_TOP_PADDING,
+  MODE_HEADER_ROW_HEIGHT,
+  MODE_HEADER_CONTENT_GAP,
+} from "@/lib/mode-dial-logic";
 import React, { useCallback, useState, useEffect, useRef } from "react";
 import {
   View,
@@ -807,8 +812,7 @@ export function StageModeOverlay({
   }, [visible, addToSetlist]);
 
   // ── 레이아웃 ────────────────────────────────────────────────────
-  const webTop    = Platform.OS === "web" ? 67 : 0;
-  const topPad    = (insets.top || webTop) + 8;
+  const topPad    = insets.top + MODE_HEADER_TOP_PADDING;
   const bottomPad = (insets.bottom || (Platform.OS === "web" ? 34 : 0)) + 8;
 
   const isDark = settings.theme === "dark";
@@ -946,16 +950,16 @@ export function StageModeOverlay({
             flexDirection: "row" as const,
             alignItems: "center" as const,
             gap: 8,
-            minHeight: 44,
-            paddingHorizontal: 8,
+            minHeight: MODE_HEADER_ROW_HEIGHT,
+            paddingHorizontal: 16,
             opacity: pressed ? 0.7 : 1,
           })}
           accessibilityRole="button"
           accessibilityLabel={t("stageMode", "title")}
           accessibilityHint={t("stageMode", "switchModeHint")}
         >
-          <Ionicons name="mic-outline" size={22} color={faint} />
-          <Text style={[styles.topTitle, { color: faint, fontSize: 20, fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
+          <Ionicons name="mic-outline" size={20} color={faint} />
+          <Text style={[styles.topTitle, { color: faint, fontSize: 18, fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
             {t("stageMode", "title")}
           </Text>
         </Pressable>
@@ -1612,8 +1616,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 4,
+    paddingHorizontal: 24,
+    paddingBottom: MODE_HEADER_CONTENT_GAP,
     zIndex: 2,
   },
   topBarBtn: {

@@ -1511,7 +1511,7 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   noteQueueWorkspace: {
     flex: 1,
     minHeight: 0,
-    marginTop: S.ms(8, 0.3),
+    marginTop: S.ms(4, 0.3),
   },
   playModeRow: {
     flex: 1,

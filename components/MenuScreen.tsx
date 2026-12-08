@@ -15,6 +15,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
+import {
+  MODE_HEADER_TOP_PADDING,
+  MODE_HEADER_ROW_HEIGHT,
+  MODE_HEADER_CONTENT_GAP,
+} from "@/lib/mode-dial-logic";
 
 interface MenuScreenProps {
   topInset: number;
@@ -138,10 +143,11 @@ export function MenuScreen({
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "center",
-          gap: S.ms(8, 0.3),
-          paddingTop: topInset + S.ms(12, 0.3),
-          paddingHorizontal: S.ms(20, 0.3),
-          paddingBottom: S.ms(12, 0.3),
+          gap: 8,
+          minHeight: topInset + MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT + MODE_HEADER_CONTENT_GAP,
+          paddingTop: topInset + MODE_HEADER_TOP_PADDING,
+          paddingHorizontal: 24,
+          paddingBottom: MODE_HEADER_CONTENT_GAP,
           borderBottomWidth: 1,
           borderBottomColor: C.border,
         }}
@@ -151,13 +157,13 @@ export function MenuScreen({
       >
         <Ionicons
           name={showLab ? "chevron-back" : "menu"}
-          size={S.ms(22, 0.4)}
+          size={S.ms(20, 0.4)}
           color={C.accent}
         />
         <Text
           style={{
             fontFamily: "SpaceGrotesk_700Bold",
-            fontSize: S.ms(20, 0.4),
+            fontSize: S.ms(18, 0.4),
             color: C.accent,
             letterSpacing: 1.2,
             textTransform: "uppercase",

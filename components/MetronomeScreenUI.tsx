@@ -62,7 +62,12 @@ import {
   closeTuningGuide,
   type SgTgState,
 } from "@/lib/modal-routing";
-import { shouldRenderModeSwitcherDial } from "@/lib/mode-dial-logic";
+import {
+  shouldRenderModeSwitcherDial,
+  MODE_HEADER_TOP_PADDING,
+  MODE_HEADER_ROW_HEIGHT,
+  modeHeaderBodyTop,
+} from "@/lib/mode-dial-logic";
 import { loadPracticeBook, type FadeOutSettings, type SoundSet } from "@/lib/storage";
 import {
   applyEntryToEngine as applyEntryToEngineCore,
@@ -276,7 +281,7 @@ export function MetronomeScreenUI(props: Props) {
     && !showScheduledStart
     && !showFadeOut
     && !showReboot;
-  const mainHeaderRowHeight = showMainModeHeader && !noteMode && !barMode && !isLandscape ? 52 : 44;
+  const mainHeaderRowHeight = MODE_HEADER_ROW_HEIGHT;
   const showBeatTimer = showMainModeHeader && currentMode === "beat" && !isModeDialOpen;
   useEffect(() => {
     if (!showMainModeHeader && !showSettings) cancelLandscapeMedia();
@@ -517,7 +522,7 @@ export function MetronomeScreenUI(props: Props) {
       ref={modeSwitcherDialRef}
       currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
       onSelectMode={tutorialSwitchToMode}
-      topInset={Platform.OS === "web" ? webTopInset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - 12)}
+      topInset={Platform.OS === "web" ? webTopInset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
       isLandscape={isLandscape}
       isPlaying={isPlaying}
       hideHandle
@@ -560,7 +565,7 @@ export function MetronomeScreenUI(props: Props) {
       {labScoreTab !== null && (
         <View style={[StyleSheet.absoluteFillObject, {
           zIndex: 950, backgroundColor: C.background,
-          paddingTop: labScoreTab === "notebook" ? Math.max(insets.top, 12) + 56 : insets.top,
+          paddingTop: labScoreTab === "notebook" ? modeHeaderBodyTop(insets.top, mainHeaderHeight) : insets.top,
           paddingBottom: insets.bottom,
         }]}>
           <LabScoreWorkspace initialTab={labScoreTab} initialDocument={labRhythmDocument} initialNotebook={labNotebookDocument}
@@ -774,7 +779,7 @@ export function MetronomeScreenUI(props: Props) {
           onLayout={({ nativeEvent: { layout } }) => setMainHeaderHeight(layout.height)}
           style={{
             position: "absolute", top: 0, left: 0, right: 0,
-            paddingTop: 12, paddingHorizontal: 24, zIndex: 99999,
+            paddingTop: MODE_HEADER_TOP_PADDING, paddingHorizontal: 24, zIndex: 99999,
           }}
         >
         <View pointerEvents="box-none" style={{ height: mainHeaderRowHeight }}>
@@ -783,7 +788,7 @@ export function MetronomeScreenUI(props: Props) {
           onPress={() => openScopedSettings(barMode ? "bar" : "beat")}
           style={{
             position: "absolute",
-            top: isLandscape ? 0 : 8,
+            top: 0,
             ...(isLandscape ? { left: 0 } : { right: 0 }),
             zIndex: 99999,
             width: 44,
@@ -867,7 +872,7 @@ export function MetronomeScreenUI(props: Props) {
       {showMenu && labScoreTab === null && (
         <Animated.View style={[StyleSheet.absoluteFillObject, { zIndex: 400 }, modeSlideStyle]}>
           <MenuScreen
-            topInset={insets.top || webTopInset}
+            topInset={insets.top}
             showLab={showLabMenu}
             onShowLabChange={setShowLabMenu}
             onOpenDial={openModeDial}
@@ -1462,9 +1467,9 @@ export function MetronomeScreenUI(props: Props) {
               ? styles.contentBarMode
               : styles.content,
           {
-            paddingTop: Math.max(showMainModeHeader ? mainHeaderHeight + (noteMode ? 8 : 0) : 0, noteMode
-              ? (insets.top || (isLandscape ? 8 : webTopInset))
-              : (insets.top || webTopInset) + (isLandscape ? 8 : 12)),
+            paddingTop: showMainModeHeader
+              ? modeHeaderBodyTop(insets.top, mainHeaderHeight)
+              : insets.top,
             paddingBottom: isDesktopWeb
               ? 24
               : noteMode

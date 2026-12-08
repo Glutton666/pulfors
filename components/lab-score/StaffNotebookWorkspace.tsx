@@ -1453,7 +1453,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             if (paperScrollOffset.current.y !== event.nativeEvent.contentOffset.y) noteHold.cancel();
             paperScrollOffset.current.y = event.nativeEvent.contentOffset.y;
           }}
-          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 72,
+          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 16,
             paddingBottom: following ? viewport.height / 2 : 148 }]}
           nestedScrollEnabled showsVerticalScrollIndicator>
           <NotebookPaper

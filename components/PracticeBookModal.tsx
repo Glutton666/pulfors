@@ -28,6 +28,11 @@ import {
 import type { BeatType } from "@/lib/metronome-engine";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
+import {
+  MODE_HEADER_TOP_PADDING,
+  MODE_HEADER_ROW_HEIGHT,
+  MODE_HEADER_CONTENT_GAP,
+} from "@/lib/mode-dial-logic";
 import { ExportEntryModal } from "@/components/ExportEntryModal";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
@@ -761,7 +766,7 @@ export function PracticeBookModal({
         style={[
           styles.container,
           {
-            paddingTop: embedded ? 0 : insets.top + 8,
+            paddingTop: embedded ? 0 : insets.top + MODE_HEADER_TOP_PADDING,
             paddingBottom: embedded ? 0 : insets.bottom + 8,
             backgroundColor: embedded ? C.surface : C.background,
           },
@@ -772,16 +777,16 @@ export function PracticeBookModal({
             onPress={onOpenDial}
             testID="practice-book-mode-dial"
             disabled={!onOpenDial}
-            style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: S.ms(8, 0.3) }}
+            style={{ flex: 1, minHeight: MODE_HEADER_ROW_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
             accessibilityRole={onOpenDial ? "button" : undefined}
             accessibilityLabel={t("practiceBook", "title")}
           >
             <MaterialCommunityIcons
               name="notebook-outline"
-              size={S.ms(22, 0.4)}
+              size={S.ms(20, 0.4)}
               color={C.accent}
             />
-            <Text style={[styles.title, { color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }]}>
+            <Text style={[styles.title, { color: C.accent, fontSize: S.ms(18, 0.4), fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
               {t("practiceBook", "title")}
             </Text>
           </Pressable>
@@ -1025,8 +1030,10 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 20,
-    paddingVertical: Spacing.sm,
+    minHeight: MODE_HEADER_ROW_HEIGHT,
+    paddingHorizontal: 24,
+    paddingTop: 0,
+    paddingBottom: MODE_HEADER_CONTENT_GAP,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
   },
