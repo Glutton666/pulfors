@@ -149,6 +149,8 @@ export interface UseSettingsResult {
   timerStopMode: "immediate" | "end-of-cycle";
   setTimerStopMode: React.Dispatch<React.SetStateAction<"immediate" | "end-of-cycle">>;
   landscapeReversed: boolean;
+  barLandscapeReversed: boolean;
+  setBarLandscapeReversed: React.Dispatch<React.SetStateAction<boolean>>;
   setLandscapeReversed: React.Dispatch<React.SetStateAction<boolean>>;
   beatDirection: "cw" | "ccw";
   setBeatDirection: React.Dispatch<React.SetStateAction<"cw" | "ccw">>;
@@ -279,6 +281,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
   const [audioOffsetMs, setAudioOffsetMs] = useState(0);
   const [timerStopMode, setTimerStopMode] = useState<"immediate" | "end-of-cycle">("end-of-cycle");
   const [landscapeReversed, setLandscapeReversed] = useState(false);
+  const [barLandscapeReversed, setBarLandscapeReversed] = useState(false);
   const [beatDirection, setBeatDirection] = useState<"cw" | "ccw">("cw");
   const [username, setUsername] = useState("");
   const identityRevisionRef = useRef<string | undefined>(undefined);
@@ -326,12 +329,12 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     circularSubdivisionEnabled: true, beatTypes,
     bpm, beatsPerMeasure, beatDenominator, subdivisions: 1, subdivisionPattern, beatSubdivisions,
     volume, sampleVolume, soundSet, soundSetTonePositions, layerSoundSets, flashMode, hapticMode,
-    audioOffsetMs, timerStopMode, landscapeReversed, beatDirection, username, primaryInstrumentId: primaryInstrumentId ?? undefined,
+    audioOffsetMs, timerStopMode, landscapeReversed, barLandscapeReversed, beatDirection, username, primaryInstrumentId: primaryInstrumentId ?? undefined,
     barMetronomeChannel, barCellOpacity, barRowHeight, barStaffNotation, barRandomStrategy, beatStaffNotation,
     modeSettings: {
       [mode]: {
         volume, sampleVolume, soundSet, soundSetTonePositions, layerSoundSets, flashMode, hapticMode,
-        audioOffsetMs, timerStopMode, landscapeReversed, beatDirection,
+        audioOffsetMs, timerStopMode, landscapeReversed, barLandscapeReversed, beatDirection,
          barMetronomeChannel, barCellOpacity, barRowHeight, barStaffNotation, barRandomStrategy, beatStaffNotation,
         ...(mode === "stage" ? { stageOptions: stageSettings } : {}),
       },
@@ -355,7 +358,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       subdivisionPattern: persistSnapshotRef.current.subdivisionPattern,
     } : {}),
     volume, sampleVolume, soundSet, soundSetTonePositions, layerSoundSets, flashMode, hapticMode,
-    audioOffsetMs, timerStopMode, landscapeReversed, beatDirection, username, primaryInstrumentId: primaryInstrumentId ?? undefined,
+    audioOffsetMs, timerStopMode, landscapeReversed, barLandscapeReversed, beatDirection, username, primaryInstrumentId: primaryInstrumentId ?? undefined,
     barMetronomeChannel, barCellOpacity, barRowHeight, barStaffNotation, barRandomStrategy, beatStaffNotation,
     modeSettings: modeChangedThisRender
       ? (persistSnapshotRef.current.modeSettings ?? {})
@@ -364,7 +367,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
         [mode]: {
         ...(persistSnapshotRef.current.modeSettings?.[mode] ?? {}),
         volume, sampleVolume, soundSet, soundSetTonePositions, layerSoundSets, flashMode, hapticMode,
-        audioOffsetMs, timerStopMode, landscapeReversed, beatDirection,
+        audioOffsetMs, timerStopMode, landscapeReversed, barLandscapeReversed, beatDirection,
          barMetronomeChannel, barCellOpacity, barRowHeight, barStaffNotation, barRandomStrategy, beatStaffNotation,
         ...(mode === "stage" ? { stageOptions: stageSettings } : {}),
         } satisfies ModeSettings,
@@ -573,6 +576,9 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       if (settings.landscapeReversed !== undefined) {
         setLandscapeReversed(settings.landscapeReversed);
       }
+      if (settings.barLandscapeReversed !== undefined) {
+        setBarLandscapeReversed(settings.barLandscapeReversed);
+      }
       if (settings.beatDirection) {
         setBeatDirection(settings.beatDirection);
       }
@@ -645,6 +651,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     }
     if (profile.timerStopMode) setTimerStopMode(profile.timerStopMode);
     if (profile.landscapeReversed !== undefined) setLandscapeReversed(profile.landscapeReversed);
+    if (profile.barLandscapeReversed !== undefined) setBarLandscapeReversed(profile.barLandscapeReversed);
     if (profile.beatDirection) setBeatDirection(profile.beatDirection);
     if (profile.barMetronomeChannel) {
       setBarMetronomeChannel(profile.barMetronomeChannel);
@@ -884,6 +891,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     audioOffsetMs, setAudioOffsetMs,
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
+    barLandscapeReversed, setBarLandscapeReversed,
     beatDirection, setBeatDirection,
     username, setUsername, primaryInstrumentId,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,

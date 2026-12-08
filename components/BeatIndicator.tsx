@@ -137,6 +137,8 @@ interface BeatIndicatorProps {
   halfTime?: boolean;
   beatDenominator?: 2 | 4 | 8;
   isLandscape?: boolean;
+  barLandscapeReversed?: boolean;
+  landscapeMediaPanel?: React.ReactNode;
   isDesktopWeb?: boolean;
   beatDirection?: "cw" | "ccw";
   onEnterNoteMode?: () => void;
@@ -235,6 +237,8 @@ export function BeatIndicator({
   halfTime,
   beatDenominator = 4,
   isLandscape = false,
+  barLandscapeReversed = false,
+  landscapeMediaPanel,
   isDesktopWeb = false,
   beatDirection = "cw",
   onEnterNoteMode,
@@ -1336,6 +1340,8 @@ export function BeatIndicator({
         beatDenominator={beatDenominator}
         onDenominatorCycle={onDenominatorCycle}
         isLandscape={isLandscape}
+        landscapeReversed={barLandscapeReversed}
+        landscapeMediaPanel={landscapeMediaPanel}
         tempoLabel={tempoLabel}
         colors={{
           background: C.background,

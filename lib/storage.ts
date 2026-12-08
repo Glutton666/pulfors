@@ -352,6 +352,7 @@ export interface MetronomeSettings {
   profileIdentityRevision?: string;
   profileRooms?: import("./practice-room").PracticeRoom[];
   landscapeReversed?: boolean;
+  barLandscapeReversed?: boolean;
   showLandscapeImage?: boolean;
   landscapeContentType?: "photo" | "stats";
   beatDirection?: "cw" | "ccw";
@@ -383,6 +384,7 @@ export interface ModeSettings {
   audioOffsetMs?: number;
   timerStopMode?: "immediate" | "end-of-cycle";
   landscapeReversed?: boolean;
+  barLandscapeReversed?: boolean;
   showLandscapeImage?: boolean;
   beatDirection?: "cw" | "ccw";
   barMetronomeChannel?: SampleChannel;
@@ -460,6 +462,7 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   username: "",
   primaryInstrumentId: undefined,
   landscapeReversed: false,
+  barLandscapeReversed: false,
   showLandscapeImage: true,
   landscapeContentType: "photo",
   beatDirection: "cw",
@@ -560,6 +563,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         audioOffsetMs: merged.audioOffsetMs,
         timerStopMode: merged.timerStopMode,
         landscapeReversed: merged.landscapeReversed,
+        barLandscapeReversed: merged.barLandscapeReversed,
         showLandscapeImage: merged.showLandscapeImage,
         beatDirection: merged.beatDirection,
         barMetronomeChannel: merged.barMetronomeChannel,

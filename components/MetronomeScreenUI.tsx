@@ -217,6 +217,7 @@ export function MetronomeScreenUI(props: Props) {
     setFadeOutPhase, setFadeOutMeasureInPhase,
     getPlaybackContext,
     landscapeReversed, setLandscapeReversed,
+    barLandscapeReversed, setBarLandscapeReversed,
     showLandscapeImage, setShowLandscapeImage,
     landscapeMedia, landscapeMediaBusy, landscapeMediaReady, landscapeMediaError, landscapeDriverRef,
     pickLandscapeVideo, saveLandscapeLink, saveLandscapeMediaAttachment, cancelLandscapeMedia,
@@ -530,6 +531,225 @@ export function MetronomeScreenUI(props: Props) {
       returnFocusRef={modeDialTriggerRef}
     />
   ) : null;
+
+  const landscapeMediaPanel = (
+    <View style={{ flex: 1, minHeight: 0, width: "100%" as any }}>
+      <View
+        style={{
+          width: "100%" as any,
+          flexShrink: 0,
+          flexDirection: "row" as const,
+          alignItems: "center" as const,
+          justifyContent: "space-between" as const,
+          marginBottom: 4,
+        }}
+      >
+        {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
+        <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
+          <Pressable
+            testID="beat-on-air-button"
+            onPress={() => {
+              if (practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle") {
+                practiceCamera.toggleBeatViewMode();
+              } else {
+                void practiceCamera.openBeatPreview();
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t("practiceCamera", "onAir")}
+            style={{
+              flexDirection: "row" as const,
+              alignItems: "center" as const,
+              gap: 4,
+              paddingHorizontal: 8,
+              paddingVertical: 4,
+              borderRadius: 999,
+              backgroundColor:
+                practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle"
+                  ? "#E5484D"
+                  : "rgba(0,0,0,0.55)",
+            }}
+          >
+            <Ionicons
+              name="radio-button-on"
+              size={S.ms(12, 0.3)}
+              color="#FFFFFF"
+            />
+            <Text style={{ color: "#FFFFFF", fontSize: S.ms(10, 0.3), fontWeight: "800" }}>
+              {t("practiceCamera", "onAir")}
+            </Text>
+          </Pressable>
+          {practiceCamera.owner === "beat_timelapse" &&
+            practiceCamera.status !== "idle" &&
+            practiceCamera.status !== "paused_replay" && (
+              <Pressable
+                testID="beat-camera-view-toggle"
+                onPress={practiceCamera.toggleBeatViewMode}
+                accessibilityRole="button"
+                accessibilityLabel={t(
+                  "practiceCamera",
+                  practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
+                )}
+                style={{
+                  paddingHorizontal: 8,
+                  paddingVertical: 4,
+                  borderRadius: 999,
+                  backgroundColor: "rgba(0,0,0,0.55)",
+                }}
+              >
+                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.3), fontWeight: "600" }}>
+                  {t(
+                    "practiceCamera",
+                    practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
+                  )}
+                </Text>
+              </Pressable>
+            )}
+        </View>
+        <View
+          style={{
+            flexShrink: 0,
+            flexDirection: "row" as const,
+            backgroundColor: "rgba(0,0,0,0.55)",
+            borderRadius: 999,
+            padding: Spacing.xxs,
+            gap: Spacing.xxs,
+          }}
+        >
+          <Pressable
+            onPress={() => {
+              setLandscapeContentType("photo");
+              persistSettings({ landscapeContentType: "photo" });
+            }}
+            hitSlop={6}
+            style={{
+              paddingHorizontal: Spacing.sm,
+              paddingVertical: Spacing.xs,
+              borderRadius: 999,
+              backgroundColor: landscapeContentType === "photo" ? C.accent : "transparent",
+              alignItems: "center" as const,
+              justifyContent: "center" as const,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t("a11y", "landscapePhotoMode")}
+            accessibilityState={{ selected: landscapeContentType === "photo" }}
+          >
+            <Ionicons
+              name="image-outline"
+              size={S.ms(14, 0.3)}
+              color={landscapeContentType === "photo" ? onAccentColor(C.accent) : C.textSecondary}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() => {
+              setLandscapeContentType("stats");
+              persistSettings({ landscapeContentType: "stats" });
+            }}
+            hitSlop={6}
+            style={{
+              paddingHorizontal: Spacing.sm,
+              paddingVertical: Spacing.xs,
+              borderRadius: 999,
+              backgroundColor: landscapeContentType === "stats" ? C.accent : "transparent",
+              alignItems: "center" as const,
+              justifyContent: "center" as const,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={t("a11y", "landscapeStatsMode")}
+            accessibilityState={{ selected: landscapeContentType === "stats" }}
+          >
+            <Ionicons
+              name="stats-chart"
+              size={S.ms(14, 0.3)}
+              color={landscapeContentType === "stats" ? onAccentColor(C.accent) : C.textSecondary}
+            />
+          </Pressable>
+        </View>
+      </View>
+      {practiceCamera.owner === "beat_timelapse" &&
+      (practiceCamera.status === "paused_replay" ||
+        (practiceCamera.status !== "idle" && practiceCamera.beatViewMode === "camera")) ? (
+        <BeatLandscapeCameraView
+          status={practiceCamera.status}
+          facing={practiceCameraSettings.facing}
+          stream={practiceCamera.liveStream}
+          videoElementRef={practiceCamera.videoElementRef}
+          elapsedSec={practiceCamera.elapsedSec}
+          frameCount={practiceCamera.frameCount}
+          replaySelection={practiceCamera.replaySelection}
+          replayClipUrl={practiceCamera.replayClipUrl}
+          replayTrimRange={practiceCamera.replayTrimRange}
+          getReplayClickEvents={practiceCamera.getReplayClickEvents}
+          onTapPauseResume={practiceCamera.tapBeatCamera}
+          onEnterReplay={practiceCamera.enterBeatReplay}
+          onFinishTimelapse={practiceCamera.finishBeatTimelapse}
+          onAdjustReplayRange={practiceCamera.adjustReplayRange}
+          onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
+          onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
+          onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
+        />
+      ) : landscapeContentType === "photo" ? (
+        <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
+          metronomePlaying={isPlaying}
+          active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
+          onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
+      ) : (
+        <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
+          {!loggingEnabled ? (
+            <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
+              {t("settings", "statsNoLogs")}
+            </Text>
+          ) : landscapeStats.todayTotal === 0 && landscapeStats.weekTotal === 0 ? (
+            <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
+              {t("settings", "statsEmpty")}
+            </Text>
+          ) : (
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "baseline" as const }}>
+                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
+                  {t("settings", "statsTodayPractice")}
+                </Text>
+                <Text style={{ color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }}>
+                  {formatStatMinutes(landscapeStats.todayTotal)}
+                </Text>
+              </View>
+              <View style={{ flexDirection: "row" as const, gap: Spacing.sm }}>
+                <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
+                  <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBeat")}</Text>
+                  <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBeat)}</Text>
+                </View>
+                <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
+                  <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBar")}</Text>
+                  <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBar)}</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: C.overlay10 }}>
+                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
+                  {t("settings", "statsWeekPractice")}
+                </Text>
+                <Text style={{ color: C.text, fontSize: S.ms(13, 0.3), fontFamily: "SpaceGrotesk_600SemiBold" }}>
+                  {formatStatMinutes(landscapeStats.weekTotal)}
+                </Text>
+              </View>
+              <View style={{ marginTop: Spacing.xs }}>
+                <PracticeStatsGraph
+                  logs={landscapeStatsLogs}
+                  accentColor={C.accent}
+                  borderColor={C.overlay10}
+                  textColor={C.text}
+                  textSecondary={C.textSecondary}
+                  width={S.ms(240, 0.4)}
+                  height={S.ms(60, 0.3)}
+                  days={7}
+                  lang={language}
+                />
+              </View>
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
 
   return (
     <PlaybackVisualContext.Provider value={playbackVisualStore ?? null}>
@@ -1394,6 +1614,11 @@ export function MetronomeScreenUI(props: Props) {
           setLandscapeReversed(val);
           persistSettings({ landscapeReversed: val });
         }}
+        barLandscapeReversed={barLandscapeReversed}
+        onBarLandscapeReversedChange={(val) => {
+          setBarLandscapeReversed(val);
+          persistSettings({ barLandscapeReversed: val });
+        }}
         practiceCameraSettings={practiceCameraSettings}
         onPracticeCameraSettingsChange={updatePracticeCameraSettings}
         showLandscapeImage={showLandscapeImage}
@@ -1652,6 +1877,8 @@ export function MetronomeScreenUI(props: Props) {
             beatDenominator={beatDenominator}
             onDenominatorCycle={guardedDenominatorCycle}
             isLandscape={isLandscape}
+            barLandscapeReversed={barLandscapeReversed}
+            landscapeMediaPanel={isLandscape && barMode && showLandscapeImage ? landscapeMediaPanel : undefined}
             isDesktopWeb={isDesktopWeb}
             beatDirection={beatDirection}
             subdivisionBarElement={barMode ? (
@@ -1865,220 +2092,7 @@ export function MetronomeScreenUI(props: Props) {
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
                     style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : 0.8, minHeight: 112, maxHeight: isDesktopWeb ? 260 : undefined }}
                   >
-                    <View
-                      style={{
-                        width: "100%" as any,
-                        flexShrink: 0,
-                        flexDirection: "row" as const,
-                        alignItems: "center" as const,
-                        justifyContent: "space-between" as const,
-                        marginBottom: 4,
-                      }}
-                    >
-                      {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
-                      <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
-                        <Pressable
-                          testID="beat-on-air-button"
-                          onPress={() => {
-                            if (practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle") {
-                              practiceCamera.toggleBeatViewMode();
-                            } else {
-                              void practiceCamera.openBeatPreview();
-                            }
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("practiceCamera", "onAir")}
-                          style={{
-                            flexDirection: "row" as const,
-                            alignItems: "center" as const,
-                            gap: 4,
-                            paddingHorizontal: 8,
-                            paddingVertical: 4,
-                            borderRadius: 999,
-                            backgroundColor:
-                              practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle"
-                                ? "#E5484D"
-                                : "rgba(0,0,0,0.55)",
-                          }}
-                        >
-                          <Ionicons
-                            name="radio-button-on"
-                            size={S.ms(12, 0.3)}
-                            color="#FFFFFF"
-                          />
-                          <Text style={{ color: "#FFFFFF", fontSize: S.ms(10, 0.3), fontWeight: "800" }}>
-                            {t("practiceCamera", "onAir")}
-                          </Text>
-                        </Pressable>
-                        {practiceCamera.owner === "beat_timelapse" &&
-                          practiceCamera.status !== "idle" &&
-                          practiceCamera.status !== "paused_replay" && (
-                            <Pressable
-                              testID="beat-camera-view-toggle"
-                              onPress={practiceCamera.toggleBeatViewMode}
-                              accessibilityRole="button"
-                              accessibilityLabel={t(
-                                "practiceCamera",
-                                practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
-                              )}
-                              style={{
-                                paddingHorizontal: 8,
-                                paddingVertical: 4,
-                                borderRadius: 999,
-                                backgroundColor: "rgba(0,0,0,0.55)",
-                              }}
-                            >
-                              <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.3), fontWeight: "600" }}>
-                                {t(
-                                  "practiceCamera",
-                                  practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
-                                )}
-                              </Text>
-                            </Pressable>
-                          )}
-                      </View>
-                      <View
-                        style={{
-                          flexShrink: 0,
-                          flexDirection: "row" as const,
-                          backgroundColor: "rgba(0,0,0,0.55)",
-                          borderRadius: 999,
-                          padding: Spacing.xxs,
-                          gap: Spacing.xxs,
-                        }}
-                      >
-                        <Pressable
-                          onPress={() => {
-                            setLandscapeContentType("photo");
-                            persistSettings({ landscapeContentType: "photo" });
-                          }}
-                          hitSlop={6}
-                          style={{
-                            paddingHorizontal: Spacing.sm,
-                            paddingVertical: Spacing.xs,
-                            borderRadius: 999,
-                            backgroundColor: landscapeContentType === "photo" ? C.accent : "transparent",
-                            alignItems: "center" as const,
-                            justifyContent: "center" as const,
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("a11y", "landscapePhotoMode")}
-                          accessibilityState={{ selected: landscapeContentType === "photo" }}
-                        >
-                          <Ionicons
-                            name="image-outline"
-                            size={S.ms(14, 0.3)}
-                            color={landscapeContentType === "photo" ? onAccentColor(C.accent) : C.textSecondary}
-                          />
-                        </Pressable>
-                        <Pressable
-                          onPress={() => {
-                            setLandscapeContentType("stats");
-                            persistSettings({ landscapeContentType: "stats" });
-                          }}
-                          hitSlop={6}
-                          style={{
-                            paddingHorizontal: Spacing.sm,
-                            paddingVertical: Spacing.xs,
-                            borderRadius: 999,
-                            backgroundColor: landscapeContentType === "stats" ? C.accent : "transparent",
-                            alignItems: "center" as const,
-                            justifyContent: "center" as const,
-                          }}
-                          accessibilityRole="button"
-                          accessibilityLabel={t("a11y", "landscapeStatsMode")}
-                          accessibilityState={{ selected: landscapeContentType === "stats" }}
-                        >
-                          <Ionicons
-                            name="stats-chart"
-                            size={S.ms(14, 0.3)}
-                            color={landscapeContentType === "stats" ? onAccentColor(C.accent) : C.textSecondary}
-                          />
-                        </Pressable>
-                      </View>
-                    </View>
-                    {practiceCamera.owner === "beat_timelapse" &&
-                    (practiceCamera.status === "paused_replay" ||
-                      (practiceCamera.status !== "idle" && practiceCamera.beatViewMode === "camera")) ? (
-                      <BeatLandscapeCameraView
-                        status={practiceCamera.status}
-                        facing={practiceCameraSettings.facing}
-                        stream={practiceCamera.liveStream}
-                        videoElementRef={practiceCamera.videoElementRef}
-                        elapsedSec={practiceCamera.elapsedSec}
-                        frameCount={practiceCamera.frameCount}
-                        replaySelection={practiceCamera.replaySelection}
-                        replayClipUrl={practiceCamera.replayClipUrl}
-                        replayTrimRange={practiceCamera.replayTrimRange}
-                        getReplayClickEvents={practiceCamera.getReplayClickEvents}
-                        onTapPauseResume={practiceCamera.tapBeatCamera}
-                        onEnterReplay={practiceCamera.enterBeatReplay}
-                        onFinishTimelapse={practiceCamera.finishBeatTimelapse}
-                        onAdjustReplayRange={practiceCamera.adjustReplayRange}
-                        onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
-                        onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
-                        onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
-                      />
-                    ) : landscapeContentType === "photo" ? (
-                      <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
-                        metronomePlaying={isPlaying}
-                        active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
-                        onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
-                    ) : (
-                      <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
-                        {!loggingEnabled ? (
-                          <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
-                            {t("settings", "statsNoLogs")}
-                          </Text>
-                        ) : landscapeStats.todayTotal === 0 && landscapeStats.weekTotal === 0 ? (
-                          <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
-                            {t("settings", "statsEmpty")}
-                          </Text>
-                        ) : (
-                          <View style={{ gap: 6 }}>
-                            <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "baseline" as const }}>
-                              <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
-                                {t("settings", "statsTodayPractice")}
-                              </Text>
-                              <Text style={{ color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }}>
-                                {formatStatMinutes(landscapeStats.todayTotal)}
-                              </Text>
-                            </View>
-                            <View style={{ flexDirection: "row" as const, gap: Spacing.sm }}>
-                              <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
-                                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBeat")}</Text>
-                                <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBeat)}</Text>
-                              </View>
-                              <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
-                                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBar")}</Text>
-                                <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBar)}</Text>
-                              </View>
-                            </View>
-                            <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: C.overlay10 }}>
-                              <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
-                                {t("settings", "statsWeekPractice")}
-                              </Text>
-                              <Text style={{ color: C.text, fontSize: S.ms(13, 0.3), fontFamily: "SpaceGrotesk_600SemiBold" }}>
-                                {formatStatMinutes(landscapeStats.weekTotal)}
-                              </Text>
-                            </View>
-                            <View style={{ marginTop: Spacing.xs }}>
-                              <PracticeStatsGraph
-                                logs={landscapeStatsLogs}
-                                accentColor={C.accent}
-                                borderColor={C.overlay10}
-                                textColor={C.text}
-                                textSecondary={C.textSecondary}
-                                width={S.ms(240, 0.4)}
-                                height={S.ms(60, 0.3)}
-                                days={7}
-                                lang={language}
-                              />
-                            </View>
-                          </View>
-                        )}
-                      </View>
-                    )}
+                    {landscapeMediaPanel}
                   </View>
                 )}
               </>

@@ -105,6 +105,8 @@ export interface BarModeViewProps {
   beatDenominator?: 2 | 4 | 8;
   onDenominatorCycle?: () => void;
   isLandscape?: boolean;
+  landscapeReversed?: boolean;
+  landscapeMediaPanel?: React.ReactNode;
   tempoLabel?: string;
   soundSet?: string;
   onSoundSetChange?: (ss: string) => void;
@@ -142,6 +144,7 @@ export function BarModeView({
   subdivisionBarElement, onBarQuickSave, onBarScrollOffset, barAreaRef,
   onBarAreaLayout, patternDropTargetBeat, patternDragActive = false,
   bpm, onBpmChange, halfTime, beatDenominator = 4, onDenominatorCycle,
+  isLandscape = false, landscapeReversed = false, landscapeMediaPanel,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {} as Record<number, string>,
   onLayerSoundSetsChange, onPreviewSoundSet,
   customSoundSets = {} as Record<string, CustomSoundSetConfig>, onCustomSoundSetsChange,
@@ -556,9 +559,8 @@ export function BarModeView({
 
   // ─── Render ───────────────────────────────────────────────────────────────
 
-  return (
-    <View style={{ flex: 1, backgroundColor: C.background }} testID="beat-indicator-bar-mode">
-
+  const barListSection = (
+    <>
       {/* ── Symbol drawer ── */}
       <BarSymbolDrawer
         open={symbolDrawerOpen}
@@ -786,8 +788,10 @@ export function BarModeView({
           </Pressable>
         </View>
       ) : null}
+    </>
+  );
 
-      {/* ── Editor panel ── */}
+  const editorPanel = (
       <BarEditorPanel
         editingBeat={barStartBeat}
         currentBeat={currentBeat}
@@ -828,6 +832,42 @@ export function BarModeView({
         t={t}
         isDragging={draggingBeat !== null}
       />
+  );
+
+  return (
+    <View style={{ flex: 1, backgroundColor: C.background }} testID="beat-indicator-bar-mode">
+      {isLandscape ? (
+        <View
+          testID="bar-landscape-workspace"
+          dataSet={{ landscapeDirection: landscapeReversed ? "row-reverse" : "row" }}
+          style={{
+            flex: 1,
+            minHeight: 0,
+            flexDirection: landscapeReversed ? "row-reverse" : "row",
+            gap: Spacing.sm,
+          }}
+        >
+          <View testID="bar-landscape-list-column" style={{ flex: 1.15, minWidth: 0, minHeight: 0 }}>
+            {barListSection}
+          </View>
+          <View
+            testID="bar-landscape-side-column"
+            style={{ flex: 1, minWidth: 0, minHeight: 0, justifyContent: "flex-end", gap: Spacing.xs }}
+          >
+            {landscapeMediaPanel ? (
+              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 96, minWidth: 0 }}>
+                {landscapeMediaPanel}
+              </View>
+            ) : null}
+            {editorPanel}
+          </View>
+        </View>
+      ) : (
+        <>
+          {barListSection}
+          {editorPanel}
+        </>
+      )}
 
       {/* ── Volta modal ── */}
       <BarVoltaModal
