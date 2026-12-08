@@ -1,4 +1,12 @@
-import { fixedModeDialAnchor, MODE_DIAL_ICON_SIZE, MODE_DIAL_FAN_RADIUS } from "@/lib/mode-dial-logic";
+import {
+  fixedModeDialAnchor,
+  MODE_DIAL_ICON_SIZE,
+  MODE_DIAL_FAN_RADIUS,
+  MODE_HEADER_TOP_PADDING,
+  MODE_HEADER_ROW_HEIGHT,
+  MODE_HEADER_CONTENT_GAP,
+  modeHeaderBodyTop,
+} from "@/lib/mode-dial-logic";
 
 describe("fixed mode fan safe-area placement", () => {
   it.each([0, 20, 44, 59])("clears the native top inset of %i without moving off center", (topInset) => {
@@ -25,5 +33,18 @@ describe("fixed mode fan safe-area placement", () => {
   });
   it("prefers current safe-area data after rotation over an older header measurement", () => {
     expect(fixedModeDialAnchor(393, 20, false, { top: 59, left: 0, right: 0 }).y).toBe(93);
+  });
+});
+
+describe("shared mode header body spacing", () => {
+  it("keeps web body directly below the shared header with minimal gap instead of legacy 67px reserve", () => {
+    const expected = MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT + MODE_HEADER_CONTENT_GAP;
+    expect(modeHeaderBodyTop(0)).toBe(expected);
+    expect(modeHeaderBodyTop(0, MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT)).toBe(expected);
+  });
+
+  it("respects native safe-area top insets and measured header height", () => {
+    expect(modeHeaderBodyTop(47)).toBe(47 + MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT + MODE_HEADER_CONTENT_GAP);
+    expect(modeHeaderBodyTop(47, 105)).toBe(105 + MODE_HEADER_CONTENT_GAP);
   });
 });

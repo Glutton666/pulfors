@@ -27,6 +27,22 @@ export function shouldRenderModeSwitcherDial({
 export const MODE_DIAL_FAN_RADIUS = 140;
 export const MODE_DIAL_ICON_SIZE = 52;
 
+/** Shared mode-dial header geometry used across all modes. */
+export const MODE_HEADER_TOP_PADDING = 8;
+export const MODE_HEADER_ROW_HEIGHT = 44;
+export const MODE_HEADER_CONTENT_GAP = 4;
+
+/** Top offset for mode body content sitting directly below the shared mode header. */
+export function modeHeaderBodyTop(topInset: number, measuredHeaderHeight?: number): number {
+  const safeTop = Math.max(0, topInset);
+  const expectedBottom = safeTop + MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT;
+  const headerBottom =
+    measuredHeaderHeight && measuredHeaderHeight > 0
+      ? Math.max(measuredHeaderHeight, expectedBottom)
+      : expectedBottom;
+  return headerBottom + MODE_HEADER_CONTENT_GAP;
+}
+
 /** Reserve the entire rotating icon, not just its center, below real cutouts. */
 export function fixedModeDialAnchor(
   width: number,
