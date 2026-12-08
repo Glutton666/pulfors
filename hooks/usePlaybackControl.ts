@@ -1217,14 +1217,14 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
    * in Note mode, so running configureEngine() here would overwrite the entry
    * with the ordinary Beat-mode dial configuration.
    */
-  const startConfiguredPlayback = useCallback(async (stopAfterMeasure = false) => {
+  const startConfiguredPlayback = useCallback(async (stopAfterMeasure = false, startAtPerformanceTime?: number) => {
     const engine = p.engineRef.current;
     if (!engine) return false;
     return startPreparedPlayback(
       engine,
       undefined,
       undefined,
-      undefined,
+      startAtPerformanceTime,
       { configureEngine: false, stopAfterMeasure },
     );
   }, [p.engineRef, startPreparedPlayback]);

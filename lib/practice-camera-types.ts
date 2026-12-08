@@ -11,13 +11,36 @@ export interface PracticeCameraSettings {
   timelapseIntervalSec: number;
   /** Default OFF; user-enabled earphone click overlay in recent replay. */
   replayClickOverlayDefault: boolean;
+  /** Camera and timelapse frame resolution. Higher uses more memory and heat. */
+  resolution: PracticeCameraResolution;
 }
+
+export type PracticeCameraResolution = "480p" | "720p" | "1080p";
+export const PRACTICE_CAMERA_RESOLUTIONS: readonly PracticeCameraResolution[] = ["480p", "720p", "1080p"];
+/** Longest frame side for each resolution (16:9). */
+export const PRACTICE_CAMERA_MAX_WIDTH: Record<PracticeCameraResolution, number> = {
+  "480p": 854,
+  "720p": 1280,
+  "1080p": 1920,
+};
+/**
+ * Rough in-memory size of one stored timelapse frame (JPEG q0.85 as a data URL).
+ * Used only for user-facing estimates; real size depends on the scene.
+ */
+export const TIMELAPSE_FRAME_ESTIMATE_BYTES: Record<PracticeCameraResolution, number> = {
+  "480p": 60_000,
+  "720p": 140_000,
+  "1080p": 300_000,
+};
+/** Above this much stored frame data, warn that a phone browser may stall or close the tab. */
+export const TIMELAPSE_MEMORY_WARN_BYTES = 300 * 1024 * 1024;
 
 export const DEFAULT_PRACTICE_CAMERA_SETTINGS: PracticeCameraSettings = {
   facing: "front",
   micEnabled: true,
   timelapseIntervalSec: 2,
   replayClickOverlayDefault: false,
+  resolution: "720p",
 };
 
 export const TIMELAPSE_OUTPUT_FPS = 30 as const;

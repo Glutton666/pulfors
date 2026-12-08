@@ -676,6 +676,7 @@ export function MetronomeScreenUI(props: Props) {
           videoElementRef={practiceCamera.videoElementRef}
           elapsedSec={practiceCamera.elapsedSec}
           frameCount={practiceCamera.frameCount}
+          memoryWarning={practiceCamera.timelapseMemoryWarning}
           replaySelection={practiceCamera.replaySelection}
           replayClipUrl={practiceCamera.replayClipUrl}
           replayTrimRange={practiceCamera.replayTrimRange}

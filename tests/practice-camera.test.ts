@@ -119,6 +119,7 @@ describe("Practice camera settings, ownership, and lifecycle", () => {
       micEnabled: true,
       timelapseIntervalSec: 2,
       replayClickOverlayDefault: false,
+      resolution: "720p",
     });
     expect(
       sanitizePracticeCameraSettings({
@@ -132,6 +133,7 @@ describe("Practice camera settings, ownership, and lifecycle", () => {
       micEnabled: false,
       timelapseIntervalSec: 10,
       replayClickOverlayDefault: true,
+      resolution: "720p",
     });
     expect(clampTimelapseInterval(0)).toBe(1);
   });
@@ -324,5 +326,24 @@ describe("PracticeStatsTracker and CompressedChunkRingBuffer", () => {
     expect(clip.trimEndSec).toBe(1);
     // Result must be strictly [ebmlHeader + cluster2], NEVER containing cluster0's opening footage (0xaa)
     expect(clip.byteSize).toBe(ebmlHeader.length + cluster2.length);
+  });
+});
+
+describe("practice camera resolution", () => {
+  const { sanitizePracticeCameraSettings, estimateTimelapseMemoryMB, shouldWarnTimelapseMemory } = jest.requireActual("../lib/practice-camera-state") as typeof import("../lib/practice-camera-state");
+  test("defaults to 720p and rejects unknown values", () => {
+    expect(sanitizePracticeCameraSettings({}).resolution).toBe("720p");
+    expect(sanitizePracticeCameraSettings({ resolution: "4k" }).resolution).toBe("720p");
+    expect(sanitizePracticeCameraSettings({ resolution: "1080p" }).resolution).toBe("1080p");
+  });
+  test("memory estimate grows with resolution and shrinks with longer intervals", () => {
+    expect(estimateTimelapseMemoryMB("480p", 2)).toBeLessThan(estimateTimelapseMemoryMB("720p", 2));
+    expect(estimateTimelapseMemoryMB("720p", 2)).toBeLessThan(estimateTimelapseMemoryMB("1080p", 2));
+    expect(estimateTimelapseMemoryMB("1080p", 10)).toBeLessThan(estimateTimelapseMemoryMB("1080p", 2));
+  });
+  test("warns only past the stored-frame threshold", () => {
+    expect(shouldWarnTimelapseMemory(10 * 1024 * 1024)).toBe(false);
+    expect(shouldWarnTimelapseMemory(400 * 1024 * 1024)).toBe(true);
+    expect(shouldWarnTimelapseMemory(Number.NaN)).toBe(false);
   });
 });

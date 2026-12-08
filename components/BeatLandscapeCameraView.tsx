@@ -34,6 +34,8 @@ export interface BeatLandscapeCameraViewProps {
   videoElementRef: React.MutableRefObject<HTMLVideoElement | null>;
   elapsedSec: number;
   frameCount: number;
+  /** Stored timelapse frames are large: suggest ending and saving soon. */
+  memoryWarning?: boolean;
   replaySelection: PracticeReplaySelection | null;
   replayClipUrl: string | null;
   replayTrimRange?: { trimStartSec: number; trimEndSec: number } | null;
@@ -60,6 +62,7 @@ export function BeatLandscapeCameraView({
   videoElementRef,
   elapsedSec,
   frameCount,
+  memoryWarning = false,
   replaySelection,
   replayClipUrl,
   replayTrimRange = null,
@@ -405,6 +408,11 @@ export function BeatLandscapeCameraView({
             {isPaused ? label("paused") : label("recording")} · {formatSec(elapsedSec)} · {frameCount}f
           </Text>
         </View>
+        {memoryWarning ? (
+          <View testID="timelapse-memory-warning" style={[styles.topBadge, styles.memoryBadge]}>
+            <Text style={styles.badgeText}>{label("memoryWarningBadge")}</Text>
+          </View>
+        ) : null}
 
         {/* Right-drag 4s hold progress overlay */}
         {holdActive && (
@@ -458,6 +466,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   recDot: { width: 7, height: 7, borderRadius: 4 },
+  memoryBadge: { top: 30, backgroundColor: "rgba(160,70,20,0.85)" },
   badgeText: { color: "#F5F7FA", fontSize: 10, fontWeight: "700" },
   bottomHint: {
     position: "absolute",

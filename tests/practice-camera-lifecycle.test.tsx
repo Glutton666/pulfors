@@ -80,7 +80,7 @@ describe("usePracticeCamera lifecycle guarantees", () => {
     jest.useRealTimers();
   });
 
-  function createHook(overrides?: { playCountInClick?: jest.Mock; startNoteQueue?: jest.Mock }) {
+  function createHook(overrides?: { scheduleCountInClick?: jest.Mock; startNoteQueue?: jest.Mock; pauseNoteQueueForCamera?: jest.Mock }) {
     return renderHook(() =>
       usePracticeCamera({
         settings: { ...DEFAULT_PRACTICE_CAMERA_SETTINGS, timelapseIntervalSec: 1 },
@@ -95,8 +95,8 @@ describe("usePracticeCamera lifecycle guarantees", () => {
         resumeMetronomeFromBeatOne: jest.fn(),
         isNoteQueuePlaying: false,
         startNoteQueue: overrides?.startNoteQueue ?? jest.fn(),
-        pauseNoteQueueForCamera: jest.fn(),
-        playCountInClick: overrides?.playCountInClick,
+        pauseNoteQueueForCamera: overrides?.pauseNoteQueueForCamera ?? jest.fn(),
+        scheduleCountInClick: overrides?.scheduleCountInClick,
         getCurrentNoteCountInSpec: () => ({
           beatsPerMeasure: 4,
           denominator: 4,
@@ -159,10 +159,11 @@ describe("usePracticeCamera lifecycle guarantees", () => {
     expect(result.current.liveStream).toBe(originalStream);
   });
 
-  test("Note restart while recording plays audible 1-measure count-in clicks before starting queue", async () => {
-    const playCountInClick = jest.fn();
+  test("Note restart schedules the count-in and the queue's first beat on one clock", async () => {
+    const cancels: jest.Mock[] = [];
+    const scheduleCountInClick = jest.fn(() => { const cancel = jest.fn(); cancels.push(cancel); return cancel; });
     const startNoteQueue = jest.fn();
-    const { result } = createHook({ playCountInClick, startNoteQueue });
+    const { result } = createHook({ scheduleCountInClick, startNoteQueue });
 
     await act(async () => {
       await result.current.openNotePreview();
@@ -177,17 +178,45 @@ describe("usePracticeCamera lifecycle guarantees", () => {
     });
     expect(result.current.status).toBe("count_in");
 
-    // 4 beats at 120 BPM = 500ms per beat => 2000ms total
-    act(() => {
-      jest.advanceTimersByTime(2100);
-    });
+    // All four clicks are scheduled up front, one beat (500 ms at 120 BPM) apart.
+    expect(scheduleCountInClick).toHaveBeenCalledTimes(4);
+    const times = scheduleCountInClick.mock.calls.map((call) => (call as unknown as [number, boolean, number])[2]);
+    expect(scheduleCountInClick.mock.calls.map((call) => (call as unknown as [number, boolean])[1])).toEqual([true, false, false, false]);
+    times.slice(1).forEach((time, i) => expect(time - times[i]).toBeCloseTo(500, 6));
+    // The queue is asked to start exactly one beat after the last click.
+    expect(startNoteQueue).toHaveBeenCalledTimes(1);
+    expect((startNoteQueue.mock.calls[0] as unknown as [number])[0] - times[3]).toBeCloseTo(500, 6);
 
-    expect(playCountInClick).toHaveBeenCalledTimes(4);
-    expect(playCountInClick).toHaveBeenNthCalledWith(1, 0, true);
-    expect(playCountInClick).toHaveBeenNthCalledWith(2, 1, false);
-    expect(playCountInClick).toHaveBeenNthCalledWith(3, 2, false);
-    expect(playCountInClick).toHaveBeenNthCalledWith(4, 3, false);
+    act(() => {
+      jest.advanceTimersByTime(2300);
+    });
     expect(startNoteQueue).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("recording");
+    expect(cancels.every((cancel) => cancel.mock.calls.length === 0)).toBe(true);
+  });
+
+  test("stopping during the count-in cancels scheduled clicks and the pending queue start", async () => {
+    const cancels: jest.Mock[] = [];
+    const scheduleCountInClick = jest.fn(() => { const cancel = jest.fn(); cancels.push(cancel); return cancel; });
+    const pauseNoteQueueForCamera = jest.fn();
+    const { result } = createHook({ scheduleCountInClick, pauseNoteQueueForCamera });
+
+    await act(async () => {
+      await result.current.openNotePreview();
+    });
+    act(() => {
+      result.current.startNoteRecording();
+    });
+    act(() => {
+      result.current.restartNoteQueueWhileRecording();
+    });
+    pauseNoteQueueForCamera.mockClear();
+    act(() => {
+      jest.advanceTimersByTime(700);
+      result.current.stopNoteRecording();
+    });
+    expect(cancels).toHaveLength(4);
+    expect(cancels.every((cancel) => cancel.mock.calls.length === 1)).toBe(true);
+    expect(pauseNoteQueueForCamera).toHaveBeenCalled();
   });
 });

@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { getWebAudioContext, scheduleWebClickAt } from "./audio-renderer";
 import {
   TIMELAPSE_OUTPUT_FPS,
   type PracticeCameraFacing,
@@ -40,6 +41,8 @@ export function pickSupportedVideoMimeType(): string {
 export async function requestWebCameraStream(params: {
   facing: PracticeCameraFacing;
   micEnabled: boolean;
+  /** Longest frame side to ask the camera for (16:9). */
+  maxWidth?: number;
 }): Promise<MediaStream> {
   if (
     Platform.OS !== "web" ||
@@ -51,8 +54,8 @@ export async function requestWebCameraStream(params: {
   return navigator.mediaDevices.getUserMedia({
     video: {
       facingMode: params.facing === "front" ? "user" : "environment",
-      width: { ideal: 1280 },
-      height: { ideal: 720 },
+      width: { ideal: params.maxWidth ?? 1280 },
+      height: { ideal: Math.round(((params.maxWidth ?? 1280) * 9) / 16) },
       frameRate: { ideal: 30 },
     },
     audio: params.micEnabled
@@ -241,43 +244,44 @@ export function scheduleHistoricalClickPreview(params: {
   };
 }
 
-let sharedCountInCtx: AudioContext | null = null;
-
 /**
- * Plays a crisp, low-latency Web Audio click for Note-mode 1-measure count-in
- * beats so count-in is audibly heard when resuming or restarting during recording.
+ * Schedules one Note-mode count-in click on the metronome's own Web Audio
+ * context, at a performance.now() time, so count-in clicks and the queue's
+ * first beat share one clock and one output path. Uses the metronome's loaded
+ * click sounds when available, otherwise a short synthesized click.
+ * Returns a cancel function, or null when nothing could be scheduled.
  */
-export function playPracticeCameraCountInClick(
+export function schedulePracticeCameraCountInClick(
   isAccent: boolean,
-  volume = 1,
-): void {
-  if (Platform.OS !== "web" || typeof window === "undefined") return;
-  const AudioCtx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext })
-      .webkitAudioContext;
-  if (!AudioCtx) return;
+  volume: number,
+  atPerformanceTime: number,
+): (() => void) | null {
+  if (Platform.OS !== "web" || typeof performance === "undefined") return null;
+  const ctx = getWebAudioContext();
+  if (!ctx) return null;
+  if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+  const when = ctx.currentTime + Math.max(0, atPerformanceTime - performance.now()) / 1000;
+  const clampedVol = Math.max(0.05, Math.min(1, Number.isFinite(volume) ? volume : 1));
+  const sample = scheduleWebClickAt(isAccent ? "strong" : "low", "both", clampedVol, when);
+  if (sample) return sample.cancel;
   try {
-    if (!sharedCountInCtx || sharedCountInCtx.state === "closed") {
-      sharedCountInCtx = new AudioCtx();
-    }
-    const ctx = sharedCountInCtx;
-    if (ctx.state === "suspended") void ctx.resume().catch(() => {});
-    const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    const clampedVol = Math.max(0.05, Math.min(1, Number.isFinite(volume) ? volume : 1));
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(isAccent ? 1280 : 880, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime((isAccent ? 0.36 : 0.24) * clampedVol, now + 0.002);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.04);
+    osc.frequency.setValueAtTime(isAccent ? 1280 : 880, when);
+    gain.gain.setValueAtTime(0.0001, when);
+    gain.gain.linearRampToValueAtTime((isAccent ? 0.36 : 0.24) * clampedVol, when + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.04);
     osc.connect(gain);
     gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.045);
+    osc.start(when);
+    osc.stop(when + 0.045);
+    return () => {
+      try { osc.stop(); } catch { /* already stopped */ }
+      try { osc.disconnect(); gain.disconnect(); } catch { /* already disconnected */ }
+    };
   } catch {
-    /* ignore */
+    return null;
   }
 }
 

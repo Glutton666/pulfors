@@ -3096,7 +3096,7 @@ export function useMetronomeScreen() {
     );
   }, []);
 
-  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true) => {
+  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: number) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
     const transitionEpoch = ++noteEntryTransitionEpochRef.current;
@@ -3239,7 +3239,7 @@ export function useMetronomeScreen() {
     // The engine can emit beat 0 synchronously inside the shared startup path.
     // The Note-specific ref was set before sample preparation so its measure
     // counter accepts that beat; visible playing state still waits for audio.
-    const started = await startConfiguredPlayback(!repeatEntry);
+    const started = await startConfiguredPlayback(!repeatEntry, startAt);
     if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
     noteIsPlayingRef.current = started;
     setNoteIsPlaying(started);
