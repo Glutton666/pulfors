@@ -1040,7 +1040,7 @@ export function OnboardingModal({ visible, onComplete, beatStaffNotation = false
         }}>
           <Text style={{ color: C.textSecondary, fontSize: FontSize.small, marginBottom: Spacing.sm }}>
             {isKo
-              ? "Siri 또는 Google 어시스턴트에 단축어를 등록하면 음성으로 메트로놈을 제어할 수 있습니다."
+              ? "Siri 또는 Google 어시스턴트에 단축어를 등록하면 음성으로 메트로놈을 제어할 수 있어요."
               : "Register shortcuts with Siri or Google Assistant to control the metronome by voice."}
           </Text>
           <Pressable

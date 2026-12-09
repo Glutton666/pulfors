@@ -86,15 +86,15 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const { language } = useLanguage();
   const ko = language === "ko";
   const t = useMemo(() => ko ? {
-    fresh: "새 노트", saved: "저장했습니다", failed: "저장하지 못했습니다", title: "노트 제목", savedNotes: "저장된 노트",
+    fresh: "새 노트", saved: "저장했어요", failed: "저장하지 못했어요", title: "노트 제목", savedNotes: "저장된 노트",
     page: "페이지", addPage: "페이지 추가", addStaff: "오선 추가", save: "저장", undo: "실행 취소", redo: "다시 실행",
     close: "패널 닫기", left: "노트와 재생", right: "필기 도구", confirm: "이 노트의 저장하지 않은 변경을 버릴까요?",
-    discard: "버리기", cancel: "취소", loading: "불러오는 중", error: "연습장을 불러오지 못했습니다.",
+    discard: "버리기", cancel: "취소", loading: "불러오는 중", error: "연습장을 불러오지 못했어요.",
     start: "재생", stop: "정지", bpm: "BPM", source: "재생 소스", click: "기본 4분음표 클릭", loaded: "불러온 패턴",
     follow: "재생 따라가기", measure: "한 마디", phrase: "네 마디", zoom: "재생 확대", random: "줄 순서 섞기",
-    unsupported: "이 항목은 이 화면에서 재생할 수 없습니다.", selectPattern: "연습장 패턴", noPatterns: "저장된 패턴이 없습니다.",
-    settings: "노트 설정", patterns: "패턴 불러오기", notes: "내 노트", nothing: "아직 저장된 노트가 없습니다.",
-    playbackError: "재생을 시작할 수 없습니다.", pageCount: "오선 수",
+    unsupported: "이 항목은 이 화면에서 재생할 수 없어요.", selectPattern: "연습장 패턴", noPatterns: "저장된 패턴이 없어요.",
+    settings: "노트 설정", patterns: "패턴 불러오기", notes: "내 노트", nothing: "아직 저장된 노트가 없어요.",
+    playbackError: "재생을 시작할 수 없어요.", pageCount: "오선 수",
   } : {
     fresh: "New notebook", saved: "Notebook saved", failed: "Could not save notebook", title: "Notebook title", savedNotes: "Saved notebooks",
     page: "Page", addPage: "Add page", addStaff: "Add staff", save: "Save", undo: "Undo", redo: "Redo",
@@ -326,7 +326,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       commitDocument(next, needsLayout && !!next.settings.autoSpacing);
     };
     if (patch.random === false && settings.random && !randomized.error) {
-      Alert.alert(ko ? "현재 순서를 저장할까요?" : "Save this order?", ko ? "원본은 유지하고 별도 오선노트로 저장합니다." : "Your original stays unchanged. Save a separate notebook.", [
+      Alert.alert(ko ? "현재 순서를 저장할까요?" : "Save this order?", ko ? "원본은 유지하고 별도 오선노트로 저장해요." : "Your original stays unchanged. Save a separate notebook.", [
         { text: t.cancel, style: "cancel" },
         { text: ko ? "저장 안 함" : "Don't save", onPress: apply },
         { text: t.save, onPress: () => { const snapshot = { ...performanceNote, id: id("notebook"), title: `${note.title} · ${ko ? "랜덤" : "Random"}`, settings: { ...settings, random: false }, updatedAt: Date.now() };
@@ -345,9 +345,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   };
   const layoutError = (e: unknown) => Alert.alert(ko ? "배치를 확인해 주세요" : "Check layout",
     e instanceof Error && e.message === "TUPLET_EXCEEDS_MEASURE"
-      ? (ko ? "이 잇단음표의 음악적 길이가 한 마디보다 깁니다. 크기를 줄여도 길이는 바뀌지 않습니다. 음가나 비율을 수정해 주세요." : "This tuplet exceeds one measure. Visual shrinking cannot change its duration. Edit its values or ratio.")
+      ? (ko ? "이 잇단음표의 음악적 길이가 한 마디보다 길어요. 크기를 줄여도 길이는 바뀌지 않아요. 음가나 비율을 수정해 주세요." : "This tuplet exceeds one measure. Visual shrinking cannot change its duration. Edit its values or ratio.")
       : e instanceof Error && e.message === "NOTEBOOK_AMBIGUOUS_SPLIT"
-        ? (ko ? "이전 저장본의 분할 음표 연결을 확인할 수 없어 간격을 정리하지 않았습니다. 저장된 음표는 그대로 두었습니다." : "This older notebook has split notes that cannot be verified. Spacing was not changed and the saved notes were left intact.")
+        ? (ko ? "이전 저장본의 분할 음표 연결을 확인할 수 없어 간격을 정리하지 않았어요. 저장된 음표는 그대로 두었어요." : "This older notebook has split notes that cannot be verified. Spacing was not changed and the saved notes were left intact.")
         : e instanceof Error ? e.message : String(e));
   const commitDocument = (next: StaffNotebook, arrange = !!next.settings?.autoSpacing, after?: (next: StaffNotebook) => void, openIds?: string[], joinInput = false) => {
     const commit = (result: StaffNotebook) => {
@@ -364,15 +364,15 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         const openGroup = currentOpen && currentOpen.length >= 2 ? { id: "open-edit", stampIds: currentOpen } : undefined;
         const result = arrange ? layoutNotebookMusic(candidate, { openGroup, ...opts }) : { note: candidate, reason: "changed" as const };
         if (result.reason !== "crowded") { commit(result.note); return; }
-        setDecision({ title: ko ? "한 줄에 객체가 많습니다" : "This row is crowded", message: ko ? "음악적 길이는 유지하면서 배치 방법을 선택해 주세요." : "Choose a layout without changing musical durations.", options: [
+        setDecision({ title: ko ? "한 줄에 객체가 많아요" : "This row is crowded", message: ko ? "음악적 길이는 유지하면서 배치 방법을 선택해 주세요." : "Choose a layout without changing musical durations.", options: [
           { label: ko ? "현재 줄에 맞추기·추가 축소" : "Fit here · shrink further", action: () => {
             const fitted = layoutNotebookMusic(candidate, { openGroup, allowCrowded: true });
-            if (fitted.requiredScale < .2) { Alert.alert(ko ? "읽을 수 있는 크기를 넘습니다" : "Too small to read", ko ? "다음 줄로 넘기거나 기보 내용을 조정해 주세요." : "Move overflow to the next row or edit the notation."); return; }
+            if (fitted.requiredScale < .2) { Alert.alert(ko ? "읽을 수 있는 크기를 넘어요" : "Too small to read", ko ? "다음 줄로 넘기거나 기보 내용을 조정해 주세요." : "Move overflow to the next row or edit the notation."); return; }
             commit(fitted.note);
           } },
           { label: ko ? "넘치는 부분 다음 줄로" : "Move overflow to next row", action: () => {
             const spilled = layoutNotebookMusic(candidate, { openGroup, spillVisual: true });
-            if (spilled.reason === "crowded") { Alert.alert(ko ? "한 마디 안의 간격이 부족합니다" : "A single bar is crowded", ko ? "잇단음표는 마디 경계에서 나눌 수 없습니다. 더 축소하거나 기보 내용을 수정해 주세요." : "A tuplet cannot cross its bar. Shrink further or edit the notation."); return; }
+            if (spilled.reason === "crowded") { Alert.alert(ko ? "한 마디 안의 간격이 부족해요" : "A single bar is crowded", ko ? "잇단음표는 마디 경계에서 나눌 수 없어요. 더 축소하거나 기보 내용을 수정해 주세요." : "A tuplet cannot cross its bar. Shrink further or edit the notation."); return; }
             commit(spilled.note);
           } },
         ] });
@@ -392,7 +392,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const sides = [regions[ordinal - 1], regions[ordinal]];
     setDecision({
       title: ko ? "어느 마디를 지울까요?" : "Which measure should be deleted?",
-      message: ko ? "고른 마디의 음표·기호·필기가 지워집니다. 경계를 걸친 붙임줄 음표는 한 음표로 처리합니다. 실행 취소로 복원할 수 있습니다." : "The chosen measure’s notation and handwriting are deleted. A split tied note is treated as one note. You can undo this.",
+      message: ko ? "고른 마디의 음표·기호·필기가 지워져요. 경계를 걸친 붙임줄 음표는 한 음표로 처리해요. 실행 취소로 복원할 수 있어요." : "The chosen measure’s notation and handwriting are deleted. A split tied note is treated as one note. You can undo this.",
       options: sides.flatMap((region, i) => !region ? [] : [{
         label: i === 0 ? (ko ? "앞 마디 삭제" : "Delete preceding measure") : (ko ? "뒤 마디 삭제" : "Delete following measure"),
         action: () => {
@@ -402,8 +402,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           });
           if (!result.crossesInk) { apply(); return; }
           setDecision({
-            title: ko ? "마디선을 가로지르는 필기가 있습니다" : "Handwriting crosses this barline",
-            message: ko ? "선택한 마디 안의 필기만 지우고 나머지 필기는 남깁니다." : "Only the parts inside the selected measure are removed. The rest stays.",
+            title: ko ? "마디선을 가로지르는 필기가 있어요" : "Handwriting crosses this barline",
+            message: ko ? "선택한 마디 안의 필기만 지우고 나머지 필기는 남겨요." : "Only the parts inside the selected measure are removed. The rest stays.",
             options: [{ label: ko ? "이 마디 삭제" : "Delete this measure", action: apply }],
           });
         },
@@ -578,7 +578,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     try {
       const next = paginateNotebook(editingNote, count, () => id("page"));
       playback.stop(); checkpoint(); resetTransient(); setNote(next); setPageIndex(0); setOffset({ x: 0, y: 0 });
-    } catch (e) { Alert.alert(ko ? "줄 수를 변경하지 않았습니다" : "Page layout unchanged", e instanceof Error ? e.message : String(e)); }
+    } catch (e) { Alert.alert(ko ? "줄 수를 변경하지 않았어요" : "Page layout unchanged", e instanceof Error ? e.message : String(e)); }
   };
   const saveNow = async () => {
     const ok = await save(editingNote);
@@ -993,13 +993,13 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (isManualBar(stamp)) {
       const split = insertNotebookBarline(destination, settings, { ...stamp, y: rowAt(stamp.y, destination.staffCount ?? 7) * ROW_HEIGHT + STAFF_TOP + 2 * STAFF_GAP });
       if (split.error) {
-        notify(split.error === "tuplet" ? (ko ? "잇단음표 묶음 안에는 마디선을 놓을 수 없습니다." : "A barline cannot split a tuplet.")
+        notify(split.error === "tuplet" ? (ko ? "잇단음표 묶음 안에는 마디선을 놓을 수 없어요." : "A barline cannot split a tuplet.")
           : (ko ? "기존 경계에서 떨어진 위치에 마디선을 놓아 주세요." : "Place the barline away from an existing boundary."));
         return;
       }
-      const explanation = ko ? "현재 마디만 둘로 나눕니다. 두 마디 모두 기존 기보 박자를 유지합니다." : "This splits only the current measure. Both measures keep the existing time signature.";
+      const explanation = ko ? "현재 마디만 둘로 나눠요. 두 마디 모두 기존 기보 박자를 유지해요." : "This splits only the current measure. Both measures keep the existing time signature.";
       setDecision({ title: ko ? "이 위치에 마디선을 놓을까요?" : "Place a barline here?",
-        message: explanation + (split.crossesInk ? (ko ? "\n마디선을 가로지르는 필기는 줄이 바뀌면 화면에서 나뉩니다. 원본 획은 남습니다." : "\nHandwriting crossing the barline may be split across rows on-screen. The original stroke is kept.") : ""),
+        message: explanation + (split.crossesInk ? (ko ? "\n마디선을 가로지르는 필기는 줄이 바뀌면 화면에서 나뉘어요. 원본 획은 남아요." : "\nHandwriting crossing the barline may be split across rows on-screen. The original stroke is kept.") : ""),
         options: [{ label: ko ? "마디선 놓기" : "Place barline", action: () =>
           commitDocument(pageDocument(index, { ...split.page, anchor }), !!settings.autoSpacing) }] });
     } else apply();
@@ -1027,8 +1027,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   };
   const withInkChoice = (chosen: NotebookSelection, action: (chosen: NotebookSelection) => void, copying = false) => {
     if (!chosen.strokeIds.length) { action(chosen); return; }
-    Alert.alert(ko ? "필기가 포함되어 있습니다. 같이 옮길까요?" : "Handwriting is included. Include it?",
-      copying ? (ko ? "복사·클립보드에도 같은 선택을 적용합니다." : "This choice applies to the copied selection.") : undefined, [
+    Alert.alert(ko ? "필기가 포함되어 있어요. 같이 옮길까요?" : "Handwriting is included. Include it?",
+      copying ? (ko ? "복사·클립보드에도 같은 선택을 적용해요." : "This choice applies to the copied selection.") : undefined, [
       { text: t.cancel, style: "cancel" },
       { text: ko ? "음표·기호만" : "Notation only", onPress: () => action({ ...chosen, strokeIds: [] }) },
       { text: ko ? "같이 포함" : "Include handwriting", onPress: () => action(chosen) },
@@ -1038,9 +1038,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const boundaries = base.stamps?.filter((s) => chosen.stampIds.includes(s.id) && isManualBar(s));
     if (boundaries?.length && !boundaryConfirmed) {
       const crossesInk = boundaries.some((s) => notebookInkCrossesBoundary(base, rowAt(s.y + delta.y, base.staffCount ?? 7), s.x + delta.x));
-      const message = ko ? "옮긴 경계를 기준으로 음표의 마디를 다시 계산합니다. 음가는 유지됩니다." : "Note membership will follow the moved boundary. Written durations stay unchanged.";
-      setDecision({ title: ko ? "마디선 위치를 변경합니다" : "Move barline",
-        message: message + (crossesInk ? (ko ? "\n마디선을 가로지르는 필기는 줄이 바뀌면 화면에서 나뉩니다." : "\nHandwriting crossing the boundary may be split across rows on-screen.") : ""),
+      const message = ko ? "옮긴 경계를 기준으로 음표의 마디를 다시 계산해요. 음가는 유지돼요." : "Note membership will follow the moved boundary. Written durations stay unchanged.";
+      setDecision({ title: ko ? "마디선 위치를 변경해요" : "Move barline",
+        message: message + (crossesInk ? (ko ? "\n마디선을 가로지르는 필기는 줄이 바뀌면 화면에서 나뉘어요." : "\nHandwriting crossing the boundary may be split across rows on-screen.") : ""),
         options: [{ label: ko ? "계속" : "Continue", action: () => finishMove(base, chosen, delta, copy, paste, true) }] });
       return;
     }
@@ -1081,7 +1081,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           movedNote.x > Math.min(...members.map((s) => s.x)) && movedNote.x < Math.max(...members.map((s) => s.x));
       })());
       if (pendingGroup && tupletIds === null) {
-        Alert.alert(ko ? "잇단음표에 포함할까요?" : "Include in this tuplet?", ko ? "작성을 마친 묶음 안에 놓았습니다." : "This position is inside a completed group.", [
+        Alert.alert(ko ? "잇단음표에 포함할까요?" : "Include in this tuplet?", ko ? "작성을 마친 묶음 안에 놓았어요." : "This position is inside a completed group.", [
           { text: t.cancel, style: "cancel" },
           { text: ko ? "별개 음표로" : "Keep separate", onPress: () => doCommit(result.page) },
           { text: ko ? "포함" : "Include", onPress: () => doCommit({ ...result.page, tuplets: result.page.tuplets?.map((g) => g.id === pendingGroup.id
@@ -1226,8 +1226,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const columns = (policy: typeof portraitPolicy) => !policy.portrait && policy.zoom === 1 ? null
       : notebookDisplayColumns(policy.zoom, rowBase, policy.columns);
     if (editingNote.pages.some((p, i) => notebookInkWraps(p, inputSections[i], columns(portraitPolicy), columns(next)))) {
-      setDecision({ title: ko ? "마디선을 가로지르는 필기가 있습니다" : "Handwriting crosses a barline",
-        message: ko ? "배율을 바꾸면 필기가 다른 줄에 나뉘어 보입니다. 원본 획은 그대로입니다." : "At this zoom the handwriting will appear on separate rows. The original stroke is kept.",
+      setDecision({ title: ko ? "마디선을 가로지르는 필기가 있어요" : "Handwriting crosses a barline",
+        message: ko ? "배율을 바꾸면 필기가 다른 줄에 나뉘어 보예요. 원본 획은 그대로예요." : "At this zoom the handwriting will appear on separate rows. The original stroke is kept.",
         options: [{ label: ko ? "배율 변경" : "Change zoom", action: apply }] });
       return;
     }
@@ -1260,7 +1260,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       const photo = await prepareNotebookPhoto(picked.assets[0]);
       const imageUri = photo.imageUri;
       if (imageUri.length > 2_600_000) {
-        notify(ko ? "사진 용량이 큽니다. 더 작게 자른 뒤 다시 선택해 주세요." : "Photo is too large. Crop it smaller and choose it again.");
+        notify(ko ? "사진 용량이 커요. 더 작게 자른 뒤 다시 선택해 주세요." : "Photo is too large. Crop it smaller and choose it again.");
         return;
       }
       playback.stop();
@@ -1281,7 +1281,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         setTool("select");
       });
     } catch (error) {
-      notify(ko ? "사진을 열지 못했습니다. 다른 사진을 선택해 주세요." : "Could not open the photo. Choose another image.");
+      notify(ko ? "사진을 열지 못했어요. 다른 사진을 선택해 주세요." : "Could not open the photo. Choose another image.");
     } finally {
       photoPickerBusy.current = false;
     }
@@ -1496,7 +1496,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         <Pressable ref={rightToggleRef} accessibilityRole="button" accessibilityLabel={panel === "menu" ? t.close : (ko ? "모드와 설정" : "Modes and settings")} accessibilityState={{ expanded: panel === "menu" }} testID="notebook-right-toggle" onPress={() => panel === "menu" ? closePanel() : openPanel("menu")} style={[styles.edgeHandle, styles.rightHandle, { backgroundColor: C.surface, borderColor: C.border }]}>
           <Ionicons name="chevron-back" size={17} color={C.text} />
         </Pressable>
-        {playback.error || randomized.error || feedback || randomized.unchanged ? <View testID="notebook-feedback" accessibilityLiveRegion="polite" style={styles.playbackStatus}><Text style={{ color: C.accent }}>{playback.error || (randomized.error ? (ko ? "반복·이동 기호의 유효한 랜덤 배치를 만들지 못했습니다. 기호를 확인하거나 다시 섞어 주세요." : "No valid random navigation. Check the signs or reshuffle.") : feedback || (ko ? "이번 결과는 기존 순서와 같습니다. 전체가 기호로 묶였다면 내부 섞기를 켜거나 다시 섞어 주세요." : "This order is unchanged. For one protected section, enable inner shuffle or reshuffle."))}</Text></View> : null}
+        {playback.error || randomized.error || feedback || randomized.unchanged ? <View testID="notebook-feedback" accessibilityLiveRegion="polite" style={styles.playbackStatus}><Text style={{ color: C.accent }}>{playback.error || (randomized.error ? (ko ? "반복·이동 기호의 유효한 랜덤 배치를 만들지 못했어요. 기호를 확인하거나 다시 섞어 주세요." : "No valid random navigation. Check the signs or reshuffle.") : feedback || (ko ? "이번 결과는 기존 순서와 같아요. 전체가 기호로 묶였다면 내부 섞기를 켜거나 다시 섞어 주세요." : "This order is unchanged. For one protected section, enable inner shuffle or reshuffle."))}</Text></View> : null}
         {playback.running ? <View pointerEvents="none" style={[styles.playbackTag, { backgroundColor: C.surface }]}><Text style={{ color: C.text, fontSize: 11 }}>{settings.source?.label ?? t.click}</Text></View> : null}
         {dragDraft?.awaiting && !panel && <View testID="notebook-drop-actions" style={[styles.previewActions, { backgroundColor: C.surfaceLight, bottom: undefined, left: Math.max(8, Math.min(viewport.width - 315, dragDraft.point.x - paperScrollOffset.current.x)), top: Math.max(8, Math.min(viewport.height - 108, dragDraft.point.y - paperScrollOffset.current.y)), alignSelf: "auto", maxWidth: viewport.width - 16, flexWrap: "wrap" }]}>
           <Pressable testID="notebook-drop-cancel" onPress={cancelDrop} style={[styles.previewButton, { backgroundColor: C.surface }]}><Text style={{ color: C.text }}>{t.cancel}</Text></Pressable>

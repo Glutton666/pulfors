@@ -28,13 +28,13 @@ export function LabScoreWorkspace({ onClose, initialTab = "rhythm", initialDocum
   const [help, setHelp] = useState(false);
   const changeTab = (next: LabScoreTab) => { setTab(next); onTabChange?.(next); };
   const labels = ko
-    ? { title: "리듬 랩", rhythm: "리듬 기록", notebook: "오선 노트", close: "닫기", explain: "두 가지 기록 방식", help: "리듬 기록은 연주를 보존하고 기보를 직접 다듬습니다. 오선 노트는 흰 종이와 검은 펜만 제공합니다. 드로잉은 해석하거나 재생하지 않습니다.", understood: "확인" }
+    ? { title: "리듬 랩", rhythm: "리듬 기록", notebook: "오선 노트", close: "닫기", explain: "두 가지 기록 방식", help: "리듬 기록은 연주를 보존하고 기보를 직접 다듬어요. 오선 노트는 흰 종이와 검은 펜만 제공해요. 드로잉은 해석하거나 재생하지 않아요.", understood: "확인" }
     : { title: "RHYTHM LAB", rhythm: "Capture", notebook: "Staff notebook", close: "Close", explain: "Two ways to keep a rhythm", help: "Capture preserves your performance while you refine its notation. Staff notebook is simply white paper and black ink; drawings are never interpreted or played back.", understood: "Got it" };
   return (
     <View style={[s.root, { backgroundColor: C.background }]}>
       {tab !== "notebook" && <><View style={[s.header, compact && s.compactHeader, { borderBottomColor: C.border }]}>
         <Pressable onPress={() => Alert.alert(labels.close,
-          ko ? "저장하지 않은 내용은 사라집니다. 나가기 전에 각 탭의 저장 버튼으로 보관해 주세요." : "Unsaved work will be lost. Use Save in each tab before leaving.",
+          ko ? "저장하지 않은 내용은 사라져요. 나가기 전에 각 탭의 저장 버튼으로 보관해 주세요." : "Unsaved work will be lost. Use Save in each tab before leaving.",
           [{ text: ko ? "계속 작업" : "Keep editing", style: "cancel" }, { text: labels.close, style: "destructive", onPress: onClose }])}
           accessibilityRole="button" accessibilityLabel={labels.close} style={s.iconButton}>
           <Ionicons name="chevron-back" size={22} color={C.text} />

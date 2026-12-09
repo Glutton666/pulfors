@@ -500,7 +500,7 @@ function CustomSoundSetEditorBody({
         setDraftAudioFiles(current => current.filter(item => item !== token));
       }
       setAudioPreparing(false);
-      setDraftError(language === "ko" ? "오디오 임시본을 안전하게 보관하지 못했습니다." : "Could not safely preserve this audio draft.");
+      setDraftError(language === "ko" ? "오디오 임시본을 안전하게 보관하지 못했어요." : "Could not safely preserve this audio draft.");
       throw cause;
     }
   }, [language, stopAllPreviews]);
@@ -613,14 +613,14 @@ function CustomSoundSetEditorBody({
         onClose();
       } catch {
         setAudioPreparing(false);
-        setDraftError(language === "ko" ? "저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save. Your draft is preserved.");
+        setDraftError(language === "ko" ? "저장하지 못했어요. 임시본은 보존돼요." : "Could not save. Your draft is preserved.");
       }
     })();
   }, [slot, customName, customStrong, customAccent, customNormal, customSoundSets, onCustomSoundSetsChange, t, onClose, clearSetupDraft, draftAudioFiles, language, stopAllPreviews]);
 
   const closeWithDraft = useCallback(async () => {
     if (audioPreparing) {
-      setDraftError(language === "ko" ? "오디오 임시본을 준비 중입니다. 잠시 후 닫아 주세요." : "Audio is still being preserved. Close again in a moment.");
+      setDraftError(language === "ko" ? "오디오 임시본을 준비 중이에요. 잠시 후 닫아 주세요." : "Audio is still being preserved. Close again in a moment.");
       return;
     }
     if (recordingSlot && sampleRecordingActiveRef.current) {
@@ -630,7 +630,7 @@ function CustomSoundSetEditorBody({
     stopAllPreviews();
     try { await flushSetupDraft(); }
     catch {
-      setDraftError(language === "ko" ? "임시본을 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
+      setDraftError(language === "ko" ? "임시본을 저장하지 못했어요. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
       return;
     }
     ++restoreEpochRef.current;
@@ -664,7 +664,7 @@ function CustomSoundSetEditorBody({
         onClose();
           } catch {
             setAudioPreparing(false);
-            setDraftError(language === "ko" ? "삭제를 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the deletion. Please try again.");
+            setDraftError(language === "ko" ? "삭제를 저장하지 못했어요. 다시 시도해 주세요." : "Could not save the deletion. Please try again.");
           }
          })();
       },
@@ -704,7 +704,7 @@ function CustomSoundSetEditorBody({
       setAudioPreparing(false);
       if (hadLoadError) await closeWithDraft();
     } catch {
-      setDraftError(language === "ko" ? "임시본을 버리지 못했습니다." : "Could not discard the draft.");
+      setDraftError(language === "ko" ? "임시본을 버리지 못했어요." : "Could not discard the draft.");
     }
   }, [clearSetupDraft, draftAudioFiles, stopAllPreviews, t, language, setupDraft.error, closeWithDraft, recordingSlot, stopSampleRecording]);
 
@@ -766,7 +766,7 @@ function CustomSoundSetEditorBody({
         onComplete={handleSave}
         onDiscard={() => { void discardDraft(); }}
         busy={audioPreparing || !setupDraft.ready}
-        error={draftError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save this draft.") : undefined)}
+        error={draftError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했어요." : "Could not load or save this draft.") : undefined)}
         completeLabel={t("customSoundSet", "save")}
         steps={[
           { id: "name", title: language === "ko" ? "이름" : "Name", valid: !!customName.trim(), summary: customName || "—", content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "사운드 세트 이름을 정하세요." : "Give this sound set a name."}</Text> },

@@ -1897,7 +1897,7 @@ export function ScoreRenderer({
   if (!doc.parts.length) {
     return (
       <View style={[styles.empty]}>
-        <Text style={{ color: C.textSecondary, fontSize: 13 }}>성부가 없습니다</Text>
+        <Text style={{ color: C.textSecondary, fontSize: 13 }}>성부가 없어요</Text>
       </View>
     );
   }

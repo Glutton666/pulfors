@@ -41,7 +41,7 @@ function isTuningDraft(value: unknown): value is TuningDraft {
 }
 const copy = {
   en: { title: "My tuning sets", addSet: "New set", setName: "Set name", group: "Instrument / group", addGroup: "Add group", target: "Part", addTarget: "Add part", rename: "Rename", delete: "Delete", save: "Save changes", saved: "Saved", saving: "Saving…", unsaved: "Unsaved changes", loadError: "Could not load tuning sets.", saveError: "Could not save. Try again.", invalidFrequency: "Enter a frequency from 20 to 20000 Hz or a note such as C3.", confirm: "Delete this non-empty item?", confirmYes: "Delete anyway", cancel: "Cancel", copy: "Copy built-in instrument", choose: "Choose an instrument to copy", hz: "Hz", note: "Note", detect: "Detect", noFreq: "No target frequency", namePlaceholder: "Name", hzPlaceholder: "20–20000", copied: "Copied. Edit this set as needed.", empty: "Create a set for the instruments you tune most.", },
-  ko: { title: "내 튜닝 세트", addSet: "새 세트", setName: "세트 이름", group: "악기 / 그룹", addGroup: "그룹 추가", target: "파트", addTarget: "파트 추가", rename: "이름 변경", delete: "삭제", save: "변경 저장", saved: "저장됨", saving: "저장 중…", unsaved: "저장되지 않은 변경", loadError: "튜닝 세트를 불러오지 못했습니다.", saveError: "저장하지 못했습니다. 다시 시도해 주세요.", invalidFrequency: "20~20000Hz 또는 C3 같은 음을 입력하세요.", confirm: "내용이 있는 항목을 삭제할까요?", confirmYes: "삭제 확인", cancel: "취소", copy: "기본 악기 복사", choose: "복사할 악기를 선택하세요", hz: "Hz", note: "음", detect: "감지", noFreq: "주파수 미설정", namePlaceholder: "이름", hzPlaceholder: "20–20000", copied: "복사했습니다. 세트를 편집할 수 있습니다.", empty: "자주 튜닝하는 악기로 세트를 만들어 보세요.", },
+  ko: { title: "내 튜닝 세트", addSet: "새 세트", setName: "세트 이름", group: "악기 / 그룹", addGroup: "그룹 추가", target: "파트", addTarget: "파트 추가", rename: "이름 변경", delete: "삭제", save: "변경 저장", saved: "저장됨", saving: "저장 중…", unsaved: "저장되지 않은 변경", loadError: "튜닝 세트를 불러오지 못했어요.", saveError: "저장하지 못했어요. 다시 시도해 주세요.", invalidFrequency: "20~20000Hz 또는 C3 같은 음을 입력하세요.", confirm: "내용이 있는 항목을 삭제할까요?", confirmYes: "삭제 확인", cancel: "취소", copy: "기본 악기 복사", choose: "복사할 악기를 선택하세요", hz: "Hz", note: "음", detect: "감지", noFreq: "주파수 미설정", namePlaceholder: "이름", hzPlaceholder: "20–20000", copied: "복사했어요. 세트를 편집할 수 있어요.", empty: "자주 튜닝하는 악기로 세트를 만들어 보세요.", },
 };
 
 export function CustomTuningSetsPanel({ visible, lang, onSelectFreq, onRequestCapture }: Props) {
@@ -266,7 +266,7 @@ export function CustomTuningSetsPanel({ visible, lang, onSelectFreq, onRequestCa
           onComplete={() => { void save(); }}
           onDiscard={() => { void discardDraft(); }}
           busy={busy || loading || !setupDraft.ready}
-          error={setupDraft.error ? (lang === "ko" ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save this draft.") : error || undefined}
+          error={setupDraft.error ? (lang === "ko" ? "임시본을 불러오거나 저장하지 못했어요." : "Could not load or save this draft.") : error || undefined}
           completeLabel={t.save}
           review={<View style={{ gap: Spacing.sm }}>
             {sets.map(set => <Text key={set.id} testID={`custom-tuning-review-${set.id}`} style={styles.muted}>

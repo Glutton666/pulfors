@@ -65,7 +65,7 @@ jest.mock("@/contexts/LanguageContext", () => ({
       }
       const settings: Record<string, { en: string; ko: string }> = {
         showTutorialAgain: { en: "Show tutorial again", ko: "튜토리얼 다시 보기" },
-        showTutorialAgainHint: { en: "Replay the tutorial for the current mode", ko: "현재 화면의 기능 안내를 다시 봅니다" },
+        showTutorialAgainHint: { en: "Replay the tutorial for the current mode", ko: "현재 화면의 기능 안내를 다시 봐요" },
         resetTutorials: { en: "Reset tutorials", ko: "튜토리얼 초기화" },
         title: { en: "Settings", ko: "설정" },
         themeTab: { en: "Theme", ko: "테마" },
@@ -76,9 +76,9 @@ jest.mock("@/contexts/LanguageContext", () => ({
         primaryInstrumentHint: { en: "Choose your instrument", ko: "악기를 선택하세요" },
         primaryInstrumentSearchPlaceholder: { en: "Search instruments", ko: "악기 검색" },
         primaryInstrumentNone: { en: "None", ko: "없음" },
-        noRooms: { en: "No practice rooms", ko: "연습실이 없습니다" },
+        noRooms: { en: "No practice rooms", ko: "연습실이 없어요" },
         labUnlockedTitle: { en: "Lab Unlocked", ko: "실험실 해금" },
-        labUnlockedMessage: { en: "The Lab menu is now unlocked.", ko: "실험실 메뉴가 해금되었습니다." },
+        labUnlockedMessage: { en: "The Lab menu is now unlocked.", ko: "실험실 메뉴가 해금됐어요." },
       };
       return settings[key]?.[mockLanguage] ?? key;
     },

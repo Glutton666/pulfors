@@ -173,7 +173,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
       if (p.showReboot) { setShowReboot(false); return true; }
       if (p.coreMode === "score") { closeScoreMode(); return true; }
       if (p.barModeRef.current) { p.handleBarModeChangeRef.current(false); return true; }
-      Alert.alert("앱 종료", "앱을 종료하시겠습니까?", [
+      Alert.alert("앱 종료", "앱을 종료할까요?", [
         { text: "취소", style: "cancel" },
         { text: "종료", style: "destructive", onPress: () => BackHandler.exitApp() },
       ]);

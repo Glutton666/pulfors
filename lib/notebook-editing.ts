@@ -285,10 +285,10 @@ function paginateJoinedNotebook(note: StaffNotebook, count: number, makeId: () =
     const partOf = (stamp: StaffStamp) => Math.floor(Math.max(0, stamp.y) / (rows * ROW_HEIGHT));
     for (const stamp of page.stamps ?? []) {
       const parent = page.stamps?.find((target) => target.id === stamp.attachTo);
-      if (parent && partOf(parent) !== partOf(stamp)) throw new Error("연결된 음표와 기호가 페이지 경계에 걸립니다. 위치를 조정한 뒤 줄 수를 변경해 주세요. / An attached mark crosses the new page boundary.");
+      if (parent && partOf(parent) !== partOf(stamp)) throw new Error("연결된 음표와 기호가 페이지 경계에 걸려요. 위치를 조정한 뒤 줄 수를 변경해 주세요. / An attached mark crosses the new page boundary.");
     }
     if (page.tuplets?.some((group) => new Set(group.stampIds.map((id) => partOf(page.stamps!.find((stamp) => stamp.id === id)!))).size > 1))
-      throw new Error("잇단음표 묶음이 페이지 경계에 걸립니다. 묶음의 위치를 조정하거나 줄 수를 늘려 주세요. / A tuplet crosses the new page boundary.");
+      throw new Error("잇단음표 묶음이 페이지 경계에 걸려요. 묶음의 위치를 조정하거나 줄 수를 늘려 주세요. / A tuplet crosses the new page boundary.");
     const maximumY = Math.max(0, ...page.strokes.flatMap((s) => s.points.map((p) => p.y)), ...(page.stamps ?? []).map((s) => s.y));
     const occupied = Math.ceil((maximumY + 1) / ROW_HEIGHT);
     const pieces = Math.max(1, Math.ceil(Math.max(occupied, page.staffCount ?? 7) / rows));

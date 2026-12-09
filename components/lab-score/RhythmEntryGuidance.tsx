@@ -27,7 +27,7 @@ export function RhythmEntryGuidance({ message, manual, duration, onDuration, dis
       </ScrollView>
     </View> : <View style={{ minHeight: 26, justifyContent: "center" }}>
       {hint && <Text testID="rhythm-stopped-hint" accessibilityLiveRegion="polite" style={{ color: C.accent, fontSize: 10, lineHeight: 12 }}>
-        {ko ? "지금은 소리만 납니다 · 녹음 시작을 누르세요" : "Sound only · press Start recording to capture"}
+        {ko ? "지금은 소리만 나요 · 녹음 시작을 누르세요" : "Sound only · press Start recording to capture"}
       </Text>}
     </View>}
   </View>;

@@ -924,7 +924,7 @@ export function PracticeBookModal({
             <Text style={styles.emptyText}>{t("practiceBook", "emptyTitle")}</Text>
             <Text style={styles.emptySubtext}>
               {filterMode === "notebook"
-                ? (language === "ko" ? "오선노트에서 저장한 문서가 여기에 표시됩니다" : "Documents saved in Staff notebook appear here")
+                ? (language === "ko" ? "오선노트에서 저장한 문서가 여기에 표시돼요" : "Documents saved in Staff notebook appear here")
                 : t("practiceBook", "emptyHint")}
             </Text>
           </View>

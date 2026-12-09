@@ -60,7 +60,7 @@ export function VoiceCountControl({
     <View style={{ gap: 9 }}>
       {!labUnlocked && (
         <Text testID="voice-count-lab-locked" style={{ color: C.textSecondary, fontSize: 12, lineHeight: 18 }}>
-          {ko ? "실험실 해금 후 사용할 수 있습니다. 저장된 음성 설정은 유지됩니다." : "Unlock the Lab to use voice count. Your saved voice settings are kept."}
+          {ko ? "실험실 해금 후 사용할 수 있어요. 저장된 음성 설정은 유지돼요." : "Unlock the Lab to use voice count. Your saved voice settings are kept."}
         </Text>
       )}
       <View style={{ flexDirection: "row", gap: 7 }}>
@@ -154,12 +154,12 @@ export function VoiceCountControl({
         </Text>
         <Text style={{ color: C.textSecondary, fontSize: 11, lineHeight: 16 }}>
           {ko
-            ? "첫 분할은 기본 박 번호, 그 뒤는 분할 번호입니다: 일·둘·삼·넷 / 둘·둘·삼·넷. 10은 공, 12는 둘, 14는 넷, 16은 육. 스트롱·악센트·노멀은 각 칸의 설정을 따르며 무음 칸은 건너뛰어도 번호가 밀리지 않습니다."
+            ? "첫 분할은 기본 박 번호, 그 뒤는 분할 번호예요: 일·둘·삼·넷 / 둘·둘·삼·넷. 10은 공, 12는 둘, 14는 넷, 16은 육. 스트롱·악센트·노멀은 각 칸의 설정을 따르며 무음 칸은 건너뛰어도 번호가 밀리지 않아요."
             : "First subdivision: beat number; later subdivisions: subdivision number (one-two-three-four / two-two-three-four). Korean uses the ones digit: 10 공, 12 둘, 14 넷, 16 육. Emphasis follows each slot; muted slots never renumber later counts."}
         </Text>
         <Text style={{ color: C.textTertiary, fontSize: 10, lineHeight: 15 }}>
           {ko
-            ? `${koreanVoiceEnabled ? "기기에 설치된 오프라인 한국어 음성으로 미리 음원을 만들고, 메트로놈이 박자에 맞춰 재생합니다." : "영어 카운트는 앱에 들어 있는 음원을 사용합니다. 한국어 기기 음성은 iOS·Android 앱에서 사용할 수 있습니다."} 짧은 분할에서는 말소리가 겹칠 수 있습니다(240 BPM·9분할 = 27.8ms). 숫자는 생략하지 않고 템포나 말끝을 바꾸지 않습니다.`
+            ? `${koreanVoiceEnabled ? "기기에 설치된 오프라인 한국어 음성으로 미리 음원을 만들고, 메트로놈이 박자에 맞춰 재생해요." : "영어 카운트는 앱에 들어 있는 음원을 사용해요. 한국어 기기 음성은 iOS·Android 앱에서 사용할 수 있어요."} 짧은 분할에서는 말소리가 겹칠 수 있어요(240 BPM·9분할 = 27.8ms). 숫자는 생략하지 않고 템포나 말끝을 바꾸지 않아요.`
             : `${koreanVoiceEnabled ? "Korean speech uses the device's installed offline voice and is prepared before the metronome starts." : "English uses bundled clips. Live Korean device speech is available in the iOS/Android app."} Speech can overlap in short slots (240 BPM × 9 = 27.8ms). Counts are never omitted and metronome timing and speech endings are preserved.`}
         </Text>
       </View>
@@ -248,7 +248,7 @@ export function SoundSetOverlayPicker({
           </View>
           <Text style={styles.subtitle}>
             {ko
-              ? `${options.find(item => item.value === base)?.label ?? "기본음"}의 선택은 유지하고 같은 칸에 다른 클릭 한 개를 겹칩니다.`
+              ? `${options.find(item => item.value === base)?.label ?? "기본음"}의 선택은 유지하고 같은 칸에 다른 클릭 한 개를 겹쳐요.`
               : base ? `Keep ${options.find((item) => item.value === base)?.label ?? "this sound"} as the base, then layer one click.` : "Choose one additional click sound."}
           </Text>
           <ScrollView style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>

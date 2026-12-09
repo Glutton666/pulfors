@@ -27,16 +27,16 @@ const CODE_LABELS: Record<string, { ko: string; en: string }> = {
 };
 
 const ISSUE_LABELS: Record<string, { ko: string; en: string }> = {
-  "glyph-duration": { ko: "표시 음가와 계산 길이가 일치하지 않습니다.", en: "The displayed note value does not match its duration." },
-  "bar-position": { ko: "마디 위치 계산이 일치하지 않습니다.", en: "The calculated bar position does not match." },
-  "bar-overflow": { ko: "기보가 마디 경계를 넘습니다.", en: "The notation extends past the bar boundary." },
-  "collapsed-hits": { ko: "서로 다른 타격이 한 시점으로 합쳐졌습니다.", en: "Distinct strikes have collapsed to one onset." },
-  "duplicate-hit": { ko: "원본 타격이 중복 기보되었습니다.", en: "An original hit was notated more than once." },
-  "missing-hit": { ko: "원본 타격이 기보에서 누락되었습니다.", en: "An original hit is missing from notation." },
-  "unknown-hit": { ko: "기보의 원본 타격 연결이 잘못되었습니다.", en: "A notation event refers to an unknown original hit." },
-  "unfilled-gap": { ko: "음표·쉼표 사이의 시간이 채워지지 않았습니다.", en: "There is an unfilled gap between notes and rests." },
-  overlap: { ko: "단일 리듬의 음표·쉼표가 겹칩니다.", en: "Notes or rests overlap in a single rhythm." },
-  "bar-total": { ko: "마디의 음가 합계가 박자와 맞지 않습니다.", en: "The bar's total duration does not match the meter." },
+  "glyph-duration": { ko: "표시 음가와 계산 길이가 일치하지 않아요.", en: "The displayed note value does not match its duration." },
+  "bar-position": { ko: "마디 위치 계산이 일치하지 않아요.", en: "The calculated bar position does not match." },
+  "bar-overflow": { ko: "기보가 마디 경계를 넘어요.", en: "The notation extends past the bar boundary." },
+  "collapsed-hits": { ko: "서로 다른 타격이 한 시점으로 합쳐졌어요.", en: "Distinct strikes have collapsed to one onset." },
+  "duplicate-hit": { ko: "원본 타격이 중복 기보됐어요.", en: "An original hit was notated more than once." },
+  "missing-hit": { ko: "원본 타격이 기보에서 누락됐어요.", en: "An original hit is missing from notation." },
+  "unknown-hit": { ko: "기보의 원본 타격 연결이 잘못됐어요.", en: "A notation event refers to an unknown original hit." },
+  "unfilled-gap": { ko: "음표·쉼표 사이의 시간이 채워지지 않았어요.", en: "There is an unfilled gap between notes and rests." },
+  overlap: { ko: "단일 리듬의 음표·쉼표가 겹쳐요.", en: "Notes or rests overlap in a single rhythm." },
+  "bar-total": { ko: "마디의 음가 합계가 박자와 맞지 않아요.", en: "The bar's total duration does not match the meter." },
   invalid_structure: { ko: "기보 구조가 올바르지 않아요", en: "Notation structure is invalid" },
   structure: { ko: "기보 구조를 확인할 수 없어요", en: "Notation structure could not be validated" },
   missing_event: { ko: "기보에서 타격이 빠졌을 수 있어요", en: "A hit may be missing from the notation" },
@@ -45,10 +45,10 @@ const ISSUE_LABELS: Record<string, { ko: string; en: string }> = {
   ambiguous: { ko: "이 마디는 여러 해석이 가능해요", en: "This measure has multiple possible readings" },
   timing_mismatch: { ko: "타격 시점이 입력과 달라요", en: "Hit timing differs from the input" },
   no_events: { ko: "비교할 기보가 없어요", en: "There is no notation to compare" },
-  "protected-boundary": { ko: "보호된 입력 경계와 충돌합니다.", en: "This conflicts with a protected input boundary." },
-  protected_boundary: { ko: "보호된 입력 경계와 충돌합니다.", en: "This conflicts with a protected input boundary." },
-  "tie-chain": { ko: "붙임줄 연결이 끊겼거나 일치하지 않습니다.", en: "The tie chain is broken or inconsistent." },
-  tie_chain: { ko: "붙임줄 연결이 끊겼거나 일치하지 않습니다.", en: "The tie chain is broken or inconsistent." },
+  "protected-boundary": { ko: "보호된 입력 경계와 충돌해요.", en: "This conflicts with a protected input boundary." },
+  protected_boundary: { ko: "보호된 입력 경계와 충돌해요.", en: "This conflicts with a protected input boundary." },
+  "tie-chain": { ko: "붙임줄 연결이 끊겼거나 일치하지 않아요.", en: "The tie chain is broken or inconsistent." },
+  tie_chain: { ko: "붙임줄 연결이 끊겼거나 일치하지 않아요.", en: "The tie chain is broken or inconsistent." },
 };
 
 export function RhythmValidationPanel({
@@ -166,7 +166,7 @@ export function RhythmValidationPanel({
 
       <Text style={[styles.explanation, { color: C.textSecondary }]}>
         {ko
-          ? "원래 타격 시점과 기보의 리듬 시점을 비교합니다. 이 수치는 확신도나 연주 성적이 아닙니다."
+          ? "원래 타격 시점과 기보의 리듬 시점을 비교해요. 이 수치는 확신도나 연주 성적이 아니에요."
           : "Compares the original hit timing with the written rhythm. This is not confidence or a performance score."}
       </Text>
 
@@ -186,7 +186,7 @@ export function RhythmValidationPanel({
               {ko ? "이 기보를 검증할 수 없어요" : "This notation could not be validated"}
             </Text>
             <Text style={[styles.failureBody, { color: C.textSecondary }]}>
-              {ko ? "앱의 기보 계산 검증에 실패했습니다. 이 구간은 확정할 수 없으며 원본 입력은 보존됩니다." : "The app's notation calculation failed validation. This region cannot be confirmed; your original input is preserved."}
+              {ko ? "앱의 기보 계산 검증에 실패했어요. 이 구간은 확정할 수 없으며 원본 입력은 보존돼요." : "The app's notation calculation failed validation. This region cannot be confirmed; your original input is preserved."}
             </Text>
           </View>
         </View>
@@ -258,7 +258,7 @@ export function RhythmValidationPanel({
       ) : (
         <View style={[styles.empty, { backgroundColor: C.background, borderColor: C.border }]}>
           <Text style={[styles.emptyText, { color: C.textSecondary }]}>
-            {ko ? "비교할 마디가 아직 없습니다." : "No measures to compare yet."}
+            {ko ? "비교할 마디가 아직 없어요." : "No measures to compare yet."}
           </Text>
         </View>
       )}

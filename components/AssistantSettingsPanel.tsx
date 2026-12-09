@@ -75,7 +75,7 @@ export function AssistantSettingsPanel() {
         </View>
         <Text style={{ color: C.textSecondary, fontSize: FontSize.caption, fontFamily: "Inter_400Regular", marginBottom: Spacing.sm }}>
           {language === "ko"
-            ? "Siri 또는 Google 어시스턴트로 메트로놈을 제어할 수 있습니다."
+            ? "Siri 또는 Google 어시스턴트로 메트로놈을 제어할 수 있어요."
             : "Control the metronome with Siri or Google Assistant."}
         </Text>
         <Pressable

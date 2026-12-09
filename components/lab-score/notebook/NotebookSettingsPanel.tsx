@@ -145,7 +145,7 @@ export function NotebookSettingsPanel(props: Props) {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       {tab === "keyboard" && <SettingsGroup title={ko ? "단축키" : "Keyboard shortcuts"} testID="notebook-settings-shortcuts">
       {!props.onKeyboardGuide && !props.onKeyboardEdit && <Text style={styles.meta}>
-        {ko ? "키보드 단축키 설정은 웹에서 지원합니다." : "Keyboard shortcut settings are available on the web."}
+        {ko ? "키보드 단축키 설정은 웹에서 지원해요." : "Keyboard shortcut settings are available on the web."}
       </Text>}
       {props.onKeyboardGuide && <Pressable testID="notebook-keyboard-guide" accessibilityRole="button" onPress={props.onKeyboardGuide} style={styles.outlineButton}><Text style={styles.buttonText}>{ko ? "단축키 안내" : "Shortcut guide"}</Text></Pressable>}
       {props.onKeyboardEdit && <Pressable testID="notebook-keyboard-edit" accessibilityRole="button" onPress={props.onKeyboardEdit} style={[styles.outlineButton, { marginTop: 5, marginBottom: 12 }]}><Text style={styles.buttonText}>{ko ? "단축키 변경·기본값 복원" : "Customize or reset shortcuts"}</Text></Pressable>}
@@ -178,7 +178,7 @@ export function NotebookSettingsPanel(props: Props) {
           <Pressable testID="notebook-settings-click-up" accessibilityRole="button" accessibilityLabel={ko ? "클릭 박자 늘리기" : "Increase click meter"}
             onPress={() => props.onSettings({ beatsPerMeasure: Math.min(12, (settings.beatsPerMeasure ?? 1) + 1) })} style={styles.segmentButton}><Text>+</Text></Pressable>
         </View>
-        <Text style={styles.meta}>{ko ? "불러온 패턴이 있으면 패턴의 박자를 사용합니다. 기보 박자와는 별개입니다." : "A loaded pattern keeps its own meter. This is separate from notation meter."}</Text>
+        <Text style={styles.meta}>{ko ? "불러온 패턴이 있으면 패턴의 박자를 사용해요. 기보 박자와는 별개예요." : "A loaded pattern keeps its own meter. This is separate from notation meter."}</Text>
       </View>
       <View style={styles.sourceCard}>
         <View style={styles.sourceIcon}><Ionicons name={settings.source ? "musical-notes" : "pulse"} size={17} color={C.accent} /></View>
@@ -266,12 +266,12 @@ export function NotebookSettingsPanel(props: Props) {
             ))}
           </View>
         </View>
-        <Text style={styles.meta}>{ko ? "첫 박자표를 넣기 전까지 적용됩니다. 클릭 소리의 박자는 바뀌지 않습니다." : "Applies until the first placed time signature. It does not change the click meter."}</Text>
+        <Text style={styles.meta}>{ko ? "첫 박자표를 넣기 전까지 적용돼요. 클릭 소리의 박자는 바뀌지 않아요." : "Applies until the first placed time signature. It does not change the click meter."}</Text>
       </View>
       {toggle(ko ? "자동 간격" : "Automatic spacing", settings.autoSpacing ?? false, (autoSpacing) => props.onSettings({ autoSpacing }), "notebook-auto-spacing")}
       {toggle(ko ? "자동 크기 조정" : "Automatic scaling", settings.autoScale ?? false, (autoScale) => props.onSettings({ autoScale }), "notebook-auto-scale")}
       {toggle(ko ? "마디선 표시" : "Show barlines", settings.showBarlines ?? false, (showBarlines) => props.onSettings({ showBarlines }), "notebook-show-barlines")}
-      <Text style={styles.meta}>{ko ? "마디선을 숨겨도 마디 계산은 계속됩니다." : "Hiding barlines leaves measure calculations intact."}</Text>
+      <Text style={styles.meta}>{ko ? "마디선을 숨겨도 마디 계산은 계속돼요." : "Hiding barlines leaves measure calculations intact."}</Text>
       </SettingsGroup>
       <SettingsGroup title={ko ? "위치별 음표머리" : "Noteheads by staff position"} summary={positionNoteheadsEnabled ? (ko ? "사용" : "On") : (ko ? "사용 안 함" : "Off")} testID="notebook-settings-noteheads">
       <Text style={styles.eyebrow}>{ko ? "타악기 기보" : "PERCUSSION NOTATION"}</Text>
@@ -281,14 +281,14 @@ export function NotebookSettingsPanel(props: Props) {
         (noteheadByStaffPositionEnabled) => props.onSettings({ noteheadByStaffPositionEnabled }),
         "notebook-notehead-position-enabled")}
       <Text style={styles.meta}>{ko
-        ? "켜면 기존·새 음표 모두 각 오선 줄의 같은 높이에 지정한 머리로 표시합니다. 끄면 일반 음표머리로 돌아갑니다."
+        ? "켜면 기존·새 음표 모두 각 오선 줄의 같은 높이에 지정한 머리로 표시해요. 끄면 일반 음표머리로 돌아가요."
         : "When on, existing and new notes use the selected head at that position on every staff. Turn it off to show normal heads."}</Text>
       {positionNoteheadsEnabled ? (
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>{ko ? "음표머리를 지정할 오선 위치" : "Choose a staff position"}</Text>
           <Pressable testID="notebook-notehead-staff-picker" accessibilityRole="button"
             accessibilityLabel={ko ? `${noteheadStepLabel(noteheadStep, true)} 위치 선택` : `Select ${noteheadStepLabel(noteheadStep, false)}`}
-            accessibilityHint={ko ? "오선의 선이나 칸을 눌러 위치를 고릅니다." : "Tap a line or space on the staff."}
+            accessibilityHint={ko ? "오선의 선이나 칸을 눌러 위치를 골라요." : "Tap a line or space on the staff."}
             onPress={(event) => {
               const y = event.nativeEvent.locationY;
               if (Number.isFinite(y)) setNoteheadStep(Math.max(0, Math.min(8, Math.round((y - 30) / 6))));
@@ -348,7 +348,7 @@ export function NotebookSettingsPanel(props: Props) {
           returnKeyType="done"
           style={styles.numberInput}
         />
-        <Text style={styles.meta}>{ko ? "줄 수를 바꾸면 페이지 전체에서 줄 단위로 다시 나눕니다. 예: 6줄에서 4줄로 바꾸면 5–6번째 줄과 그 위의 잉크가 다음 페이지로 이동합니다." : "Changing this repartitions complete rows across pages. For example, 6 → 4 moves rows 5–6 and their ink to the next page."}</Text>
+        <Text style={styles.meta}>{ko ? "줄 수를 바꾸면 페이지 전체에서 줄 단위로 다시 나눠요. 예: 6줄에서 4줄로 바꾸면 5–6번째 줄과 그 위의 잉크가 다음 페이지로 이동해요." : "Changing this repartitions complete rows across pages. For example, 6 → 4 moves rows 5–6 and their ink to the next page."}</Text>
       </View>
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}><Text style={styles.fieldLabel}>{ko ? "최소 음표 크기" : "Minimum note scale"}</Text><Text style={styles.value}>{Math.round((settings.minScale ?? 0.65) * 100)}%</Text></View>
@@ -373,8 +373,8 @@ export function NotebookSettingsPanel(props: Props) {
           <Pressable accessibilityRole="button" accessibilityLabel={ko ? "확대" : "Zoom in"} onPress={() => props.onZoom(Math.min(2.5, +(props.scale + 0.1).toFixed(2)))} style={styles.zoomButton}><Ionicons name="add" size={17} color={C.textSecondary} /></Pressable>
         </View>
         <Text style={styles.meta}>{props.portraitLayout
-          ? (ko ? "100%에서 한 마디, 50%에서 한 줄에 최대 두 마디까지 보입니다." : "See one measure per row at 100% and up to two at 50%.")
-          : (ko ? "축소하면 한 줄에 더 많은 마디가 보입니다. 악보의 음가와 마디 경계는 그대로입니다." : "Zoom out to see more measures per row. Written durations and boundaries stay the same.")}</Text>
+          ? (ko ? "100%에서 한 마디, 50%에서 한 줄에 최대 두 마디까지 보예요." : "See one measure per row at 100% and up to two at 50%.")
+          : (ko ? "축소하면 한 줄에 더 많은 마디가 보예요. 악보의 음가와 마디 경계는 그대로예요." : "Zoom out to see more measures per row. Written durations and boundaries stay the same.")}</Text>
       </View>
 
       </SettingsGroup>
@@ -383,7 +383,7 @@ export function NotebookSettingsPanel(props: Props) {
       <Text style={styles.sectionTitle}>{ko ? "진행 방식" : "Follow the page"}</Text>
       {toggle(t.follow, settings.follow, (follow) => props.onSettings({ follow }), "notebook-follow")}
       {toggle(ko ? "반복 · 이동 기호 따라가기" : "Follow repeat & navigation marks", settings.followSymbols ?? false, (followSymbols) => props.onSettings({ followSymbols }), "notebook-follow-symbols")}
-       <Text style={styles.meta}>{ko ? "놓은 부호만 해석합니다. 도돌이표는 2회, D.C./D.S. 뒤에는 반복하지 않습니다. 코다는 앞의 이동 지점과 뒤의 도착 지점, 두 곳에 놓아 주세요." : "Reads placed marks only. Repeats play twice, without repeats after D.C./D.S. Place two Coda marks: the earlier trigger and later destination."}</Text>
+       <Text style={styles.meta}>{ko ? "놓은 부호만 해석해요. 도돌이표는 2회, D.C./D.S. 뒤에는 반복하지 않아요. 코다는 앞의 이동 지점과 뒤의 도착 지점, 두 곳에 놓아 주세요." : "Reads placed marks only. Repeats play twice, without repeats after D.C./D.S. Place two Coda marks: the earlier trigger and later destination."}</Text>
       <View style={styles.fieldGroup}>
         <View style={styles.fieldLabelRow}><Text style={styles.fieldLabel}>{t.zoom}</Text><Text style={styles.value}>{settings.playbackZoom.toFixed(2)}×</Text></View>
         <View style={styles.zoomControls}>
@@ -400,7 +400,7 @@ export function NotebookSettingsPanel(props: Props) {
         summary={settings.random ? (ko ? "무작위 켜짐" : "Shuffle on") : (ko ? "무작위 꺼짐" : "Shuffle off")}
         testID="notebook-settings-random">
         {toggle(t.random, settings.random, (random) => props.onSettings({ random }), "notebook-random")}
-        <Text style={styles.meta}>{ko ? "악보 원본은 유지합니다. 먼저 모든 묶음을 한 번씩 포함하고, 설정한 수만큼 추가 묶음을 넣습니다." : "The original score stays unchanged. Every group appears once, then the selected number of extra groups is added."}</Text>
+        <Text style={styles.meta}>{ko ? "악보 원본은 유지해요. 먼저 모든 묶음을 한 번씩 포함하고, 설정한 수만큼 추가 묶음을 넣어요." : "The original score stays unchanged. Every group appears once, then the selected number of extra groups is added."}</Text>
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>{ko ? "섞을 단위" : "Shuffle unit"}</Text>
           <View style={styles.segment}>
@@ -414,7 +414,7 @@ export function NotebookSettingsPanel(props: Props) {
             value={randomGroupDraft} onChangeText={setRandomGroupDraft} onBlur={() => commitRandomGroupSize()}
             onSubmitEditing={(event) => commitRandomGroupSize(event.nativeEvent.text)} keyboardType="number-pad"
             returnKeyType="done" style={styles.numberInput} />
-          <Text style={styles.meta}>{ko ? "악보의 첫 줄·마디부터 묶고, 마지막에 남는 단위는 작은 묶음으로 둡니다. 붙임줄·잇단음표 같은 보호 구간은 나누지 않습니다." : "Groups start at the first row or measure; a shorter final group stays intact. Protected ties and tuplets are never split."}</Text>
+          <Text style={styles.meta}>{ko ? "악보의 첫 줄·마디부터 묶고, 마지막에 남는 단위는 작은 묶음으로 둬요. 붙임줄·잇단음표 같은 보호 구간은 나누지 않아요." : "Groups start at the first row or measure; a shorter final group stays intact. Protected ties and tuplets are never split."}</Text>
         </View>
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>{ko ? "추가할 중복 묶음 수" : "Extra groups to repeat"}</Text>
@@ -422,13 +422,13 @@ export function NotebookSettingsPanel(props: Props) {
             value={randomDuplicateDraft} onChangeText={setRandomDuplicateDraft} onBlur={() => commitRandomDuplicates()}
             onSubmitEditing={(event) => commitRandomDuplicates(event.nativeEvent.text)} keyboardType="number-pad"
             returnKeyType="done" style={styles.numberInput} />
-          <Text style={styles.meta}>{ko ? "같은 묶음 연속 출현을 끄면, 연속 없이 배치할 수 없는 중복 수는 재생할 수 없습니다." : "With consecutive repeats off, a duplicate count that cannot be interleaved will not play."}</Text>
+          <Text style={styles.meta}>{ko ? "같은 묶음 연속 출현을 끄면, 연속 없이 배치할 수 없는 중복 수는 재생할 수 없어요." : "With consecutive repeats off, a duplicate count that cannot be interleaved will not play."}</Text>
         </View>
         {toggle(ko ? "같은 묶음이 연속으로 나와도 허용" : "Allow the same group consecutively",
           settings.randomAllowConsecutive ?? false, (randomAllowConsecutive) => props.onSettings({ randomAllowConsecutive }), "notebook-random-consecutive")}
         {toggle(ko ? "기호도 무작위화" : "Randomize signs", settings.randomSigns ?? false, (randomSigns) => props.onSettings({ randomSigns }), "notebook-random-signs")}
         {!settings.randomSigns ? toggle(ko ? "보호 구간 안에서만 섞기" : "Shuffle only inside protected sections", settings.randomInside ?? false, (randomInside) => props.onSettings({ randomInside }), "notebook-random-inside") : null}
-        <Text style={styles.meta}>{ko ? "반복·이동 기호, 붙임줄과 잇단음표는 한 덩어리로 보호합니다. 기호를 무작위화하지 않으면 기호와 그 안의 음표를 함께 옮깁니다." : "Repeat/navigation marks, ties and tuplets stay protected as a unit. With sign randomization off, signs move together with their notes."}</Text>
+        <Text style={styles.meta}>{ko ? "반복·이동 기호, 붙임줄과 잇단음표는 한 덩어리로 보호해요. 기호를 무작위화하지 않으면 기호와 그 안의 음표를 함께 옮겨요." : "Repeat/navigation marks, ties and tuplets stay protected as a unit. With sign randomization off, signs move together with their notes."}</Text>
         <View style={styles.fieldGroup}>
           <Text style={styles.fieldLabel}>{ko ? "재생 버튼 길게 눌러 선택할 방식" : "Long-press Play to choose"}</Text>
           <View style={[styles.segment, { flexWrap: "wrap" }]}>

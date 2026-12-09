@@ -85,7 +85,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
               <Text style={styles.applyText}>{ko ? "적용" : "Apply"}</Text>
             </Pressable>
           </View>
-          <Text style={styles.hint}>{ko ? `자동 비율은 ${members.length}:${normalForCount(members.length)}입니다.` : `Default ratio: ${members.length}:${normalForCount(members.length)}.`}</Text>
+          <Text style={styles.hint}>{ko ? `자동 비율(${members.length}:${normalForCount(members.length)})이 적용돼요.` : `Default ratio: ${members.length}:${normalForCount(members.length)}.`}</Text>
         </View>
       ) : null}
 
@@ -106,7 +106,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
             </Pressable>;
           })}
         </View>
-        <Text style={styles.hint}>{ko ? "음표 길이는 유지하고 반복 연주를 나타냅니다. 현재는 악보 표기만 변경됩니다." : "Indicates repeated notes within the written duration. Notation only; playback is unchanged."}</Text>
+        <Text style={styles.hint}>{ko ? "음표 길이는 유지하고 반복 연주를 나타내요. 현재는 악보 표기만 변경돼요." : "Indicates repeated notes within the written duration. Notation only; playback is unchanged."}</Text>
       </View>}
       {selected && isNotebookNote(selected.glyph) && <View style={{ gap: 6 }}>
         <Text style={styles.label}>{ko ? "꾸밈음 개수" : "Grace notes"}</Text>
@@ -172,7 +172,7 @@ export function NotebookObjectEditor({ ko, stamps, group, onChange, onRatio, onD
           </Pressable>
         </>
       ) : (
-        <Text style={styles.empty}>{ko ? "편집할 구성원이 없습니다." : "No editable members."}</Text>
+        <Text style={styles.empty}>{ko ? "편집할 구성원이 없어요." : "No editable members."}</Text>
       )}
     </ScrollView>
   );

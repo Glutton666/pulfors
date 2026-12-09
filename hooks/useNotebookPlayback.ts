@@ -153,11 +153,11 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
       if (valid()) {
         setPreparing(false); setRunning(false);
         const message = e instanceof Error ? e.message : String(e);
-        setError(message === "INCOMPLETE_BLOCK" ? "패턴의 반복 블록이 마지막 줄에서 잘립니다. 줄을 추가하거나 줄 단위를 변경해 주세요. / Add rows to complete the source block."
-          : message === "UNSUPPORTED_PATTERN" ? "이 항목은 메트로놈 패턴이 아닙니다. 비트·바 패턴을 선택하세요. / Choose a Beat or Bar pattern."
-          : message === "NOTEBOOK_TOO_LONG" ? "한 번에 최대 10분까지 재생할 수 있습니다. / Maximum playback is 10 minutes."
+        setError(message === "INCOMPLETE_BLOCK" ? "패턴의 반복 블록이 마지막 줄에서 잘려요. 줄을 추가하거나 줄 단위를 변경해 주세요. / Add rows to complete the source block."
+          : message === "UNSUPPORTED_PATTERN" ? "이 항목은 메트로놈 패턴이 아니에요. 비트·바 패턴을 선택하세요. / Choose a Beat or Bar pattern."
+          : message === "NOTEBOOK_TOO_LONG" ? "한 번에 최대 10분까지 재생할 수 있어요. / Maximum playback is 10 minutes."
           : message === "RANDOM_CONSECUTIVE_UNAVAILABLE" ? "연속 중복을 끄려면 선택한 중복 수를 줄이거나 연속 중복을 허용해 주세요. / Reduce extra groups or allow consecutive repeats."
-          : `재생하지 못했습니다 / Playback failed: ${message}`);
+          : `재생하지 못했어요 / Playback failed: ${message}`);
       }
       return false;
     }

@@ -286,7 +286,7 @@ export function NoteRecorderModal({
     } catch (cause) {
       setAudioPreparing(false);
       setCommitError(language === "ko"
-        ? "오디오 임시본을 안전하게 보관하지 못했습니다. 다시 시도해 주세요."
+        ? "오디오 임시본을 안전하게 보관하지 못했어요. 다시 시도해 주세요."
         : "Could not safely preserve the audio draft. Please try again.");
       throw cause;
     }
@@ -616,7 +616,7 @@ export function NoteRecorderModal({
     sourceTypeRef.current = existingSource;
     try { await adoptDraftAudio(rawUri); }
     catch {
-      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 보관하지 못했습니다." : "Could not preserve this audio in the draft.");
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 보관하지 못했어요." : "Could not preserve this audio in the draft.");
       setPhase("idle");
       setLoadingMessage("");
       return;
@@ -694,7 +694,7 @@ export function NoteRecorderModal({
         setIsTtsDraft(true);
         setPhase("trimming");
       }).catch(() => setCommitError(language === "ko"
-        ? "생성한 소리를 임시본으로 보관하지 못했습니다."
+        ? "생성한 소리를 임시본으로 보관하지 못했어요."
         : "Could not preserve generated audio in the draft."));
     },
     stopPreview,
@@ -854,11 +854,11 @@ export function NoteRecorderModal({
         ttsSourceUriRef.current = null;
       } else {
         if (promotedUri) await cleanupPromotedSetupDraftFile(promotedUri);
-        setCommitError(language === "ko" ? "샘플을 저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save the sample. Your draft is preserved.");
+        setCommitError(language === "ko" ? "샘플을 저장하지 못했어요. 임시본은 보존돼요." : "Could not save the sample. Your draft is preserved.");
       }
     } catch (error) {
       settleDraftSave(false);
-      setCommitError(language === "ko" ? "샘플을 저장하지 못했습니다. 임시본은 보존됩니다." : "Could not save the sample. Your draft is preserved.");
+      setCommitError(language === "ko" ? "샘플을 저장하지 못했어요. 임시본은 보존돼요." : "Could not save the sample. Your draft is preserved.");
       captureBreadcrumb({ category: "noteRecorder", message: "sample save failed", level: "warning", data: { error: String(error) } });
     }
   }, [recordedUri, trimStart, trimEnd, audioDuration, onSave, sampleName, channel, sampleGain, sampleSpeed, tts.beginCommit, saveOwner, clearSetupDraft, draftAudioRef, draftAudioFiles, language, stopPreview]);
@@ -1009,20 +1009,20 @@ export function NoteRecorderModal({
       try {
         await clearSetupDraft();
         await cleanupSetupDraftFiles(draftAudioFiles);
-      } catch { setCommitError(language === "ko" ? "임시본을 정리하지 못했습니다." : "Could not clear the setup draft."); }
+      } catch { setCommitError(language === "ko" ? "임시본을 정리하지 못했어요." : "Could not clear the setup draft."); }
     })();
   }, [onDelete, clearSetupDraft, cleanupSetupDraftFiles, draftAudioFiles, language]);
 
   const handleClose = useCallback(async () => {
     if (audioPreparing) {
-      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 준비 중입니다. 잠시 후 닫아 주세요." : "Audio is still being preserved. Please close again in a moment.");
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "오디오 임시본을 준비 중이에요. 잠시 후 닫아 주세요." : "Audio is still being preserved. Please close again in a moment.");
       return;
     }
     saveOwnerRef.current = { key: "closed" };
     tts.reset();
     closedByHandleRef.current = true;
     try { await flushSetupDraft(); } catch {
-      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 저장하지 못했습니다. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 저장하지 못했어요. 다시 시도해 주세요." : "Could not save the draft. Please try again.");
       closedByHandleRef.current = false;
       return;
     }
@@ -1049,7 +1049,7 @@ export function NoteRecorderModal({
       setWizardStep(0);
       if (hadLoadError) await handleClose();
     } catch {
-      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 버리지 못했습니다." : "Could not discard the draft.");
+      Alert.alert(t("noteRecorder", "error"), language === "ko" ? "임시본을 버리지 못했어요." : "Could not discard the draft.");
     }
   }, [clearSetupDraft, cleanupSetupDraftFiles, draftAudioFiles, stopPreview, tts.reset, t, language, setupDraft.error, handleClose, cleanup]);
 
@@ -1208,7 +1208,7 @@ export function NoteRecorderModal({
               onComplete={handleSave}
               onDiscard={() => { void discardSetupDraft(); }}
               busy={audioPreparing || !setupDraft.ready}
-              error={commitError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save this draft.") : undefined)}
+              error={commitError || (setupDraft.error ? (language === "ko" ? "임시본을 불러오거나 저장하지 못했어요." : "Could not load or save this draft.") : undefined)}
               completeLabel={t("noteRecorder", "save")}
               steps={[
                 { id: "source", title: language === "ko" ? "슬롯과 소리" : "Slot & sound", summary: sampleName || (recordedUri ? (language === "ko" ? "소리 준비됨" : "Audio ready") : (language === "ko" ? "녹음·파일·음성 중 선택" : "Record, import, or use voice")), valid: !!recordedUri, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "샘플 슬롯을 고르고 녹음, 파일 또는 기존 음성 도구를 선택하세요." : "Choose a sample slot, then record, import audio, or use the voice tool."}</Text> },
@@ -1216,7 +1216,7 @@ export function NoteRecorderModal({
                 { id: "preview", title: language === "ko" ? "미리듣기와 저장" : "Preview & save", summary: `${localBpm} BPM · ${channel} · ${sampleName || (language === "ko" ? "이름 없음" : "Untitled")}`, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "채널, 메트로놈, BPM과 탭 템포를 확인하고 이름을 붙이세요." : "Check channel, metronome, BPM and tap tempo, then name the sample."}</Text> },
                 { id: "name", title: language === "ko" ? "이름과 저장" : "Name & save", summary: sampleName || (language === "ko" ? "이름 없음" : "Untitled"), valid: !!recordedUri && trimEnd > trimStart, content: null },
               ]}
-              review={<Text style={{ color: C.textSecondary }}>{language === "ko" ? "저장 전 기존 샘플은 변경되지 않습니다." : "Your existing sample stays untouched until you finish saving."}</Text>}
+              review={<Text style={{ color: C.textSecondary }}>{language === "ko" ? "저장 전 기존 샘플은 변경되지 않아요." : "Your existing sample stays untouched until you finish saving."}</Text>}
             >
               <>
             {onSelectSlot && phase === "idle" && (

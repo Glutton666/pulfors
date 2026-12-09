@@ -40,7 +40,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const compactDock = windowHeight < 650 && windowWidth >= 600;
   const text = ko
-    ? { headline: "연주를 먼저, 표기는 나중에.", intro: "원래 타격 시각은 보존됩니다. 해석은 초안이며 언제든 수정할 수 있습니다.", bpm: "템포", meter: "박자", countIn: "예비박", bars: "마디 제한", start: "녹음 시작", stop: "마침", pad: "패드", drums: "드럼", keyboard: "건반", press: "누르고 떼어 연주", provisional: "임시 기보", listen: "듣기", original: "원본 입력", notation: "기보 비교", save: "기록 저장", library: "저장 기록", candidates: "다른 해석", simplify: "정리 정도", selected: "선택된 타격", flam: "플램", drag: "드래그", regular: "일반", diddle: "더블", accent: "악센트", confirm: "확정", rest: "쉼표 추가", duration: "길이", onset: "시작 박", tuplet: "연음", actual: "실제", normal: "표기", apply: "적용", symbols: "사용자 기호", newSymbol: "기호 만들기", shapes: "도형 추가", meaning: "의미", role: "역할", description: "설명", unsupported: "미지원 의미는 주석으로만 표시됩니다.", practice: "따라 치기", calibrate: "타이밍 보정", taps: "탭", manual: "수동 오프셋 ms", beginPractice: "연습 시작", endPractice: "연습 종료", result: "종합 점수", difficulty: "난이도", empty: "아직 연주가 없습니다. 설정 후 패드를 눌러 기록하세요.", title: "제목", open: "열기", delete: "삭제", error: "오류", noDoc: "저장된 리듬이 없습니다.", hit: "타격", values: "음가", inputFlow: "입력", reviewFlow: "검토", practiceFlow: "연습" }
+    ? { headline: "연주를 먼저, 표기는 나중에.", intro: "원래 타격 시각은 보존돼요. 해석은 초안이며 언제든 수정할 수 있어요.", bpm: "템포", meter: "박자", countIn: "예비박", bars: "마디 제한", start: "녹음 시작", stop: "마침", pad: "패드", drums: "드럼", keyboard: "건반", press: "누르고 떼어 연주", provisional: "임시 기보", listen: "듣기", original: "원본 입력", notation: "기보 비교", save: "기록 저장", library: "저장 기록", candidates: "다른 해석", simplify: "정리 정도", selected: "선택된 타격", flam: "플램", drag: "드래그", regular: "일반", diddle: "더블", accent: "악센트", confirm: "확정", rest: "쉼표 추가", duration: "길이", onset: "시작 박", tuplet: "연음", actual: "실제", normal: "표기", apply: "적용", symbols: "사용자 기호", newSymbol: "기호 만들기", shapes: "도형 추가", meaning: "의미", role: "역할", description: "설명", unsupported: "미지원 의미는 주석으로만 표시돼요.", practice: "따라 치기", calibrate: "타이밍 보정", taps: "탭", manual: "수동 오프셋 ms", beginPractice: "연습 시작", endPractice: "연습 종료", result: "종합 점수", difficulty: "난이도", empty: "아직 연주가 없어요. 설정 후 패드를 눌러 기록하세요.", title: "제목", open: "열기", delete: "삭제", error: "오류", noDoc: "저장된 리듬이 없어요.", hit: "타격", values: "음가", inputFlow: "입력", reviewFlow: "검토", practiceFlow: "연습" }
     : { headline: "Play it first. Notate it later.", intro: "Raw hit times stay intact. Interpretation is a draft, ready for your ear and hand.", bpm: "Tempo", meter: "Meter", countIn: "Count-in", bars: "Bar limit", start: "Start recording", stop: "Finish", pad: "Pad", drums: "Drums", keyboard: "Keys", press: "Press and release to play", provisional: "Live draft", listen: "Listen", original: "Original take", notation: "Notation pass", save: "Save take", library: "Saved takes", candidates: "Alternate readings", simplify: "Simplify", selected: "Selected hits", flam: "Flam", drag: "Drag", regular: "Regular", diddle: "Diddle", accent: "Accent", confirm: "Confirm", rest: "Insert rest", duration: "Duration", onset: "Start beat", tuplet: "Tuplet", actual: "Actual", normal: "Normal", apply: "Apply", symbols: "Personal symbols", newSymbol: "Build symbol", shapes: "Add shape", meaning: "Meaning", role: "Role", description: "Description", unsupported: "Unsupported meanings stay annotations.", practice: "Practice", calibrate: "Timing calibration", taps: "Taps", manual: "Manual offset ms", beginPractice: "Start practice", endPractice: "Finish practice", result: "Overall score", difficulty: "Difficulty", empty: "No performance yet. Set the pulse, then play the pad.", title: "Title", open: "Open", delete: "Delete", error: "Error", noDoc: "No saved rhythm documents.", hit: "hit", values: "Values", inputFlow: "Input", reviewFlow: "Review", practiceFlow: "Practice" };
   const [doc, setDocument] = useState<RhythmDocument>(() => initialDocument
     ? prepareValidatedDraft(initialDocument)
@@ -356,7 +356,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
     clickSession.current?.stop();
     try {
       if (kind === "notation" && !draftReport.valid) {
-        Alert.alert(text.error, ko ? "기보 계산 검증을 통과하지 못했습니다. 원본은 그대로 보존되어 있습니다." : "Notation validation failed. The original take is preserved.");
+        Alert.alert(text.error, ko ? "기보 계산 검증을 통과하지 못했어요. 원본은 그대로 보존되어 있어요." : "Notation validation failed. The original take is preserved.");
         return;
       }
       const sequence = kind === "notation" ? reconstructNotation(doc, events) : buildRhythmPlayback(doc, kind);
@@ -370,7 +370,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
     } catch (error) { Alert.alert(text.error, error instanceof Error ? error.message : String(error)); }
   };
   const save = async () => {
-    try { await saveRhythmDocument(doc); setSaved(await listRhythmDocuments()); Alert.alert(text.save, ko ? "저장했습니다." : "Take saved."); }
+    try { await saveRhythmDocument(doc); setSaved(await listRhythmDocuments()); Alert.alert(text.save, ko ? "저장했어요." : "Take saved."); }
     catch (e) { Alert.alert(text.error, e instanceof Error ? e.message : String(e)); }
   };
   const loadLibrary = async () => {
@@ -431,7 +431,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
         const next = applyDraftCandidate(reopenDraftRegion(doc, candidate.measureIndex), candidate);
         const region = verifyDraft(next).regions.find((item) => item.measureIndex === candidate.measureIndex);
         if (region?.status === "invalid") {
-          Alert.alert(text.error, ko ? "계산 검증을 통과하지 못한 후보는 적용하지 않습니다." : "This candidate did not pass structural validation.");
+          Alert.alert(text.error, ko ? "계산 검증을 통과하지 못한 후보는 적용하지 않아요." : "This candidate did not pass structural validation.");
           return;
         }
         update(next); setCandidateOpen(false);
@@ -459,7 +459,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
     clickSession.current?.stop();
     const region = draftReport.regions.find((item) => item.measureIndex === index);
     if (kind !== "original" && (!region || region.status === "invalid")) {
-      Alert.alert(text.error, ko ? "기보 계산 오류가 있는 구간은 비교 재생하지 않습니다." : "Cannot play notation that failed structural validation.");
+      Alert.alert(text.error, ko ? "기보 계산 오류가 있는 구간은 비교 재생하지 않아요." : "Cannot play notation that failed structural validation.");
       return;
     }
     const localEvents = events.filter((event) => event.measureIndex === index);
@@ -694,7 +694,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
       </View>}
       {flow === "review" && <View testID="rhythm-review-stage" onLayout={(event) => { const y = event.nativeEvent.layout.y; setStageY((prev) => prev.review === y ? prev : { ...prev, review: y }); }}>
         {(doc.notationVersion !== 2 || doc.automaticCorrection !== "pulse") && <View style={{ gap: 4, marginVertical: 4 }}>
-          <Text style={{ color: C.textSecondary, fontSize: 11 }}>{ko ? "기존 기보 규칙으로 열었습니다. 원본과 수동 수정은 유지됩니다." : "Opened with legacy notation. Original input and manual edits are retained."}</Text>
+          <Text style={{ color: C.textSecondary, fontSize: 11 }}>{ko ? "기존 기보 규칙으로 열었어요. 원본과 수동 수정은 유지돼요." : "Opened with legacy notation. Original input and manual edits are retained."}</Text>
           <Pressable testID="rhythm-upgrade-notation" accessibilityRole="button" disabled={interactionLocked}
             onPress={() => { rhythmRecovery.remember(docRef.current, true, true);
               setPreviousReader({ id: doc.id, notationVersion: doc.notationVersion, automaticCorrection: doc.automaticCorrection });
@@ -751,10 +751,10 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
           <View style={[s.scrubFill, { width: `${Math.min(100, playheadQ / scrubMaxQ * 100)}%`, backgroundColor: C.accent }]} />
           <View style={[s.scrubThumb, { left: `${Math.min(100, playheadQ / scrubMaxQ * 100)}%`, backgroundColor: C.accent }]} />
         </View>
-        {dragPreviewDocument && <Text style={[s.muted, { color: C.accent, marginBottom: 7 }]}>{ko ? "이동 미리보기 · 선택한 음표만 움직이고 주변 쉼표와 간격이 다시 계산됩니다." : "Move preview · this note moves alone; surrounding rests and gaps recalculate."}</Text>}
+        {dragPreviewDocument && <Text style={[s.muted, { color: C.accent, marginBottom: 7 }]}>{ko ? "이동 미리보기 · 선택한 음표만 움직이고 주변 쉼표와 간격이 다시 계산돼요." : "Move preview · this note moves alone; surrounding rests and gaps recalculate."}</Text>}
         <View style={s.listenRow}><Text style={[s.muted, { color: C.textSecondary }]}>{playing ? (ko ? "재생 중 입력 잠김" : "Input locked during playback") : text.listen}</Text><Pressable testID="rhythm-play-original" onPress={() => playing ? cleanupPlayback() : play("original")} style={[s.listenButton, { borderColor: C.border }]}><Ionicons name={playing ? "stop" : "play"} size={15} color={C.text} /><Text style={{ color: C.text }}>{text.original}</Text></Pressable><Pressable testID="rhythm-play-notation" onPress={() => playing ? cleanupPlayback() : play("notation")} style={[s.listenButton, { borderColor: C.border }]}><Ionicons name="musical-notes-outline" size={15} color={C.text} /><Text style={{ color: C.text }}>{text.notation}</Text></Pressable></View>
         {reviewTool === "edit" && <View onLayout={(event) => { editPanelY.current = event.nativeEvent.layout.y; }} pointerEvents={playing ? "none" : "auto"} style={[s.editBox, { borderColor: C.border, backgroundColor: C.surface }]}><Text style={[s.cardTitle, { color: C.text }]}>{text.selected}: {selected.length}</Text>
-          <View style={s.setupHead}><Pressable testID="rhythm-insert-note" onPress={() => { try { update(insertNotationNote(doc, playheadQ, duration, mode === "keyboard" ? {} : { drum: mode === "drums" ? drum : "snare" })); } catch (error) { Alert.alert(text.error, error instanceof Error ? error.message : String(error)); } }} style={[s.listenButton, { borderColor: C.border }]}><Text style={{ color: C.text }}>{ko ? "음표 삽입" : "Insert note"}</Text></Pressable><Text style={[s.muted, { color: C.textSecondary }]}>{ko ? "빈 악보는 타격을 추가하지 않고 직접 작성할 수 있습니다." : "Write into an empty score without adding raw hits."}</Text></View>
+          <View style={s.setupHead}><Pressable testID="rhythm-insert-note" onPress={() => { try { update(insertNotationNote(doc, playheadQ, duration, mode === "keyboard" ? {} : { drum: mode === "drums" ? drum : "snare" })); } catch (error) { Alert.alert(text.error, error instanceof Error ? error.message : String(error)); } }} style={[s.listenButton, { borderColor: C.border }]}><Text style={{ color: C.text }}>{ko ? "음표 삽입" : "Insert note"}</Text></Pressable><Text style={[s.muted, { color: C.textSecondary }]}>{ko ? "빈 악보는 타격을 추가하지 않고 직접 작성할 수 있어요." : "Write into an empty score without adding raw hits."}</Text></View>
           <View style={s.chipWrap}>{(["flam", "drag", "regular", "diddle", "accent"] as const).map((kind) => <Pressable key={kind} onPress={() => applyKind(kind)} style={[s.chip, { borderColor: C.border }]}><Text style={{ color: C.text }}>{text[kind]}</Text></Pressable>)}</View>
            {selectedEvents[0] && <><Text style={[s.muted, { color: C.textSecondary }]}>{text.onset} · {text.duration}</Text><View style={s.setupHead}><TextInput keyboardType="decimal-pad" value={manualStart} onChangeText={setManualStart} style={[s.numInput, { color: C.text, borderColor: C.border }]} /><TextInput keyboardType="decimal-pad" value={durationText} onChangeText={setDurationText} style={[s.numInput, { color: C.text, borderColor: C.border }]} /><Pressable onPress={applyEventForm} style={[s.smallPrimary, { backgroundColor: C.accent }]}><Text style={{ color: C.background }}>{text.apply}</Text></Pressable><Pressable onPress={() => setSnapEdits((v) => !v)} style={[s.chip, { borderColor: snapEdits ? C.accent : C.border }]}><Text style={{ color: C.text }}>{snapEdits ? "Snap" : "Free"}</Text></Pressable><View style={s.chipWrap}>{DURS.map((v) => <Pressable key={v} onPress={() => { const d = 4 / v; setDuration(d); setDurationText(String(d)); editEvent(selectedEvents[0], toNumber(selectedEvents[0].startQ), d); }} style={[s.chip, { borderColor: Math.abs(duration - 4 / v) < 0.001 ? C.accent : C.border }]}><Text style={{ color: C.text }}>{v}</Text></Pressable>)}</View></View></>}
           <View style={s.setupHead}><Text style={[s.muted, { color: C.textSecondary }]}>{text.tuplet}</Text><TextInput value={tupletActual} placeholder={text.actual} placeholderTextColor={C.textTertiary} onChangeText={setTupletActual} keyboardType="number-pad" style={[s.numInput, { color: C.text, borderColor: C.border }]} /><Text style={{ color: C.text }}>:</Text><TextInput value={tupletNormal} placeholder={text.normal} placeholderTextColor={C.textTertiary} onChangeText={setTupletNormal} keyboardType="number-pad" style={[s.numInput, { color: C.text, borderColor: C.border }]} /><Pressable onPress={applyTupletNow} style={[s.smallPrimary, { backgroundColor: C.accent }]}><Text style={{ color: C.background }}>{text.apply}</Text></Pressable></View>
@@ -764,7 +764,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
         </View>}
         {reviewTool === "candidates" && <View onLayout={(event) => { candidatePanelY.current = event.nativeEvent.layout.y; }} pointerEvents={playing ? "none" : "auto"} style={[s.editBox, { borderColor: C.border, backgroundColor: C.surface }]}>
           <View style={s.sectionHeader}><Text style={[s.cardTitle, { color: C.text }]}>{text.candidates}</Text><Pressable onPress={() => setCandidateOpen((v) => !v)}><Ionicons name={candidateOpen ? "chevron-up" : "chevron-down"} size={18} color={C.textSecondary} /></Pressable></View>
-          {candidateOpen && !visibleCandidates.length && <Text style={[s.muted, { color: C.textSecondary }]}>{ko ? "확정된 수정을 유지하면서 계산 검증을 통과하는 다른 후보가 없습니다." : "No alternative passes validation while preserving protected edits."}</Text>}
+          {candidateOpen && !visibleCandidates.length && <Text style={[s.muted, { color: C.textSecondary }]}>{ko ? "확정된 수정을 유지하면서 계산 검증을 통과하는 다른 후보가 없어요." : "No alternative passes validation while preserving protected edits."}</Text>}
           {candidateOpen && visibleCandidates.map((candidate, index) => <Pressable key={candidate.id} onPress={() => selectCandidate(candidate)} style={[s.candidate, { borderColor: C.border }]}><Text style={{ color: C.text, flex: 1 }}>{ko ? `${candidate.measureIndex + 1}마디 · 온음표의 ${candidate.grid}분할 격자` : `Bar ${candidate.measureIndex + 1} · 1/${candidate.grid} whole-note grid`}</Text><Text style={{ color: C.accent, fontFamily: "SpaceGrotesk_700Bold" }}>{index === 0 ? (ko ? "추천" : "Suggested") : ""}</Text></Pressable>)}
         </View>}
         {reviewTool === "symbols" && <View pointerEvents={playing ? "none" : "auto"} style={[s.editBox, { borderColor: C.border, backgroundColor: C.surface }]}>
@@ -906,7 +906,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
                 <Pressable testID="rhythm-bars-per-row-more" accessibilityRole="button" accessibilityLabel={ko ? "줄당 마디 수 늘리기" : "More bars per row"} onPress={() => setDoc((prev) => ({ ...prev, staffLayout: { ...prev.staffLayout, barsPerRow: Math.min(16, (prev.staffLayout?.barsPerRow ?? 2) + 1), rowOverrides: [] } }))} style={s.step}><Text style={{ color: C.text }}>+</Text></Pressable>
               </View>
             </View>
-            <Text style={{ color: C.textSecondary, fontSize: 10, marginVertical: 6 }}>{ko ? "기본값을 바꾸면 개별 줄 설정도 초기화됩니다. 악보의 줄 번호로 특정 줄만 조정할 수 있습니다." : "Changing the default resets individual rows. Select a row number on the score to adjust only that row."}</Text>
+            <Text style={{ color: C.textSecondary, fontSize: 10, marginVertical: 6 }}>{ko ? "기본값을 바꾸면 개별 줄 설정도 초기화돼요. 악보의 줄 번호로 특정 줄만 조정할 수 있어요." : "Changing the default resets individual rows. Select a row number on the score to adjust only that row."}</Text>
           </ScrollView>
         </View>
       </View>
@@ -914,7 +914,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
     <Modal transparent visible={rowSelection !== null} animationType="fade" onRequestClose={() => setRowSelection(null)}>
       <View style={s.modalBackdrop}><View testID="rhythm-row-modal" style={[s.modalCard, { backgroundColor: C.surface, borderColor: C.border, padding: 16 }]}>
         <Text style={{ color: C.text, fontSize: 16 }}>{ko ? "선택한 줄의 마디 수" : "Bars in selected row"} · {rowSelection ? rowSelection.start + 1 : ""}</Text>
-        <Text style={{ color: C.textSecondary, fontSize: 11, marginVertical: 10 }}>{ko ? "뒤쪽은 기본 마디 수로 다시 배치합니다." : "Following rows reflow with the default count."}</Text>
+        <Text style={{ color: C.textSecondary, fontSize: 11, marginVertical: 10 }}>{ko ? "뒤쪽은 기본 마디 수로 다시 배치해요." : "Following rows reflow with the default count."}</Text>
         <View style={s.chipWrap}>{Array.from({ length: 16 }, (_, i) => i + 1).map((count) => <Pressable key={count} testID={`rhythm-row-count-${count}`} accessibilityRole="button"
           onPress={() => { if (rowSelection && !interactionLocked) setDoc((prev) => ({ ...prev, staffLayout: changeStaffRow(prev.staffLayout, rowSelection.start, count) })); setRowSelection(null); }}
           style={[s.chip, { borderColor: count === rowSelection?.count ? C.accent : C.border }]}><Text style={{ color: C.text }}>{count}</Text></Pressable>)}</View>
@@ -938,7 +938,7 @@ export function RhythmWorkspace({ active = true, initialDocument }: { active?: b
           <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator>
             {libraryLoading && <View testID="rhythm-library-loading" style={s.skeletonGroup}><View style={[s.skeletonLine, { backgroundColor: C.surfaceLight }]} /><View style={[s.skeletonLine, { backgroundColor: C.surfaceLight, width: "72%" }]} /></View>}
             {!!loadError && <View style={[s.libraryError, { borderColor: C.border, backgroundColor: C.background }]}><Text style={{ color: C.textSecondary, flex: 1 }}>{loadError}</Text><Pressable accessibilityRole="button" onPress={() => void loadLibrary()} style={[s.smallPrimary, { backgroundColor: C.accent }]}><Text style={{ color: C.background }}>{ko ? "다시 시도" : "Retry"}</Text></Pressable></View>}
-            {!libraryLoading && !loadError && !saved.length && <View style={[s.libraryEmpty, { borderColor: C.border, backgroundColor: C.background }]}><Ionicons name="book-outline" size={25} color={C.accent} /><Text style={[s.cardTitle, { color: C.text }]}>{text.noDoc}</Text><Text style={[s.muted, { color: C.textSecondary, textAlign: "center" }]}>{ko ? "검토 화면에서 저장하면 여기에 나타납니다." : "Save a take from review and it will appear here."}</Text></View>}
+            {!libraryLoading && !loadError && !saved.length && <View style={[s.libraryEmpty, { borderColor: C.border, backgroundColor: C.background }]}><Ionicons name="book-outline" size={25} color={C.accent} /><Text style={[s.cardTitle, { color: C.text }]}>{text.noDoc}</Text><Text style={[s.muted, { color: C.textSecondary, textAlign: "center" }]}>{ko ? "검토 화면에서 저장하면 여기에 나타나요." : "Save a take from review and it will appear here."}</Text></View>}
             {saved.map((item) => <View key={item.id} testID={`rhythm-saved-${item.id}`} style={[s.savedRow, { borderBottomColor: C.border }]}>
               <View style={s.savedInfo}><Text numberOfLines={1} style={[s.savedTitle, { color: C.text }]}>{item.title || text.title}</Text><Text style={[s.muted, { color: C.textSecondary }]}>{item.bpm} BPM · {item.meter.numerator}/{item.meter.denominator} · {item.hits.length} {text.hit}{item.hits.length === 1 ? "" : "s"}</Text></View>
               <Pressable testID={`rhythm-saved-open-${item.id}`} accessibilityRole="button" accessibilityLabel={`${text.open}: ${item.title}`} disabled={interactionLocked} onPress={() => openSaved(item)} style={[s.libraryIconButton, { backgroundColor: C.background, opacity: interactionLocked ? 0.45 : 1 }]}><Ionicons name="folder-open-outline" color={C.accent} size={19} /></Pressable>

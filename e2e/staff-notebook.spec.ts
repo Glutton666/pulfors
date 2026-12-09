@@ -1449,7 +1449,7 @@ test("notebook menu opens a notebook-only library with protected load, save, new
   await expect(page.getByText("이 노트를 삭제할까요?")).toBeVisible();
   await page.getByTestId("web-alert-action-1").click();
   await expect(page.getByTestId("notebook-saved-row-dedicated-library-note")).toHaveCount(0);
-  await expect(page.getByText("아직 저장된 노트가 없습니다.")).toBeVisible();
+  await expect(page.getByText("아직 저장된 노트가 없어요.")).toBeVisible();
 
   await page.getByTestId("notebook-new").click();
   await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
@@ -1490,7 +1490,7 @@ test("manual boundary editing refreshes effective measures without moving notes 
   const paper = (await page.getByTestId("notebook-drawing").boundingBox())!, ratio = paper.width / 900;
   await page.mouse.click(paper.x + 244 * ratio, paper.y + 257 * ratio);
   await paperDrag(page, { x: 244, y: 257 }, { x: 500, y: 257 });
-  await expect(page.getByText("마디선 위치를 변경합니다", { exact: true })).toBeVisible();
+  await expect(page.getByText("마디선 위치를 변경해요", { exact: true })).toBeVisible();
   await page.getByText("계속", { exact: true }).last().click();
   await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
   const readSaved = async () => (await storedNotes(page)).find((n) => n.id === reference.id);

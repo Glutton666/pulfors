@@ -72,7 +72,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       const asset = result.assets[0];
       let photoUri: string;
       if (Platform.OS === "web") {
-        if (!asset.base64) throw new Error(ko ? "사진을 읽을 수 없습니다." : "Could not read photo.");
+        if (!asset.base64) throw new Error(ko ? "사진을 읽을 수 없어요." : "Could not read photo.");
         photoUri = `data:${asset.mimeType ?? "image/jpeg"};base64,${asset.base64}`;
       } else {
         if (!FileSystem.documentDirectory) throw new Error("Persistent photo storage is unavailable");
@@ -90,7 +90,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       createdUri = undefined;
     } catch (e) {
       if (createdUri) await FileSystem.deleteAsync(createdUri, { idempotent: true }).catch(() => {});
-      if (mounted.current) setError((ko ? "사진을 불러오지 못했습니다. " : "Could not load photo. ") + String(e));
+      if (mounted.current) setError((ko ? "사진을 불러오지 못했어요. " : "Could not load photo. ") + String(e));
     } finally { if (mounted.current) setBusy(false); }
   };
   const addRoom = async () => {
@@ -108,7 +108,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       setValue(v => ({ ...v, rooms: [...(v.rooms ?? []), room] }));
       setRoomName("");
     } catch (e) {
-      setError((ko ? "연습실을 추가하지 못했습니다. " : "Could not add practice room. ") + String(e));
+      setError((ko ? "연습실을 추가하지 못했어요. " : "Could not add practice room. ") + String(e));
     }
     finally { setBusy(false); }
   };
@@ -128,8 +128,8 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       await onDone();
     } catch (e) {
       setError((didCreate
-        ? (ko ? "프로필은 만들어졌지만 임시본을 정리하지 못했습니다. 완료를 다시 눌러 정리를 재시도하세요. " : "Profile created, but draft cleanup failed. Finish again to retry. ")
-        : (ko ? "프로필을 저장하지 못했습니다. 임시본은 유지됩니다. " : "Could not save profile. Your draft is retained. ")) + String(e));
+        ? (ko ? "프로필은 만들어졌지만 임시본을 정리하지 못했어요. 완료를 다시 눌러 정리를 재시도하세요. " : "Profile created, but draft cleanup failed. Finish again to retry. ")
+        : (ko ? "프로필을 저장하지 못했어요. 임시본은 유지돼요. " : "Could not save profile. Your draft is retained. ")) + String(e));
     }
     finally { setBusy(false); }
   };
@@ -145,7 +145,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       await clearOwnedPhotos();
       setOwnedPhotos([]);
       onCancel();
-    } catch (e) { setError((ko ? "임시본을 지우지 못했습니다. " : "Could not discard draft. ") + String(e)); }
+    } catch (e) { setError((ko ? "임시본을 지우지 못했어요. " : "Could not discard draft. ") + String(e)); }
     finally { setBusy(false); }
   };
   const steps: SetupStep[] = [
@@ -154,7 +154,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
         <TextInput testID="profile-name" accessibilityLabel={ko ? "닉네임" : "Nickname"} editable={draft.ready && !busy && !created} value={value.name} maxLength={30}
           onChangeText={name => setValue(v => ({ ...v, name }))} placeholder={ko ? "연습할 이름" : "Your practice name"} placeholderTextColor={C.textSecondary} style={inputStyle} />
         {value.photoUri ? <Image testID="profile-photo-preview" source={{ uri: value.photoUri }} style={{ width: 86, height: 86, borderRadius: 43 }} /> :
-          <Text style={{ color: C.textSecondary }}>{ko ? "사진은 선택 사항입니다." : "A photo is optional."}</Text>}
+          <Text style={{ color: C.textSecondary }}>{ko ? "사진은 선택 사항이에요." : "A photo is optional."}</Text>}
         <Pressable testID="profile-photo" accessibilityRole="button" disabled={!draft.ready || busy || created} onPress={() => void choosePhoto()} style={{ minHeight: 44, justifyContent: "center", padding: 12, borderWidth: 1, borderColor: C.border, borderRadius: 10, opacity: created ? 0.5 : 1 }}>
           <Text style={{ color: C.accent }}>{ko ? "사진 선택" : "Choose photo"}</Text>
         </Pressable>
@@ -169,7 +169,7 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
       </View> },
     { id: "room", title: ko ? "연습실 (선택)" : "Practice room (optional)", summary: value.rooms?.length ? value.rooms.map(r => r.name).join(", ") : (ko ? "추가 안 함" : "Skip for now"), content:
       <View style={{ gap: 10 }}>
-        <Text style={{ color: C.textSecondary, lineHeight: 20 }}>{ko ? "현재 위치를 함께 저장할 수 있지만, 위치 권한이 없어도 연습실은 등록됩니다." : "The current location is saved when available; the room can still be added without it."}</Text>
+        <Text style={{ color: C.textSecondary, lineHeight: 20 }}>{ko ? "현재 위치를 함께 저장할 수 있지만, 위치 권한이 없어도 연습실은 등록돼요." : "The current location is saved when available; the room can still be added without it."}</Text>
         {(value.rooms ?? []).map(room => <View key={room.id} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Text style={{ flex: 1, color: C.text }}>{room.name}</Text>
           {!hasPracticeRoomLocation(room)
@@ -182,13 +182,13 @@ export function ProfileAddWizard({ onDone, onCancel }: { onDone: () => Promise<v
         </Pressable>
       </View> },
   ];
-  const translatedDraftError = draft.error ? (ko ? "임시본을 불러오거나 저장하지 못했습니다." : "Could not load or save the draft.") : "";
+  const translatedDraftError = draft.error ? (ko ? "임시본을 불러오거나 저장하지 못했어요." : "Could not load or save the draft.") : "";
   return <View style={{ flex: 1, minHeight: 0, width: "100%", gap: 10 }}>
-    {(!draft.ready || draft.error || error) && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error || translatedDraftError || (ko ? "임시본을 불러오는 중입니다." : "Loading saved draft…")}</Text>}
+    {(!draft.ready || draft.error || error) && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error || translatedDraftError || (ko ? "임시본을 불러오는 중이에요." : "Loading saved draft…")}</Text>}
     <SetupWizard testID="profile-add-wizard" steps={steps} step={step} onStepChange={setStep} busy={busy || !draft.ready || !!draft.error}
       draftLoadFailed={draft.error === "draft-load"}
       error={error || translatedDraftError} onDiscard={() => void discard()} onComplete={() => void complete()}
       completeLabel={ko ? "프로필 만들기" : "Create profile"}
-      review={<Text style={{ color: C.textSecondary }}>{ko ? "기존 프로필과 데이터는 완료를 누르기 전까지 변경되지 않습니다." : "Existing profiles remain untouched until you create this one."}</Text>} />
+      review={<Text style={{ color: C.textSecondary }}>{ko ? "기존 프로필과 데이터는 완료를 누르기 전까지 변경되지 않아요." : "Existing profiles remain untouched until you create this one."}</Text>} />
   </View>;
 }

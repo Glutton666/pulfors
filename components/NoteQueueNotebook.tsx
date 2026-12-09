@@ -65,7 +65,7 @@ export function NoteQueueNotebookPicker({ current, close, save, attaching = fals
             {NOTE_QUEUE_MEASURES.map((n) => choice(`note-notebook-measures-${n}`, String(n), () => setMeasures(n), measures === n))}
           </View>
           <Text testID="note-notebook-fit-hint" style={{ color: C.textSecondary }}>
-            {tr(`현재 화면 기준 권장: ${recommendation.rows}줄 · 줄당 ${recommendation.measures}마디. 미디어와 화면 방향에 따라 실제 여유가 달라집니다. 권장치를 넘겨도 화면에 맞춰 축소합니다. 음표가 작아지거나 눌려 보일 수 있습니다.`,
+            {tr(`현재 화면 기준 권장: ${recommendation.rows}줄 · 줄당 ${recommendation.measures}마디. 미디어와 화면 방향에 따라 실제 여유가 달라져요. 권장치를 넘겨도 화면에 맞춰 축소해요. 음표가 작아지거나 눌려 보일 수 있어요.`,
               `Recommended for this screen: ${recommendation.rows} rows · ${recommendation.measures} measures per row. Media and orientation change available space. Larger choices still fit by scaling down; notes may look small or compressed.`)}
           </Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -79,7 +79,7 @@ export function NoteQueueNotebookPicker({ current, close, save, attaching = fals
               () => setPlaybackSource("media"), playbackSource === "media")}
             {choice("note-notebook-play-score", tr("오선노트 소스로 재생", "Play notebook source"),
               () => setPlaybackSource("notebook"), playbackSource === "notebook")}
-            <Text style={{ color: C.textSecondary }}>{tr("선택한 소스만 재생합니다. 기존 미디어와 악보는 삭제하지 않습니다.",
+            <Text style={{ color: C.textSecondary }}>{tr("선택한 소스만 재생해요. 기존 미디어와 악보는 삭제하지 않아요.",
               "Only the selected source plays. Existing media and score are kept.")}</Text>
           </>}
           {editMedia && choice("note-notebook-edit-media", hasPlayableMedia
