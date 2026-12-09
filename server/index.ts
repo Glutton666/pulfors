@@ -120,6 +120,10 @@ export function setupBodyParsing(app: express.Application) {
 
 function setupRequestLogging(app: express.Application) {
   app.use((req, res, next) => {
+    if (!req.path.startsWith("/api")) {
+      return next();
+    }
+
     const start = Date.now();
     const path = req.path;
     let capturedJsonResponse: Record<string, unknown> | undefined = undefined;
@@ -131,8 +135,6 @@ function setupRequestLogging(app: express.Application) {
     };
 
     res.on("finish", () => {
-      if (!path.startsWith("/api")) return;
-
       const duration = Date.now() - start;
 
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
@@ -164,28 +166,37 @@ function getAppName(): string {
 
 const IOS_MANIFEST_PATH = path.resolve(process.cwd(), "static-build", "ios", "manifest.json");
 const ANDROID_MANIFEST_PATH = path.resolve(process.cwd(), "static-build", "android", "manifest.json");
+const manifestCache = new Map<"ios" | "android", string>();
 
 function serveExpoManifest(platform: string, res: Response) {
   let manifestPath: string;
+  let platformKey: "ios" | "android";
   if (platform === "ios") {
     manifestPath = IOS_MANIFEST_PATH;
+    platformKey = "ios";
   } else if (platform === "android") {
     manifestPath = ANDROID_MANIFEST_PATH;
+    platformKey = "android";
   } else {
     return res.status(400).json({ error: "Unsupported platform" });
   }
 
-  if (!fs.existsSync(manifestPath)) {
-    return res
-      .status(404)
-      .json({ error: `Manifest not found for platform: ${platform}` });
+  let manifest = isProduction ? manifestCache.get(platformKey) : undefined;
+  if (manifest === undefined) {
+    if (!fs.existsSync(manifestPath)) {
+      return res
+        .status(404)
+        .json({ error: `Manifest not found for platform: ${platform}` });
+    }
+    manifest = fs.readFileSync(manifestPath, "utf-8");
+    if (isProduction) {
+      manifestCache.set(platformKey, manifest);
+    }
   }
 
   res.setHeader("expo-protocol-version", "1");
   res.setHeader("expo-sfv-version", "0");
   res.setHeader("content-type", "application/json");
-
-  const manifest = fs.readFileSync(manifestPath, "utf-8");
   res.send(manifest);
 }
 
@@ -239,6 +250,10 @@ function configureExpoAndLanding(app: express.Application): {
 
   log("Serving static Expo files with dynamic manifest routing");
 
+  const staticBuildDir = path.resolve(process.cwd(), "static-build");
+  const staticIndexPath = path.resolve(staticBuildDir, "index.html");
+  const hasStaticIndexInProd = isProduction && fs.existsSync(staticIndexPath);
+
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith("/api")) {
       return next();
@@ -254,12 +269,8 @@ function configureExpoAndLanding(app: express.Application): {
     }
 
     if (req.path === "/") {
-      const staticIndexPath = path.resolve(
-        process.cwd(),
-        "static-build",
-        "index.html",
-      );
-      if (fs.existsSync(staticIndexPath)) {
+      if (hasStaticIndexInProd || (!isProduction && fs.existsSync(staticIndexPath))) {
+        res.setHeader("Cache-Control", "no-cache");
         return res.sendFile(staticIndexPath);
       }
       return serveLandingPage({
@@ -273,8 +284,37 @@ function configureExpoAndLanding(app: express.Application): {
     next();
   });
 
-  app.use("/assets", express.static(path.resolve(process.cwd(), "assets")));
-  app.use(express.static(path.resolve(process.cwd(), "static-build")));
+  if (isProduction) {
+    app.use(
+      "/_expo/static",
+      express.static(path.resolve(staticBuildDir, "_expo", "static"), {
+        maxAge: "1y",
+        immutable: true,
+      }),
+    );
+  }
+  app.use(
+    "/assets",
+    express.static(
+      path.resolve(process.cwd(), "assets"),
+      isProduction ? { maxAge: "7d" } : undefined,
+    ),
+  );
+  app.use(
+    express.static(
+      staticBuildDir,
+      isProduction
+        ? {
+            maxAge: "7d",
+            setHeaders: (res, filePath) => {
+              if (filePath.endsWith(".html")) {
+                res.setHeader("Cache-Control", "no-cache");
+              }
+            },
+          }
+        : undefined,
+    ),
+  );
 
   log("Expo routing: Checking expo-platform header on / and /manifest");
 

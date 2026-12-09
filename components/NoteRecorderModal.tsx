@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import {
   View,
   Text,
@@ -151,7 +151,7 @@ export function NoteRecorderModal({
   keyboardActionsRef,
 }: NoteRecorderModalProps) {
   const { colors: C } = useTheme();
-  const styles = make_styles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
   const { t, language } = useLanguage();
   const ttsCopy = getNoteTtsCopy(language);
   const { width: winW, height: winH } = useWindowDimensions();
@@ -1725,7 +1725,7 @@ function TrimHandle({
   const onSlideEndRef = useRef(onSlideEnd);
   useEffect(() => { onSlideEndRef.current = onSlideEnd; }, [onSlideEnd]);
   const { colors: C } = useTheme();
-  const styles = make_styles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
   const containerRef = useRef<View>(null);
   const layoutRef = useRef({ x: 0, width: 0 });
 
