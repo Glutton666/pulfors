@@ -1,0 +1,128 @@
+import React from "react";
+import { Platform, StyleSheet, View } from "react-native";
+import type { PracticeCameraFacing } from "./practice-camera-types";
+
+interface ExpoCameraModule {
+  Camera?: {
+    requestCameraPermissionsAsync?: () => Promise<{ granted: boolean }>;
+    requestMicrophonePermissionsAsync?: () => Promise<{ granted: boolean }>;
+  };
+  CameraView?: React.ComponentType<any>;
+}
+
+interface ExpoMediaLibraryModule {
+  requestPermissionsAsync?: (writeOnly?: boolean) => Promise<{ granted: boolean }>;
+  saveToLibraryAsync?: (localUri: string) => Promise<void>;
+}
+
+let cachedCameraMod: ExpoCameraModule | null | undefined;
+let cachedMediaMod: ExpoMediaLibraryModule | null | undefined;
+
+function loadExpoCamera(): ExpoCameraModule | null {
+  if (Platform.OS === "web") return null;
+  if (cachedCameraMod !== undefined) return cachedCameraMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("expo-camera") as ExpoCameraModule;
+    cachedCameraMod = mod?.CameraView ? mod : null;
+  } catch {
+    cachedCameraMod = null;
+  }
+  return cachedCameraMod;
+}
+
+function loadExpoMediaLibrary(): ExpoMediaLibraryModule | null {
+  if (Platform.OS === "web") return null;
+  if (cachedMediaMod !== undefined) return cachedMediaMod;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("expo-media-library") as ExpoMediaLibraryModule;
+    cachedMediaMod = mod?.saveToLibraryAsync ? mod : null;
+  } catch {
+    cachedMediaMod = null;
+  }
+  return cachedMediaMod;
+}
+
+/** True on iOS/Android when expo-camera native module is available in this build. */
+export function isNativeCameraAvailable(): boolean {
+  if (Platform.OS === "web") return false;
+  const mod = loadExpoCamera();
+  return Boolean(mod?.CameraView && mod?.Camera?.requestCameraPermissionsAsync);
+}
+
+export async function requestNativeCameraPermissions(
+  micEnabled: boolean,
+): Promise<{ granted: boolean }> {
+  const mod = loadExpoCamera();
+  if (!mod?.Camera?.requestCameraPermissionsAsync) {
+    return { granted: false };
+  }
+  const camPerm = await mod.Camera.requestCameraPermissionsAsync();
+  if (!camPerm?.granted) return { granted: false };
+  if (micEnabled && mod.Camera.requestMicrophonePermissionsAsync) {
+    const micPerm = await mod.Camera.requestMicrophonePermissionsAsync();
+    if (!micPerm?.granted) return { granted: false };
+  }
+  return { granted: true };
+}
+
+export async function captureNativeTimelapseFrame(
+  cameraRef: React.MutableRefObject<any>,
+): Promise<string | null> {
+  const cam = cameraRef.current;
+  if (!cam || typeof cam.takePictureAsync !== "function") return null;
+  try {
+    const photo = await cam.takePictureAsync({
+      quality: 0.7,
+      skipProcessing: true,
+      shutterSound: false,
+    });
+    return typeof photo?.uri === "string" && photo.uri.length > 0 ? photo.uri : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveNativeFileToGallery(localUri: string): Promise<boolean> {
+  const mod = loadExpoMediaLibrary();
+  if (!mod?.saveToLibraryAsync) return false;
+  try {
+    if (mod.requestPermissionsAsync) {
+      const perm = await mod.requestPermissionsAsync(true);
+      if (!perm?.granted) return false;
+    }
+    await mod.saveToLibraryAsync(localUri);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function NativeCameraPreviewView({
+  cameraRef,
+  facing,
+  micEnabled = false,
+  mode = "picture",
+}: {
+  cameraRef?: React.MutableRefObject<any>;
+  facing: PracticeCameraFacing;
+  micEnabled?: boolean;
+  mode?: "picture" | "video";
+}) {
+  if (Platform.OS === "web") return null;
+  const mod = loadExpoCamera();
+  const CameraView = mod?.CameraView;
+  if (!CameraView) {
+    return React.createElement(View, {
+      style: [StyleSheet.absoluteFillObject, { backgroundColor: "#000" }],
+    });
+  }
+  return React.createElement(CameraView, {
+    ref: cameraRef,
+    style: StyleSheet.absoluteFillObject,
+    facing,
+    mode,
+    mute: !micEnabled,
+  });
+}

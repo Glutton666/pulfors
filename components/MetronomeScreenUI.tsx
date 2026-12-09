@@ -549,7 +549,11 @@ export function MetronomeScreenUI(props: Props) {
           <Pressable
             testID="beat-on-air-button"
             onPress={() => {
-              if (practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle") {
+              if (
+                practiceCamera.owner === "beat_timelapse" &&
+                practiceCamera.status !== "idle" &&
+                practiceCamera.status !== "error"
+              ) {
                 practiceCamera.toggleBeatViewMode();
               } else {
                 void practiceCamera.openBeatPreview();
@@ -565,7 +569,9 @@ export function MetronomeScreenUI(props: Props) {
               paddingVertical: 4,
               borderRadius: 999,
               backgroundColor:
-                practiceCamera.owner === "beat_timelapse" && practiceCamera.status !== "idle"
+                practiceCamera.owner === "beat_timelapse" &&
+                practiceCamera.status !== "idle" &&
+                practiceCamera.status !== "error"
                   ? "#E5484D"
                   : "rgba(0,0,0,0.55)",
             }}
@@ -581,6 +587,7 @@ export function MetronomeScreenUI(props: Props) {
           </Pressable>
           {practiceCamera.owner === "beat_timelapse" &&
             practiceCamera.status !== "idle" &&
+            practiceCamera.status !== "error" &&
             practiceCamera.status !== "paused_replay" && (
               <Pressable
                 testID="beat-camera-view-toggle"
@@ -674,6 +681,7 @@ export function MetronomeScreenUI(props: Props) {
           facing={practiceCameraSettings.facing}
           stream={practiceCamera.liveStream}
           videoElementRef={practiceCamera.videoElementRef}
+          nativeCameraRef={practiceCamera.nativeCameraRef}
           elapsedSec={practiceCamera.elapsedSec}
           frameCount={practiceCamera.frameCount}
           memoryWarning={practiceCamera.timelapseMemoryWarning}
@@ -1052,7 +1060,9 @@ export function MetronomeScreenUI(props: Props) {
             backgroundColor: "transparent",
             borderWidth: 0,
             borderColor: C.border,
+            opacity: isModeDialOpen ? 0 : 1,
           }}
+          pointerEvents={isModeDialOpen ? "none" : "auto"}
           hitSlop={labScoreTab === "notebook" ? 8 : 0}
           accessibilityRole="button"
           accessibilityLabel={Platform.OS === "web"
@@ -1211,6 +1221,8 @@ export function MetronomeScreenUI(props: Props) {
         visible={practiceCamera.status === "preview" || practiceCamera.status === "error"}
         stream={practiceCamera.liveStream}
         facing={practiceCameraSettings.facing}
+        micEnabled={practiceCameraSettings.micEnabled}
+        nativeCameraRef={practiceCamera.nativeCameraRef}
         errorMessage={practiceCamera.errorMessage}
         onStart={() => {
           if (practiceCamera.owner === "note_normal") practiceCamera.startNoteRecording();

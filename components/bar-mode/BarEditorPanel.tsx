@@ -95,6 +95,7 @@ export interface BarEditorPanelProps {
   t: TranslationFn;
   // Drag guard: swipe-up to add bar is blocked while a row is being dragged
   isDragging: boolean;
+  isLandscape?: boolean;
 }
 
 const MAX_LAYERS = 6;
@@ -107,7 +108,7 @@ export function BarEditorPanel({
   loopBlocks, onLoopBlocksChange,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {}, onLayerSoundSetsChange,
   onPreviewSoundSet, customSoundSets = {}, onCustomSoundSetsChange,
-  subdivisionBarElement, colors: C, ms, t, isDragging,
+  subdivisionBarElement, colors: C, ms, t, isDragging, isLandscape = false,
 }: BarEditorPanelProps) {
   const insets = useSafeAreaInsets();
   const editingLockedRef = useRef(isPlaying || isPreparing);
@@ -632,12 +633,16 @@ export function BarEditorPanel({
   return (
     <>
       <Animated.View
-        style={[styles.editorSection, { borderTopColor: C.overlay08, transform: [{ translateY: editorSwipeAnim }, { translateX: randomPlayShakeAnim }] }]}
+        style={[
+          styles.editorSection,
+          isLandscape && styles.editorSectionLandscape,
+          { borderTopColor: C.overlay08, transform: [{ translateY: editorSwipeAnim }, { translateX: randomPlayShakeAnim }] },
+        ]}
         {...editorSwipePan.panHandlers}
         testID="bar-editor-panel"
       >
         {/* Layer tab row */}
-        <View style={[styles.layerTabRow, { borderBottomColor: C.overlay06 }]}>
+        <View style={[styles.layerTabRow, isLandscape && styles.layerTabRowLandscape, { borderBottomColor: C.overlay06 }]}>
           <Pressable
             onPress={() => setActiveLayerTab(0)}
             style={[styles.layerTab, { borderBottomWidth: activeLayerTab === 0 ? 2 : 0, borderBottomColor: C.accent }]}
@@ -700,7 +705,7 @@ export function BarEditorPanel({
 
         {/* ① Repeat type toggle + count/duration stepper */}
         {!editorCollapsed && (
-          <View style={[styles.inlineRepeatPanel, { borderBottomWidth: 0, flexDirection: "row", alignItems: "center", opacity: isPlaying ? 0.5 : 1 }]}>
+          <View style={[styles.inlineRepeatPanel, isLandscape && styles.inlineRepeatPanelLandscape, { borderBottomWidth: 0, flexDirection: "row", alignItems: "center", opacity: isPlaying ? 0.5 : 1 }]}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
               <Ionicons
                 name={editingRepeat ? "repeat" : "repeat-outline"}
@@ -823,7 +828,7 @@ export function BarEditorPanel({
 
         {/* ② Time sig + play + BPM row */}
         {!editorCollapsed && (
-          <View style={[styles.inlineRepeatPanel, { borderBottomColor: C.overlay08, flexDirection: "row", alignItems: "center", paddingHorizontal: Spacing.md, overflow: "visible" }]}>
+          <View style={[styles.inlineRepeatPanel, isLandscape && styles.inlineRepeatPanelLandscape, { borderBottomColor: C.overlay08, flexDirection: "row", alignItems: "center", paddingHorizontal: Spacing.md, overflow: "visible" }]}>
             {/* Left: time signature */}
             <View style={{ flex: 1, alignItems: "center" }}>
               <Pressable
@@ -861,7 +866,7 @@ export function BarEditorPanel({
                 onBarLoopModeChange={onBarLoopModeChange}
                 blockPlayMode={blockPlayMode}
                 onBlockPlayModeChange={onBlockPlayModeChange}
-                baseStyle={[styles.playBtn, { backgroundColor: C.backgroundSecondary }]}
+                baseStyle={[styles.playBtn, isLandscape && styles.playBtnLandscape, { backgroundColor: C.backgroundSecondary }]}
                 sizeOverride={{ width: 76, height: 76, borderRadius: 38 }}
                 accentColor={C.accent}
                 dangerColor={C.danger}
@@ -1149,12 +1154,18 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.xs,
     overflow: "visible",
   },
+  editorSectionLandscape: {
+    paddingBottom: 0,
+  },
   layerTabRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: Spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
     paddingTop: Spacing.xs,
+  },
+  layerTabRowLandscape: {
+    paddingTop: 2,
   },
   layerTab: {
     paddingHorizontal: 10,
@@ -1166,6 +1177,9 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  inlineRepeatPanelLandscape: {
+    paddingVertical: 2,
+  },
   mainSubdivisionSlot: {
     paddingHorizontal: Spacing.sm,
     paddingVertical: Spacing.xs,
@@ -1176,6 +1190,11 @@ const styles = StyleSheet.create({
     borderRadius: 34,
     alignItems: "center",
     justifyContent: "center",
+  },
+  playBtnLandscape: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
   },
   typeToggle: {
     paddingHorizontal: 14,

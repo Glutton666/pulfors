@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { getWebAudioContext, scheduleWebClickAt } from "./audio-renderer";
+import { isNativeCameraAvailable } from "./practice-camera-native";
 import {
   TIMELAPSE_OUTPUT_FPS,
   type PracticeCameraFacing,
@@ -9,6 +10,9 @@ import {
 
 export function detectPracticeCameraSupport(): PracticeCameraPlatformSupport {
   if (Platform.OS !== "web") {
+    if (isNativeCameraAvailable()) {
+      return { supported: true, engine: "native_expo_camera" };
+    }
     return { supported: false, reason: "native_dev_build_required" };
   }
   const hasMediaDevices =

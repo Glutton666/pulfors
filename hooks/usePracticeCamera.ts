@@ -47,6 +47,11 @@ import {
   stopMediaStream,
   trimVideoBlobToRange,
 } from "@/lib/practice-camera-web";
+import {
+  captureNativeTimelapseFrame,
+  requestNativeCameraPermissions,
+  saveNativeFileToGallery,
+} from "@/lib/practice-camera-native";
 
 export interface UsePracticeCameraParams {
   settings: PracticeCameraSettings;
@@ -151,6 +156,8 @@ export function usePracticeCamera({
   // Session-owned off-DOM video element so timelapse capture continues when
   // BeatLandscapeCameraView unmounts (e.g., while viewing Media in Beat mode).
   const captureVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const nativeCameraRef = useRef<any>(null);
+  const nativeCaptureBusyRef = useRef(false);
   const ringBufferRef = useRef<CompressedChunkRingBuffer>(new CompressedChunkRingBuffer());
   const frozenReplayRef = useRef<FrozenReplaySnapshot | null>(null);
   const replayBlobRef = useRef<Blob | null>(null);
@@ -322,8 +329,24 @@ export function usePracticeCamera({
   const startTimelapseFrameInterval = useCallback(() => {
     if (timelapseTimerRef.current) clearInterval(timelapseTimerRef.current);
     const intervalMs = Math.max(1, Math.min(10, settings.timelapseIntervalSec)) * 1000;
+    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
     const captureOne = () => {
       if (statusRef.current !== "recording") return;
+      if (isNativeCam) {
+        if (nativeCaptureBusyRef.current) return;
+        nativeCaptureBusyRef.current = true;
+        void captureNativeTimelapseFrame(nativeCameraRef)
+          .then((uri) => {
+            if (!uri || statusRef.current !== "recording") return;
+            timelapseFramesRef.current.push(uri);
+            statsTrackerRef.current?.recordTimelapseFrame();
+            setFrameCount(timelapseFramesRef.current.length);
+          })
+          .finally(() => {
+            nativeCaptureBusyRef.current = false;
+          });
+        return;
+      }
       const sourceVideo = captureVideoElRef.current ?? videoElementRef.current;
       const frame = captureTimelapseFrameFromVideo(sourceVideo, PRACTICE_CAMERA_MAX_WIDTH[settings.resolution]);
       if (frame) {
@@ -336,7 +359,7 @@ export function usePracticeCamera({
     };
     captureOne();
     timelapseTimerRef.current = setInterval(captureOne, intervalMs);
-  }, [settings.timelapseIntervalSec, settings.resolution]);
+  }, [platformSupport, settings.timelapseIntervalSec, settings.resolution]);
 
   const acquirePreviewStream = useCallback(
     async (mode: PracticeCameraMode): Promise<boolean> => {
@@ -349,6 +372,26 @@ export function usePracticeCamera({
         setStatus("error");
         setErrorMessage(platformSupport.reason);
         return false;
+      }
+      if (platformSupport.engine === "native_expo_camera") {
+        try {
+          const perm = await requestNativeCameraPermissions(settings.micEnabled);
+          if (!perm.granted) {
+            setOwner(mode);
+            setStatus("error");
+            setErrorMessage("permission_denied");
+            return false;
+          }
+          setOwner(mode);
+          setStatus("preview");
+          if (mode === "beat_timelapse") setBeatViewMode("camera");
+          return true;
+        } catch (err) {
+          setOwner(mode);
+          setStatus("error");
+          setErrorMessage(String(err));
+          return false;
+        }
       }
       try {
         const stream = await requestWebCameraStream({
@@ -404,10 +447,11 @@ export function usePracticeCamera({
   }, [releaseAllCameraResources]);
 
   const startBeatTimelapse = useCallback(() => {
+    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
     if (
       ownerRef.current !== "beat_timelapse" ||
       statusRef.current !== "preview" ||
-      !streamRef.current
+      (!isNativeCam && !streamRef.current)
     ) {
       return;
     }
@@ -427,7 +471,9 @@ export function usePracticeCamera({
     }
     statsTrackerRef.current = tracker;
 
-    startContinuousRingRecorder(streamRef.current);
+    if (streamRef.current) {
+      startContinuousRingRecorder(streamRef.current);
+    }
     setStatus("recording");
     statusRef.current = "recording";
     setBeatViewMode("camera");
@@ -714,6 +760,22 @@ export function usePracticeCamera({
       prev ? { ...prev, encoding: true, saveError: null } : prev,
     );
     try {
+      if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
+        const frames = pendingTimelapseSave.frames;
+        let savedAny = false;
+        for (const uri of frames) {
+          if (await saveNativeFileToGallery(uri)) savedAny = true;
+        }
+        if (!savedAny && frames.length > 0) {
+          setPendingTimelapseSave((prev) =>
+            prev ? { ...prev, encoding: false, saveError: "permission_denied" } : prev,
+          );
+          return;
+        }
+        setPendingTimelapseSave(null);
+        releaseAllCameraResources();
+        return;
+      }
       const blob =
         pendingTimelapseSave.encodedBlob ??
         (await encodeTimelapseToWebM({
@@ -1044,6 +1106,7 @@ export function usePracticeCamera({
     platformSupport,
     liveStream,
     videoElementRef,
+    nativeCameraRef,
     elapsedSec,
     frameCount,
     timelapseMemoryWarning,

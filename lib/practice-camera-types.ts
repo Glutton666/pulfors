@@ -64,7 +64,7 @@ export type PracticeCameraStatus =
   | "error";
 
 export type PracticeCameraPlatformSupport =
-  | { supported: true; engine: "web_mediarecorder" }
+  | { supported: true; engine: "web_mediarecorder" | "native_expo_camera" }
   | { supported: false; reason: "native_dev_build_required" | "browser_unsupported" };
 
 export interface PracticeClickEvent {

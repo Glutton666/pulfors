@@ -23,6 +23,7 @@ import type {
   PracticeReplaySelection,
 } from "@/lib/practice-camera-types";
 import { WebStreamVideo } from "./PracticeCameraModals";
+import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 
 const camText = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
   (t as (section: string, key: string) => string)("practiceCamera", key);
@@ -32,6 +33,7 @@ export interface BeatLandscapeCameraViewProps {
   facing: PracticeCameraFacing;
   stream: MediaStream | null;
   videoElementRef: React.MutableRefObject<HTMLVideoElement | null>;
+  nativeCameraRef?: React.MutableRefObject<any>;
   elapsedSec: number;
   frameCount: number;
   /** Stored timelapse frames are large: suggest ending and saving soon. */
@@ -60,6 +62,7 @@ export function BeatLandscapeCameraView({
   facing,
   stream,
   videoElementRef,
+  nativeCameraRef,
   elapsedSec,
   frameCount,
   memoryWarning = false,
@@ -394,12 +397,21 @@ export function BeatLandscapeCameraView({
       style={[styles.shell, { borderColor: isPaused ? C.border : "#E5484D" }]}
     >
       <View style={styles.videoWrap}>
-        <WebStreamVideo
-          stream={stream}
-          muted
-          mirror={facing === "front"}
-          videoRef={videoElementRef}
-        />
+        {Platform.OS === "web" ? (
+          <WebStreamVideo
+            stream={stream}
+            muted
+            mirror={facing === "front"}
+            videoRef={videoElementRef}
+          />
+        ) : (
+          <NativeCameraPreviewView
+            cameraRef={nativeCameraRef}
+            facing={facing}
+            micEnabled={false}
+            mode="picture"
+          />
+        )}
 
         {/* Top status badge */}
         <View style={styles.topBadge}>
