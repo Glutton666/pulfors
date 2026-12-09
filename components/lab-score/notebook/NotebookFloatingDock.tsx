@@ -86,7 +86,7 @@ export function NotebookFloatingDock({ id, ko, bounds, maxWidth, edge, active, o
       opacity: bounds.width ? 1 : 0 }, dragging && styles.dragging]}>
     <View testID={`notebook-${id}-handle`} collapsable={false} {...responder.panHandlers} {...webKeys}
       accessible accessibilityRole="adjustable" accessibilityLabel={label}
-      accessibilityHint={ko ? "핸들을 끌어 이동합니다. 방향키로 이동, Home으로 원위치." : "Drag this handle, or use arrow keys. Home resets the position."}
+      accessibilityHint={ko ? "핸들을 끌어 이동해요. 방향키로 이동, Home으로 원위치." : "Drag this handle, or use arrow keys. Home resets the position."}
       accessibilityActions={[
         { name: "moveLeft", label: ko ? "왼쪽으로 이동" : "Move left" },
         { name: "moveRight", label: ko ? "오른쪽으로 이동" : "Move right" },

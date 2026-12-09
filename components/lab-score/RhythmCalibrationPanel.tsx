@@ -51,26 +51,26 @@ export function RhythmCalibrationPanel({ ko, calibration, offset, onOffset, onSt
       onOffset(applied);
       initialOffset.current = applied;
       setProposal(applied);
-    } catch (e) { setCommitError((ko ? "보정값을 저장하지 못했습니다. " : "Could not save calibration. ") + String(e)); }
+    } catch (e) { setCommitError((ko ? "보정값을 저장하지 못했어요. " : "Could not save calibration. ") + String(e)); }
   };
   const resultText = calibration.phase === "done"
     ? (ko ? `측정 제안: ${calibration.message}` : `Measured proposal: ${calibration.message}`)
     : calibration.phase === "error"
       ? calibration.message === "reference-failed"
-        ? (ko ? "기준음을 재생하지 못했습니다. 기존 보정은 유지됩니다." : "Reference playback failed. Existing calibration is preserved.")
-        : (ko ? `탭 ${calibration.count}/16 · 안정적인 결과가 아닙니다. 다시 측정하세요.` : `Taps ${calibration.count}/16 · the result was unstable. Please retry.`)
+        ? (ko ? "기준음을 재생하지 못했어요. 기존 보정은 유지돼요." : "Reference playback failed. Existing calibration is preserved.")
+        : (ko ? `탭 ${calibration.count}/16 · 안정적인 결과가 아니에요. 다시 측정하세요.` : `Taps ${calibration.count}/16 · the result was unstable. Please retry.`)
       : measuring
         ? countingIn ? `${ko ? "예비박" : "Count-in"} ${calibration.message.split(":")[1] ?? ""}`
           : `${ko ? "측정 탭" : "Measurement taps"} ${Math.min(calibration.count, 16)}/16`
-        : (ko ? "현재 적용값은 저장 전까지 바뀌지 않습니다." : "The applied offset stays unchanged until you save.");
+        : (ko ? "현재 적용값은 저장 전까지 바뀌지 않아요." : "The applied offset stays unchanged until you save.");
   const steps: SetupStep[] = [
     { id: "guide", title: ko ? "안내" : "Guide", summary: ko ? "예비박 4회, 기준에 맞춰 16회 탭" : "4 count-in beats, then 16 taps", content:
       <View style={{ gap: 12 }}>
         <Text style={{ color: C.text, fontSize: 15, lineHeight: 23 }}>
-          {ko ? "기준음 준비가 끝나면 4회 예비박을 듣고, 이어지는 16박을 편한 손가락으로 탭하세요. 예비박에는 입력을 받지 않습니다." : "After the reference is ready, listen to four count-in beats, then tap along for 16 beats. Taps during count-in are ignored."}
+          {ko ? "기준음 준비가 끝나면 4회 예비박을 듣고, 이어지는 16박을 편한 손가락으로 탭하세요. 예비박에는 입력을 받지 않아요." : "After the reference is ready, listen to four count-in beats, then tap along for 16 beats. Taps during count-in are ignored."}
         </Text>
         <Text style={{ color: C.textSecondary, lineHeight: 20 }}>
-          {ko ? "이 값은 청취·입력 오차를 보정합니다. 물리적 출력 지연을 측정하는 값은 아니며 원본 시각은 유지됩니다." : "This estimates personal listening and input offset, not physical output latency. Original event times remain intact."}
+          {ko ? "이 값은 청취·입력 오차를 보정해요. 물리적 출력 지연을 측정하는 값은 아니며 원본 시각은 유지돼요." : "This estimates personal listening and input offset, not physical output latency. Original event times remain intact."}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <TextInput testID="rhythm-offset-input" accessibilityLabel={ko ? "제안 오프셋 ms" : "Proposed offset ms"}
@@ -150,12 +150,12 @@ export function RhythmCalibrationPanel({ ko, calibration, offset, onOffset, onSt
     else void saveProposal();
   }} onDiscard={() => {
     void proposalDraft.clear({ resume: true }).then(() => { setProposal(initialOffset.current); setStep(0); setCommitError(""); })
-      .catch(e => setCommitError((ko ? "임시본을 버리지 못했습니다. " : "Could not discard draft. ") + String(e)));
+      .catch(e => setCommitError((ko ? "임시본을 버리지 못했어요. " : "Could not discard draft. ") + String(e)));
   }} completeLabel={step === 0 ? (ko ? "측정 시작" : "Begin measurement") : step === 1 ? (ko ? "결과 보기" : "Review result") : (ko ? "저장" : "Save")}
-    busy={disabled || !proposalDraft.ready || !!proposalDraft.error || measuring} error={commitError || (proposalDraft.error ? (ko ? "임시 보정값을 저장하지 못했습니다." : "Could not save calibration draft.") : calibration.phase === "error" ? resultText : undefined)}
+    busy={disabled || !proposalDraft.ready || !!proposalDraft.error || measuring} error={commitError || (proposalDraft.error ? (ko ? "임시 보정값을 저장하지 못했어요." : "Could not save calibration draft.") : calibration.phase === "error" ? resultText : undefined)}
     draftLoadFailed={proposalDraft.error === "draft-load"}
     review={<View testID="rhythm-calibration-wizard-review" style={{ gap: 8 }}>
       <Text style={{ color: C.textSecondary }}>{ko ? `현재 보정 ${initialOffset.current} ms → 제안 ${proposal} ms` : `Current ${initialOffset.current} ms → proposed ${proposal} ms`}</Text>
-      <Text style={{ color: C.textSecondary }}>{ko ? "완료를 누르면 이 제안값을 적용합니다." : "Finish applies this proposed value."}</Text>
+      <Text style={{ color: C.textSecondary }}>{ko ? "완료를 누르면 이 제안값을 적용해요." : "Finish applies this proposed value."}</Text>
     </View>} />;
 }

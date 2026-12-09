@@ -25,7 +25,25 @@ describe("foreground-only practice room location", () => {
     );
     expect(plist).not.toHaveProperty("NSLocationAlwaysUsageDescription");
     expect(plist).not.toHaveProperty("NSLocationAlwaysAndWhenInUseUsageDescription");
-    expect(plist.NSLocationWhenInUseUsageDescription).toBe(options.locationWhenInUsePermission);
+    // The text lives once in ios.infoPlist (plus locales/*.json); the plugin must not override it.
+    expect(options.locationWhenInUsePermission).toBeUndefined();
+    expect(plist.NSLocationWhenInUseUsageDescription).toBe(config.ios.infoPlist.NSLocationWhenInUseUsageDescription);
+  });
+
+  it("every iOS permission text has Korean and English versions and no plugin overrides it", () => {
+    const usageKeys = Object.keys(config.ios.infoPlist).filter((key) => key.endsWith("UsageDescription"));
+    expect(usageKeys.length).toBeGreaterThanOrEqual(5);
+    for (const lang of ["ko", "en"]) {
+      const strings = JSON.parse(readFileSync(config.locales[lang], "utf8"));
+      for (const key of usageKeys) expect(strings[key]).toEqual(expect.any(String));
+    }
+    const textProps = /Permission$/;
+    for (const plugin of config.plugins) {
+      if (!Array.isArray(plugin)) continue;
+      for (const [key, value] of Object.entries(plugin[1] ?? {})) {
+        if (textProps.test(key)) expect([plugin[0], key, typeof value]).toEqual([plugin[0], key, "boolean"]);
+      }
+    }
   });
 
   it("keeps foreground permissions without background location or location service", () => {

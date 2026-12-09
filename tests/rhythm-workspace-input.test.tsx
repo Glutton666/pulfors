@@ -57,7 +57,6 @@ jest.mock("../components/lab-score/RhythmStaff", () => ({
   RhythmStaff: (props: any) => { mockStaff = props; return <div data-testid="rhythm-staff">{JSON.stringify(props.events)}</div>; },
 }));
 jest.mock("../components/lab-score/RhythmSymbolEditor", () => ({ RhythmSymbolEditor: () => null }));
-jest.mock("../components/lab-score/RhythmLiveFeedback", () => ({ RhythmLiveFeedback: () => null }));
 jest.mock("../components/lab-score/RhythmValidationPanel", () => ({ RhythmValidationPanel: () => null }));
 jest.mock("../components/lab-score/RhythmInputSurface", () => ({
   RhythmInputSurface: (props: any) => { mockPad = props; return <button data-testid="rhythm-pad" disabled={props.disabled} onMouseDown={props.onDown} onMouseUp={props.onUp} />; },

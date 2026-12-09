@@ -51,7 +51,7 @@ export function NoteMediaSpeedControls({ mediaPercent, metronomePercent, syncRat
     {youtube ? <View style={{ gap: 6 }}>
       <Text style={{ color: C.text, fontWeight: "600" }}>{tr("미디어 배속 조절", "Media playback speed")} · {mediaPercent}%</Text>
       <Text style={{ color: C.textSecondary }}>
-        {tr("유튜브 배속은 위 미리보기 플레이어의 설정에서 직접 조절하세요. 현재 감지된 배속을 표시합니다. 큐 재생 시에도 플레이어에서 직접 설정해 주세요.",
+        {tr("유튜브 배속은 위 미리보기 플레이어의 설정에서 직접 조절하세요. 현재 감지된 배속을 표시해요. 큐 재생 시에도 플레이어에서 직접 설정해 주세요.",
           "Change YouTube speed directly in the preview player's settings above. The detected speed is shown here. Set it in the player again during queue playback.")}
       </Text>
     </View> : field("media", tr("미디어 배속 조절", "Media playback speed"), mediaPercent)}
@@ -60,9 +60,9 @@ export function NoteMediaSpeedControls({ mediaPercent, metronomePercent, syncRat
       onPress={onSync} />
     <Text style={{ color: C.textSecondary, fontSize: 12 }}>
       {syncRates ? youtube
-        ? tr("유튜브에서 감지한 실제 배속에 메트로놈을 맞춥니다.", "The metronome follows YouTube's detected playback speed.")
-        : tr("어느 배속을 조정해도 두 배속을 함께 변경합니다.", "Changing either speed updates both.")
-        : tr("미디어와 메트로놈 배속을 각각 조절합니다.", "Adjust media and metronome speeds independently.")}
+        ? tr("유튜브에서 감지한 실제 배속에 메트로놈을 맞춰요.", "The metronome follows YouTube's detected playback speed.")
+        : tr("어느 배속을 조정해도 두 배속을 함께 변경해요.", "Changing either speed updates both.")
+        : tr("미디어와 메트로놈 배속을 각각 조절해요.", "Adjust media and metronome speeds independently.")}
     </Text>
     {field("metronome", tr("현재 메트로놈 배속 조절", "Current metronome speed"), metronomePercent, youtube && syncRates)}
     <Text numberOfLines={1} style={{ color: C.textSecondary, fontSize: 12 }}>

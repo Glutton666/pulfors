@@ -80,7 +80,7 @@ export function NotebookMeterPicker({ ko, initial, onCommit, onClose }: {
               <NotebookGlyphPreview glyph={glyph} size={32} />
             </View>
           </View>
-          <Text style={styles.hint}>{ko ? "숫자를 위아래로 밀어 고릅니다. 클릭 소리의 박자는 바뀌지 않습니다." : "Swipe the numbers up or down. This does not change the click meter."}</Text>
+          <Text style={styles.hint}>{ko ? "숫자를 위아래로 밀어 골라요. 클릭 소리의 박자는 바뀌지 않아요." : "Swipe the numbers up or down. This does not change the click meter."}</Text>
           <Pressable testID="notebook-meter-picker-apply" accessibilityRole="button" onPress={() => onCommit(glyph)} style={styles.apply}>
             <Text style={styles.applyLabel}>{ko ? `${numerator}/${denominator} 넣기` : `Insert ${numerator}/${denominator}`}</Text>
           </Pressable>

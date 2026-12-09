@@ -206,7 +206,7 @@ export function NotebookSelectionTools(props: Props) {
             <View style={styles.emptyState}>
               <Ionicons name="albums-outline" size={18} color={C.textTertiary} />
               <Text style={styles.emptyText}>
-                {props.ko ? "선택한 묶음을 보관하면 여기에 나타납니다." : "Saved bundles will appear here."}
+                {props.ko ? "선택한 묶음을 보관하면 여기에 나타나요." : "Saved bundles will appear here."}
               </Text>
             </View>
           )}

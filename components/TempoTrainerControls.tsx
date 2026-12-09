@@ -132,7 +132,7 @@ export function TempoTrainerControls({
           <Text style={styles.title}>{ko ? "속도 트레이너" : "Speed trainer"}</Text>
           <Text style={styles.subtitle}>
             {disabled
-              ? (ko ? "타이머 실행 중에는 설정할 수 없습니다" : "Unavailable while the timer is running")
+              ? (ko ? "타이머 실행 중에는 설정할 수 없어요" : "Unavailable while the timer is running")
               : (ko ? "간격마다 BPM을 단계적으로 변경" : "Step the tempo at each interval")}
           </Text>
         </View>
@@ -162,7 +162,7 @@ export function TempoTrainerControls({
             />
           </View>
           <Text style={styles.subtitle}>
-            {ko ? "완성된 마디를 셉니다. 시간 조건도 다음 마디 첫 박에 적용됩니다." : "Counts complete measures. Time changes wait for the next measure."}
+            {ko ? "완성된 마디를 세어요. 시간 조건도 다음 마디 첫 박에 적용돼요." : "Counts complete measures. Time changes wait for the next measure."}
           </Text>
 
           {value.basis === "time" ? (

@@ -42,8 +42,8 @@ export function StorageErrorAlert(): null {
         ? body
         : (langRef.current === "ko"
             ? (isSave
-                ? "기기 저장소에 설정을 저장하지 못했습니다. 저장 공간이 부족하거나 권한이 제한되었을 수 있습니다."
-                : "기기 저장소에서 설정을 불러오지 못해 기본값으로 복귀했습니다.")
+                ? "기기 저장소에 설정을 저장하지 못했어요. 저장 공간이 부족하거나 권한이 제한되었을 수 있어요."
+                : "기기 저장소에서 설정을 불러오지 못해 기본값으로 복귀했어요.")
             : (isSave
                 ? "Could not save settings to device storage. The device may be out of space or permissions are restricted."
                 : "Could not load settings from device storage. Defaults are being used."));

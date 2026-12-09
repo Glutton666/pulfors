@@ -13,7 +13,6 @@ const TOKENIZED_FILES = [
   "components/BlockEditPanel.tsx",
   "components/LoopBlockStripDetailed.tsx",
   "components/DialBeatDot.tsx",
-  "components/Pendulum.tsx",
   "components/SubdivisionBar.tsx",
   "components/ErrorFallback.tsx",
   "components/BpmSlider.tsx",

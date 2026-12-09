@@ -2,12 +2,12 @@
 
 ## Overview
 
-This project is a Metronome mobile application built with Expo (React Native) and an Express backend server. Its primary purpose is to provide musicians with a comprehensive metronome tool. Key capabilities include adjustable BPM, tempo presets, time signatures, visual beat feedback (pendulum animation, screen flash), haptic feedback, and audio click generation. Settings are persisted locally, and the app features an onboarding flow for new users, guiding them through theme selection, activity logging opt-in, feedback modes, and profile setup.
+This project is a Metronome mobile application built with Expo (React Native) and an Express backend server. Its primary purpose is to provide musicians with a comprehensive metronome tool. Key capabilities include adjustable BPM, tempo presets, time signatures, visual beat feedback (beat indicator, screen flash), haptic feedback, and audio click generation. Settings are persisted locally, and the app features an onboarding flow for new users, guiding them through theme selection, activity logging opt-in, feedback modes, and profile setup.
 
 The app also incorporates advanced features such as:
 - A **Loop System** with progress indicators, block-jumping logic, and per-bar BPM overrides.
 - A **Practice Note** system for saving and managing complex beat and bar mode configurations.
-- A **Note Mode** that queues bar mode practice entries for sequential, loop, or random playback — with save/reset/share support and a NOTE badge in the practice book. Includes a 3x3 control pad: assign 9 bar entries before playback (tap empty slot → modal picker; long-press to clear), then during playback toggle ON to tap a mapped slot and append that entry to the end of the queue. Mapping persists to AsyncStorage (`metronome_control_pad_mapping_v1`).
+- A **Note Mode** that queues bar mode practice entries for sequential, loop, or random playback — with save/reset/share support and a NOTE badge in the practice book. (The former 3x3 control pad UI was removed; its saved key `metronome_control_pad_mapping_v1` is still read by storage/backup only so old data is not lost.)
 - A **Work Up Overview** for tracking practice sessions, feature usage, and managing goals, including GPS-based practice room location tracking.
 - Support for **custom sound sets**, allowing users to mix built-in samples, record audio, or import files.
 - **Data backup and sharing** functionality for all user data and individual practice entries, including embedded audio files.
@@ -29,7 +29,7 @@ Preferred communication style: Simple, everyday language.
 - **Haptics**: `expo-haptics` for tactile feedback.
 - **Notification Controls**: `expo-notifications` provides a persistent notification with Play/Pause and BPM ±1/±5 buttons (single tap = ±1, double tap within 300ms = ±5). The notification handler uses `engine.getIsRunning()` for reliable state detection and starts per-tick audio directly (no async pre-rendering) for reliable background operation.
 - **Persistence**: `@react-native-async-storage/async-storage` for local data persistence (BPM, settings, activity logs, custom sound sets, practice rooms, language).
-- **UI/UX**: Custom components for visual elements (Pendulum, BeatIndicator) with a dark theme. Onboarding flow guides initial setup including theme and feedback options. The Work Up Overview features a card-based UI with circular and donut progress indicators. Responsive layout with tablet optimization (maxWidth content, scaled-up dial) and landscape mode (horizontal split: 3/5 beat indicator, 2/5 BPM controls). Landscape mode features: menu button repositioned to top-left, inline compact StopwatchTimer above subdivision bar, scaled-down BPM slider (0.75x), configurable layout reversal and beat direction (CW/CCW) via settings.
+- **UI/UX**: Custom components for visual elements (BeatIndicator) with a dark theme. Onboarding flow guides initial setup including theme and feedback options. The Work Up Overview features a card-based UI with circular and donut progress indicators. Responsive layout with tablet optimization (maxWidth content, scaled-up dial) and landscape mode (horizontal split: 3/5 beat indicator, 2/5 BPM controls). Landscape mode features: menu button repositioned to top-left, inline compact StopwatchTimer above subdivision bar, scaled-down BPM slider (0.75x), configurable layout reversal and beat direction (CW/CCW) via settings.
 - **Responsive Design**: `lib/scale.ts` provides both static exports (`IS_TABLET`, `CONTENT_MAX_WIDTH`, `moderateScale`) for backward compatibility and a dynamic `useScale()` hook that returns `ScaleValues` (including `ms()`, `dialSize`, `dialRadius`, `dotRadiusFromCenter`, `dotSize`, `isLandscape`, `isTablet`, `contentMaxWidth`). The hook uses `useWindowDimensions()` for live orientation/size tracking. Dial sizing accounts for web insets (`WEB_INSET_VERT=101px` on web, 0 on native), container width constraints (landscape mode buttons space), and portrait flex area calculations. Components use the `make_styles(C, S)` pattern where `S` is from `useScale()`. Content containers use `overflow: "hidden"` as a safety net against edge-case overflow. Landscape detection via `useWindowDimensions` in `app/index.tsx` enables horizontal layout splitting.
 - **Internationalization**: Full Korean/English i18n support via `LanguageContext` and `lib/i18n.ts`. All UI strings across menus, modals, and components use `t("section", "key")` translation calls.
   - **i18n 검증 (3단계)**:
@@ -76,8 +76,14 @@ Preferred communication style: Simple, everyday language.
 - **expo-location**: For GPS-based practice room tracking.
 - **expo-sharing**: For sharing backup files and practice entries on native platforms.
 - **expo-document-picker**: For importing audio files and backup files.
-- **react-native-webview**: Used for Android offline microphone analysis via Web Audio API in a hidden WebView (components/MicWebView.tsx). iOS uses native WAV recording + local analysis; web uses Web Audio API directly.
+- **react-native-webview**: Used for note video playback (`NoteVideoPlatform`/`NoteVideoPlayer`) and speech recognition (`SpeechWebView`). Native microphone analysis uses `react-native-audio-record` (`lib/signal-native-microphone.ts`); web uses Web Audio API directly.
 
 ## Behavior Notes
 
 - **Per-bar BPM override (`PracticeEntry.barRepeats[*].bpm`)**: Only positive numbers are honored. `0`, negative values, and missing fields are treated as "no override" by both `applyEntryToEngine` and `applyEntryToState` (lib/index.helpers.ts). This prevents the engine's 20–300 clamp from silently rewriting `0` into `20`. Pre–Task #37 inline code used a JS truthy check, which had the same effect for falsy values; the helper formalizes that policy.
+## Current scope notes (2026-12-10 cleanup)
+- **Stage mode** is not part of the normal app: it was removed from the mode dial and is only reachable from the hidden Lab menu. Do not add it back to the dial or main menu without the user asking.
+- **Beat-mode tempo guessing game** (spin the beat indicator → `EasterEggQuiz` / `useEasterEggQuiz`) is an active feature. Keep it.
+- **Central hub video/audio** is not used (hub photo and photo/stats toggle stay). The old hub media components were deleted; the saved `hubMedia` value in `ThemeContext` is kept so existing data is not lost.
+- **Android sparse playback** uses `lib/audio-sparse-event-preparation.ts` only; the older clip-based preparation was deleted.
+- **package-lock.json must use public registry URLs** (`https://registry.npmjs.org/...`). Never commit `package-firewall.replit.internal` URLs: EAS and other machines cannot reach them and `npm ci` fails.

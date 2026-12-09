@@ -282,7 +282,7 @@ export function NotebookBottomTools(props: Props) {
             <View style={styles.categoryRow}>
               {/* Hide the idle control without removing the gesture target or moving the layout. */}
               <View testID="notebook-note-tile" ref={notePicker.originRef} collapsable={false} aria-hidden={pickerActive || undefined} accessibilityElementsHidden={pickerActive} importantForAccessibility={pickerActive ? "no-hide-descendants" : "auto"} {...notePicker.panHandlers} style={[styles.categoryButton, styles.noteOrigin, pickerActive && styles.hiddenNeighbor, WEB_GESTURE_SURFACE]}>
-                <Pressable testID="notebook-note-origin" tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 입력. 위아래로 높이, 오른쪽으로 S·A·N·M, 위로 길이를 고르고 놓으세요. M은 쉼표입니다." : "Note entry. Drag up or down for pitch, right for S·A·N·M, up for length, then release. M is a rest."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
+                <Pressable testID="notebook-note-origin" tabIndex={pickerActive ? -1 : undefined} accessibilityRole="button" accessibilityLabel={ko ? "음표 입력. 위아래로 높이, 오른쪽으로 S·A·N·M, 위로 길이를 고르고 놓으세요. M은 쉼표예요." : "Note entry. Drag up or down for pitch, right for S·A·N·M, up for length, then release. M is a rest."} accessibilityState={{ expanded: showAccessibleChooser }} accessibilityActions={[{ name: "expand", label: ko ? "음표 선택기 펼치기" : "Expand note chooser" }]} onAccessibilityAction={(event) => { if (!pickerActive && event.nativeEvent.actionName === "expand") setShowAccessibleChooser(true); }} onPress={(event) => {
                   const native = event.nativeEvent as typeof event.nativeEvent & { pointerType?: string; detail?: number };
                   if (pickerActive || (notePicker.consumePress() && native.pointerType !== "keyboard" && native.detail !== 0)) return;
                   setShowAccessibleChooser(true);
@@ -383,7 +383,7 @@ export function NotebookBottomTools(props: Props) {
     <View style={[styles.dock, styles.notesDock]}>
       <View style={styles.settingsDock}>
         <Ionicons name="options-outline" size={17} color={C.accent} />
-        <Text style={styles.settingsDockText}>{ko ? "설정 패널에서 노트와 페이지를 관리합니다." : "Manage notebook and page settings in the settings panel."}</Text>
+        <Text style={styles.settingsDockText}>{ko ? "설정 패널에서 노트와 페이지를 관리해요." : "Manage notebook and page settings in the settings panel."}</Text>
       </View>
     </View>
   );

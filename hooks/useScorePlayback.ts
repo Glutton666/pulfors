@@ -195,7 +195,7 @@ export function useScorePlayback(doc: ScoreDocument): ScorePlaybackState {
         captureException(error, { category: "score-playback", operation: "prepare-audio" });
         Alert.alert(
           "재생 오류",
-          "악보 오디오를 준비하지 못했습니다. 다시 시도해 주세요.",
+          "악보 오디오를 준비하지 못했어요. 다시 시도해 주세요.",
         );
       });
   }, [releaseBackgroundLease, updatePreparing]);

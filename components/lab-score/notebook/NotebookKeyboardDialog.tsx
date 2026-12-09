@@ -21,7 +21,7 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
     busy.current = true;
     setMessage("");
     try { await onSave(next); setAction(null); }
-    catch { setMessage(ko ? "저장하지 못했습니다. 다시 시도해 주세요." : "Could not save shortcuts. Try again."); }
+    catch { setMessage(ko ? "저장하지 못했어요. 다시 시도해 주세요." : "Could not save shortcuts. Try again."); }
     finally { busy.current = false; }
   }, [ko, onSave]);
   useEffect(() => {
@@ -36,8 +36,8 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
       const problem = notebookBindingProblem(bindings, action, binding);
       if (problem) {
         setMessage(problem === "reserved"
-          ? (ko ? "이 키는 브라우저 또는 목록에서 사용합니다." : "This key is reserved for the browser or menus.")
-          : (ko ? "오선노트에서 이미 사용 중인 키입니다." : "This key is already in use in the notebook."));
+          ? (ko ? "이 키는 브라우저 또는 목록에서 사용해요." : "This key is reserved for the browser or menus.")
+          : (ko ? "오선노트에서 이미 사용 중인 키예요." : "This key is already in use in the notebook."));
         return;
       }
       void save({ ...bindings, [action]: binding });
@@ -57,9 +57,9 @@ export function NotebookKeyboardDialog({ ko, edit, bindings, loaded, onClose, on
           <Pressable ref={restoreFocus} testID="notebook-keyboard-close" accessibilityRole="button" onPress={close} style={styles.button}><Text style={{ color: C.text }}>{ko ? (action ? "키 변경 취소" : "닫기") : (action ? "Cancel rebinding" : "Close")}</Text></Pressable>
         </View>
         {edit && <Pressable testID="notebook-keyboard-reset" accessibilityRole="button" disabled={!loaded} onPress={() => void save(defaultNotebookBindings)} style={styles.button}><Text style={{ color: C.text }}>{ko ? "기본값 복원" : "Restore defaults"}</Text></Pressable>}
-        <Text style={styles.hint}>{ko ? "Ctrl은 Mac에서 ⌘로 사용할 수 있습니다. 한자 키가 전달되지 않으면 목록 열기 키를 사용하세요." : "Use ⌘ instead of Ctrl on Mac. If your Hanja key is intercepted, use the listed symbol-menu key."}</Text>
+        <Text style={styles.hint}>{ko ? "Ctrl은 Mac에서 ⌘로 사용할 수 있어요. 한자 키가 전달되지 않으면 목록 열기 키를 사용하세요." : "Use ⌘ instead of Ctrl on Mac. If your Hanja key is intercepted, use the listed symbol-menu key."}</Text>
         {message ? <Text testID="notebook-keyboard-message" accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
-        {action ? <Text testID="notebook-keyboard-listening" accessibilityLiveRegion="polite" style={styles.hint}>{ko ? "새 키를 누르세요. Esc로 취소합니다." : "Press the new key. Escape cancels."}</Text> : null}
+        {action ? <Text testID="notebook-keyboard-listening" accessibilityLiveRegion="polite" style={styles.hint}>{ko ? "새 키를 누르세요. Esc로 취소해요." : "Press the new key. Escape cancels."}</Text> : null}
         <ScrollView style={styles.list}>
           <Text style={styles.hint}>{modeNavigationHelp[ko ? "ko" : "en"]}</Text>
           {notebookShortcutRows.map(({ id, ko: labelKo, en, binding }) => {

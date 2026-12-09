@@ -45,7 +45,7 @@ export function SetupWizard({
     <ScrollView ref={scroll} testID={`${testID}-scroll`} keyboardShouldPersistTaps="handled"
       style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
       {final ? <>
-        <Text style={{ color: C.textSecondary }}>{ko ? "항목을 누르면 해당 단계로 돌아갑니다." : "Select an item to return to that step."}</Text>
+        <Text style={{ color: C.textSecondary }}>{ko ? "항목을 누르면 해당 단계로 돌아가요." : "Select an item to return to that step."}</Text>
         {steps.map((item, i) => <Pressable key={item.id} testID={`${testID}-review-${item.id}`}
           accessibilityRole="button" disabled={busy} onPress={() => onStepChange(i)}
           style={{ paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: C.border, gap: 5 }}>

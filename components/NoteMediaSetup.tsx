@@ -220,7 +220,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                   syncRates={draft.syncRates !== false} youtube={source?.kind === "youtube"} bpm={entry.bpm} onRate={changeRate}
                   onSync={() => { stop(); setDraft(d => ({ ...d, syncRates: d.syncRates === false,
                     ...(d.syncRates === false ? { metronomePercent: d.mediaPercent ?? "100" } : {}) })); }} />
-                <Text style={{ color: C.text }}>{tr("기준", "Base")} {entry.bpm} BPM · {tr("큐 항목의 리듬으로 미리듣습니다.", "Preview uses this queue item's rhythm.")}</Text>
+                <Text style={{ color: C.text }}>{tr("기준", "Base")} {entry.bpm} BPM · {tr("큐 항목의 리듬으로 미리 들어요.", "Preview uses this queue item's rhythm.")}</Text>
                 <MediaVolumeControl volume={draft.volume} onChange={volume => change({ volume })} />
                 <MediaVolumeControl metronome volume={draft.metronomeVolume} onChange={metronomeVolume => change({ metronomeVolume })} />
                 <Button testID="note-media-mixed-preview" selected={!!preview.session}
@@ -228,7 +228,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                   disabled={preview.preparing || !positionValid || !offsetValid || !ratesValid || ["loading", "error", "buffering"].includes(reading.phase)}
                   onPress={() => { if (preview.session) stop(); else { const config = attachment(); if (config) void preview.start(config); } }} />
                 {(reading.phase === "blocked" || reading.phase === "error") && <Text accessibilityRole="alert" style={{ color: C.danger }}>
-                  {tr("재생이 제한되었습니다. 플레이어에서 재생하거나 다른 파일을 선택하세요.", "Playback is restricted. Play directly in the player or choose another file.")}</Text>}
+                  {tr("재생이 제한됐어요. 플레이어에서 재생하거나 다른 파일을 선택하세요.", "Playback is restricted. Play directly in the player or choose another file.")}</Text>}
                 <SettingsGroup title={tr("클릭 보정", "Click offset")} summary={`${draft.offset} ms`} testID="note-media-advanced">
                   <Text style={{ color: C.textSecondary }}>{tr("음수는 앞당김, 양수는 늦춤 · −500~+500 ms", "Negative earlier, positive later · −500 to +500 ms")}</Text>
                   <TextInput testID="note-video-offset" accessibilityLabel={tr("클릭 보정", "Click offset")} value={draft.offset}

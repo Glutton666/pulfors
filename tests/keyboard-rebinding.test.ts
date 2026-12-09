@@ -172,9 +172,9 @@ test("executeRebind: 충돌 → setRebindConflict(conflictMessage) 호출", () =
     setRebindingAction: () => {},
     setRebindConflict: (m) => { capturedMsg = m; },
     showKbSaved: () => {},
-    conflictMessage: "이미 사용 중인 키입니다",
+    conflictMessage: "이미 사용 중인 키예요",
   });
-  assert.equal(capturedMsg, "이미 사용 중인 키입니다");
+  assert.equal(capturedMsg, "이미 사용 중인 키예요");
 });
 
 test("executeRebind: 충돌 → onKeyBindingsChange 미호출", () => {
