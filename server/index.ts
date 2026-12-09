@@ -162,13 +162,18 @@ function getAppName(): string {
   }
 }
 
+const IOS_MANIFEST_PATH = path.resolve(process.cwd(), "static-build", "ios", "manifest.json");
+const ANDROID_MANIFEST_PATH = path.resolve(process.cwd(), "static-build", "android", "manifest.json");
+
 function serveExpoManifest(platform: string, res: Response) {
-  const manifestPath = path.resolve(
-    process.cwd(),
-    "static-build",
-    platform,
-    "manifest.json",
-  );
+  let manifestPath: string;
+  if (platform === "ios") {
+    manifestPath = IOS_MANIFEST_PATH;
+  } else if (platform === "android") {
+    manifestPath = ANDROID_MANIFEST_PATH;
+  } else {
+    return res.status(400).json({ error: "Unsupported platform" });
+  }
 
   if (!fs.existsSync(manifestPath)) {
     return res
