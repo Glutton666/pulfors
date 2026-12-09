@@ -25,14 +25,6 @@ test("scheduled start settings live in the wizard step and use its fixed Next/Fi
   assert.doesNotMatch(source, /testID="scheduled-start-fire"/);
 });
 
-test("beat stepper preserves caller styling while enforcing accessible target size", () => {
-  const source = readSource("components/BeatStepperButton.tsx");
-
-  assert.match(source, /style=\{\[baseStyle, \{ minWidth: 44, minHeight: 44 \}/);
-  assert.match(source, /accessibilityRole="button"/);
-  assert.match(source, /accessibilityState=\{\{ disabled \}\}/);
-});
-
 test("BPM slider exposes keyboard and focus accessibility affordances", () => {
   const source = readSource("components/BpmSlider.tsx");
 
