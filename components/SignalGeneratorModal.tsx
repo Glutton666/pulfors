@@ -132,7 +132,7 @@ interface KnobProps {
 
 function Knob({ value, onChange, displayValue, displayUnit, accentColor, accentDim, onTapCenter, onLongPress, noteLabel, knobSize = DEFAULT_KNOB_SIZE }: KnobProps) {
   const { colors: C } = useTheme();
-  const styles = make_styles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
   const knobRef = useRef<View>(null);
   const valRef = useRef(value);
   const startValRef = useRef(value);
@@ -793,9 +793,9 @@ interface SignalGeneratorModalProps {
 export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningGuide, captureRequest }: SignalGeneratorModalProps) {
   const { colors: C } = useTheme();
   const insets = useSafeAreaInsets();
-  const pickerStyles = make_pickerStyles(C);
-  const tgStyles = make_tgStyles(C);
-  const styles = make_styles(C);
+  const pickerStyles = useMemo(() => make_pickerStyles(C), [C]);
+  const tgStyles = useMemo(() => make_tgStyles(C), [C]);
+  const styles = useMemo(() => make_styles(C), [C]);
   const { t, language: lang } = useLanguage();
   const [sensitivity, setSensitivity] = useState(1);
   const [sensitivityLoading, setSensitivityLoading] = useState(false);

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -84,8 +84,6 @@ function formatDate(ts: number) {
 
 function BeatPreview({ beatTypes, size = 10 }: { beatTypes: BeatType[]; size?: number }) {
   const { colors: C } = useTheme();
-  const styles = make_styles(C);
-  const gridStyles = make_gridStyles(C);
   return (
     <View style={{ flexDirection: "row", gap: 3 }}>
       {beatTypes.map((t, i) => (
@@ -139,8 +137,8 @@ function SwipeableEntry({
 }) {
   const { colors: C } = useTheme();
   const S = useScale();
-  const styles = make_styles(C);
-  const gridStyles = make_gridStyles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
+  const gridStyles = useMemo(() => make_gridStyles(C), [C]);
   const { t } = useLanguage();
   const translateX = useRef(new Animated.Value(0)).current;
   const isOpenRef = useRef(false);
@@ -426,8 +424,8 @@ function GridItem({
 }) {
   const { colors: C } = useTheme();
   const S = useScale();
-  const styles = make_styles(C);
-  const gridStyles = make_gridStyles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
+  const gridStyles = useMemo(() => make_gridStyles(C), [C]);
   const { t } = useLanguage();
   const isScoreMode = item.mode === "score" || (!!(item.scoreId) && (!item.mode || item.mode === "beat"));
   const isBeatMode = !isScoreMode && (item.mode || "bar") === "beat";
@@ -556,8 +554,8 @@ export function PracticeBookModal({
   const insets = useSafeAreaInsets();
   const { colors: C } = useTheme();
   const S = useScale();
-  const styles = make_styles(C);
-  const gridStyles = make_gridStyles(C);
+  const styles = useMemo(() => make_styles(C), [C]);
+  const gridStyles = useMemo(() => make_gridStyles(C), [C]);
   const { t, language } = useLanguage();
   const [entries, setEntries] = useState<PracticeEntry[]>([]);
   const { notebooks, error: notebookError, refresh: refreshNotebooks } = useLabScoreNotebook();
