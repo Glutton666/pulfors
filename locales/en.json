@@ -1,0 +1,7 @@
+{
+  "NSMicrophoneUsageDescription": "PulFors uses the microphone for the tuner and pitch detection, recording sound samples, and recording practice videos.",
+  "NSCameraUsageDescription": "PulFors uses the camera for practice timelapses, performance videos and profile photos.",
+  "NSPhotoLibraryUsageDescription": "PulFors accesses your photo library so you can pick profile photos and photos or videos to attach to notes.",
+  "NSPhotoLibraryAddUsageDescription": "PulFors saves practice timelapses and recorded videos to your photo library.",
+  "NSLocationWhenInUseUsageDescription": "PulFors uses your location to save practice rooms and show nearby ones. Locations are stored only on this device."
+}

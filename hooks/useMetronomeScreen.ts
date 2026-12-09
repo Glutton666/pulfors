@@ -103,6 +103,7 @@ import { useDialConfig } from "@/hooks/useBarDialConfig";
 import { useBarMode } from "@/hooks/useBarMode";
 import { useMetronomeEngine } from "@/hooks/useMetronomeEngine";
 import { useEasterEggQuiz } from "@/hooks/useEasterEggQuiz";
+import { playbackFailureText } from "@/lib/playback-failure-text";
 import {
   completeEasterEggBarSession,
   prepareEasterEggEngine,
@@ -1999,14 +2000,8 @@ export function useMetronomeScreen() {
     notifyUserToggle: notifyUserMetronomeToggle,
     showPlayingNotification,
     showPausedNotification,
-    // The failing startup step is appended so field builds (which strip JS
-    // logs) can identify why playback did not start.
-    showPlaybackStartFailure: (reason) =>
-      showRecoveryToast(
-        reason
-          ? `${t("main", "audioRecoveryFailed")}\n[${reason.slice(0, 90)}]`
-          : t("main", "audioRecoveryFailed"),
-      ),
+    // Unknown startup failures keep a short reason tag (see playbackFailureText).
+    showPlaybackStartFailure: (reason) => showRecoveryToast(playbackFailureText(t, reason)),
     easterEggActiveRef,
     handleEasterEggGiveUpRef,
     loggingEnabled,

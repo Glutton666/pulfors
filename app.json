@@ -24,11 +24,11 @@
       "bundleIdentifier": "com.pulfors.app",
       "buildNumber": "1",
       "infoPlist": {
-        "NSMicrophoneUsageDescription": "마이크를 사용하여 악기 음정을 감지하고 튜닝합니다.",
-        "NSLocationWhenInUseUsageDescription": "연습실 위치를 저장하고 가까운 연습실을 찾기 위해 위치를 사용합니다.",
-        "NSPhotoLibraryUsageDescription": "프로필 사진과 이미지를 선택하기 위해 사진 라이브러리에 접근합니다.",
-        "NSPhotoLibraryAddUsageDescription": "연습 타임랩스와 녹화 영상을 사진 라이브러리에 저장하기 위해 접근합니다.",
-        "NSCameraUsageDescription": "연습 타임랩스 촬영과 프로필 사진 촬영을 위해 카메라를 사용합니다.",
+        "NSMicrophoneUsageDescription": "PulFors uses the microphone for the tuner and pitch detection, recording sound samples, and recording practice videos.",
+        "NSLocationWhenInUseUsageDescription": "PulFors uses your location to save practice rooms and show nearby ones. Locations are stored only on this device.",
+        "NSPhotoLibraryUsageDescription": "PulFors accesses your photo library so you can pick profile photos and photos or videos to attach to notes.",
+        "NSPhotoLibraryAddUsageDescription": "PulFors saves practice timelapses and recorded videos to your photo library.",
+        "NSCameraUsageDescription": "PulFors uses the camera for practice timelapses, performance videos and profile photos.",
         "UIBackgroundModes": [
           "fetch",
           "remote-notification",
@@ -80,18 +80,8 @@
       "expo-router",
       "expo-font",
       "expo-web-browser",
-      [
-        "expo-audio",
-        {
-          "microphonePermission": "마이크를 사용하여 악기 음정을 감지하고 튜닝합니다."
-        }
-      ],
-      [
-        "react-native-audio-api",
-        {
-          "iosMicrophonePermission": "마이크를 사용하여 악기 음정을 감지하고 튜닝합니다."
-        }
-      ],
+      "expo-audio",
+      "react-native-audio-api",
       [
         "expo-notifications",
         {
@@ -103,7 +93,6 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "연습실 위치를 저장하고 가까운 연습실을 찾기 위해 위치를 사용합니다.",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "isIosBackgroundLocationEnabled": false,
@@ -111,26 +100,16 @@
           "isAndroidForegroundServiceEnabled": false
         }
       ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "프로필 사진과 이미지를 선택하기 위해 사진 라이브러리에 접근합니다.",
-          "cameraPermission": "프로필 사진을 촬영하기 위해 카메라를 사용합니다."
-        }
-      ],
+      "expo-image-picker",
       [
         "expo-camera",
         {
-          "cameraPermission": "연습 타임랩스와 연주 영상을 촬영하기 위해 카메라를 사용합니다.",
-          "microphonePermission": "연주 영상 녹화 시 소리를 함께 녹음하기 위해 마이크를 사용합니다.",
           "recordAudioAndroid": true
         }
       ],
       [
         "expo-media-library",
         {
-          "photosPermission": "연습 사진과 영상을 저장·불러오기 위해 사진 라이브러리에 접근합니다.",
-          "savePhotosPermission": "연습 타임랩스와 녹화 영상을 갤러리에 저장하기 위해 권한이 필요합니다.",
           "isAccessMediaLocationEnabled": false
         }
       ],
@@ -145,6 +124,10 @@
       "eas": {
         "projectId": "ba0bcd08-da0d-4317-a8e2-e72ed4bb3411"
       }
+    },
+    "locales": {
+      "ko": "./locales/ko.json",
+      "en": "./locales/en.json"
     }
   }
 }
