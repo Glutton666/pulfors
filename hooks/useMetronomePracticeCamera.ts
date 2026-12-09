@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usesNotebookAudio } from "@/lib/note-queue-notebook";
+import { readNoteVideo } from "@/lib/note-video";
 import { usePracticeCamera } from "@/hooks/usePracticeCamera";
 import { sanitizePracticeCameraSettings } from "@/lib/practice-camera-state";
-import { playPracticeCameraCountInClick } from "@/lib/practice-camera-web";
+import { schedulePracticeCameraCountInClick } from "@/lib/practice-camera-web";
 import {
   DEFAULT_PRACTICE_CAMERA_SETTINGS,
   type PracticeCameraSettings,
@@ -27,7 +29,7 @@ interface UseMetronomePracticeCameraArgs {
   noteQueueRef: React.MutableRefObject<PracticeEntry[]>;
   noteCurrentIndexRef: React.MutableRefObject<number>;
   beatDenominatorRef: React.MutableRefObject<2 | 4 | 8>;
-  noteStartPlayingEntry: (index: number) => Promise<void> | void;
+  noteStartPlayingEntry: (index: number, shouldPlay?: boolean, startAtPerformanceTime?: number) => Promise<void> | void;
   finishNoteQueuePlayback: (reason?: "manual" | "measure_complete") => void;
 }
 
@@ -52,6 +54,14 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
     noteStartPlayingEntry,
     finishNoteQueuePlayback,
   } = args;
+
+  // Notebook and video entries run their own transport: they start when the count-in ends.
+  const pendingQueueStartRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearPendingQueueStart = () => {
+    if (pendingQueueStartRef.current) clearTimeout(pendingQueueStartRef.current);
+    pendingQueueStartRef.current = null;
+  };
+  useEffect(() => clearPendingQueueStart, []);
 
   const [practiceCameraSettings, setPracticeCameraSettings] = useState<PracticeCameraSettings>(
     () => ({ ...DEFAULT_PRACTICE_CAMERA_SETTINGS }),
@@ -103,18 +113,29 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
       if (!isPlayingRef.current) startMetronome();
     },
     isNoteQueuePlaying: noteIsPlaying,
-    startNoteQueue: () => {
+    startNoteQueue: (startAtPerformanceTime) => {
+      clearPendingQueueStart();
       const q = noteQueueRef.current;
       if (q.length === 0) return;
       const idx = Math.max(0, Math.min(q.length - 1, noteCurrentIndexRef.current || 0));
-      void noteStartPlayingEntry(idx);
+      const entry = q[idx];
+      const ownTransport = !!entry && (usesNotebookAudio(entry) || !!readNoteVideo(entry.noteVideo));
+      if (startAtPerformanceTime === undefined || !ownTransport) {
+        // Beat/bar entries prepare now and place beat one on the audio clock.
+        void noteStartPlayingEntry(idx, true, startAtPerformanceTime);
+        return;
+      }
+      pendingQueueStartRef.current = setTimeout(() => {
+        pendingQueueStartRef.current = null;
+        void noteStartPlayingEntry(idx);
+      }, Math.max(0, startAtPerformanceTime - performance.now()));
     },
     pauseNoteQueueForCamera: () => {
+      clearPendingQueueStart();
       if (noteIsPlayingRef.current) finishNoteQueuePlayback("manual");
     },
-    playCountInClick: (_beatIndex, isAccent) => {
-      playPracticeCameraCountInClick(isAccent, volume);
-    },
+    scheduleCountInClick: (_beatIndex, isAccent, atPerformanceTime) =>
+      schedulePracticeCameraCountInClick(isAccent, volume, atPerformanceTime),
     getCurrentNoteCountInSpec: () => {
       const q = noteQueueRef.current;
       if (q.length === 0) return null;

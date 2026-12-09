@@ -26,8 +26,11 @@ import {
   DEFAULT_PRACTICE_CAMERA_SETTINGS,
   TIMELAPSE_MAX_INTERVAL_SEC,
   TIMELAPSE_MIN_INTERVAL_SEC,
+  PRACTICE_CAMERA_RESOLUTIONS,
+  TIMELAPSE_MEMORY_WARN_BYTES,
   type PracticeCameraSettings,
 } from "@/lib/practice-camera-types";
+import { estimateTimelapseMemoryMB } from "@/lib/practice-camera-state";
 import type { SampleChannel } from "@/lib/stereo-channel";
 import type { BarRandomConfig } from "@/lib/bar-random-session";
 import { make_styles } from "@/components/SettingsModal.styles";
@@ -311,6 +314,41 @@ export function SettingsThemeTab({
               <Text style={[styles.toggleLabel, { color: C.text }]}>+</Text>
             </Pressable>
           </View>
+
+          {(() => {
+            const memoryMB = estimateTimelapseMemoryMB(practiceCameraSettings.resolution, practiceCameraSettings.timelapseIntervalSec);
+            const heavy = memoryMB * 1024 * 1024 >= TIMELAPSE_MEMORY_WARN_BYTES;
+            return (
+              <>
+                <Text style={[styles.offsetHint, { color: C.textTertiary, marginTop: Spacing.md }]}>{t("practiceCamera", "resolutionLabel")}</Text>
+                <View style={{ flexDirection: "row", gap: Spacing.sm }}>
+                  {PRACTICE_CAMERA_RESOLUTIONS.map((resolution) => {
+                    const selected = practiceCameraSettings.resolution === resolution;
+                    return (
+                      <Pressable
+                        key={resolution}
+                        testID={`settings-camera-resolution-${resolution}`}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: selected }}
+                        onPress={() => onPracticeCameraSettingsChange({ resolution })}
+                        style={[styles.toggleRow, { flex: 1, borderColor: selected ? C.accent : C.border, backgroundColor: selected ? C.accentDim : C.surface }]}
+                      >
+                        <Text style={[styles.toggleLabel, { color: selected ? C.accent : C.textSecondary }]}>{resolution}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text testID="settings-camera-resolution-estimate" style={[styles.offsetHint, { color: C.textTertiary }]}>
+                  {t("practiceCamera", "resolutionDesc").replace("{mb}", String(memoryMB))}
+                </Text>
+                {heavy ? (
+                  <Text testID="settings-camera-resolution-warning" style={[styles.offsetHint, { color: C.danger }]}>
+                    {t("practiceCamera", "resolutionWarning")}
+                  </Text>
+                ) : null}
+              </>
+            );
+          })()}
         </View>
       </>
     ) : null;

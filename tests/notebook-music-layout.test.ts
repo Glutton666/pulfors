@@ -435,3 +435,13 @@ test("invalid navigation fails explicitly instead of quietly changing shuffle po
   const source = notebook([stamp("bad", "dal_segno")], { random: true, randomSigns: true });
   expect(() => randomizeNotebook(source)).toThrow("Check navigation signs");
 });
+
+test("repeated copies of the same random group never share stamp ids", () => {
+  for (const randomAllowConsecutive of [true, false]) for (let randomSeed = 1; randomSeed <= 60; randomSeed++) {
+    const source = notebook([
+      stamp("a", "quarter", 80, 102), stamp("b", "quarter", 80, 102 + ROW_HEIGHT), stamp("c", "quarter", 80, 102 + ROW_HEIGHT * 2),
+    ], { random: true, randomUnit: "row", randomGroupSize: 1, randomDuplicateGroups: 4, randomAllowConsecutive, randomSeed });
+    const ids = randomizeNotebook(source).pages.flatMap((page) => page.stamps ?? []).map((item) => item.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  }
+});

@@ -831,6 +831,7 @@ export function BarModeView({
         ms={ms}
         t={t}
         isDragging={draggingBeat !== null}
+        isLandscape={isLandscape}
       />
   );
 
@@ -852,10 +853,10 @@ export function BarModeView({
           </View>
           <View
             testID="bar-landscape-side-column"
-            style={{ flex: 1, minWidth: 0, minHeight: 0, justifyContent: "flex-end", gap: Spacing.xs }}
+            style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
           >
             {landscapeMediaPanel ? (
-              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 96, minWidth: 0 }}>
+              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden" }}>
                 {landscapeMediaPanel}
               </View>
             ) : null}

@@ -12,6 +12,7 @@ import {
   type PracticeSessionStats,
   type PrePauseSnapshot,
   type PreReplaySnapshot,
+  PRACTICE_CAMERA_MAX_WIDTH,
 } from "@/lib/practice-camera-types";
 import {
   adjustReplayStartOffset,
@@ -29,6 +30,7 @@ import {
   shouldAutoResumeBeatTimelapseOnForeground,
   shouldEndNoteRecordingOnQueueFinish,
   shouldSwapLayoutForReplay,
+  shouldWarnTimelapseMemory,
 } from "@/lib/practice-camera-state";
 import {
   buildReplayClipFromSnapshot,
@@ -45,6 +47,11 @@ import {
   stopMediaStream,
   trimVideoBlobToRange,
 } from "@/lib/practice-camera-web";
+import {
+  captureNativeTimelapseFrame,
+  requestNativeCameraPermissions,
+  saveNativeFileToGallery,
+} from "@/lib/practice-camera-native";
 
 export interface UsePracticeCameraParams {
   settings: PracticeCameraSettings;
@@ -58,11 +65,19 @@ export interface UsePracticeCameraParams {
   pauseMetronome: () => void;
   resumeMetronomeFromBeatOne: () => void;
   isNoteQueuePlaying: boolean;
-  startNoteQueue: () => void;
+  /** `startAtPerformanceTime` asks for the first queue beat at that exact moment (count-in hand-off). */
+  startNoteQueue: (startAtPerformanceTime?: number) => void;
   pauseNoteQueueForCamera: () => void;
   getCurrentNoteCountInSpec: () => Omit<NoteCountInSpec, "epoch"> | null;
-  playCountInClick?: (beatIndex: number, isFirst: boolean) => void;
+  /**
+   * Schedules one count-in click on the metronome's audio clock at a
+   * performance.now() time. Returns a cancel function, or null when it could not be scheduled.
+   */
+  scheduleCountInClick?: (beatIndex: number, isFirst: boolean, atPerformanceTime: number) => (() => void) | null;
 }
+
+/** Room before the first count-in click so scheduling never lands in the past. */
+const NOTE_COUNT_IN_LEAD_MS = 150;
 
 export interface PendingTimelapseSave {
   frames: string[];
@@ -95,7 +110,7 @@ export function usePracticeCamera({
   startNoteQueue,
   pauseNoteQueueForCamera,
   getCurrentNoteCountInSpec,
-  playCountInClick,
+  scheduleCountInClick,
 }: UsePracticeCameraParams) {
   const [owner, setOwner] = useState<PracticeCameraMode | null>(null);
   const [status, setStatus] = useState<PracticeCameraStatus>("idle");
@@ -107,6 +122,9 @@ export function usePracticeCamera({
   const [liveStream, setLiveStream] = useState<MediaStream | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [frameCount, setFrameCount] = useState(0);
+  /** Stored timelapse frames are large enough that a phone browser may stall or close the tab. */
+  const [timelapseMemoryWarning, setTimelapseMemoryWarning] = useState(false);
+  const timelapseFrameBytesRef = useRef(0);
 
   // Beat replay state
   const [replaySelection, setReplaySelection] = useState<PracticeReplaySelection | null>(null);
@@ -138,6 +156,8 @@ export function usePracticeCamera({
   // Session-owned off-DOM video element so timelapse capture continues when
   // BeatLandscapeCameraView unmounts (e.g., while viewing Media in Beat mode).
   const captureVideoElRef = useRef<HTMLVideoElement | null>(null);
+  const nativeCameraRef = useRef<any>(null);
+  const nativeCaptureBusyRef = useRef(false);
   const ringBufferRef = useRef<CompressedChunkRingBuffer>(new CompressedChunkRingBuffer());
   const frozenReplayRef = useRef<FrozenReplaySnapshot | null>(null);
   const replayBlobRef = useRef<Blob | null>(null);
@@ -158,6 +178,12 @@ export function usePracticeCamera({
   const wasRecordingBeforeBgRef = useRef(false);
   const countInEpochRef = useRef(0);
   const countInTimersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
+  const countInClickCancelsRef = useRef<Array<() => void>>([]);
+  /** True while a count-in has already handed the queue a scheduled start. */
+  const countInQueueScheduledRef = useRef(false);
+  // Callers pass fresh closures each render; a ref keeps cancelNoteCountIn stable.
+  const pauseNoteQueueForCameraRef = useRef(pauseNoteQueueForCamera);
+  pauseNoteQueueForCameraRef.current = pauseNoteQueueForCamera;
   const isMetronomePlayingRef = useRef(isMetronomePlaying);
   isMetronomePlayingRef.current = isMetronomePlaying;
   const bpmRef = useRef(bpm);
@@ -199,6 +225,14 @@ export function usePracticeCamera({
     countInEpochRef.current += 1;
     for (const id of countInTimersRef.current) clearTimeout(id);
     countInTimersRef.current = [];
+    for (const cancel of countInClickCancelsRef.current) {
+      try { cancel(); } catch { /* already played */ }
+    }
+    countInClickCancelsRef.current = [];
+    // The queue was already scheduled to start after this count-in: stop it too.
+    const queueScheduled = countInQueueScheduledRef.current;
+    countInQueueScheduledRef.current = false;
+    if (queueScheduled) pauseNoteQueueForCameraRef.current();
     setNoteCountInBeat(null);
   }, []);
 
@@ -248,6 +282,8 @@ export function usePracticeCamera({
     frozenReplayRef.current = null;
     replayBlobRef.current = null;
     timelapseFramesRef.current = [];
+    timelapseFrameBytesRef.current = 0;
+    setTimelapseMemoryWarning(false);
     noteChunksRef.current = [];
     statsTrackerRef.current = null;
     preReplaySnapshotRef.current = null;
@@ -293,19 +329,37 @@ export function usePracticeCamera({
   const startTimelapseFrameInterval = useCallback(() => {
     if (timelapseTimerRef.current) clearInterval(timelapseTimerRef.current);
     const intervalMs = Math.max(1, Math.min(10, settings.timelapseIntervalSec)) * 1000;
+    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
     const captureOne = () => {
       if (statusRef.current !== "recording") return;
+      if (isNativeCam) {
+        if (nativeCaptureBusyRef.current) return;
+        nativeCaptureBusyRef.current = true;
+        void captureNativeTimelapseFrame(nativeCameraRef)
+          .then((uri) => {
+            if (!uri || statusRef.current !== "recording") return;
+            timelapseFramesRef.current.push(uri);
+            statsTrackerRef.current?.recordTimelapseFrame();
+            setFrameCount(timelapseFramesRef.current.length);
+          })
+          .finally(() => {
+            nativeCaptureBusyRef.current = false;
+          });
+        return;
+      }
       const sourceVideo = captureVideoElRef.current ?? videoElementRef.current;
-      const frame = captureTimelapseFrameFromVideo(sourceVideo);
+      const frame = captureTimelapseFrameFromVideo(sourceVideo, PRACTICE_CAMERA_MAX_WIDTH[settings.resolution]);
       if (frame) {
         timelapseFramesRef.current.push(frame);
+        timelapseFrameBytesRef.current += frame.length;
+        if (shouldWarnTimelapseMemory(timelapseFrameBytesRef.current)) setTimelapseMemoryWarning(true);
         statsTrackerRef.current?.recordTimelapseFrame();
         setFrameCount(timelapseFramesRef.current.length);
       }
     };
     captureOne();
     timelapseTimerRef.current = setInterval(captureOne, intervalMs);
-  }, [settings.timelapseIntervalSec]);
+  }, [platformSupport, settings.timelapseIntervalSec, settings.resolution]);
 
   const acquirePreviewStream = useCallback(
     async (mode: PracticeCameraMode): Promise<boolean> => {
@@ -319,10 +373,31 @@ export function usePracticeCamera({
         setErrorMessage(platformSupport.reason);
         return false;
       }
+      if (platformSupport.engine === "native_expo_camera") {
+        try {
+          const perm = await requestNativeCameraPermissions(settings.micEnabled);
+          if (!perm.granted) {
+            setOwner(mode);
+            setStatus("error");
+            setErrorMessage("permission_denied");
+            return false;
+          }
+          setOwner(mode);
+          setStatus("preview");
+          if (mode === "beat_timelapse") setBeatViewMode("camera");
+          return true;
+        } catch (err) {
+          setOwner(mode);
+          setStatus("error");
+          setErrorMessage(String(err));
+          return false;
+        }
+      }
       try {
         const stream = await requestWebCameraStream({
           facing: settings.facing,
           micEnabled: settings.micEnabled,
+          maxWidth: PRACTICE_CAMERA_MAX_WIDTH[settings.resolution],
         });
         streamRef.current = stream;
         if (Platform.OS === "web" && typeof document !== "undefined") {
@@ -372,10 +447,11 @@ export function usePracticeCamera({
   }, [releaseAllCameraResources]);
 
   const startBeatTimelapse = useCallback(() => {
+    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
     if (
       ownerRef.current !== "beat_timelapse" ||
       statusRef.current !== "preview" ||
-      !streamRef.current
+      (!isNativeCam && !streamRef.current)
     ) {
       return;
     }
@@ -383,6 +459,8 @@ export function usePracticeCamera({
     ringBufferRef.current.clear();
     clickTimelineRef.current.clear();
     timelapseFramesRef.current = [];
+    timelapseFrameBytesRef.current = 0;
+    setTimelapseMemoryWarning(false);
     setFrameCount(0);
     setElapsedSec(0);
 
@@ -393,7 +471,9 @@ export function usePracticeCamera({
     }
     statsTrackerRef.current = tracker;
 
-    startContinuousRingRecorder(streamRef.current);
+    if (streamRef.current) {
+      startContinuousRingRecorder(streamRef.current);
+    }
     setStatus("recording");
     statusRef.current = "recording";
     setBeatViewMode("camera");
@@ -680,6 +760,22 @@ export function usePracticeCamera({
       prev ? { ...prev, encoding: true, saveError: null } : prev,
     );
     try {
+      if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
+        const frames = pendingTimelapseSave.frames;
+        let savedAny = false;
+        for (const uri of frames) {
+          if (await saveNativeFileToGallery(uri)) savedAny = true;
+        }
+        if (!savedAny && frames.length > 0) {
+          setPendingTimelapseSave((prev) =>
+            prev ? { ...prev, encoding: false, saveError: "permission_denied" } : prev,
+          );
+          return;
+        }
+        setPendingTimelapseSave(null);
+        releaseAllCameraResources();
+        return;
+      }
       const blob =
         pendingTimelapseSave.encodedBlob ??
         (await encodeTimelapseToWebM({
@@ -766,11 +862,18 @@ export function usePracticeCamera({
     }
   }, [startNoteQueue]);
 
+  /**
+   * Plays a one-measure count-in, then hands off to the queue. Clicks and the
+   * queue's first beat are all placed on the audio clock up front, so the gap
+   * from the last count-in click to beat one is exactly one beat. Timers here
+   * only drive the on-screen counter and the recorder state.
+   */
   const runNoteCountIn = useCallback(
-    (onReady: () => void) => {
+    (onReady: () => void, startQueue: boolean) => {
       cancelNoteCountIn();
       const spec = getCurrentNoteCountInSpec();
       if (!spec || spec.beatsPerMeasure <= 0) {
+        if (startQueue) startNoteQueue();
         onReady();
         return;
       }
@@ -781,22 +884,34 @@ export function usePracticeCamera({
       });
       setStatus("count_in");
       statusRef.current = "count_in";
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const countInStart = now + NOTE_COUNT_IN_LEAD_MS;
+      const firstBeatAt = countInStart + spec.beatsPerMeasure * beatMs;
       for (let i = 0; i < spec.beatsPerMeasure; i += 1) {
+        const at = countInStart + i * beatMs;
+        const cancel = scheduleCountInClick?.(i, i === 0, at);
+        if (cancel) countInClickCancelsRef.current.push(cancel);
         const id = setTimeout(() => {
           if (countInEpochRef.current !== epoch) return;
           setNoteCountInBeat(i + 1);
-          playCountInClick?.(i, i === 0);
-        }, Math.round(i * beatMs));
+        }, Math.max(0, Math.round(at - now)));
         countInTimersRef.current.push(id);
+      }
+      if (startQueue) {
+        // Prepare now; the queue's first beat waits for the scheduled time.
+        countInQueueScheduledRef.current = true;
+        startNoteQueue(firstBeatAt);
       }
       const doneId = setTimeout(() => {
         if (countInEpochRef.current !== epoch) return;
+        countInQueueScheduledRef.current = false;
+        countInClickCancelsRef.current = [];
         setNoteCountInBeat(null);
         onReady();
-      }, Math.round(spec.beatsPerMeasure * beatMs));
+      }, Math.max(0, Math.round(firstBeatAt - now)));
       countInTimersRef.current.push(doneId);
     },
-    [cancelNoteCountIn, getCurrentNoteCountInSpec, playCountInClick],
+    [cancelNoteCountIn, getCurrentNoteCountInSpec, scheduleCountInClick, startNoteQueue],
   );
 
   const resumeNoteRecordingWithCountIn = useCallback(() => {
@@ -809,9 +924,8 @@ export function usePracticeCamera({
       }
       setStatus("recording");
       statusRef.current = "recording";
-      if (!isNoteQueuePlayingRef.current) startNoteQueue();
-    });
-  }, [runNoteCountIn, startNoteQueue]);
+    }, !isNoteQueuePlayingRef.current);
+  }, [runNoteCountIn]);
 
   const restartNoteQueueWhileRecording = useCallback(() => {
     if (ownerRef.current !== "note_normal" || statusRef.current !== "recording") {
@@ -821,8 +935,7 @@ export function usePracticeCamera({
     runNoteCountIn(() => {
       setStatus("recording");
       statusRef.current = "recording";
-      startNoteQueue();
-    });
+    }, true);
   }, [runNoteCountIn, startNoteQueue]);
 
   const stopNoteRecording = useCallback(() => {
@@ -993,8 +1106,10 @@ export function usePracticeCamera({
     platformSupport,
     liveStream,
     videoElementRef,
+    nativeCameraRef,
     elapsedSec,
     frameCount,
+    timelapseMemoryWarning,
     replaySelection,
     replayClipUrl,
     replayTrimRange,

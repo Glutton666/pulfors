@@ -187,10 +187,11 @@ export function randomizeNotebook(note: StaffNotebook): StaffNotebook {
     ? shuffle([...playGroups, ...duplicated], rng)
     : shuffleGroupsWithoutNeighbors([...playGroups, ...duplicated], rng);
   const extraTuplets: StaffTuplet[] = [];
-  const order = arrangedGroups.flatMap((group, index) => {
+  const order = arrangedGroups.flatMap((group) => {
     const duplicateIndex = duplicated.findIndex((copy) => copy === group);
     if (duplicateIndex < 0) return group.packets;
-    const copy = duplicatePacketGroup(group.packets, duplicateIndex + 1 + index, allGroups);
+    // Each duplicate gets its own number: copies of the same group must never share stamp ids.
+    const copy = duplicatePacketGroup(group.packets, duplicateIndex + 1, allGroups);
     extraTuplets.push(...copy.tuplets);
     return copy.packets;
   });

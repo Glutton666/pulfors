@@ -14,6 +14,10 @@ import {
   type PracticeSessionStats,
   type PrePauseSnapshot,
   type PreReplaySnapshot,
+  PRACTICE_CAMERA_RESOLUTIONS,
+  TIMELAPSE_FRAME_ESTIMATE_BYTES,
+  TIMELAPSE_MEMORY_WARN_BYTES,
+  type PracticeCameraResolution,
 } from "./practice-camera-types";
 
 export function clampTimelapseInterval(value: unknown): number {
@@ -44,7 +48,24 @@ export function sanitizePracticeCameraSettings(
       typeof raw.replayClickOverlayDefault === "boolean"
         ? raw.replayClickOverlayDefault
         : DEFAULT_PRACTICE_CAMERA_SETTINGS.replayClickOverlayDefault,
+    resolution: PRACTICE_CAMERA_RESOLUTIONS.includes(raw.resolution as PracticeCameraResolution)
+      ? raw.resolution as PracticeCameraResolution
+      : DEFAULT_PRACTICE_CAMERA_SETTINGS.resolution,
   };
+}
+
+/** Estimated stored timelapse frame data, in MB, for a session of `minutes`. */
+export function estimateTimelapseMemoryMB(
+  resolution: PracticeCameraResolution,
+  intervalSec: number,
+  minutes = 60,
+): number {
+  const frames = Math.ceil((minutes * 60) / clampTimelapseInterval(intervalSec));
+  return Math.round((frames * TIMELAPSE_FRAME_ESTIMATE_BYTES[resolution]) / (1024 * 1024));
+}
+
+export function shouldWarnTimelapseMemory(storedBytes: number): boolean {
+  return Number.isFinite(storedBytes) && storedBytes >= TIMELAPSE_MEMORY_WARN_BYTES;
 }
 
 /**

@@ -15,6 +15,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { onAccentColor } from "@/lib/color-contrast";
 import { getTimelapseOutputDurationSec } from "@/lib/practice-camera-state";
+import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 import type { PendingNoteSave, PendingTimelapseSave } from "@/hooks/usePracticeCamera";
 
 const camText = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
@@ -68,6 +69,8 @@ export function CameraAnglePreviewModal({
   visible,
   stream,
   facing,
+  micEnabled = false,
+  nativeCameraRef,
   errorMessage,
   onStart,
   onCancel,
@@ -75,6 +78,8 @@ export function CameraAnglePreviewModal({
   visible: boolean;
   stream: MediaStream | null;
   facing: "front" | "back";
+  micEnabled?: boolean;
+  nativeCameraRef?: React.MutableRefObject<any>;
   errorMessage: string | null;
   onStart: () => void;
   onCancel: () => void;
@@ -123,8 +128,15 @@ export function CameraAnglePreviewModal({
                   {resolvedError}
                 </Text>
               </View>
-            ) : (
+            ) : Platform.OS === "web" ? (
               <WebStreamVideo stream={stream} muted mirror={facing === "front"} />
+            ) : (
+              <NativeCameraPreviewView
+                cameraRef={nativeCameraRef}
+                facing={facing}
+                micEnabled={micEnabled}
+                mode="picture"
+              />
             )}
           </View>
 

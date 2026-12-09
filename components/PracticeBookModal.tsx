@@ -777,7 +777,7 @@ export function PracticeBookModal({
             onPress={onOpenDial}
             testID="practice-book-mode-dial"
             disabled={!onOpenDial}
-            style={{ flex: 1, minHeight: MODE_HEADER_ROW_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}
+            style={{ flex: 1, minHeight: MODE_HEADER_ROW_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}
             accessibilityRole={onOpenDial ? "button" : undefined}
             accessibilityLabel={t("practiceBook", "title")}
           >

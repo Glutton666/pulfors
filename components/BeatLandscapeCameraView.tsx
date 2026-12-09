@@ -23,6 +23,7 @@ import type {
   PracticeReplaySelection,
 } from "@/lib/practice-camera-types";
 import { WebStreamVideo } from "./PracticeCameraModals";
+import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 
 const camText = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
   (t as (section: string, key: string) => string)("practiceCamera", key);
@@ -32,8 +33,11 @@ export interface BeatLandscapeCameraViewProps {
   facing: PracticeCameraFacing;
   stream: MediaStream | null;
   videoElementRef: React.MutableRefObject<HTMLVideoElement | null>;
+  nativeCameraRef?: React.MutableRefObject<any>;
   elapsedSec: number;
   frameCount: number;
+  /** Stored timelapse frames are large: suggest ending and saving soon. */
+  memoryWarning?: boolean;
   replaySelection: PracticeReplaySelection | null;
   replayClipUrl: string | null;
   replayTrimRange?: { trimStartSec: number; trimEndSec: number } | null;
@@ -58,8 +62,10 @@ export function BeatLandscapeCameraView({
   facing,
   stream,
   videoElementRef,
+  nativeCameraRef,
   elapsedSec,
   frameCount,
+  memoryWarning = false,
   replaySelection,
   replayClipUrl,
   replayTrimRange = null,
@@ -391,12 +397,21 @@ export function BeatLandscapeCameraView({
       style={[styles.shell, { borderColor: isPaused ? C.border : "#E5484D" }]}
     >
       <View style={styles.videoWrap}>
-        <WebStreamVideo
-          stream={stream}
-          muted
-          mirror={facing === "front"}
-          videoRef={videoElementRef}
-        />
+        {Platform.OS === "web" ? (
+          <WebStreamVideo
+            stream={stream}
+            muted
+            mirror={facing === "front"}
+            videoRef={videoElementRef}
+          />
+        ) : (
+          <NativeCameraPreviewView
+            cameraRef={nativeCameraRef}
+            facing={facing}
+            micEnabled={false}
+            mode="picture"
+          />
+        )}
 
         {/* Top status badge */}
         <View style={styles.topBadge}>
@@ -405,6 +420,11 @@ export function BeatLandscapeCameraView({
             {isPaused ? label("paused") : label("recording")} · {formatSec(elapsedSec)} · {frameCount}f
           </Text>
         </View>
+        {memoryWarning ? (
+          <View testID="timelapse-memory-warning" style={[styles.topBadge, styles.memoryBadge]}>
+            <Text style={styles.badgeText}>{label("memoryWarningBadge")}</Text>
+          </View>
+        ) : null}
 
         {/* Right-drag 4s hold progress overlay */}
         {holdActive && (
@@ -458,6 +478,7 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   recDot: { width: 7, height: 7, borderRadius: 4 },
+  memoryBadge: { top: 30, backgroundColor: "rgba(160,70,20,0.85)" },
   badgeText: { color: "#F5F7FA", fontSize: 10, fontWeight: "700" },
   bottomHint: {
     position: "absolute",
