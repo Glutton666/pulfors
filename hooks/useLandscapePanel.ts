@@ -28,7 +28,7 @@ export interface UseLandscapePanelResult {
   landscapeDriverRef: React.MutableRefObject<VideoDriver | null>;
   cancelLandscapeMedia: () => void;
   pickLandscapeVideo: () => Promise<void>;
-  saveLandscapeLink: (link: string) => Promise<void>;
+  saveLandscapeLink: (link: string, audioOnly?: boolean) => Promise<void>;
   saveLandscapeMediaAttachment: (attachment?: NoteVideoAttachment) => Promise<void>;
   landscapeImageModalVisible: boolean;
   setLandscapeImageModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
@@ -176,13 +176,13 @@ export function useLandscapePanel({
         : undefined;
     });
   };
-  const saveLandscapeLink = async (link: string) => {
+  const saveLandscapeLink = async (link: string, audioOnly = false) => {
     const videoId = parseYouTubeVideo(link);
     if (!videoId) { setMediaError(t("landscapeMedia", "linkError")); return; }
     await runSelection(async () => ({
       kind: "media",
       attachment: {
-        source: { kind: "youtube", videoId },
+        source: { kind: "youtube", videoId, ...(audioOnly ? { audioOnly: true } : {}) },
         startSeconds: 0,
         firstBeatSeconds: 0,
         countInMeasures: 0,

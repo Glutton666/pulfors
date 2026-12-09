@@ -1211,7 +1211,7 @@ export function MetronomeScreenUI(props: Props) {
       <LandscapeMediaPicker visible={landscapeImageModalVisible} media={landscapeMedia}
         busy={landscapeMediaBusy} ready={landscapeMediaReady} error={landscapeMediaError}
         onClose={() => setLandscapeImageModalVisible(false)} onPhoto={() => void pickLandscapeImage()}
-        onVideo={() => void pickLandscapeVideo()} onLink={link => void saveLandscapeLink(link)}
+        onVideo={() => void pickLandscapeVideo()} onLink={(link, audioOnly) => void saveLandscapeLink(link, audioOnly)}
         onSaveAttachment={(att) => void saveLandscapeMediaAttachment(att)}
         bpm={bpm} beatsPerMeasure={beatsPerMeasure} beatTypes={beatTypes}
         soundSet={soundSet} masterVolume={volume} denominator={beatDenominator}

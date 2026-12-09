@@ -175,7 +175,29 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                   placeholder={tr("유튜브 링크", "YouTube link")} placeholderTextColor={C.textTertiary} style={input} />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                   <Button text={tr("링크 미리보기", "Preview link")} testID="note-video-preview-link" disabled={!persistence.ready}
-                    onPress={() => { if (linkId) changeSource({ kind: "youtube", videoId: linkId }); else setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link.")); }} />
+                    onPress={() => {
+                      if (linkId) {
+                        const keepAudioOnly = source?.kind === "youtube" && source.audioOnly === true;
+                        changeSource({ kind: "youtube", videoId: linkId, ...(keepAudioOnly ? { audioOnly: true } : {}) });
+                      } else {
+                        setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link."));
+                      }
+                    }} />
+                  <Button
+                    text={tr("유튜브 음원만", "YouTube audio only")}
+                    testID="note-video-youtube-audio-only"
+                    selected={source?.kind === "youtube" && source.audioOnly === true}
+                    disabled={!persistence.ready || (!linkId && source?.kind !== "youtube")}
+                    onPress={() => {
+                      const targetId = linkId ?? (source?.kind === "youtube" ? source.videoId : null);
+                      if (!targetId) {
+                        setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link."));
+                        return;
+                      }
+                      const nextAudioOnly = !(source?.kind === "youtube" && source.audioOnly === true);
+                      changeSource({ kind: "youtube", videoId: targetId, ...(nextAudioOnly ? { audioOnly: true } : {}) });
+                    }}
+                  />
                   <Button text={tr("영상 파일 선택", "Choose video file")} testID="note-video-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("video"); }} />
                   <Button text={tr("음원 파일 선택", "Choose audio file")} testID="note-audio-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("audio"); }} />
                 </View>

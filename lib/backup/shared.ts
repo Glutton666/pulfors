@@ -634,7 +634,7 @@ export function sanitizeBackupData(
           const volume = media.volume;
           if (videoId && typeof volume === "number" && Number.isFinite(volume) && volume >= 0 && volume <= 1) {
             safeMedia = {
-              source: { kind: "youtube", videoId },
+              source: { kind: "youtube", videoId, ...(source.audioOnly === true ? { audioOnly: true } : {}) },
               volume,
               syncWithMetronome: media.syncWithMetronome === true,
             };
