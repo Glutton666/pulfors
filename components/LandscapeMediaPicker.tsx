@@ -31,7 +31,7 @@ export interface LandscapeMediaPickerProps {
   onClose: () => void;
   onPhoto: () => void;
   onVideo: () => void;
-  onLink: (link: string) => void;
+  onLink: (link: string, audioOnly?: boolean) => void;
   onSaveAttachment?: (attachment?: NoteVideoAttachment) => void;
   onRemove: () => void;
   bpm?: number;
@@ -65,9 +65,10 @@ export function LandscapeMediaPicker({
   denominator = 4,
 }: LandscapeMediaPickerProps) {
   const { colors: C } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { height } = useWindowDimensions();
   const [link, setLink] = useState("");
+  const [youtubeAudioOnly, setYoutubeAudioOnly] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const locked = busy || !ready;
   const label = (key: string) => copy(t, key);
@@ -77,9 +78,12 @@ export function LandscapeMediaPicker({
   useEffect(() => {
     if (visible) {
       setLink("");
+      setYoutubeAudioOnly(
+        attachment?.source.kind === "youtube" && attachment.source.audioOnly === true,
+      );
       setSetupOpen(false);
     }
-  }, [visible]);
+  }, [visible, attachment]);
 
   const beatPracticeEntry = useMemo<PracticeEntry>(
     () => ({
@@ -242,7 +246,32 @@ export function LandscapeMediaPicker({
               ]}
             />
             <Pressable
-              onPress={() => onLink(link.trim())}
+              onPress={() => setYoutubeAudioOnly((prev) => !prev)}
+              disabled={locked}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: youtubeAudioOnly }}
+              accessibilityLabel={language === "ko" ? "화면 숨기고 음원으로만 넣기" : "Audio only (hide video)"}
+              testID="landscape-media-youtube-audio-only"
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: youtubeAudioOnly ? C.accentDim : C.background,
+                  borderColor: youtubeAudioOnly ? C.accent : C.border,
+                  opacity: locked ? 0.45 : 1,
+                },
+              ]}
+            >
+              <Ionicons
+                name={youtubeAudioOnly ? "musical-notes" : "musical-notes-outline"}
+                size={18}
+                color={youtubeAudioOnly ? C.accent : C.textSecondary}
+              />
+              <Text style={[styles.buttonText, { color: youtubeAudioOnly ? C.accent : C.text }]}>
+                {language === "ko" ? "화면 숨기고 음원으로만 넣기" : "Audio only (hide video)"}
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => onLink(link.trim(), youtubeAudioOnly)}
               disabled={locked || !link.trim()}
               accessibilityRole="button"
               accessibilityLabel={label("saveLink")}

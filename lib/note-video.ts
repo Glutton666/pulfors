@@ -1,7 +1,7 @@
 import { isNoteMediaRate } from "./note-media-speed";
 
 export type NoteVideoSource =
-  | { kind: "youtube"; videoId: string }
+  | { kind: "youtube"; videoId: string; audioOnly?: boolean }
   | { kind: "file"; assetId: string; name: string };
 
 export interface NoteVideoAttachment {
@@ -53,7 +53,10 @@ export function isNoteMediaFileName(name: string, kind: "audio" | "video"): bool
 }
 
 export function isNoteAudioSource(source: NoteVideoSource): boolean {
-  return source.kind === "file" && isNoteMediaFileName(source.assetId, "audio");
+  return (
+    (source.kind === "file" && isNoteMediaFileName(source.assetId, "audio")) ||
+    (source.kind === "youtube" && source.audioOnly === true)
+  );
 }
 
 export function getNoteMediaVolume(value: unknown): number {
@@ -67,7 +70,7 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
   if (!src || typeof src !== "object") return;
   let source: NoteVideoSource;
   if (src.kind === "youtube" && typeof src.videoId === "string" && VIDEO_ID.test(src.videoId)) {
-    source = { kind: "youtube", videoId: src.videoId };
+    source = { kind: "youtube", videoId: src.videoId, ...(src.audioOnly === true ? { audioOnly: true } : {}) };
   } else if (allowFile && src.kind === "file" && isNoteVideoAssetId(src.assetId) && typeof src.name === "string") {
     source = { kind: "file", assetId: src.assetId, name: src.name.slice(0, 200) };
   } else return;
