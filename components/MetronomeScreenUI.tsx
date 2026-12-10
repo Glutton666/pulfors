@@ -789,6 +789,8 @@ export function MetronomeScreenUI(props: Props) {
           ref={stopwatchTimerLandscapeRef}
           visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
+          onScheduledStart={(at) => void startScheduledMetronome(at)}
+          onCancelScheduled={cancelScheduledMetronome}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
           onStartMetronome={startMetronome}
@@ -2239,6 +2241,8 @@ export function MetronomeScreenUI(props: Props) {
           ref={stopwatchTimerRef}
           visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
+          onScheduledStart={(at) => void startScheduledMetronome(at)}
+          onCancelScheduled={cancelScheduledMetronome}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
           onStartMetronome={startMetronome}
