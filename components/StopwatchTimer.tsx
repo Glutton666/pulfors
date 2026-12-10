@@ -40,6 +40,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { TempoTrainerControls } from "@/components/TempoTrainerControls";
+import { TotCounterControls } from "@/components/TotCounterControls";
 import { useTempoTrainer } from "@/hooks/useTempoTrainer";
 import type { TempoTrainerBindings } from "@/lib/tempo-trainer";
 type Mode = "stopwatch" | "timer";
@@ -75,6 +76,8 @@ function formatCountdown(totalSeconds: number): string {
 
 interface StopwatchTimerProps {
   tempoTrainer?: TempoTrainerBindings;
+  onScheduledStart?: (startAtPerformanceTime: number) => void;
+  onCancelScheduled?: () => void;
   onTimerExpired: () => void;
   onStopRequested: () => void;
   onStartMetronome: () => void;
@@ -98,6 +101,8 @@ export interface StopwatchTimerHandle {
 export const StopwatchTimer = React.forwardRef<StopwatchTimerHandle, StopwatchTimerProps>(
 function StopwatchTimer({
   tempoTrainer,
+  onScheduledStart,
+  onCancelScheduled,
   onTimerExpired,
   onStopRequested,
   onStartMetronome,
@@ -679,14 +684,25 @@ function StopwatchTimer({
   }));
 
   function renderTrainerControls() {
-    if (!tempoTrainer) return null;
+    if (!tempoTrainer && !onScheduledStart) return null;
     return (
-      <TempoTrainerControls
-        value={tempoTrainer.config}
-        onChange={tempoTrainer.onConfigChange}
-        onValidityChange={setTrainerInputsValid}
-        disabled={state !== "idle" && state !== "paused"}
-      />
+      <>
+        {tempoTrainer && (
+          <TempoTrainerControls
+            value={tempoTrainer.config}
+            onChange={tempoTrainer.onConfigChange}
+            onValidityChange={setTrainerInputsValid}
+            disabled={state !== "idle" && state !== "paused"}
+          />
+        )}
+        {onScheduledStart && (
+          <TotCounterControls
+            onScheduledStart={onScheduledStart}
+            onCancelScheduled={onCancelScheduled}
+            disabled={state !== "idle" && state !== "paused"}
+          />
+        )}
+      </>
     );
   }
 
