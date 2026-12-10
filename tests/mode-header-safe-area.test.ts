@@ -1,4 +1,5 @@
 import {
+  computeBeatSettingsSideInset,
   fixedModeDialAnchor,
   MODE_DIAL_ICON_SIZE,
   MODE_DIAL_FAN_RADIUS,
@@ -46,5 +47,32 @@ describe("shared mode header body spacing", () => {
   it("respects native safe-area top insets and measured header height", () => {
     expect(modeHeaderBodyTop(47)).toBe(47 + MODE_HEADER_TOP_PADDING + MODE_HEADER_ROW_HEIGHT + MODE_HEADER_CONTENT_GAP);
     expect(modeHeaderBodyTop(47, 105)).toBe(105 + MODE_HEADER_CONTENT_GAP);
+  });
+});
+
+describe("Beat settings button side inset across aspect ratios", () => {
+  it("applies 10% horizontal margin in portrait without overlapping the centered mode title", () => {
+    for (const [w, h] of [
+      [320, 568],
+      [360, 780],
+      [390, 844],
+      [412, 915],
+      [768, 1024],
+    ]) {
+      const inset = computeBeatSettingsSideInset(w, h, false);
+      expect(inset).toBe(Math.round(w * 0.1));
+      // Settings button (44dp) left edge must stay clear of centered ~110dp mode title
+      const buttonLeft = w - inset - 44;
+      const titleRight = w / 2 + 55;
+      expect(buttonLeft - titleRight).toBeGreaterThanOrEqual(20);
+    }
+  });
+
+  it("uses 6% on 4:3 tablet landscape and 4% (capped) on wide phone/desktop landscape", () => {
+    expect(computeBeatSettingsSideInset(1024, 768, true)).toBe(61);
+    expect(computeBeatSettingsSideInset(844, 390, true)).toBe(34);
+    expect(computeBeatSettingsSideInset(915, 412, true)).toBe(37);
+    expect(computeBeatSettingsSideInset(1440, 900, true)).toBe(64);
+    expect(computeBeatSettingsSideInset(1600, 900, true)).toBe(48);
   });
 });
