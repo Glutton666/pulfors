@@ -51,6 +51,8 @@ import {
   captureNativeTimelapseFrame,
   requestNativeCameraPermissions,
   saveNativeFileToGallery,
+  startNativeVideoRecording,
+  stopNativeVideoRecording,
 } from "@/lib/practice-camera-native";
 
 export interface UsePracticeCameraParams {
@@ -90,7 +92,8 @@ export interface PendingTimelapseSave {
 }
 
 export interface PendingNoteSave {
-  blob: Blob;
+  blob: Blob | null;
+  nativeUri?: string | null;
   durationSec: number;
   saveError: string | null;
 }
@@ -158,6 +161,8 @@ export function usePracticeCamera({
   const captureVideoElRef = useRef<HTMLVideoElement | null>(null);
   const nativeCameraRef = useRef<any>(null);
   const nativeCaptureBusyRef = useRef(false);
+  const nativeVideoPromiseRef = useRef<Promise<string | null> | null>(null);
+  const nativeVideoRecordingRef = useRef(false);
   const ringBufferRef = useRef<CompressedChunkRingBuffer>(new CompressedChunkRingBuffer());
   const frozenReplayRef = useRef<FrozenReplaySnapshot | null>(null);
   const replayBlobRef = useRef<Blob | null>(null);
@@ -357,9 +362,28 @@ export function usePracticeCamera({
         setFrameCount(timelapseFramesRef.current.length);
       }
     };
-    captureOne();
+    if (isNativeCam) {
+      // Allow BeatLandscapeCameraView's CameraView to mount & open before first capture.
+      setTimeout(captureOne, 450);
+    } else {
+      captureOne();
+    }
     timelapseTimerRef.current = setInterval(captureOne, intervalMs);
   }, [platformSupport, settings.timelapseIntervalSec, settings.resolution]);
+
+  const onNativeCameraReady = useCallback(() => {
+    if (
+      ownerRef.current === "note_normal" &&
+      statusRef.current === "recording" &&
+      !nativeVideoRecordingRef.current
+    ) {
+      const recPromise = startNativeVideoRecording(nativeCameraRef);
+      if (recPromise) {
+        nativeVideoRecordingRef.current = true;
+        nativeVideoPromiseRef.current = recPromise;
+      }
+    }
+  }, []);
 
   const acquirePreviewStream = useCallback(
     async (mode: PracticeCameraMode): Promise<boolean> => {
@@ -827,17 +851,49 @@ export function usePracticeCamera({
   }, [acquirePreviewStream]);
 
   const startNoteRecording = useCallback(() => {
+    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
     if (
       ownerRef.current !== "note_normal" ||
       statusRef.current !== "preview" ||
-      !streamRef.current
+      (!isNativeCam && !streamRef.current)
     ) {
       return;
     }
-    if (typeof MediaRecorder === "undefined") return;
+    noteStartedAtRef.current = Date.now();
+    if (isNativeCam) {
+      nativeVideoRecordingRef.current = false;
+      nativeVideoPromiseRef.current = null;
+      setElapsedSec(0);
+      setStatus("recording");
+      statusRef.current = "recording";
+      if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
+      elapsedTimerRef.current = setInterval(() => {
+        if (statusRef.current === "recording") {
+          setElapsedSec((prev) => prev + 1);
+        }
+      }, 1000);
+      if (!isNoteQueuePlayingRef.current) {
+        startNoteQueue();
+      }
+      // Fallback start in case CameraView was already ready before this tick.
+      setTimeout(() => {
+        if (
+          ownerRef.current === "note_normal" &&
+          statusRef.current === "recording" &&
+          !nativeVideoRecordingRef.current
+        ) {
+          const recPromise = startNativeVideoRecording(nativeCameraRef);
+          if (recPromise) {
+            nativeVideoRecordingRef.current = true;
+            nativeVideoPromiseRef.current = recPromise;
+          }
+        }
+      }, 350);
+      return;
+    }
+    if (typeof MediaRecorder === "undefined" || !streamRef.current) return;
     const mimeType = pickSupportedVideoMimeType();
     noteChunksRef.current = [];
-    noteStartedAtRef.current = Date.now();
     const recorder = new MediaRecorder(streamRef.current, {
       mimeType,
       videoBitsPerSecond: 4_000_000,
@@ -860,7 +916,7 @@ export function usePracticeCamera({
     if (!isNoteQueuePlayingRef.current) {
       startNoteQueue();
     }
-  }, [startNoteQueue]);
+  }, [platformSupport, startNoteQueue]);
 
   /**
    * Plays a one-measure count-in, then hands off to the queue. Clicks and the
@@ -942,8 +998,29 @@ export function usePracticeCamera({
     if (ownerRef.current !== "note_normal") return;
     cancelNoteCountIn();
     clearTimers();
-    const rec = recorderRef.current;
     const durationSec = Math.max(1, Math.round((Date.now() - noteStartedAtRef.current) / 1000));
+    if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
+      const pendingPromise = nativeVideoPromiseRef.current;
+      nativeVideoRecordingRef.current = false;
+      nativeVideoPromiseRef.current = null;
+      stopNativeVideoRecording(nativeCameraRef);
+      const finishNative = (uri: string | null) => {
+        setStatus("saving");
+        setPendingNoteSave({
+          blob: null,
+          nativeUri: uri,
+          durationSec,
+          saveError: uri ? null : "Recording file unavailable.",
+        });
+      };
+      if (pendingPromise) {
+        void pendingPromise.then(finishNative);
+      } else {
+        finishNative(null);
+      }
+      return;
+    }
+    const rec = recorderRef.current;
     const finalize = () => {
       const mimeType = rec?.mimeType || "video/webm";
       const blob = new Blob(noteChunksRef.current, { type: mimeType });
@@ -964,7 +1041,7 @@ export function usePracticeCamera({
     } else {
       finalize();
     }
-  }, [cancelNoteCountIn, clearTimers]);
+  }, [cancelNoteCountIn, clearTimers, platformSupport]);
 
   const onNoteQueueFinished = useCallback(
     (endReason: "manual" | "measure_complete") => {
@@ -979,6 +1056,25 @@ export function usePracticeCamera({
 
   const savePendingNoteVideo = useCallback(async () => {
     if (!pendingNoteSave) return;
+    if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
+      if (!pendingNoteSave.nativeUri) {
+        setPendingNoteSave((prev) =>
+          prev ? { ...prev, saveError: "Recording file unavailable." } : prev,
+        );
+        return;
+      }
+      const saved = await saveNativeFileToGallery(pendingNoteSave.nativeUri);
+      if (!saved) {
+        setPendingNoteSave((prev) =>
+          prev ? { ...prev, saveError: "permission_denied" } : prev,
+        );
+        return;
+      }
+      setPendingNoteSave(null);
+      releaseAllCameraResources();
+      return;
+    }
+    if (!pendingNoteSave.blob) return;
     const res = await saveVideoBlobToDevice(
       pendingNoteSave.blob,
       `pulfors-note-${Date.now()}.webm`,
@@ -989,7 +1085,7 @@ export function usePracticeCamera({
     }
     setPendingNoteSave(null);
     releaseAllCameraResources();
-  }, [pendingNoteSave, releaseAllCameraResources]);
+  }, [pendingNoteSave, platformSupport, releaseAllCameraResources]);
 
   const discardPendingNoteVideo = useCallback(() => {
     setPendingNoteSave(null);
@@ -1107,6 +1203,7 @@ export function usePracticeCamera({
     liveStream,
     videoElementRef,
     nativeCameraRef,
+    onNativeCameraReady,
     elapsedSec,
     frameCount,
     timelapseMemoryWarning,

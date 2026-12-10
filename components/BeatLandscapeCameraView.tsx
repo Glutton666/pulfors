@@ -34,6 +34,7 @@ export interface BeatLandscapeCameraViewProps {
   stream: MediaStream | null;
   videoElementRef: React.MutableRefObject<HTMLVideoElement | null>;
   nativeCameraRef?: React.MutableRefObject<any>;
+  onNativeCameraReady?: () => void;
   elapsedSec: number;
   frameCount: number;
   /** Stored timelapse frames are large: suggest ending and saving soon. */
@@ -63,6 +64,7 @@ export function BeatLandscapeCameraView({
   stream,
   videoElementRef,
   nativeCameraRef,
+  onNativeCameraReady,
   elapsedSec,
   frameCount,
   memoryWarning = false,
@@ -410,6 +412,7 @@ export function BeatLandscapeCameraView({
             facing={facing}
             micEnabled={false}
             mode="picture"
+            onCameraReady={onNativeCameraReady}
           />
         )}
 

@@ -94,6 +94,7 @@ import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
+import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 import {
   CameraAnglePreviewModal,
   NoteRecordingSaveModal,
@@ -675,13 +676,17 @@ export function MetronomeScreenUI(props: Props) {
       </View>
       {practiceCamera.owner === "beat_timelapse" &&
       (practiceCamera.status === "paused_replay" ||
-        (practiceCamera.status !== "idle" && practiceCamera.beatViewMode === "camera")) ? (
+        (practiceCamera.status !== "idle" &&
+          practiceCamera.status !== "preview" &&
+          practiceCamera.status !== "error" &&
+          practiceCamera.beatViewMode === "camera")) ? (
         <BeatLandscapeCameraView
           status={practiceCamera.status}
           facing={practiceCameraSettings.facing}
           stream={practiceCamera.liveStream}
           videoElementRef={practiceCamera.videoElementRef}
           nativeCameraRef={practiceCamera.nativeCameraRef}
+          onNativeCameraReady={practiceCamera.onNativeCameraReady}
           elapsedSec={practiceCamera.elapsedSec}
           frameCount={practiceCamera.frameCount}
           memoryWarning={practiceCamera.timelapseMemoryWarning}
@@ -1216,6 +1221,25 @@ export function MetronomeScreenUI(props: Props) {
         bpm={bpm} beatsPerMeasure={beatsPerMeasure} beatTypes={beatTypes}
         soundSet={soundSet} masterVolume={volume} denominator={beatDenominator}
         onRemove={removeLandscapeImage} />
+
+      {Platform.OS !== "web" &&
+        practiceCamera.owner === "note_normal" &&
+        (practiceCamera.status === "recording" ||
+          practiceCamera.status === "count_in" ||
+          practiceCamera.status === "paused_background") && (
+          <View
+            pointerEvents="none"
+            style={{ position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" }}
+          >
+            <NativeCameraPreviewView
+              cameraRef={practiceCamera.nativeCameraRef}
+              facing={practiceCameraSettings.facing}
+              micEnabled={practiceCameraSettings.micEnabled}
+              mode="video"
+              onCameraReady={practiceCamera.onNativeCameraReady}
+            />
+          </View>
+        )}
 
       <CameraAnglePreviewModal
         visible={practiceCamera.status === "preview" || practiceCamera.status === "error"}

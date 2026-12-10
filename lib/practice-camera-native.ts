@@ -17,6 +17,26 @@ interface ExpoMediaLibraryModule {
 
 let cachedCameraMod: ExpoCameraModule | null | undefined;
 let cachedMediaMod: ExpoMediaLibraryModule | null | undefined;
+let cachedNativeBinaryPresent: boolean | undefined;
+
+function hasLinkedExpoCameraBinary(): boolean {
+  if (Platform.OS === "web") return false;
+  if (cachedNativeBinaryPresent !== undefined) return cachedNativeBinaryPresent;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const core = require("expo-modules-core") as {
+      requireOptionalNativeModule?: (name: string) => unknown;
+    };
+    if (typeof core?.requireOptionalNativeModule === "function") {
+      cachedNativeBinaryPresent = Boolean(core.requireOptionalNativeModule("ExpoCamera"));
+      return cachedNativeBinaryPresent;
+    }
+  } catch {
+    // If expo-modules-core isn't mocked in Jest or unavailable, fall through to module check
+  }
+  cachedNativeBinaryPresent = true;
+  return true;
+}
 
 function loadExpoCamera(): ExpoCameraModule | null {
   if (Platform.OS === "web") return null;
@@ -44,9 +64,10 @@ function loadExpoMediaLibrary(): ExpoMediaLibraryModule | null {
   return cachedMediaMod;
 }
 
-/** True on iOS/Android when expo-camera native module is available in this build. */
+/** True on iOS/Android when expo-camera native module is actually linked in this build. */
 export function isNativeCameraAvailable(): boolean {
   if (Platform.OS === "web") return false;
+  if (!hasLinkedExpoCameraBinary()) return false;
   const mod = loadExpoCamera();
   return Boolean(mod?.CameraView && mod?.Camera?.requestCameraPermissionsAsync);
 }
@@ -99,16 +120,43 @@ export async function saveNativeFileToGallery(localUri: string): Promise<boolean
   }
 }
 
+export function startNativeVideoRecording(
+  cameraRef: React.MutableRefObject<any>,
+): Promise<string | null> | null {
+  const cam = cameraRef.current;
+  if (!cam || typeof cam.recordAsync !== "function") return null;
+  try {
+    const promise = cam.recordAsync() as Promise<{ uri?: string } | undefined>;
+    return promise
+      .then((res) => (typeof res?.uri === "string" && res.uri.length > 0 ? res.uri : null))
+      .catch(() => null);
+  } catch {
+    return null;
+  }
+}
+
+export function stopNativeVideoRecording(cameraRef: React.MutableRefObject<any>): void {
+  const cam = cameraRef.current;
+  if (!cam || typeof cam.stopRecording !== "function") return;
+  try {
+    cam.stopRecording();
+  } catch {
+    /* ignore */
+  }
+}
+
 export function NativeCameraPreviewView({
   cameraRef,
   facing,
   micEnabled = false,
   mode = "picture",
+  onCameraReady,
 }: {
   cameraRef?: React.MutableRefObject<any>;
   facing: PracticeCameraFacing;
   micEnabled?: boolean;
   mode?: "picture" | "video";
+  onCameraReady?: () => void;
 }) {
   if (Platform.OS === "web") return null;
   const mod = loadExpoCamera();
@@ -124,5 +172,6 @@ export function NativeCameraPreviewView({
     facing,
     mode,
     mute: !micEnabled,
+    onCameraReady,
   });
 }

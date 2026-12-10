@@ -130,14 +130,14 @@ export function CameraAnglePreviewModal({
               </View>
             ) : Platform.OS === "web" ? (
               <WebStreamVideo stream={stream} muted mirror={facing === "front"} />
-            ) : (
+            ) : visible ? (
               <NativeCameraPreviewView
                 cameraRef={nativeCameraRef}
                 facing={facing}
                 micEnabled={micEnabled}
                 mode="picture"
               />
-            )}
+            ) : null}
           </View>
 
           <Text style={[styles.hint, { color: C.textTertiary }]}>
