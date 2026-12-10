@@ -151,4 +151,39 @@ describe("TotCounterControls", () => {
     fireEvent.click(view.getByTestId("tot-step-plus"));
     expect(Number(hourInput.value)).toBe((initialHour + 1) % 24);
   });
+
+  it("invokes onTotFired when the target clock time arrives", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
+
+    const onScheduledStart = jest.fn();
+    const onTotFired = jest.fn();
+    const view = render(
+      <TotCounterControls
+        onScheduledStart={onScheduledStart}
+        onTotFired={onTotFired}
+      />,
+    );
+
+    fireEvent.click(view.getByTestId("tot-counter-toggle"));
+    const target = new Date(Date.now() + 3000);
+    fireEvent.change(view.getByTestId("tot-input-hour"), {
+      target: { value: String(target.getHours()).padStart(2, "0") },
+    });
+    fireEvent.change(view.getByTestId("tot-input-min"), {
+      target: { value: String(target.getMinutes()).padStart(2, "0") },
+    });
+    fireEvent.change(view.getByTestId("tot-input-sec"), {
+      target: { value: String(target.getSeconds()).padStart(2, "0") },
+    });
+
+    fireEvent.click(view.getByTestId("tot-counter-start"));
+    expect(onTotFired).not.toHaveBeenCalled();
+
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(onTotFired).toHaveBeenCalledTimes(1);
+    expect(view.queryByTestId("tot-counter-countdown")).toBeNull();
+  });
 });
