@@ -14,8 +14,7 @@ export interface TotCounterControlsProps {
   disabled?: boolean;
 }
 
-const OFFSET_STEP = 50;
-const OFFSET_MAX = 500;
+type TimeField = "h" | "m" | "s";
 
 function pad2(n: number): string {
   return String(Math.max(0, Math.floor(n))).padStart(2, "0");
@@ -62,7 +61,7 @@ export function TotCounterControls({
   const [hDraft, setHDraft] = useState(() => pad2(defaultTargetFromNow().h));
   const [mDraft, setMDraft] = useState(() => pad2(defaultTargetFromNow().m));
   const [sDraft, setSDraft] = useState("00");
-  const [offsetMs, setOffsetMs] = useState(0);
+  const [selectedField, setSelectedField] = useState<TimeField>("m");
   const [counting, setCounting] = useState(false);
   const [countdownMs, setCountdownMs] = useState(0);
   const [errorText, setErrorText] = useState("");
@@ -99,7 +98,6 @@ export function TotCounterControls({
     setCountdownMs(0);
   }, [clearTimers]);
 
-  // Keep current clock ticking only while panel is ON
   useEffect(() => {
     if (!enabled) return;
     setNowText(formatClock(new Date()));
@@ -109,7 +107,6 @@ export function TotCounterControls({
     return () => clearInterval(id);
   }, [enabled]);
 
-  // Clean up timers & any pending reservation on unmount
   useEffect(() => {
     return () => {
       clearTimers();
@@ -129,6 +126,7 @@ export function TotCounterControls({
         setHDraft(pad2(def.h));
         setMDraft(pad2(def.m));
         setSDraft(pad2(def.s));
+        setSelectedField("m");
         setErrorText("");
       } else {
         cancelReservation();
@@ -137,6 +135,23 @@ export function TotCounterControls({
       return next;
     });
   }, [disabled, enabled, cancelReservation]);
+
+  const stepSelectedField = useCallback(
+    (delta: 1 | -1) => {
+      setErrorText("");
+      if (selectedField === "h") {
+        const cur = parseBoundedInt(hDraft, 23) ?? new Date().getHours();
+        setHDraft(pad2((cur + delta + 24) % 24));
+      } else if (selectedField === "m") {
+        const cur = parseBoundedInt(mDraft, 59) ?? new Date().getMinutes();
+        setMDraft(pad2((cur + delta + 60) % 60));
+      } else {
+        const cur = parseBoundedInt(sDraft, 59) ?? 0;
+        setSDraft(pad2((cur + delta + 60) % 60));
+      }
+    },
+    [selectedField, hDraft, mDraft, sDraft],
+  );
 
   const computeFireAt = useCallback((): number | null => {
     const h = parseBoundedInt(hDraft, 23);
@@ -147,14 +162,14 @@ export function TotCounterControls({
     const now = new Date();
     const target = new Date(now);
     target.setHours(h, m, s, 0);
-    const rawFireAt = target.getTime() + offsetMs;
+    const rawFireAt = target.getTime();
     if (rawFireAt <= Date.now() + 500) {
       target.setDate(target.getDate() + 1);
-      const nextFireAt = target.getTime() + offsetMs;
+      const nextFireAt = target.getTime();
       return nextFireAt > Date.now() + 500 ? nextFireAt : null;
     }
     return rawFireAt;
-  }, [hDraft, mDraft, sDraft, offsetMs]);
+  }, [hDraft, mDraft, sDraft]);
 
   const handleStart = useCallback(() => {
     if (!onScheduledStart) return;
@@ -204,17 +219,6 @@ export function TotCounterControls({
     }, delayMs);
   }, [clearTimers, computeFireAt, ko, onScheduledStart]);
 
-  const nudgeSeconds = useCallback((deltaSec: number) => {
-    const h = parseBoundedInt(hDraft, 23) ?? new Date().getHours();
-    const m = parseBoundedInt(mDraft, 59) ?? new Date().getMinutes();
-    const s = parseBoundedInt(sDraft, 59) ?? 0;
-    const total = (h * 3600 + m * 60 + s + deltaSec + 86400) % 86400;
-    setHDraft(pad2(Math.floor(total / 3600)));
-    setMDraft(pad2(Math.floor((total % 3600) / 60)));
-    setSDraft(pad2(total % 60));
-    setErrorText("");
-  }, [hDraft, mDraft, sDraft]);
-
   return (
     <View style={styles.container} testID="tot-counter-section">
       <Pressable
@@ -249,10 +253,7 @@ export function TotCounterControls({
               <Text style={styles.countdownText} testID="tot-counter-countdown">
                 {formatCountdown(countdownMs)}
               </Text>
-              <Text style={styles.countdownSub}>
-                {`${hDraft}:${mDraft}:${sDraft}`}
-                {offsetMs !== 0 ? ` (${offsetMs > 0 ? `+${offsetMs}` : offsetMs}ms)` : ""}
-              </Text>
+              <Text style={styles.countdownSub}>{`${hDraft}:${mDraft}:${sDraft}`}</Text>
               <Pressable
                 onPress={cancelReservation}
                 testID="tot-counter-cancel"
@@ -268,6 +269,7 @@ export function TotCounterControls({
                 <TextInput
                   testID="tot-input-hour"
                   value={hDraft}
+                  onFocus={() => setSelectedField("h")}
                   onChangeText={setHDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(hDraft, 23);
@@ -275,13 +277,14 @@ export function TotCounterControls({
                   }}
                   keyboardType="number-pad"
                   maxLength={2}
-                  style={styles.timeInput}
+                  style={[styles.timeInput, selectedField === "h" && styles.timeInputSelected]}
                   accessibilityLabel={ko ? "시" : "Hour"}
                 />
                 <Text style={styles.colon}>:</Text>
                 <TextInput
                   testID="tot-input-min"
                   value={mDraft}
+                  onFocus={() => setSelectedField("m")}
                   onChangeText={setMDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(mDraft, 59);
@@ -289,13 +292,14 @@ export function TotCounterControls({
                   }}
                   keyboardType="number-pad"
                   maxLength={2}
-                  style={styles.timeInput}
+                  style={[styles.timeInput, selectedField === "m" && styles.timeInputSelected]}
                   accessibilityLabel={ko ? "분" : "Minute"}
                 />
                 <Text style={styles.colon}>:</Text>
                 <TextInput
                   testID="tot-input-sec"
                   value={sDraft}
+                  onFocus={() => setSelectedField("s")}
                   onChangeText={setSDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(sDraft, 59);
@@ -303,46 +307,30 @@ export function TotCounterControls({
                   }}
                   keyboardType="number-pad"
                   maxLength={2}
-                  style={styles.timeInput}
+                  style={[styles.timeInput, selectedField === "s" && styles.timeInputSelected]}
                   accessibilityLabel={ko ? "초" : "Second"}
                 />
               </View>
 
-              <View style={styles.nudgeRow}>
-                <Pressable onPress={() => nudgeSeconds(-10)} style={styles.miniBtn} accessibilityRole="button">
-                  <Text style={styles.miniBtnText}>-10s</Text>
+              <View style={styles.stepRow}>
+                <Pressable
+                  onPress={() => stepSelectedField(-1)}
+                  testID="tot-step-minus"
+                  accessibilityRole="button"
+                  accessibilityLabel={ko ? "감소" : "Decrease"}
+                  style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.stepBtnText}>−</Text>
                 </Pressable>
-                <Pressable onPress={() => nudgeSeconds(10)} style={styles.miniBtn} accessibilityRole="button">
-                  <Text style={styles.miniBtnText}>+10s</Text>
+                <Pressable
+                  onPress={() => stepSelectedField(1)}
+                  testID="tot-step-plus"
+                  accessibilityRole="button"
+                  accessibilityLabel={ko ? "증가" : "Increase"}
+                  style={({ pressed }) => [styles.stepBtn, pressed && styles.pressed]}
+                >
+                  <Text style={styles.stepBtnText}>+</Text>
                 </Pressable>
-                <Pressable onPress={() => nudgeSeconds(60)} style={styles.miniBtn} accessibilityRole="button">
-                  <Text style={styles.miniBtnText}>+1m</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.offsetRow}>
-                <Text style={styles.label}>{ko ? "보정" : "Offset"}</Text>
-                <View style={styles.offsetBtns}>
-                  <Pressable
-                    onPress={() => setOffsetMs((v) => Math.max(-OFFSET_MAX, v - OFFSET_STEP))}
-                    style={styles.miniBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.miniBtnText}>-{OFFSET_STEP}</Text>
-                  </Pressable>
-                  <Pressable onPress={() => setOffsetMs(0)} style={styles.miniBtn} accessibilityRole="button">
-                    <Text style={[styles.miniBtnText, offsetMs !== 0 && { color: C.accent }]}>
-                      {offsetMs > 0 ? `+${offsetMs}ms` : `${offsetMs}ms`}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => setOffsetMs((v) => Math.min(OFFSET_MAX, v + OFFSET_STEP))}
-                    style={styles.miniBtn}
-                    accessibilityRole="button"
-                  >
-                    <Text style={styles.miniBtnText}>+{OFFSET_STEP}</Text>
-                  </Pressable>
-                </View>
               </View>
 
               {!!errorText && <Text style={styles.errorText}>{errorText}</Text>}
@@ -449,7 +437,7 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
       flex: 1,
       minWidth: 0,
       width: 0,
-      minHeight: S.ms(32, 0.3),
+      minHeight: S.ms(34, 0.3),
       borderRadius: S.ms(7, 0.3),
       borderWidth: 1,
       borderColor: C.border,
@@ -457,46 +445,38 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
       color: C.text,
       textAlign: "center",
       fontFamily: "SpaceGrotesk_700Bold",
-      fontSize: S.ms(13, 0.3),
+      fontSize: S.ms(14, 0.3),
       fontVariant: ["tabular-nums"],
       paddingHorizontal: S.ms(4, 0.3),
       paddingVertical: S.ms(4, 0.3),
+    },
+    timeInputSelected: {
+      borderColor: C.accent,
+      color: C.accent,
     },
     colon: {
       fontFamily: "SpaceGrotesk_700Bold",
       fontSize: S.ms(14, 0.3),
       color: C.textTertiary,
     },
-    nudgeRow: {
+    stepRow: {
       flexDirection: "row",
-      gap: S.ms(4, 0.3),
-    },
-    offsetRow: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
       gap: S.ms(6, 0.3),
     },
-    offsetBtns: {
-      flexDirection: "row",
-      gap: S.ms(4, 0.3),
-    },
-    miniBtn: {
+    stepBtn: {
       flex: 1,
-      minHeight: S.ms(26, 0.3),
-      borderRadius: S.ms(6, 0.3),
+      minHeight: S.ms(32, 0.3),
+      borderRadius: S.ms(7, 0.3),
       borderWidth: 1,
       borderColor: C.border,
       backgroundColor: C.background,
       alignItems: "center",
       justifyContent: "center",
-      paddingHorizontal: S.ms(6, 0.3),
     },
-    miniBtnText: {
-      fontFamily: "SpaceGrotesk_600SemiBold",
-      fontSize: S.ms(10, 0.3),
-      color: C.textSecondary,
-      fontVariant: ["tabular-nums"],
+    stepBtnText: {
+      fontFamily: "SpaceGrotesk_700Bold",
+      fontSize: S.ms(16, 0.3),
+      color: C.text,
     },
     startBtn: {
       minHeight: S.ms(34, 0.3),

@@ -6,12 +6,13 @@ jest.mock("react-native", () => {
   const actual = jest.requireActual("react-native");
   const ReactMod = require("react");
   const TextInput = ReactMod.forwardRef(
-    ({ testID, value, onChangeText, onBlur }: any, ref: any) =>
+    ({ testID, value, onChangeText, onFocus, onBlur }: any, ref: any) =>
       ReactMod.createElement("input", {
         "data-testid": testID,
         ref,
         value: value ?? "",
         onChange: (e: any) => onChangeText?.(e.target.value),
+        onFocus,
         onBlur,
       }),
   );
@@ -120,5 +121,34 @@ describe("TotCounterControls", () => {
     });
     expect(onCancelScheduled).toHaveBeenCalledTimes(1);
     expect(view.getByTestId("tot-counter-start")).toBeTruthy();
+  });
+
+  it("adjusts only the selected hour/minute/second field with +/- buttons while keeping direct typing", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
+
+    const view = render(<TotCounterControls onScheduledStart={jest.fn()} />);
+    fireEvent.click(view.getByTestId("tot-counter-toggle"));
+
+    const hourInput = view.getByTestId("tot-input-hour") as HTMLInputElement;
+    const minInput = view.getByTestId("tot-input-min") as HTMLInputElement;
+    const secInput = view.getByTestId("tot-input-sec") as HTMLInputElement;
+
+    // Default selected field is minute -> + increments minute only
+    const initialMin = Number(minInput.value);
+    fireEvent.click(view.getByTestId("tot-step-plus"));
+    expect(Number(minInput.value)).toBe((initialMin + 1) % 60);
+    expect(secInput.value).toBe("00");
+
+    // Select second -> - wraps 00 to 59 without changing minute
+    fireEvent.focus(secInput);
+    fireEvent.click(view.getByTestId("tot-step-minus"));
+    expect(secInput.value).toBe("59");
+
+    // Select hour -> + increments hour only
+    const initialHour = Number(hourInput.value);
+    fireEvent.focus(hourInput);
+    fireEvent.click(view.getByTestId("tot-step-plus"));
+    expect(Number(hourInput.value)).toBe((initialHour + 1) % 24);
   });
 });
