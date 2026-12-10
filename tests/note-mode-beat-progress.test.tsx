@@ -305,6 +305,32 @@ describe("Note mode play gestures and actions", () => {
     expect(nextHandlers.onSave).toHaveBeenCalledTimes(1);
     expect(require("@/lib/confirm").confirmDestructive).toHaveBeenCalledTimes(1);
   });
+
+  it("toggles ON AIR in the playback bar and opens camera preview on play when armed", () => {
+    const onOpenNoteCamera = jest.fn();
+    const { getByTestId, handlers: nextHandlers } = renderIdleNoteMode({ onOpenNoteCamera });
+
+    const onAirBtn = getByTestId("note-on-air-button");
+    const playBtn = getByTestId("note-play-button");
+
+    // Off by default -> play starts queue directly
+    fireEvent.click(playBtn);
+    expect(nextHandlers.onTogglePlay).toHaveBeenCalledTimes(1);
+    expect(onOpenNoteCamera).not.toHaveBeenCalled();
+
+    // Toggle ON AIR ON -> does not open camera immediately; play opens angle preview
+    fireEvent.click(onAirBtn);
+    expect(onOpenNoteCamera).not.toHaveBeenCalled();
+    fireEvent.click(playBtn);
+    expect(onOpenNoteCamera).toHaveBeenCalledTimes(1);
+    expect(nextHandlers.onTogglePlay).toHaveBeenCalledTimes(1);
+
+    // Toggle ON AIR OFF -> play starts queue directly again
+    fireEvent.click(onAirBtn);
+    fireEvent.click(playBtn);
+    expect(nextHandlers.onTogglePlay).toHaveBeenCalledTimes(2);
+    expect(onOpenNoteCamera).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("Note mode source header", () => {
