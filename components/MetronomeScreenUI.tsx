@@ -63,6 +63,7 @@ import {
   type SgTgState,
 } from "@/lib/modal-routing";
 import {
+  computeBeatSettingsTopInset,
   computeBeatSettingsSideInset,
   shouldRenderModeSwitcherDial,
   MODE_HEADER_BASE_HORIZONTAL_PADDING,
@@ -1025,12 +1026,18 @@ export function MetronomeScreenUI(props: Props) {
           computeBeatSettingsSideInset(windowWidth, S.screenHeight, isLandscape) -
             MODE_HEADER_BASE_HORIZONTAL_PADDING,
         );
+        const beatSettingsTopOffset = Math.max(
+          0,
+          computeBeatSettingsTopInset(S.screenHeight) -
+            Math.max(0, insets.top) -
+            MODE_HEADER_TOP_PADDING,
+        );
         return (
         <Pressable
           onPress={() => openScopedSettings(barMode ? "bar" : "beat")}
           style={{
             position: "absolute",
-            top: 0,
+            top: beatSettingsTopOffset,
             ...(isLandscape ? { left: beatSettingsExtraOffset } : { right: beatSettingsExtraOffset }),
             zIndex: 99999,
             width: 44,

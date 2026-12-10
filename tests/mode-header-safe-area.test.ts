@@ -1,5 +1,6 @@
 import {
   computeBeatSettingsSideInset,
+  computeBeatSettingsTopInset,
   fixedModeDialAnchor,
   MODE_DIAL_ICON_SIZE,
   MODE_DIAL_FAN_RADIUS,
@@ -74,5 +75,18 @@ describe("Beat settings button side inset across aspect ratios", () => {
     expect(computeBeatSettingsSideInset(915, 412, true)).toBe(37);
     expect(computeBeatSettingsSideInset(1440, 900, true)).toBe(64);
     expect(computeBeatSettingsSideInset(1600, 900, true)).toBe(48);
+  });
+
+  it("uses about 10% of viewport height for the settings button top spacing", () => {
+    expect(computeBeatSettingsTopInset(568)).toBe(57);
+    expect(computeBeatSettingsTopInset(780)).toBe(78);
+    expect(computeBeatSettingsTopInset(844)).toBe(84);
+    expect(computeBeatSettingsTopInset(390)).toBe(39);
+    expect(computeBeatSettingsTopInset(768)).toBe(77);
+  });
+
+  it("clamps top spacing on very short and very tall viewports", () => {
+    expect(computeBeatSettingsTopInset(200)).toBe(24);
+    expect(computeBeatSettingsTopInset(1600)).toBe(96);
   });
 });

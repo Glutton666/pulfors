@@ -58,6 +58,11 @@ export function computeBeatSettingsSideInset(
   return Math.min(48, Math.max(MODE_HEADER_BASE_HORIZONTAL_PADDING, Math.round(safeWidth * 0.04)));
 }
 
+/** Target top edge spacing for the Beat settings button, scaled to viewport height. */
+export function computeBeatSettingsTopInset(height: number): number {
+  return Math.min(96, Math.max(24, Math.round(Math.max(0, height) * 0.1)));
+}
+
 /** Top offset for mode body content sitting directly below the shared mode header. */
 export function modeHeaderBodyTop(topInset: number, measuredHeaderHeight?: number): number {
   const safeTop = Math.max(0, topInset);
