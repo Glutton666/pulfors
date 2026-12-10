@@ -683,6 +683,17 @@ function StopwatchTimer({
     opacity: finishingPulse.value,
   }));
 
+  const handleTotFired = useCallback(() => {
+    clearTimerInterval();
+    clearCountdownInterval();
+    setOpen(false);
+    if (modeRef.current === "timer") {
+      actualStartTimer();
+    } else {
+      actualStartStopwatch();
+    }
+  }, [clearTimerInterval, clearCountdownInterval, actualStartTimer, actualStartStopwatch]);
+
   function renderTrainerControls() {
     if (!tempoTrainer && !onScheduledStart) return null;
     return (
@@ -699,6 +710,7 @@ function StopwatchTimer({
           <TotCounterControls
             onScheduledStart={onScheduledStart}
             onCancelScheduled={onCancelScheduled}
+            onTotFired={handleTotFired}
             disabled={state !== "idle" && state !== "paused"}
           />
         )}

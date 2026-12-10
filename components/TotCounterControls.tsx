@@ -11,6 +11,7 @@ import type { ScaleValues } from "@/lib/scale";
 export interface TotCounterControlsProps {
   onScheduledStart?: (startAtPerformanceTime: number) => void;
   onCancelScheduled?: () => void;
+  onTotFired?: () => void;
   disabled?: boolean;
 }
 
@@ -48,6 +49,7 @@ function parseBoundedInt(raw: string, max: number): number | null {
 export function TotCounterControls({
   onScheduledStart,
   onCancelScheduled,
+  onTotFired,
   disabled = false,
 }: TotCounterControlsProps) {
   const { colors: C } = useTheme();
@@ -72,6 +74,8 @@ export function TotCounterControls({
   const reservationActiveRef = useRef(false);
   const onCancelScheduledRef = useRef(onCancelScheduled);
   onCancelScheduledRef.current = onCancelScheduled;
+  const onTotFiredRef = useRef(onTotFired);
+  onTotFiredRef.current = onTotFired;
 
   const clearTimers = useCallback(() => {
     if (tickTimerRef.current) {
@@ -216,6 +220,7 @@ export function TotCounterControls({
       reservationActiveRef.current = false;
       setCounting(false);
       setCountdownMs(0);
+      onTotFiredRef.current?.();
     }, delayMs);
   }, [clearTimers, computeFireAt, ko, onScheduledStart]);
 
