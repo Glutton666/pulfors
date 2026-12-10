@@ -527,6 +527,7 @@ export function NoteModeView({
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
   const [notebookEditor, setNotebookEditor] = useState<number | "add" | null>(null);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
+  const [noteCameraArmed, setNoteCameraArmed] = useState(false);
   const playbackVisual = usePlaybackVisual(isPlaying);
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
@@ -579,10 +580,23 @@ export function NoteModeView({
     });
   }, [onReset, t]);
 
+  const handlePlayButtonPress = useCallback(() => {
+    if (
+      !isPlaying &&
+      noteCameraArmed &&
+      onOpenNoteCamera &&
+      (noteCameraStatus === "idle" || noteCameraStatus === "error")
+    ) {
+      onOpenNoteCamera();
+      return;
+    }
+    onTogglePlay();
+  }, [isPlaying, noteCameraArmed, noteCameraStatus, onOpenNoteCamera, onTogglePlay]);
+
   const handleRandomPlayRequest = useCallback(() => {
     onPlayModeChange("random");
-    onTogglePlay();
-  }, [onPlayModeChange, onTogglePlay]);
+    handlePlayButtonPress();
+  }, [onPlayModeChange, handlePlayButtonPress]);
 
   const currentEntry = queue[currentIndex];
   const currentEntryRepeats = currentEntry ? noteQueueEntryRepeats(currentEntry) : false;
@@ -1042,42 +1056,18 @@ export function NoteModeView({
             <Ionicons name="library-outline" size={S.ms(15, 0.4)} color={C.accent} />
             <Text style={styles.loadSourcesButtonText}>{t("noteMode", "loadSources")}</Text>
           </Pressable>
-          {onOpenNoteCamera && (
+          {onOpenSettings && (
             <Pressable
-              testID="note-on-air-button"
-              disabled={noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
-              onPress={() => {
-                if (noteCameraStatus === "idle" || noteCameraStatus === "error") {
-                  onOpenNoteCamera();
-                }
-              }}
-              style={[
-                styles.loadSourcesButton,
-                {
-                  borderColor: noteCameraStatus === "recording" ? "#E5484D" : C.accent,
-                  backgroundColor: noteCameraStatus === "recording" ? "rgba(229,72,77,0.14)" : "transparent",
-                  opacity: noteCameraStatus !== "idle" && noteCameraStatus !== "error" ? 0.65 : 1,
-                },
-              ]}
+              onPress={onOpenSettings}
+              testID="open-note-settings"
               accessibilityRole="button"
-              accessibilityState={{
-                disabled: noteCameraStatus !== "idle" && noteCameraStatus !== "error",
-              }}
-              accessibilityLabel={t("practiceCamera", "onAir")}
+              accessibilityLabel={t("settings", "title")}
+              style={({ pressed }) => [
+                styles.noteSettingsButton,
+                pressed && { opacity: 0.72 },
+              ]}
             >
-              <Ionicons
-                name="radio-button-on"
-                size={S.ms(14, 0.4)}
-                color={noteCameraStatus === "recording" ? "#E5484D" : C.accent}
-              />
-              <Text
-                style={[
-                  styles.loadSourcesButtonText,
-                  noteCameraStatus === "recording" && { color: "#E5484D" },
-                ]}
-              >
-                {t("practiceCamera", "onAir")}
-              </Text>
+              <Ionicons name="settings-outline" size={18} color={C.textSecondary} />
             </Pressable>
           )}
         </View>
@@ -1123,21 +1113,48 @@ export function NoteModeView({
       style={[styles.playControls, isLandscape && { marginBottom: S.ms(4, 0.3) }]}
     >
       <View style={styles.playModeRow}>
-        {onOpenSettings && (
+        {onOpenNoteCamera && (
           <Pressable
-            onPress={onOpenSettings}
-            testID="open-note-settings"
-            accessibilityRole="button"
-            accessibilityLabel={t("settings", "title")}
+            testID="note-on-air-button"
+            disabled={noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
+            onPress={() => setNoteCameraArmed((prev) => !prev)}
+            accessibilityRole="switch"
+            accessibilityState={{
+              checked: noteCameraArmed || noteCameraStatus === "recording",
+              disabled: noteCameraStatus !== "idle" && noteCameraStatus !== "error",
+            }}
+            accessibilityLabel={t("practiceCamera", "onAir")}
             style={({ pressed }) => [
-              styles.noteSettingsButton,
-              pressed && { opacity: 0.72 },
+              styles.playActionBtn,
+              {
+                borderColor: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.border,
+                backgroundColor:
+                  noteCameraArmed || noteCameraStatus === "recording"
+                    ? "rgba(229,72,77,0.16)"
+                    : C.surface,
+                opacity: noteCameraStatus !== "idle" && noteCameraStatus !== "error" ? 0.65 : pressed ? 0.72 : 1,
+              },
             ]}
           >
-            <Ionicons name="settings-outline" size={18} color={C.textSecondary} />
+            <Ionicons
+              name="radio-button-on"
+              size={15}
+              color={noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary}
+            />
+            <Text
+              style={[
+                styles.playActionText,
+                {
+                  color: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {t("practiceCamera", "onAir")}
+            </Text>
           </Pressable>
         )}
-        {onOpenSettings && <View style={styles.noteSettingsDivider} />}
+        {onOpenNoteCamera && <View style={styles.noteSettingsDivider} />}
         <View style={styles.noteDocumentActions}>
           <Pressable
             onPress={handleSaveWithFeedback}
@@ -1178,7 +1195,7 @@ export function NoteModeView({
           isPlaying={isPlaying}
           isPreparing={false}
           barLoopMode={playMode === "loop" ? "loop" : "once"}
-          onTogglePlay={onTogglePlay}
+          onTogglePlay={handlePlayButtonPress}
           onBarLoopModeChange={onPlayModeChange}
           blockPlayMode={playMode === "random" ? "random" : undefined}
           onRandomPlayRequest={handleRandomPlayRequest}
