@@ -307,7 +307,10 @@ function configureExpoAndLanding(app: express.Application): {
         ? {
             maxAge: "7d",
             setHeaders: (res, filePath) => {
-              if (filePath.endsWith(".html")) {
+              // HTML and audio worklets keep fixed names across releases, so a
+              // 7-day cache could pair new app code with an old audio processor.
+              const normalized = filePath.replace(/\\/g, "/");
+              if (filePath.endsWith(".html") || normalized.includes("/audio-worklets/")) {
                 res.setHeader("Cache-Control", "no-cache");
               }
             },

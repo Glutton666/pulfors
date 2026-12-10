@@ -22,6 +22,11 @@ describe("server boundary policy", () => {
     }
   });
 
+  test("only hashed bundles get a long cache; fixed-name HTML and audio worklets revalidate", () => {
+    assert.match(indexSource, /"_expo", "static"\)[\s\S]{0,80}immutable: true/);
+    assert.match(indexSource, /filePath\.endsWith\("\.html"\) \|\| normalized\.includes\("\/audio-worklets\/"\)/);
+  });
+
   test("production server honors the deployment PORT contract", () => {
     assert.match(indexSource, /process\.env\.PORT/);
     assert.doesNotMatch(indexSource, /isProd\s*\?\s*8081/);
