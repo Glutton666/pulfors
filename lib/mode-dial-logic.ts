@@ -31,6 +31,32 @@ export const MODE_DIAL_ICON_SIZE = 52;
 export const MODE_HEADER_TOP_PADDING = 8;
 export const MODE_HEADER_ROW_HEIGHT = 44;
 export const MODE_HEADER_CONTENT_GAP = 4;
+export const MODE_HEADER_BASE_HORIZONTAL_PADDING = 24;
+
+/**
+ * Computes the Beat mode settings button horizontal edge inset (in dp) across
+ * portrait, tablet landscape, and wide phone/desktop landscape viewports:
+ * - Portrait: 10% of screen width (clamped to [24, 96]) — clears rounded corners
+ *   while leaving ample gap from the centered mode title on 320px–820px screens.
+ * - Moderate landscape (aspect <= 1.6, e.g. 4:3 tablets): 6% (clamped to [24, 64]).
+ * - Wide landscape (aspect > 1.6, e.g. 20:9 phones / 16:9 desktop): 4% (clamped to [24, 48])
+ *   so 10% + side safe-area doesn't push the button over the beat dial.
+ */
+export function computeBeatSettingsSideInset(
+  width: number,
+  height: number,
+  isLandscape = width > height,
+): number {
+  const safeWidth = Math.max(0, width);
+  if (!isLandscape) {
+    return Math.min(96, Math.max(MODE_HEADER_BASE_HORIZONTAL_PADDING, Math.round(safeWidth * 0.1)));
+  }
+  const aspect = height > 0 ? safeWidth / height : 2;
+  if (aspect <= 1.6) {
+    return Math.min(64, Math.max(MODE_HEADER_BASE_HORIZONTAL_PADDING, Math.round(safeWidth * 0.06)));
+  }
+  return Math.min(48, Math.max(MODE_HEADER_BASE_HORIZONTAL_PADDING, Math.round(safeWidth * 0.04)));
+}
 
 /** Top offset for mode body content sitting directly below the shared mode header. */
 export function modeHeaderBodyTop(topInset: number, measuredHeaderHeight?: number): number {

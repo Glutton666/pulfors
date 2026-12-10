@@ -63,7 +63,9 @@ import {
   type SgTgState,
 } from "@/lib/modal-routing";
 import {
+  computeBeatSettingsSideInset,
   shouldRenderModeSwitcherDial,
+  MODE_HEADER_BASE_HORIZONTAL_PADDING,
   MODE_HEADER_TOP_PADDING,
   MODE_HEADER_ROW_HEIGHT,
   modeHeaderBodyTop,
@@ -1013,17 +1015,23 @@ export function MetronomeScreenUI(props: Props) {
           onLayout={({ nativeEvent: { layout } }) => setMainHeaderHeight(layout.height)}
           style={{
             position: "absolute", top: 0, left: 0, right: 0,
-            paddingTop: MODE_HEADER_TOP_PADDING, paddingHorizontal: 24, zIndex: 99999,
+            paddingTop: MODE_HEADER_TOP_PADDING, paddingHorizontal: MODE_HEADER_BASE_HORIZONTAL_PADDING, zIndex: 99999,
           }}
         >
         <View pointerEvents="box-none" style={{ height: mainHeaderRowHeight }}>
-      {showMainModeHeader && !noteMode && !barMode && !isModeDialOpen && (
+      {showMainModeHeader && !noteMode && !barMode && !isModeDialOpen && (() => {
+        const beatSettingsExtraOffset = Math.max(
+          0,
+          computeBeatSettingsSideInset(windowWidth, S.screenHeight, isLandscape) -
+            MODE_HEADER_BASE_HORIZONTAL_PADDING,
+        );
+        return (
         <Pressable
           onPress={() => openScopedSettings(barMode ? "bar" : "beat")}
           style={{
             position: "absolute",
             top: 0,
-            ...(isLandscape ? { left: 0 } : { right: 0 }),
+            ...(isLandscape ? { left: beatSettingsExtraOffset } : { right: beatSettingsExtraOffset }),
             zIndex: 99999,
             width: 44,
             height: 44,
@@ -1041,7 +1049,8 @@ export function MetronomeScreenUI(props: Props) {
         >
           <Ionicons name="settings-outline" size={S.ms(19, 0.4)} color={C.textSecondary} />
         </Pressable>
-      )}
+        );
+      })()}
 
       {(showMainModeHeader || labScoreTab === "notebook") && (
         <Pressable
