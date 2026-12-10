@@ -77,16 +77,19 @@ describe("Beat settings button side inset across aspect ratios", () => {
     expect(computeBeatSettingsSideInset(1600, 900, true)).toBe(48);
   });
 
-  it("uses about 10% of viewport height for the settings button top spacing", () => {
-    expect(computeBeatSettingsTopInset(568)).toBe(57);
-    expect(computeBeatSettingsTopInset(780)).toBe(78);
-    expect(computeBeatSettingsTopInset(844)).toBe(84);
-    expect(computeBeatSettingsTopInset(390)).toBe(39);
-    expect(computeBeatSettingsTopInset(768)).toBe(77);
+  it("keeps vertical top spacing compact so the settings button stays clear of the beat dial", () => {
+    expect(computeBeatSettingsTopInset(568, false)).toBe(28);
+    expect(computeBeatSettingsTopInset(780, false)).toBe(39);
+    expect(computeBeatSettingsTopInset(844, false)).toBe(42);
+    expect(computeBeatSettingsTopInset(915, false)).toBe(44);
+    expect(computeBeatSettingsTopInset(390, true)).toBe(12);
+    expect(computeBeatSettingsTopInset(768, true)).toBe(23);
   });
 
   it("clamps top spacing on very short and very tall viewports", () => {
-    expect(computeBeatSettingsTopInset(200)).toBe(24);
-    expect(computeBeatSettingsTopInset(1600)).toBe(96);
+    expect(computeBeatSettingsTopInset(200, false)).toBe(16);
+    expect(computeBeatSettingsTopInset(1600, false)).toBe(44);
+    expect(computeBeatSettingsTopInset(200, true)).toBe(12);
+    expect(computeBeatSettingsTopInset(1600, true)).toBe(28);
   });
 });

@@ -1028,7 +1028,7 @@ export function MetronomeScreenUI(props: Props) {
         );
         const beatSettingsTopOffset = Math.max(
           0,
-          computeBeatSettingsTopInset(S.screenHeight) -
+          computeBeatSettingsTopInset(S.screenHeight, isLandscape) -
             Math.max(0, insets.top) -
             MODE_HEADER_TOP_PADDING,
         );
