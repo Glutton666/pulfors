@@ -439,6 +439,7 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
       fontVariant: ["tabular-nums"],
     },
     timeInputRow: {
+      width: "100%",
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
@@ -446,6 +447,8 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
     },
     timeInput: {
       flex: 1,
+      minWidth: 0,
+      width: 0,
       minHeight: S.ms(32, 0.3),
       borderRadius: S.ms(7, 0.3),
       borderWidth: 1,
@@ -456,6 +459,7 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
       fontFamily: "SpaceGrotesk_700Bold",
       fontSize: S.ms(13, 0.3),
       fontVariant: ["tabular-nums"],
+      paddingHorizontal: S.ms(4, 0.3),
       paddingVertical: S.ms(4, 0.3),
     },
     colon: {
