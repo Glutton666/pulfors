@@ -967,7 +967,13 @@ function StopwatchTimer({
           {...drawerPanResponder.panHandlers}
         >
           <ScrollView
-            style={{ width: panelWidth, maxHeight: Math.max(160, screenHeight - topInset - 80) }}
+            style={{
+              width: panelWidth,
+              maxWidth: panelWidth,
+              flexGrow: 0,
+              flexShrink: 0,
+              maxHeight: Math.max(160, screenHeight - topInset - 80),
+            }}
             contentContainerStyle={[styles.panel, { backgroundColor: C.surface, borderColor: C.border }]}
             keyboardShouldPersistTaps="handled"
             testID="stopwatch-timer-panel"
@@ -1497,6 +1503,7 @@ const make_styles = (
     zIndex: 100,
   },
   drawerWrapper: {
+    width: panelWidth + handleWidth,
     flexDirection: "row",
     alignItems: "flex-start",
   },
