@@ -1125,8 +1125,9 @@ export function NoteModeView({
             }}
             accessibilityLabel={t("practiceCamera", "onAir")}
             style={({ pressed }) => [
-              styles.playActionBtn,
+              styles.noteSettingsButton,
               {
+                gap: 2,
                 borderColor: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.border,
                 backgroundColor:
                   noteCameraArmed || noteCameraStatus === "recording"
@@ -1138,16 +1139,16 @@ export function NoteModeView({
           >
             <Ionicons
               name="radio-button-on"
-              size={15}
+              size={14}
               color={noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary}
             />
             <Text
-              style={[
-                styles.playActionText,
-                {
-                  color: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary,
-                },
-              ]}
+              style={{
+                fontFamily: "SpaceGrotesk_700Bold",
+                fontSize: S.ms(8, 0.25),
+                letterSpacing: 0.2,
+                color: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary,
+              }}
               numberOfLines={1}
             >
               {t("practiceCamera", "onAir")}
