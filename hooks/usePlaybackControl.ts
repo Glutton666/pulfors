@@ -9,6 +9,12 @@ import {
   isRenderAborted,
 } from "@/lib/audio-renderer";
 import type { ClickPCMs, SamplePCMEntry, TickInfo } from "@/lib/audio-renderer";
+import type { NativeOutputResource } from "@/lib/native-audio-output";
+import {
+  NATIVE_PREROLL_MIN_MS,
+  NATIVE_PREROLL_TARGET_MS,
+  prepareNativeScheduledPrerollOutput,
+} from "@/lib/native-scheduled-preroll";
 import { prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
 import { resolveLabGatedVoiceCountLanguage } from "@/lib/voice-count";
 import type { BeatType, MetronomeEngine } from "@/lib/metronome-engine";
@@ -1078,30 +1084,81 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             cancelPlaybackAttempt(false);
             return false;
           }
-          const published = publishAudioOutput(p.outputOwner, output);
+          const committedOutput = output as AudioOutputResource | null;
+          let activeOutput: AudioOutputResource | null = committedOutput;
+          let usedPreroll = false;
+          if (startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
+            const nowBeforeCoarse = typeof performance !== "undefined" ? performance.now() : Date.now();
+            const coarseSleepMs = startAtPerformanceTime - nowBeforeCoarse - NATIVE_PREROLL_TARGET_MS;
+            if (coarseSleepMs > 0) {
+              await new Promise<void>((resolve) => setTimeout(resolve, coarseSleepMs));
+              if (cancelled()) {
+                committedOutput.release();
+                return false;
+              }
+            }
+            const nowAfterCoarse = typeof performance !== "undefined" ? performance.now() : Date.now();
+            const remainingLeadMs = startAtPerformanceTime - nowAfterCoarse;
+            if (remainingLeadMs >= NATIVE_PREROLL_MIN_MS) {
+              try {
+                const preparedPreroll = await prepareNativeScheduledPrerollOutput(
+                  committedOutput as unknown as NativeOutputResource,
+                  remainingLeadMs,
+                );
+                if (preparedPreroll) {
+                  activeOutput = preparedPreroll.output;
+                  usedPreroll = true;
+                  deadline = Math.max(deadline, Date.now() + Math.ceil(remainingLeadMs) + 2000);
+                }
+              } catch {
+                // Fall back to standard timer-based scheduled start below.
+              }
+            }
+          }
+          const published = publishAudioOutput(p.outputOwner, activeOutput);
           if (!published) {
             cancelPlaybackAttempt(false);
             return false;
           }
           engine.setPreRenderedAudio(true);
-          // safePlayAndConfirm invokes play() synchronously before returning its
-          // confirmation promise. Start the engine in the same turn so rendered
-          // audio and visual scheduling share one launch anchor; only publishing
-          // the playing UI waits for confirmation.
-          await waitForScheduledStart();
-          if (cancelled()) {
-            return false;
-          }
-          const playConfirmation = p.outputOwner.active()?.playAndConfirm?.("metronome.start.native")
-            ?? Promise.resolve(false);
-          startEngine();
-          const accepted = await awaitWithin(
-            playConfirmation,
-            "Native playback request",
-          );
-          if (!accepted) throw new Error("Native rendered player rejected playback");
-          if (cancelled()) {
-            return false;
+          if (usedPreroll) {
+            const playConfirmation = p.outputOwner.active()?.playAndConfirm?.("metronome.start.native.preroll")
+              ?? Promise.resolve(false);
+            const accepted = await awaitWithin(
+              playConfirmation,
+              "Native scheduled pre-roll playback request",
+            );
+            if (!accepted) throw new Error("Native pre-roll player rejected playback");
+            if (cancelled()) {
+              return false;
+            }
+            // Audio pipeline is already locked onto hardware silence pre-roll;
+            // align visual engine start with the exact target instant.
+            await waitForScheduledStart();
+            if (cancelled()) {
+              return false;
+            }
+            startEngine();
+          } else {
+            // safePlayAndConfirm invokes play() synchronously before returning its
+            // confirmation promise. Start the engine in the same turn so rendered
+            // audio and visual scheduling share one launch anchor; only publishing
+            // the playing UI waits for confirmation.
+            await waitForScheduledStart();
+            if (cancelled()) {
+              return false;
+            }
+            const playConfirmation = p.outputOwner.active()?.playAndConfirm?.("metronome.start.native")
+              ?? Promise.resolve(false);
+            startEngine();
+            const accepted = await awaitWithin(
+              playConfirmation,
+              "Native playback request",
+            );
+            if (!accepted) throw new Error("Native rendered player rejected playback");
+            if (cancelled()) {
+              return false;
+            }
           }
         } else if (renderResult.status === "cancelled" || renderResult.status === "superseded") {
           cancelPlaybackAttempt(false);
