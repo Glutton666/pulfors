@@ -1,0 +1,161 @@
+import {
+  prependSilenceToWavBytes,
+  createScheduledPrerollNativeOutput,
+} from "@/lib/native-scheduled-preroll";
+import type { NativeOutputResource, NativePlayer } from "@/lib/native-audio-output";
+
+function makeTestWav(sampleRate: number, channels: number, numFrames: number): Uint8Array {
+  const bytesPerFrame = channels * 2;
+  const dataSize = numFrames * bytesPerFrame;
+  const buf = new Uint8Array(44 + dataSize);
+  const v = new DataView(buf.buffer);
+  const writeStr = (off: number, s: string) => {
+    for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i));
+  };
+  writeStr(0, "RIFF");
+  v.setUint32(4, 36 + dataSize, true);
+  writeStr(8, "WAVE");
+  writeStr(12, "fmt ");
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, channels, true);
+  v.setUint32(24, sampleRate, true);
+  v.setUint32(28, sampleRate * bytesPerFrame, true);
+  v.setUint16(32, bytesPerFrame, true);
+  v.setUint16(34, 16, true);
+  writeStr(36, "data");
+  v.setUint32(40, dataSize, true);
+  // Put a distinct non-zero impulse on frame 0
+  for (let ch = 0; ch < channels; ch++) {
+    v.setInt16(44 + ch * 2, 16000, true);
+  }
+  return buf;
+}
+
+describe("prependSilenceToWavBytes", () => {
+  it("prepends exact silent PCM frames for mono WAV and preserves impulse at sample offset", () => {
+    const src = makeTestWav(44100, 1, 100);
+    const res = prependSilenceToWavBytes(src, 500);
+    expect(res.sampleRate).toBe(44100);
+    expect(res.channels).toBe(1);
+    expect(res.leadInSeconds).toBeCloseTo(0.5, 5);
+    expect(res.loopDurationSeconds).toBeCloseTo(100 / 44100, 5);
+
+    const silenceFrames = Math.round(0.5 * 44100);
+    expect(res.wavBytes.byteLength).toBe(44 + (silenceFrames + 100) * 2);
+
+    const view = new DataView(res.wavBytes.buffer);
+    expect(view.getUint32(40, true)).toBe((silenceFrames + 100) * 2);
+    // All silence frames are strictly 0
+    expect(view.getInt16(44, true)).toBe(0);
+    expect(view.getInt16(44 + (silenceFrames - 1) * 2, true)).toBe(0);
+    // Original beat-1 impulse lands on the exact target sample
+    expect(view.getInt16(44 + silenceFrames * 2, true)).toBe(16000);
+  });
+
+  it("preserves stereo channel layout when prepending silence", () => {
+    const src = makeTestWav(48000, 2, 240);
+    const res = prependSilenceToWavBytes(src, 250);
+    const silenceFrames = Math.round(0.25 * 48000);
+    expect(res.channels).toBe(2);
+    expect(res.wavBytes.byteLength).toBe(44 + (silenceFrames + 240) * 4);
+    const view = new DataView(res.wavBytes.buffer);
+    expect(view.getInt16(44 + silenceFrames * 4, true)).toBe(16000);
+    expect(view.getInt16(44 + silenceFrames * 4 + 2, true)).toBe(16000);
+  });
+});
+
+describe("createScheduledPrerollNativeOutput", () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("reports negative position during silence pre-roll, hands off to loop player, and cleans up temp file", async () => {
+    jest.useFakeTimers();
+
+    const loopPlayer = {
+      loop: true,
+      volume: 0.8,
+      playing: false,
+      currentTime: 0,
+      play: jest.fn(() => {
+        loopPlayer.playing = true;
+      }),
+      pause: jest.fn(() => {
+        loopPlayer.playing = false;
+      }),
+      release: jest.fn(),
+    } as unknown as NativePlayer;
+
+    const leadPlayer = {
+      loop: false,
+      volume: 0,
+      playing: false,
+      currentTime: 0,
+      play: jest.fn(() => {
+        leadPlayer.playing = true;
+      }),
+      pause: jest.fn(() => {
+        leadPlayer.playing = false;
+      }),
+      release: jest.fn(),
+    } as unknown as NativePlayer;
+
+    const loopOutput: NativeOutputResource = {
+      player: loopPlayer,
+      uri: "file:///cache/loop.wav",
+      stop: jest.fn(() => loopPlayer.pause()),
+      release: jest.fn(() => loopPlayer.release()),
+      setVolume: jest.fn((v) => {
+        loopPlayer.volume = v;
+      }),
+      isRunning: () => loopPlayer.playing,
+      getPositionSeconds: () => loopPlayer.currentTime,
+      playAndConfirm: jest.fn(async () => true),
+    };
+
+    const deleteTempUri = jest.fn();
+    const wrapped = createScheduledPrerollNativeOutput(
+      loopOutput,
+      "file:///cache/tot_preroll.wav",
+      0.5,
+      1.0,
+      {
+        createPlayer: () => leadPlayer,
+        confirmPlay: async (p) => {
+          p.play();
+          return true;
+        },
+        deleteTempUri,
+      },
+    );
+
+    expect(leadPlayer.volume).toBe(0.8);
+    expect(await wrapped.playAndConfirm()).toBe(true);
+
+    // Mid-silence pre-roll: negative position
+    (leadPlayer as any).currentTime = 0.2;
+    expect(wrapped.getPositionSeconds()).toBeCloseTo(-0.3, 5);
+
+    // Exact Beat 1 arrival
+    (leadPlayer as any).currentTime = 0.5;
+    expect(wrapped.getPositionSeconds()).toBeCloseTo(0, 5);
+
+    // Volume update propagates to both players
+    wrapped.setVolume(0.5);
+    expect(leadPlayer.volume).toBe(0.5);
+    expect(loopOutput.setVolume).toHaveBeenCalledWith(0.5);
+
+    // After leadIn + loopDuration (1.5s), hands off to loopPlayer and cleans up lead player + temp file
+    jest.advanceTimersByTime(1500);
+    expect(loopPlayer.play).toHaveBeenCalledTimes(1);
+    expect(leadPlayer.release).toHaveBeenCalledTimes(1);
+    expect(deleteTempUri).toHaveBeenCalledWith("file:///cache/tot_preroll.wav");
+
+    (loopPlayer as any).currentTime = 0.25;
+    expect(wrapped.getPositionSeconds()).toBeCloseTo(0.25, 5);
+
+    wrapped.release();
+    expect(loopOutput.release).toHaveBeenCalledTimes(1);
+  });
+});
