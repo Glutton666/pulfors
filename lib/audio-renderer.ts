@@ -530,7 +530,7 @@ export function renderMeasure(params: RenderMeasureParams): Float32Array | { lef
         const effectiveMetroChannel: MetroChannel =
           metroChannelsByBeat?.[String(tick.beat)] ?? metronomeChannel;
         if (effectiveMetroChannel !== "off") {
-          if (shouldPlayCountClicks(voiceCountLanguage, voiceCountOutput)) {
+          if (shouldPlayCountClicks(voiceCountLanguage, voiceCountOutput, tick.subBeat)) {
           let clickPCM: Float32Array;
           if (tick.type === "strong") clickPCM = effectiveClickPCMs.strong;
           else if (tick.type === "accent") clickPCM = effectiveClickPCMs.high;
@@ -541,7 +541,7 @@ export function renderMeasure(params: RenderMeasureParams): Float32Array | { lef
             mixInto(left, clickPCM, offsetSamples, clickVolume, shouldAbort);
           }
           }
-          const event = voiceCountEvent(tick, voiceCountLanguage);
+          const event = voiceCountEvent(tick, voiceCountLanguage, voiceCountOutput);
           if (event) {
             const roles = voiceCountPCMs?.get(event.clip);
             if (!roles) throw new Error(`Voice count PCM unavailable: ${voiceCountLanguage}/${event.clip}`);
@@ -710,7 +710,7 @@ export async function renderMeasureAbortable(
         const effectiveMetroChannel: MetroChannel =
           metroChannelsByBeat?.[String(tick.beat)] ?? metronomeChannel;
         if (effectiveMetroChannel !== "off") {
-          if (shouldPlayCountClicks(voiceCountLanguage, voiceCountOutput)) {
+          if (shouldPlayCountClicks(voiceCountLanguage, voiceCountOutput, tick.subBeat)) {
           const clickPCM = tick.type === "strong"
             ? effectiveClickPCMs.strong
             : tick.type === "accent"
@@ -722,7 +722,7 @@ export async function renderMeasureAbortable(
             await mixIntoAbortable(left, clickPCM, offsetSamples, clickVolume, signal);
           }
           }
-          const event = voiceCountEvent(tick, voiceCountLanguage);
+          const event = voiceCountEvent(tick, voiceCountLanguage, voiceCountOutput);
           if (event) {
             const roles = voiceCountPCMs?.get(event.clip);
             if (!roles) throw new Error(`Voice count PCM unavailable: ${voiceCountLanguage}/${event.clip}`);
