@@ -1,6 +1,8 @@
 import {
+  buildEvenBeatMarkers,
   computeTimelineTimeFromX,
   hitTestTimelineControl,
+  hitTestTimelineSlots,
   isUnsupportedStreamingVideoUrl,
   resolveBeatSegment,
   sampleFilmstripFrames,
@@ -177,5 +179,29 @@ describe("hub-motion timeline helpers", () => {
     expect(hitTestTimelineControl(148, 200, 4000, seg)).toBe("end");
     expect(hitTestTimelineControl(100, 200, 4000, seg)).toBe("scrub");
     expect(hitTestTimelineControl(10, 200, 4000, seg)).toBe("scrub");
+  });
+
+  it("builds evenly distributed beat slices and supports tapping another slice directly on the timeline", () => {
+    const markers = buildEvenBeatMarkers(4, 4000);
+    expect(markers).toEqual({
+      "0": { startMs: 0, endMs: 1000 },
+      "1": { startMs: 1000, endMs: 2000 },
+      "2": { startMs: 2000, endMs: 3000 },
+      "3": { startMs: 3000, endMs: 4000 },
+    });
+
+    const slots = [
+      { id: "beat-0", segment: { startMs: 0, endMs: 1000 } },
+      { id: "beat-1", segment: { startMs: 1000, endMs: 2000 } },
+      { id: "beat-2", segment: { startMs: 2000, endMs: 3000 } },
+    ];
+    // Active is beat-0 (0..50px on 200px track); tapping at 75px (1500ms) selects beat-1
+    expect(
+      hitTestTimelineSlots(75, 200, 4000, slots[0].segment, "beat-0", slots),
+    ).toEqual({ kind: "select", slotId: "beat-1" });
+    // Tapping at 180px (3600ms, empty tail) scrubs playhead
+    expect(
+      hitTestTimelineSlots(180, 200, 4000, slots[0].segment, "beat-0", slots),
+    ).toEqual({ kind: "scrub" });
   });
 });

@@ -17,6 +17,7 @@ import { useScale } from "@/lib/scale";
 import { Spacing, Radius, FontSize } from "@/constants/tokens";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
+  buildEvenBeatMarkers,
   findFrameAtTime,
   formatMsShort,
   resolveBeatSegment,
@@ -66,10 +67,19 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const [previewIdx, setPreviewIdx] = useState(0);
 
   const activeSet: HubMotionSet | undefined = hubMotionSets[String(selectedBeatCount)];
+  const reusableSourceSet: HubMotionSet | undefined = useMemo(() => {
+    const candidates = Object.values(hubMotionSets).filter(
+      (s) => s.beatCount !== selectedBeatCount && s.frames.length > 0,
+    );
+    if (candidates.length === 0) return undefined;
+    return candidates.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  }, [hubMotionSets, selectedBeatCount]);
+
   const safeSelectedSlot: "idle" | number =
     selectedSlot === "idle"
       ? "idle"
       : Math.max(0, Math.min(selectedBeatCount - 1, selectedSlot));
+  const activeSlotId = safeSelectedSlot === "idle" ? "idle" : `beat-${safeSelectedSlot}`;
   const safePreviewIdx = activeSet
     ? Math.max(0, Math.min(activeSet.frames.length - 1, previewIdx))
     : 0;
@@ -176,12 +186,13 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
           durationMs: extracted.durationMs,
           fps: extracted.fps,
           frames: extracted.frames,
-          markers: { "0": { startMs: 0 } },
+          markers: buildEvenBeatMarkers(selectedBeatCount, extracted.durationMs),
           timingMode: activeSet?.timingMode ?? "stretch",
           idleMode: activeSet?.idleMode ?? "loop",
           updatedAt: Date.now(),
         };
         saveHubMotionSet(newSet);
+        setSelectedSlot(0);
         setPreviewIdx(0);
         if (hubDisplaySource !== "motion") {
           setHubDisplaySource("motion");
@@ -317,6 +328,51 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     if (!activeSet) return;
     updateSet({ idleStartMs: undefined, idleEndMs: undefined });
   }, [activeSet, updateSet]);
+
+  const handleReuseLoadedMedia = useCallback(() => {
+    if (!reusableSourceSet) return;
+    setErrorText("");
+    const clonedSet: HubMotionSet = {
+      beatCount: selectedBeatCount,
+      sourceKind: reusableSourceSet.sourceKind,
+      sourceLabel: reusableSourceSet.sourceLabel,
+      durationMs: reusableSourceSet.durationMs,
+      fps: reusableSourceSet.fps,
+      frames: reusableSourceSet.frames,
+      markers: buildEvenBeatMarkers(selectedBeatCount, reusableSourceSet.durationMs),
+      timingMode: reusableSourceSet.timingMode,
+      idleMode: reusableSourceSet.idleMode,
+      updatedAt: Date.now(),
+    };
+    saveHubMotionSet(clonedSet);
+    setSelectedSlot(0);
+    setPreviewIdx(0);
+    if (hubDisplaySource !== "motion") {
+      setHubDisplaySource("motion");
+    }
+  }, [hubDisplaySource, reusableSourceSet, saveHubMotionSet, selectedBeatCount, setHubDisplaySource]);
+
+  const handleEvenSplit = useCallback(() => {
+    if (!activeSet) return;
+    setIsPreviewPlaying(false);
+    setErrorText("");
+    updateSet({ markers: buildEvenBeatMarkers(selectedBeatCount, activeSet.durationMs) });
+  }, [activeSet, selectedBeatCount, updateSet]);
+
+  const handleSelectSlotFromTimeline = useCallback(
+    (slotId: string) => {
+      setIsPreviewPlaying(false);
+      if (slotId === "idle") {
+        setSelectedSlot("idle");
+        return;
+      }
+      const idx = Number(slotId.replace("beat-", ""));
+      if (Number.isInteger(idx) && idx >= 0 && idx < selectedBeatCount) {
+        setSelectedSlot(idx);
+      }
+    },
+    [selectedBeatCount],
+  );
 
   const handleTimelineScrub = useCallback(
     (timeMs: number) => {
@@ -560,6 +616,25 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
             })}
           </ScrollView>
 
+          {/* Reuse already-loaded media across beat counts */}
+          {!activeSet && reusableSourceSet && (
+            <Pressable
+              onPress={handleReuseLoadedMedia}
+              testID="hub-motion-reuse-source"
+              style={[
+                styles.primaryOutlineBtn,
+                { borderColor: C.accent, backgroundColor: C.accentDim },
+              ]}
+            >
+              <Ionicons name="copy-outline" size={16} color={C.accent} />
+              <Text numberOfLines={1} style={[styles.primaryOutlineBtnText, { color: C.accent }]}>
+                {ko
+                  ? `불러온 영상 그대로 쓰기 (${reusableSourceSet.sourceLabel})`
+                  : `Reuse loaded clip (${reusableSourceSet.sourceLabel})`}
+              </Text>
+            </Pressable>
+          )}
+
           {/* Media picker + URL input */}
           <Pressable
             onPress={() => void pickLocalMedia()}
@@ -670,18 +745,138 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                 frames={activeSet.frames}
                 durationMs={activeSet.durationMs}
                 currentTimeMs={previewFrame.timeMs}
+                activeSlotId={activeSlotId}
                 activeSegment={activeSlotSegment}
                 activeSlotLabel={activeSlotLabel}
                 overlays={timelineOverlays}
+                onSelectSlot={handleSelectSlotFromTimeline}
                 onScrubTime={handleTimelineScrub}
                 onDragStartHandle={handleTimelineDragStart}
                 onDragEndHandle={handleTimelineDragEnd}
               />
-              <Text style={[styles.hintText, { color: C.textTertiary }]}>
-                {ko
-                  ? "아래에서 정지 또는 1~N박을 선택한 뒤, 타임라인 양쪽 핸들을 드래그하거나 현재 위치에 시작·끝을 지정하세요."
-                  : "Select Idle or Beat 1..N below, then drag the timeline handles or tap Start/End at the playhead."}
-              </Text>
+
+              {/* Compact horizontal slot selector (정지, 1박..N박) */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.slotChips}
+              >
+                <Pressable
+                  testID="hub-motion-idle-row"
+                  onPress={() => {
+                    setSelectedSlot("idle");
+                    setIsPreviewPlaying(false);
+                    if (activeSet.idleMode === "loop") {
+                      setPreviewToTimeMs(activeSet.idleStartMs ?? 0);
+                    }
+                  }}
+                  style={[
+                    styles.slotChip,
+                    {
+                      borderColor: safeSelectedSlot === "idle" ? C.accent : C.border,
+                      backgroundColor: safeSelectedSlot === "idle" ? C.accentDim : C.background,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.slotChipText, { color: safeSelectedSlot === "idle" ? C.accent : C.text }]}>
+                    {ko ? "정지" : "Idle"}
+                  </Text>
+                  {activeSet.idleMode === "loop" && (
+                    <View style={[styles.savedDot, { backgroundColor: C.accent }]} />
+                  )}
+                </Pressable>
+                {Array.from({ length: selectedBeatCount }, (_, beatIdx) => {
+                  const isSlotSelected = safeSelectedSlot === beatIdx;
+                  const hasMarker = Boolean(activeSet.markers[String(beatIdx)]);
+                  return (
+                    <Pressable
+                      key={beatIdx}
+                      onPress={() => {
+                        setSelectedSlot(beatIdx);
+                        setIsPreviewPlaying(false);
+                        const seg = resolveBeatSegment(
+                          activeSet.markers,
+                          beatIdx,
+                          activeSet.durationMs,
+                        );
+                        if (seg) setPreviewToTimeMs(seg.startMs);
+                      }}
+                      style={[
+                        styles.slotChip,
+                        {
+                          borderColor: isSlotSelected ? C.accent : C.border,
+                          backgroundColor: isSlotSelected ? C.accentDim : C.background,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.slotChipText, { color: isSlotSelected ? C.accent : C.text }]}>
+                        {ko ? `${beatIdx + 1}박` : `B${beatIdx + 1}`}
+                      </Text>
+                      {hasMarker && <View style={[styles.savedDot, { backgroundColor: C.accent }]} />}
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Active slot quick bar: shows current Start → End + Start/End/Clear + Even Split */}
+              <View style={[styles.activeSlotBar, { borderColor: C.border, backgroundColor: C.background }]}>
+                <View style={styles.markerInfo}>
+                  <Text style={[styles.markerBeat, { color: C.accent }]}>{activeSlotLabel}</Text>
+                  <Text style={[styles.markerRange, { color: activeSlotSegment ? C.text : C.textTertiary }]}>
+                    {activeSlotSegment
+                      ? `${formatMsShort(activeSlotSegment.startMs)} → ${formatMsShort(activeSlotSegment.endMs)}`
+                      : ko
+                        ? "미지정 (비움)"
+                        : "Unassigned"}
+                  </Text>
+                </View>
+                <View style={styles.markerActions}>
+                  <Pressable
+                    onPress={() => {
+                      if (safeSelectedSlot === "idle") setIdleStart();
+                      else setBeatMarkerStart(safeSelectedSlot);
+                    }}
+                    style={[styles.tagBtn, { borderColor: C.accent }]}
+                  >
+                    <Text style={[styles.tagBtnText, { color: C.accent }]}>
+                      {ko ? "시작" : "Start"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      if (safeSelectedSlot === "idle") setIdleEnd();
+                      else setBeatMarkerEnd(safeSelectedSlot);
+                    }}
+                    style={[styles.tagBtn, { borderColor: C.border }]}
+                  >
+                    <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
+                      {ko ? "끝" : "End"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      if (safeSelectedSlot === "idle") clearIdleRange();
+                      else clearBeatMarker(safeSelectedSlot);
+                    }}
+                    hitSlop={6}
+                  >
+                    <Ionicons name="close-circle" size={18} color={C.danger} />
+                  </Pressable>
+                </View>
+              </View>
+
+              <Pressable
+                onPress={handleEvenSplit}
+                testID="hub-motion-even-split"
+                style={[styles.evenSplitBtn, { borderColor: C.border, backgroundColor: C.background }]}
+              >
+                <Ionicons name="git-commit-outline" size={14} color={C.textSecondary} />
+                <Text style={[styles.evenSplitText, { color: C.textSecondary }]}>
+                  {ko
+                    ? `전체 타임라인 ${selectedBeatCount}박 균등 분할`
+                    : `Auto-split timeline into ${selectedBeatCount} even beats`}
+                </Text>
+              </Pressable>
 
               {/* Timing mode */}
               <View style={styles.optionRow}>
@@ -745,144 +940,6 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                     );
                   })}
                 </View>
-              </View>
-
-              {/* Idle + Per-beat (1..N) marker rows */}
-              <View style={styles.markerList}>
-                {/* Idle (정지) row */}
-                <Pressable
-                  testID="hub-motion-idle-row"
-                  onPress={() => {
-                    setSelectedSlot("idle");
-                    setIsPreviewPlaying(false);
-                    if (activeSet.idleMode === "loop") {
-                      setPreviewToTimeMs(activeSet.idleStartMs ?? 0);
-                    }
-                  }}
-                  style={[
-                    styles.markerRow,
-                    {
-                      borderColor: safeSelectedSlot === "idle" ? C.accent : C.border,
-                      backgroundColor: safeSelectedSlot === "idle" ? C.accentDim : C.background,
-                    },
-                  ]}
-                >
-                  <View style={styles.markerInfo}>
-                    <Text style={[styles.markerBeat, { color: safeSelectedSlot === "idle" ? C.accent : C.text }]}>
-                      {ko ? "정지" : "Idle"}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.markerRange,
-                        { color: activeSet.idleMode === "loop" ? C.accent : C.textTertiary },
-                      ]}
-                    >
-                      {activeSet.idleMode === "empty"
-                        ? ko
-                          ? "비움"
-                          : "Empty"
-                        : `${formatMsShort(activeSet.idleStartMs ?? 0)} → ${formatMsShort(activeSet.idleEndMs ?? activeSet.durationMs)}${activeSet.idleStartMs === undefined && activeSet.idleEndMs === undefined ? (ko ? " (전체)" : " (full)") : ""}`}
-                    </Text>
-                  </View>
-                  <View style={styles.markerActions}>
-                    <Pressable
-                      onPress={() => {
-                        setSelectedSlot("idle");
-                        setIdleStart();
-                      }}
-                      style={[styles.tagBtn, { borderColor: C.accent }]}
-                    >
-                      <Text style={[styles.tagBtnText, { color: C.accent }]}>
-                        {ko ? "시작" : "Start"}
-                      </Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => {
-                        setSelectedSlot("idle");
-                        setIdleEnd();
-                      }}
-                      style={[styles.tagBtn, { borderColor: C.border }]}
-                    >
-                      <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
-                        {ko ? "끝" : "End"}
-                      </Text>
-                    </Pressable>
-                    {(activeSet.idleStartMs !== undefined || activeSet.idleEndMs !== undefined) && (
-                      <Pressable onPress={clearIdleRange} hitSlop={6}>
-                        <Ionicons name="close-circle" size={18} color={C.danger} />
-                      </Pressable>
-                    )}
-                  </View>
-                </Pressable>
-
-                {Array.from({ length: selectedBeatCount }, (_, beatIdx) => {
-                  const rawMarker = activeSet.markers[String(beatIdx)];
-                  const resolved = resolveBeatSegment(
-                    activeSet.markers,
-                    beatIdx,
-                    activeSet.durationMs,
-                  );
-                  const isSlotSelected = safeSelectedSlot === beatIdx;
-                  return (
-                    <Pressable
-                      key={beatIdx}
-                      onPress={() => {
-                        setSelectedSlot(beatIdx);
-                        setIsPreviewPlaying(false);
-                        if (resolved) setPreviewToTimeMs(resolved.startMs);
-                      }}
-                      style={[
-                        styles.markerRow,
-                        {
-                          borderColor: isSlotSelected ? C.accent : C.border,
-                          backgroundColor: isSlotSelected ? C.accentDim : C.background,
-                        },
-                      ]}
-                    >
-                      <View style={styles.markerInfo}>
-                        <Text style={[styles.markerBeat, { color: isSlotSelected ? C.accent : C.text }]}>
-                          {ko ? `${beatIdx + 1}박` : `B${beatIdx + 1}`}
-                        </Text>
-                        <Text style={[styles.markerRange, { color: resolved ? C.accent : C.textTertiary }]}>
-                          {resolved
-                            ? `${formatMsShort(resolved.startMs)} → ${formatMsShort(resolved.endMs)}${rawMarker?.endMs === undefined ? (ko ? " (자동)" : " (auto)") : ""}`
-                            : ko
-                              ? "미지정 (비움)"
-                              : "Unassigned"}
-                        </Text>
-                      </View>
-                      <View style={styles.markerActions}>
-                        <Pressable
-                          onPress={() => {
-                            setSelectedSlot(beatIdx);
-                            setBeatMarkerStart(beatIdx);
-                          }}
-                          style={[styles.tagBtn, { borderColor: C.accent }]}
-                        >
-                          <Text style={[styles.tagBtnText, { color: C.accent }]}>
-                            {ko ? "시작" : "Start"}
-                          </Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => {
-                            setSelectedSlot(beatIdx);
-                            setBeatMarkerEnd(beatIdx);
-                          }}
-                          style={[styles.tagBtn, { borderColor: C.border }]}
-                        >
-                          <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
-                            {ko ? "끝" : "End"}
-                          </Text>
-                        </Pressable>
-                        {rawMarker && (
-                          <Pressable onPress={() => clearBeatMarker(beatIdx)} hitSlop={6}>
-                            <Ionicons name="close-circle" size={18} color={C.danger} />
-                          </Pressable>
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })}
               </View>
 
               <Pressable
@@ -1023,8 +1080,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
   },
   optionBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
-  markerList: { gap: Spacing.xs },
-  markerRow: {
+  slotChips: { gap: Spacing.xs, paddingVertical: Spacing.xxs },
+  slotChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  slotChipText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
+  activeSlotBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -1034,6 +1101,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: Spacing.xs,
   },
+  evenSplitBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    minHeight: 30,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.sm,
+  },
+  evenSplitText: { fontFamily: "SpaceGrotesk_500Medium", fontSize: FontSize.caption },
   markerInfo: { flex: 1, gap: Spacing.xxs },
   markerBeat: { fontFamily: "SpaceGrotesk_700Bold", fontSize: FontSize.small },
   markerRange: {
