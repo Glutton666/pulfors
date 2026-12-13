@@ -26,8 +26,12 @@ import {
   type HubMotionTimingMode,
 } from "@/lib/hub-motion";
 import { extractHubMotionFrames } from "@/lib/hub-motion-frames";
+import { MAX_BEATS, MIN_BEATS } from "@/lib/beat-staff-logic";
 
-const BEAT_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8, 9, 12] as const;
+const BEAT_COUNT_CHOICES = Array.from(
+  { length: MAX_BEATS - MIN_BEATS + 1 },
+  (_, idx) => MIN_BEATS + idx,
+);
 
 export function HubMotionEditor() {
   const {
@@ -191,6 +195,41 @@ export function HubMotionEditor() {
     },
     [activeSet, updateSet],
   );
+
+  const setIdleStart = useCallback(() => {
+    if (!activeSet || !previewFrame) return;
+    const prevEnd = activeSet.idleEndMs;
+    setErrorText("");
+    updateSet({
+      idleMode: "loop",
+      idleStartMs: previewFrame.timeMs,
+      idleEndMs: prevEnd !== undefined && prevEnd > previewFrame.timeMs ? prevEnd : undefined,
+    });
+  }, [activeSet, previewFrame, updateSet]);
+
+  const setIdleEnd = useCallback(() => {
+    if (!activeSet || !previewFrame) return;
+    const startMs = activeSet.idleStartMs ?? 0;
+    if (previewFrame.timeMs <= startMs) {
+      setErrorText(
+        ko
+          ? "정지 끝 지점은 시작 지점보다 뒤에 있어야 합니다."
+          : "Idle end time must be after start time.",
+      );
+      return;
+    }
+    setErrorText("");
+    updateSet({
+      idleMode: "loop",
+      idleStartMs: startMs,
+      idleEndMs: previewFrame.timeMs,
+    });
+  }, [activeSet, ko, previewFrame, updateSet]);
+
+  const clearIdleRange = useCallback(() => {
+    if (!activeSet) return;
+    updateSet({ idleStartMs: undefined, idleEndMs: undefined });
+  }, [activeSet, updateSet]);
 
   const stepPreview = useCallback(
     (deltaFrames: number) => {
@@ -438,8 +477,55 @@ export function HubMotionEditor() {
                 </View>
               </View>
 
-              {/* Per-beat marker rows */}
+              {/* Idle + Per-beat (1..N) marker rows */}
               <View style={styles.markerList}>
+                {/* Idle (정지) row */}
+                <View
+                  testID="hub-motion-idle-row"
+                  style={[styles.markerRow, { borderColor: C.border, backgroundColor: C.background }]}
+                >
+                  <View style={styles.markerInfo}>
+                    <Text style={[styles.markerBeat, { color: C.text }]}>
+                      {ko ? "정지" : "Idle"}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.markerRange,
+                        { color: activeSet.idleMode === "loop" ? C.accent : C.textTertiary },
+                      ]}
+                    >
+                      {activeSet.idleMode === "empty"
+                        ? ko
+                          ? "비움"
+                          : "Empty"
+                        : `${formatMsShort(activeSet.idleStartMs ?? 0)} → ${formatMsShort(activeSet.idleEndMs ?? activeSet.durationMs)}${activeSet.idleStartMs === undefined && activeSet.idleEndMs === undefined ? (ko ? " (전체)" : " (full)") : ""}`}
+                    </Text>
+                  </View>
+                  <View style={styles.markerActions}>
+                    <Pressable
+                      onPress={setIdleStart}
+                      style={[styles.tagBtn, { borderColor: C.accent }]}
+                    >
+                      <Text style={[styles.tagBtnText, { color: C.accent }]}>
+                        {ko ? "시작" : "Start"}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={setIdleEnd}
+                      style={[styles.tagBtn, { borderColor: C.border }]}
+                    >
+                      <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
+                        {ko ? "끝" : "End"}
+                      </Text>
+                    </Pressable>
+                    {(activeSet.idleStartMs !== undefined || activeSet.idleEndMs !== undefined) && (
+                      <Pressable onPress={clearIdleRange} hitSlop={6}>
+                        <Ionicons name="close-circle" size={18} color={C.danger} />
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+
                 {Array.from({ length: selectedBeatCount }, (_, beatIdx) => {
                   const rawMarker = activeSet.markers[String(beatIdx)];
                   const resolved = resolveBeatSegment(

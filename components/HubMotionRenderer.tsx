@@ -7,6 +7,8 @@ export interface HubMotionRendererProps {
   readonly isPlaying: boolean;
   readonly currentBeat: number;
   readonly bpm: number;
+  /** Changes on every beat tick (including repeated beat 0 in 1-beat mode). */
+  readonly beatPulseKey?: unknown;
   readonly containerStyle: StyleProp<ViewStyle>;
   readonly imageStyle: StyleProp<ImageStyle>;
 }
@@ -22,6 +24,7 @@ export function HubMotionRenderer({
   isPlaying,
   currentBeat,
   bpm,
+  beatPulseKey,
   containerStyle,
   imageStyle,
 }: HubMotionRendererProps) {
@@ -39,18 +42,22 @@ export function HubMotionRenderer({
   const beatStartRef = useRef<number>(nowMs());
   const idleStartRef = useRef<number>(nowMs());
   const lastBeatRef = useRef<number>(currentBeat);
+  const lastPulseRef = useRef<unknown>(beatPulseKey);
   const lastPlayingRef = useRef<boolean>(isPlaying);
 
   useEffect(() => {
-    if (isPlaying && (!lastPlayingRef.current || currentBeat !== lastBeatRef.current)) {
+    const beatChanged = currentBeat !== lastBeatRef.current;
+    const pulseChanged = beatPulseKey !== undefined && beatPulseKey !== lastPulseRef.current;
+    if (isPlaying && (!lastPlayingRef.current || beatChanged || pulseChanged)) {
       beatStartRef.current = nowMs();
     }
     if (!isPlaying && lastPlayingRef.current) {
       idleStartRef.current = nowMs();
     }
     lastBeatRef.current = currentBeat;
+    lastPulseRef.current = beatPulseKey;
     lastPlayingRef.current = isPlaying;
-  }, [isPlaying, currentBeat]);
+  }, [isPlaying, currentBeat, beatPulseKey]);
 
   useEffect(() => {
     let rafId: number | null = null;
@@ -61,8 +68,11 @@ export function HubMotionRenderer({
     const tick = () => {
       if (!active) return;
       const t = nowMs();
+      const elapsedInBeat = Math.max(0, t - beatStartRef.current);
       const beatProgress = isPlaying
-        ? Math.max(0, Math.min(1, (t - beatStartRef.current) / beatDurationMs))
+        ? set.beatCount === 1
+          ? (elapsedInBeat % beatDurationMs) / beatDurationMs
+          : Math.max(0, Math.min(1, elapsedInBeat / beatDurationMs))
         : 0;
       const frame = sampleHubMotionFrame(set, {
         isPlaying,

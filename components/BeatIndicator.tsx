@@ -1488,6 +1488,7 @@ export function BeatIndicator({
               isPlaying={isPlaying}
               currentBeat={currentBeat}
               bpm={bpm ?? 120}
+              beatPulseKey={playbackVisual}
               containerStyle={styles.centerImageContainer}
               imageStyle={styles.centerImage}
             />
