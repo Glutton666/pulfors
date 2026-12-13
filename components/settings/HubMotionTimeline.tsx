@@ -14,7 +14,7 @@ import { onAccentColor } from "@/lib/color-contrast";
 import {
   computeTimelineTimeFromX,
   formatMsShort,
-  hitTestTimelineControl,
+  hitTestTimelineSlots,
   sampleFilmstripFrames,
   type HubMotionFrame,
   type ResolvedBeatSegment,
@@ -32,9 +32,11 @@ export interface HubMotionTimelineProps {
   readonly frames: readonly HubMotionFrame[];
   readonly durationMs: number;
   readonly currentTimeMs: number;
+  readonly activeSlotId: string;
   readonly activeSegment: ResolvedBeatSegment | null;
   readonly activeSlotLabel: string;
   readonly overlays: readonly TimelineOverlaySlot[];
+  readonly onSelectSlot: (slotId: string) => void;
   readonly onScrubTime: (timeMs: number) => void;
   readonly onDragStartHandle: (timeMs: number) => void;
   readonly onDragEndHandle: (timeMs: number) => void;
@@ -42,13 +44,45 @@ export interface HubMotionTimelineProps {
 
 const MIN_SEGMENT_SPAN_MS = 50;
 
+const BEAT_SLICE_FILLS = [
+  "rgba(56, 189, 248, 0.28)",
+  "rgba(167, 139, 250, 0.28)",
+  "rgba(52, 211, 153, 0.28)",
+  "rgba(251, 191, 36, 0.28)",
+  "rgba(244, 114, 182, 0.28)",
+  "rgba(251, 146, 60, 0.28)",
+] as const;
+
+const BEAT_SLICE_BORDERS = [
+  "rgba(56, 189, 248, 0.85)",
+  "rgba(167, 139, 250, 0.85)",
+  "rgba(52, 211, 153, 0.85)",
+  "rgba(251, 191, 36, 0.85)",
+  "rgba(244, 114, 182, 0.85)",
+  "rgba(251, 146, 60, 0.85)",
+] as const;
+
+function sliceColors(slotId: string): { fill: string; border: string } {
+  if (slotId === "idle") {
+    return {
+      fill: "rgba(148, 163, 184, 0.16)",
+      border: "rgba(148, 163, 184, 0.5)",
+    };
+  }
+  const num = Number(slotId.replace("beat-", ""));
+  const idx = Number.isFinite(num) && num >= 0 ? num % BEAT_SLICE_FILLS.length : 0;
+  return { fill: BEAT_SLICE_FILLS[idx], border: BEAT_SLICE_BORDERS[idx] };
+}
+
 export function HubMotionTimeline({
   frames,
   durationMs,
   currentTimeMs,
+  activeSlotId,
   activeSegment,
   activeSlotLabel,
   overlays,
+  onSelectSlot,
   onScrubTime,
   onDragStartHandle,
   onDragEndHandle,
@@ -59,18 +93,24 @@ export function HubMotionTimeline({
   const trackPageXRef = useRef(0);
   const trackViewRef = useRef<View | null>(null);
   const dragTargetRef = useRef<TimelineDragTarget>("scrub");
+  const startLocalXRef = useRef(0);
 
-  // Keep latest props in refs so PanResponder never reads stale closures
   const latestRef = useRef({
     durationMs,
+    activeSlotId,
     activeSegment,
+    overlays,
+    onSelectSlot,
     onScrubTime,
     onDragStartHandle,
     onDragEndHandle,
   });
   latestRef.current = {
     durationMs,
+    activeSlotId,
     activeSegment,
+    overlays,
+    onSelectSlot,
     onScrubTime,
     onDragStartHandle,
     onDragEndHandle,
@@ -128,8 +168,6 @@ export function HubMotionTimeline({
     return 0;
   }, []);
 
-  const startLocalXRef = useRef(0);
-
   const panResponder = useMemo(
     () =>
       PanResponder.create({
@@ -142,14 +180,30 @@ export function HubMotionTimeline({
           });
           const localX = resolveLocalX(evt);
           startLocalXRef.current = localX;
-          const { durationMs: dur, activeSegment: seg } = latestRef.current;
-          const target = hitTestTimelineControl(
+          const {
+            durationMs: dur,
+            activeSlotId: curId,
+            activeSegment: seg,
+            overlays: slots,
+            onSelectSlot: selectSlot,
+          } = latestRef.current;
+          const hit = hitTestTimelineSlots(
             localX,
             trackWidthRef.current,
             dur,
             seg,
+            curId,
+            slots,
             20,
           );
+          if (hit.kind === "select" && hit.slotId) {
+            selectSlot(hit.slotId);
+            dragTargetRef.current = "scrub";
+            applyDragAtLocalX(localX, "scrub");
+            return;
+          }
+          const target: TimelineDragTarget =
+            hit.kind === "start" || hit.kind === "end" ? hit.kind : "scrub";
           dragTargetRef.current = target;
           applyDragAtLocalX(localX, target);
         },
@@ -166,7 +220,7 @@ export function HubMotionTimeline({
   const toWidthPct = (startMs: number, endMs: number) => {
     const s = Math.max(0, Math.min(safeDur, startMs));
     const e = Math.max(s, Math.min(safeDur, endMs));
-    return `${Math.max(1.5, ((e - s) / safeDur) * 100)}%` as const;
+    return `${Math.max(2, ((e - s) / safeDur) * 100)}%` as const;
   };
 
   return (
@@ -180,7 +234,7 @@ export function HubMotionTimeline({
           { borderColor: C.border, backgroundColor: C.background },
         ]}
       >
-        {/* Filmstrip thumbnails */}
+        {/* Filmstrip thumbnails across the full video/GIF */}
         <View style={styles.filmstripRow} pointerEvents="none">
           {filmstrip.map((frame, i) => (
             <Image
@@ -193,30 +247,33 @@ export function HubMotionTimeline({
         </View>
         <View style={styles.scrim} pointerEvents="none" />
 
-        {/* Inactive beat overlays */}
+        {/* Inactive beat slices — tap any slice directly on the timeline to select it */}
         {overlays
-          .filter((o) => !o.isActive)
-          .map((o) => (
-            <View
-              key={o.id}
-              pointerEvents="none"
-              style={[
-                styles.inactiveSegment,
-                {
-                  left: toLeftPct(o.segment.startMs),
-                  width: toWidthPct(o.segment.startMs, o.segment.endMs),
-                  borderColor: C.textTertiary,
-                  backgroundColor: "rgba(255,255,255,0.14)",
-                },
-              ]}
-            >
-              <Text numberOfLines={1} style={[styles.inactiveLabel, { color: C.text }]}>
-                {o.label}
-              </Text>
-            </View>
-          ))}
+          .filter((o) => !o.isActive && o.id !== "idle")
+          .map((o) => {
+            const palette = sliceColors(o.id);
+            return (
+              <View
+                key={o.id}
+                pointerEvents="none"
+                style={[
+                  styles.inactiveSegment,
+                  {
+                    left: toLeftPct(o.segment.startMs),
+                    width: toWidthPct(o.segment.startMs, o.segment.endMs),
+                    borderColor: palette.border,
+                    backgroundColor: palette.fill,
+                  },
+                ]}
+              >
+                <Text numberOfLines={1} style={[styles.inactiveLabel, { color: C.text }]}>
+                  {o.label}
+                </Text>
+              </View>
+            );
+          })}
 
-        {/* Active slot segment + draggable start/end handles */}
+        {/* Active slot segment + draggable Start (\) and End (/) handles */}
         {activeSegment && trackWidth > 0 && (
           <View
             pointerEvents="none"
@@ -227,7 +284,7 @@ export function HubMotionTimeline({
                 left: toLeftPct(activeSegment.startMs),
                 width: toWidthPct(activeSegment.startMs, activeSegment.endMs),
                 borderColor: C.accent,
-                backgroundColor: "rgba(255,255,255,0.16)",
+                backgroundColor: "rgba(255,255,255,0.20)",
               },
             ]}
           >
@@ -274,7 +331,7 @@ const styles = StyleSheet.create({
   },
   track: {
     position: "relative",
-    height: 56,
+    height: 62,
     borderRadius: Radius.sm,
     borderWidth: 1,
     overflow: "hidden",
@@ -290,19 +347,20 @@ const styles = StyleSheet.create({
   },
   scrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0,0,0,0.28)",
+    backgroundColor: "rgba(0,0,0,0.32)",
   },
   inactiveSegment: {
     position: "absolute",
     top: Spacing.xs,
     bottom: Spacing.xs,
     borderRadius: Radius.xs,
-    borderWidth: 1,
+    borderWidth: 1.5,
     paddingHorizontal: Spacing.xxs,
+    alignItems: "center",
     justifyContent: "flex-end",
   },
   inactiveLabel: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
+    fontFamily: "SpaceGrotesk_700Bold",
     fontSize: FontSize.micro,
   },
   activeSegment: {
@@ -318,7 +376,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -2,
     bottom: -2,
-    width: 10,
+    width: 11,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -334,9 +392,9 @@ const styles = StyleSheet.create({
   },
   handleGrip: {
     width: 2,
-    height: 16,
+    height: 18,
     borderRadius: 1,
-    backgroundColor: "rgba(0,0,0,0.45)",
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
   activeBadge: {
     paddingHorizontal: Spacing.xs,

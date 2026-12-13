@@ -220,6 +220,65 @@ export function computeTimelineTimeFromX(
 
 export type TimelineDragTarget = "start" | "end" | "scrub";
 
+/** Builds evenly distributed explicit [startMs, endMs] markers across [0, durationMs] for 1..beatCount. */
+export function buildEvenBeatMarkers(
+  beatCount: number,
+  durationMs: number,
+): Record<string, HubMotionBeatMarker> {
+  const count = Math.max(1, Math.floor(beatCount));
+  const dur = Math.max(1, Math.round(durationMs));
+  const out: Record<string, HubMotionBeatMarker> = {};
+  for (let i = 0; i < count; i++) {
+    const startMs = Math.round((i * dur) / count);
+    const endMs = Math.max(startMs + 1, Math.round(((i + 1) * dur) / count));
+    out[String(i)] = { startMs, endMs: Math.min(dur, endMs) };
+  }
+  return out;
+}
+
+export interface TimelineSlotHit {
+  readonly kind: "start" | "end" | "select" | "scrub";
+  readonly slotId?: string;
+}
+
+/**
+ * Hit-tests a press at `x` on the timeline:
+ * 1. Active slot's start/end handles win first.
+ * 2. Tapping inside another beat slot's range selects that slot.
+ * 3. Otherwise scrubs the playhead.
+ */
+export function hitTestTimelineSlots(
+  x: number,
+  trackWidth: number,
+  durationMs: number,
+  activeSegment: ResolvedBeatSegment | null,
+  activeSlotId: string | null,
+  slots: readonly { readonly id: string; readonly segment: ResolvedBeatSegment }[],
+  handleHitRadiusPx = 18,
+): TimelineSlotHit {
+  if (trackWidth <= 0 || durationMs <= 0) return { kind: "scrub" };
+  const handleHit = hitTestTimelineControl(
+    x,
+    trackWidth,
+    durationMs,
+    activeSegment,
+    handleHitRadiusPx,
+  );
+  if (handleHit === "start" || handleHit === "end") {
+    return { kind: handleHit, slotId: activeSlotId ?? undefined };
+  }
+  const timeMs = computeTimelineTimeFromX(x, trackWidth, durationMs);
+  // Prefer non-idle beat slices over full-width idle slice when overlapping
+  const candidates = slots.filter(
+    (s) => s.id !== activeSlotId && timeMs >= s.segment.startMs && timeMs <= s.segment.endMs,
+  );
+  const beatCandidate = candidates.find((s) => s.id !== "idle");
+  if (beatCandidate) {
+    return { kind: "select", slotId: beatCandidate.id };
+  }
+  return { kind: "scrub" };
+}
+
 /** Determines whether a press at `x` targets the active segment's start handle, end handle, or playhead scrub. */
 export function hitTestTimelineControl(
   x: number,
