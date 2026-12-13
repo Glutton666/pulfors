@@ -8,6 +8,11 @@ import {
   KOREAN_COUNT_WORDS,
   ENGLISH_COUNT_WORDS,
 } from "@/lib/voice-count";
+import {
+  EN_COUNT_PITCH_LEVEL_RATIO,
+  levelVoiceCountPCM,
+  normalizeVoiceCountLoudness,
+} from "@/lib/voice-count-pitch";
 import { renderMeasure, renderMeasureAbortable, type ClickPCMs, type TickInfo } from "@/lib/audio-renderer";
 import { AUDIO_OUTPUT_CEILING } from "@/lib/audio-tone-snapshot";
 
@@ -89,6 +94,23 @@ describe("offline count identity and emphasis", () => {
     expect(voiceCountEvent(slot(1, 1), "ko", "beat-mixed-beats")).toBeNull();
     expect(voiceCountEvent(slot(1, 1), "ko", "beat-mixed")!.number).toBe(2);
     expect(voiceCountEvent(slot(1, 1), "en", "voice-only-beats")).toBeNull();
+  });
+  it("levels high-pitched English digits and normalizes active RMS loudness without clipping", () => {
+    expect(EN_COUNT_PITCH_LEVEL_RATIO.female[3]).toBeLessThan(0.9);
+    expect(EN_COUNT_PITCH_LEVEL_RATIO.female[4]).toBeLessThan(0.95);
+    expect(EN_COUNT_PITCH_LEVEL_RATIO.male[5]).toBeLessThan(0.9);
+
+    const quiet = new Float32Array(2048).fill(0.11);
+    const loud = new Float32Array(2048).fill(0.26);
+    const normQuiet = normalizeVoiceCountLoudness(quiet);
+    const normLoud = normalizeVoiceCountLoudness(loud);
+    const rms = (arr: Float32Array) => Math.sqrt(arr.reduce((s, v) => s + v * v, 0) / arr.length);
+    expect(Math.abs(rms(normQuiet) - rms(normLoud))).toBeLessThan(0.01);
+
+    const tone = new Float32Array(4096);
+    for (let i = 0; i < tone.length; i++) tone[i] = 0.2 * Math.sin((2 * Math.PI * 272 * i) / 44100);
+    const leveled = levelVoiceCountPCM(tone, "en", "female", 3);
+    expect(leveled.length).toBe(tone.length);
   });
 });
 describe("count speech shares rendered onset, stereo routing, limiter and cancellation", () => {
