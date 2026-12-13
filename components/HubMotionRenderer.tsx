@@ -1,6 +1,18 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Image, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
-import { sampleHubMotionFrame, type HubMotionSet } from "@/lib/hub-motion";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Image,
+  StyleSheet,
+  View,
+  type ImageStyle,
+  type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
+import {
+  computeHubMotionImageLayout,
+  sampleHubMotionFrame,
+  type HubMotionSet,
+} from "@/lib/hub-motion";
 
 export interface HubMotionRendererProps {
   readonly set: HubMotionSet;
@@ -97,16 +109,63 @@ export function HubMotionRenderer({
     };
   }, [set, isPlaying, currentBeat, bpm]);
 
+  const [containerSize, setContainerSize] = useState(0);
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    const size = Math.max(width, height);
+    if (size > 0) setContainerSize(size);
+  }, []);
+
+  const cropStyle = useMemo(() => {
+    if (containerSize <= 0) return null;
+    const layout = computeHubMotionImageLayout(
+      containerSize,
+      set.frameWidth,
+      set.frameHeight,
+      set.cropZoom,
+      set.cropOffsetX,
+      set.cropOffsetY,
+    );
+    return {
+      width: layout.width,
+      height: layout.height,
+      transform: [
+        { translateX: layout.translateX },
+        { translateY: layout.translateY },
+      ],
+    };
+  }, [
+    containerSize,
+    set.cropOffsetX,
+    set.cropOffsetY,
+    set.cropZoom,
+    set.frameHeight,
+    set.frameWidth,
+  ]);
+
   if (!activeUri) return null;
 
   return (
-    <View style={containerStyle} pointerEvents="none" testID="beat-hub-motion-container">
+    <View
+      style={[containerStyle, styles.centerClip]}
+      onLayout={handleLayout}
+      pointerEvents="none"
+      testID="beat-hub-motion-container"
+    >
       <Image
         source={{ uri: activeUri }}
-        style={imageStyle}
+        style={[imageStyle, cropStyle]}
         fadeDuration={0}
         testID="beat-hub-motion-frame"
       />
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  centerClip: {
+    alignItems: "center",
+    justifyContent: "center",
+    overflow: "hidden",
+  },
+});

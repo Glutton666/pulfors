@@ -11,6 +11,8 @@ export interface ExtractedHubMotionMedia {
   readonly frames: HubMotionFrame[];
   readonly durationMs: number;
   readonly fps: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
   readonly sourceKind: "gif" | "video" | "url";
 }
 
@@ -23,20 +25,42 @@ export interface ExtractHubMotionOptions {
   readonly onProgress?: (fraction: number) => void;
 }
 
-function drawCoverToCanvas(
+/** Computes scaled canvas dimensions preserving original aspect ratio so the user can pan/crop freely. */
+function computePreservedFrameDimensions(
+  srcW: number,
+  srcH: number,
+  shortSideTarget: number,
+): { width: number; height: number } {
+  const safeW = Math.max(1, srcW);
+  const safeH = Math.max(1, srcH);
+  const maxLongSide = shortSideTarget * 2;
+  const shortSide = Math.min(safeW, safeH);
+  let scale = shortSideTarget / shortSide;
+  if (Math.max(safeW, safeH) * scale > maxLongSide) {
+    scale = maxLongSide / Math.max(safeW, safeH);
+  }
+  return {
+    width: Math.max(1, Math.round(safeW * scale)),
+    height: Math.max(1, Math.round(safeH * scale)),
+  };
+}
+
+function drawPreservedToCanvas(
+  canvas: HTMLCanvasElement,
   ctx: CanvasRenderingContext2D,
   source: CanvasImageSource,
   srcW: number,
   srcH: number,
-  size: number,
-): void {
-  ctx.clearRect(0, 0, size, size);
-  const scale = Math.max(size / Math.max(1, srcW), size / Math.max(1, srcH));
-  const dw = srcW * scale;
-  const dh = srcH * scale;
-  const dx = (size - dw) / 2;
-  const dy = (size - dh) / 2;
-  ctx.drawImage(source, dx, dy, dw, dh);
+  shortSideTarget: number,
+): { width: number; height: number } {
+  const dims = computePreservedFrameDimensions(srcW, srcH, shortSideTarget);
+  if (canvas.width !== dims.width || canvas.height !== dims.height) {
+    canvas.width = dims.width;
+    canvas.height = dims.height;
+  }
+  ctx.clearRect(0, 0, dims.width, dims.height);
+  ctx.drawImage(source, 0, 0, dims.width, dims.height);
+  return dims;
 }
 
 async function extractGifFramesWeb(
@@ -52,6 +76,8 @@ async function extractGifFramesWeb(
       frames: [{ timeMs: 0, uri }],
       durationMs: 1000,
       fps: 1,
+      frameWidth: size,
+      frameHeight: size,
       sourceKind: "gif",
     };
   }
@@ -72,6 +98,8 @@ async function extractGifFramesWeb(
 
   const frames: HubMotionFrame[] = [];
   let cursorMs = 0;
+  let outW = size;
+  let outH = size;
   const maxFrames = 360;
   const step = Math.max(1, Math.ceil(totalFrames / maxFrames));
 
@@ -80,7 +108,9 @@ async function extractGifFramesWeb(
     const vf = decoded.image;
     const w = vf.displayWidth || vf.codedWidth || size;
     const h = vf.displayHeight || vf.codedHeight || size;
-    drawCoverToCanvas(ctx, vf, w, h, size);
+    const dims = drawPreservedToCanvas(canvas, ctx, vf, w, h, size);
+    outW = dims.width;
+    outH = dims.height;
     const frameDurMs = Math.max(20, Math.round((vf.duration ?? 80_000) / 1000)) * step;
     vf.close();
     frames.push({ timeMs: cursorMs, uri: canvas.toDataURL("image/jpeg", 0.72) });
@@ -91,7 +121,7 @@ async function extractGifFramesWeb(
 
   const durationMs = Math.max(100, Math.min(maxDurationMs, cursorMs));
   const fps = Math.max(1, Math.round((frames.length / durationMs) * 1000));
-  return { frames, durationMs, fps, sourceKind: "gif" };
+  return { frames, durationMs, fps, frameWidth: outW, frameHeight: outH, sourceKind: "gif" };
 }
 
 async function extractVideoFramesWeb(
@@ -147,6 +177,8 @@ async function extractVideoFramesWeb(
   if (!ctx) throw new Error("Canvas 2D context unavailable.");
 
   const frames: HubMotionFrame[] = [];
+  let outW = size;
+  let outH = size;
   for (let i = 0; i < totalSteps; i++) {
     const timeMs = Math.min(durationMs - 10, i * stepMs);
     await new Promise<void>((resolve) => {
@@ -158,7 +190,16 @@ async function extractVideoFramesWeb(
       video.currentTime = timeMs / 1000;
     });
     try {
-      drawCoverToCanvas(ctx, video, video.videoWidth || size, video.videoHeight || size, size);
+      const dims = drawPreservedToCanvas(
+        canvas,
+        ctx,
+        video,
+        video.videoWidth || size,
+        video.videoHeight || size,
+        size,
+      );
+      outW = dims.width;
+      outH = dims.height;
       frames.push({ timeMs, uri: canvas.toDataURL("image/jpeg", 0.72) });
     } catch {
       throw new Error("CORS policy blocked frame extraction from this video URL.");
@@ -167,7 +208,7 @@ async function extractVideoFramesWeb(
   }
 
   video.src = "";
-  return { frames, durationMs, fps, sourceKind };
+  return { frames, durationMs, fps, frameWidth: outW, frameHeight: outH, sourceKind };
 }
 
 async function extractNativeMediaFrames(
@@ -179,6 +220,8 @@ async function extractNativeMediaFrames(
       frames: [{ timeMs: 0, uri }],
       durationMs: 2000,
       fps: 1,
+      frameWidth: HUB_MOTION_FRAME_SIZE,
+      frameHeight: HUB_MOTION_FRAME_SIZE,
       sourceKind: "gif",
     };
   }
@@ -209,7 +252,15 @@ async function extractNativeMediaFrames(
         .filter((f: HubMotionFrame) => f.uri.length > 0);
       onProgress?.(1);
       if (frames.length > 0) {
-        return { frames, durationMs, fps, sourceKind };
+        const firstThumb = thumbs[0] as { width?: number; height?: number } | undefined;
+        return {
+          frames,
+          durationMs,
+          fps,
+          frameWidth: firstThumb?.width ?? HUB_MOTION_FRAME_SIZE,
+          frameHeight: firstThumb?.height ?? HUB_MOTION_FRAME_SIZE,
+          sourceKind,
+        };
       }
     }
   } catch {

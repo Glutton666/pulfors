@@ -20,6 +20,14 @@ export interface HubMotionSet {
   readonly sourceLabel: string;
   readonly durationMs: number;
   readonly fps: number;
+  /** Natural pixel dimensions of extracted frames (preserves original aspect for crop/pan). */
+  readonly frameWidth?: number;
+  readonly frameHeight?: number;
+  /** Normalized pan offset in [-1, 1] inside the circular hub frame (0 = centered). */
+  readonly cropOffsetX?: number;
+  readonly cropOffsetY?: number;
+  /** Zoom multiplier >= 1 (1 = cover fit, up to 3). */
+  readonly cropZoom?: number;
   readonly frames: readonly HubMotionFrame[];
   /** Keyed by 0-based beat index ("0" .. String(beatCount - 1)). Omitted indices are unassigned (empty hub). */
   readonly markers: Readonly<Record<string, HubMotionBeatMarker>>;
@@ -300,4 +308,65 @@ export function hitTestTimelineControl(
   if (hitsStart) return "start";
   if (hitsEnd) return "end";
   return "scrub";
+}
+
+/**
+ * Computes a clean [startMs, endMs] placement when the user taps an unassigned beat chip to add it to the timeline.
+ * Chains right after the previous beat's end when available, otherwise places at playheadMs.
+ */
+export function computeNewBeatPlacement(
+  markers: Readonly<Record<string, HubMotionBeatMarker>>,
+  beatIdx: number,
+  beatCount: number,
+  durationMs: number,
+  playheadMs: number,
+): ResolvedBeatSegment {
+  const dur = Math.max(100, Math.round(durationMs));
+  const defaultSpan = Math.max(100, Math.round(dur / Math.max(1, beatCount)));
+  const prevSeg = beatIdx > 0 ? resolveBeatSegment(markers, beatIdx - 1, dur) : null;
+  let startMs =
+    prevSeg && prevSeg.endMs < dur - 50
+      ? prevSeg.endMs
+      : clamp(Math.round(playheadMs), 0, Math.max(0, dur - 50));
+  let endMs = Math.min(dur, startMs + defaultSpan);
+  if (endMs - startMs < 50) {
+    startMs = Math.max(0, dur - defaultSpan);
+    endMs = dur;
+  }
+  return { startMs, endMs };
+}
+
+export interface HubMotionImageLayout {
+  readonly width: number;
+  readonly height: number;
+  readonly translateX: number;
+  readonly translateY: number;
+  readonly maxPanX: number;
+  readonly maxPanY: number;
+}
+
+/**
+ * Computes cover-fit image dimensions and clamped pan translation for a square circular hub container.
+ * Guarantees no empty edges are exposed regardless of aspect ratio or zoom level.
+ */
+export function computeHubMotionImageLayout(
+  containerSize: number,
+  frameWidth: number | undefined,
+  frameHeight: number | undefined,
+  cropZoom: number | undefined,
+  cropOffsetX: number | undefined,
+  cropOffsetY: number | undefined,
+): HubMotionImageLayout {
+  const box = Math.max(1, containerSize);
+  const fw = Math.max(1, frameWidth ?? box);
+  const fh = Math.max(1, frameHeight ?? box);
+  const zoom = clamp(cropZoom ?? 1, 1, 3);
+  const coverScale = Math.max(box / fw, box / fh) * zoom;
+  const width = fw * coverScale;
+  const height = fh * coverScale;
+  const maxPanX = Math.max(0, (width - box) / 2);
+  const maxPanY = Math.max(0, (height - box) / 2);
+  const translateX = clamp(cropOffsetX ?? 0, -1, 1) * maxPanX;
+  const translateY = clamp(cropOffsetY ?? 0, -1, 1) * maxPanY;
+  return { width, height, translateX, translateY, maxPanX, maxPanY };
 }

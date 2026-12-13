@@ -1,5 +1,7 @@
 import {
   buildEvenBeatMarkers,
+  computeHubMotionImageLayout,
+  computeNewBeatPlacement,
   computeTimelineTimeFromX,
   hitTestTimelineControl,
   hitTestTimelineSlots,
@@ -203,5 +205,33 @@ describe("hub-motion timeline helpers", () => {
     expect(
       hitTestTimelineSlots(180, 200, 4000, slots[0].segment, "beat-0", slots),
     ).toEqual({ kind: "scrub" });
+  });
+
+  it("places a newly tapped unassigned beat right after the previous beat or at playhead", () => {
+    const markers = { "0": { startMs: 0, endMs: 1000 } };
+    // Beat 1 chains right after beat 0's end (1000..2000)
+    expect(computeNewBeatPlacement(markers, 1, 4, 4000, 2500)).toEqual({
+      startMs: 1000,
+      endMs: 2000,
+    });
+    // Beat 2 has no beat 1, so it starts at playhead (2500..3500)
+    expect(computeNewBeatPlacement(markers, 2, 4, 4000, 2500)).toEqual({
+      startMs: 2500,
+      endMs: 3500,
+    });
+  });
+
+  it("computes cover-fit crop layout and clamps pan so no empty edges show", () => {
+    // 16:9 frame (400x200) inside a 100x100 circular hub at 1x zoom -> width=200, height=100, maxPanX=50, maxPanY=0
+    const wide = computeHubMotionImageLayout(100, 400, 200, 1, 1.5, 1.5);
+    expect(wide.width).toBe(200);
+    expect(wide.height).toBe(100);
+    expect(wide.translateX).toBe(50);
+    expect(wide.translateY).toBe(0);
+
+    // At 2x zoom -> width=400, height=200, maxPanX=150, maxPanY=50
+    const zoomed = computeHubMotionImageLayout(100, 400, 200, 2, -0.5, 1);
+    expect(zoomed.translateX).toBe(-75);
+    expect(zoomed.translateY).toBe(50);
   });
 });

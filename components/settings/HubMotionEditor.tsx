@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
+  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,8 @@ import { Spacing, Radius, FontSize } from "@/constants/tokens";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
   buildEvenBeatMarkers,
+  computeHubMotionImageLayout,
+  computeNewBeatPlacement,
   findFrameAtTime,
   formatMsShort,
   resolveBeatSegment,
@@ -185,6 +188,11 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
           sourceLabel,
           durationMs: extracted.durationMs,
           fps: extracted.fps,
+          frameWidth: extracted.frameWidth,
+          frameHeight: extracted.frameHeight,
+          cropOffsetX: 0,
+          cropOffsetY: 0,
+          cropZoom: 1,
           frames: extracted.frames,
           markers: buildEvenBeatMarkers(selectedBeatCount, extracted.durationMs),
           timingMode: activeSet?.timingMode ?? "stretch",
@@ -338,6 +346,11 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
       sourceLabel: reusableSourceSet.sourceLabel,
       durationMs: reusableSourceSet.durationMs,
       fps: reusableSourceSet.fps,
+      frameWidth: reusableSourceSet.frameWidth,
+      frameHeight: reusableSourceSet.frameHeight,
+      cropOffsetX: reusableSourceSet.cropOffsetX ?? 0,
+      cropOffsetY: reusableSourceSet.cropOffsetY ?? 0,
+      cropZoom: reusableSourceSet.cropZoom ?? 1,
       frames: reusableSourceSet.frames,
       markers: buildEvenBeatMarkers(selectedBeatCount, reusableSourceSet.durationMs),
       timingMode: reusableSourceSet.timingMode,
@@ -453,6 +466,74 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     },
     [activeSet],
   );
+
+  const PREVIEW_CIRCLE_SIZE = 96;
+  const previewCropLayout = useMemo(
+    () =>
+      computeHubMotionImageLayout(
+        PREVIEW_CIRCLE_SIZE,
+        activeSet?.frameWidth,
+        activeSet?.frameHeight,
+        activeSet?.cropZoom,
+        activeSet?.cropOffsetX,
+        activeSet?.cropOffsetY,
+      ),
+    [
+      activeSet?.cropOffsetX,
+      activeSet?.cropOffsetY,
+      activeSet?.cropZoom,
+      activeSet?.frameHeight,
+      activeSet?.frameWidth,
+    ],
+  );
+
+  const cropDragStartRef = useRef({ ox: 0, oy: 0 });
+  const cropLatestRef = useRef({ activeSet, previewCropLayout, updateSet });
+  cropLatestRef.current = { activeSet, previewCropLayout, updateSet };
+
+  const previewPanResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderTerminationRequest: () => false,
+        onPanResponderGrant: () => {
+          const cur = cropLatestRef.current.activeSet;
+          cropDragStartRef.current = {
+            ox: cur?.cropOffsetX ?? 0,
+            oy: cur?.cropOffsetY ?? 0,
+          };
+        },
+        onPanResponderMove: (_, gs) => {
+          const { activeSet: cur, previewCropLayout: layout, updateSet: patch } = cropLatestRef.current;
+          if (!cur) return;
+          const nextOx =
+            layout.maxPanX > 0.5
+              ? Math.max(-1, Math.min(1, cropDragStartRef.current.ox + gs.dx / layout.maxPanX))
+              : 0;
+          const nextOy =
+            layout.maxPanY > 0.5
+              ? Math.max(-1, Math.min(1, cropDragStartRef.current.oy + gs.dy / layout.maxPanY))
+              : 0;
+          patch({ cropOffsetX: nextOx, cropOffsetY: nextOy });
+        },
+      }),
+    [],
+  );
+
+  const adjustCropZoom = useCallback(
+    (delta: number) => {
+      if (!activeSet) return;
+      const nextZoom = Math.max(1, Math.min(3, Math.round(((activeSet.cropZoom ?? 1) + delta) * 10) / 10));
+      updateSet({ cropZoom: nextZoom });
+    },
+    [activeSet, updateSet],
+  );
+
+  const resetCropFraming = useCallback(() => {
+    if (!activeSet) return;
+    updateSet({ cropOffsetX: 0, cropOffsetY: 0, cropZoom: 1 });
+  }, [activeSet, updateSet]);
 
   const sourceOptions: { value: HubDisplaySource; label: string }[] = useMemo(
     () => [
@@ -692,10 +773,51 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
 
           {activeSet && previewFrame && (
             <View style={styles.editorBody}>
-              {/* Circular preview + play toggle + fine frame controls */}
+              {/* Draggable circular hub preview (pan/zoom framing) + play toggle + fine frame controls */}
               <View style={styles.previewRow}>
-                <View style={[styles.circlePreview, { borderColor: C.accent }]}>
-                  <Image source={{ uri: previewFrame.uri }} style={styles.circlePreviewImg} />
+                <View style={styles.previewFrameCol}>
+                  <View
+                    testID="hub-motion-crop-preview"
+                    {...previewPanResponder.panHandlers}
+                    style={[styles.circlePreview, { borderColor: C.accent }]}
+                  >
+                    <Image
+                      source={{ uri: previewFrame.uri }}
+                      style={{
+                        width: previewCropLayout.width,
+                        height: previewCropLayout.height,
+                        transform: [
+                          { translateX: previewCropLayout.translateX },
+                          { translateY: previewCropLayout.translateY },
+                        ],
+                      }}
+                    />
+                  </View>
+                  <View style={styles.cropZoomRow}>
+                    <Pressable
+                      testID="hub-motion-zoom-out"
+                      onPress={() => adjustCropZoom(-0.2)}
+                      style={[styles.cropMiniBtn, { borderColor: C.border, backgroundColor: C.background }]}
+                    >
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>−</Text>
+                    </Pressable>
+                    <Pressable
+                      testID="hub-motion-zoom-reset"
+                      onPress={resetCropFraming}
+                      style={[styles.cropMiniBtn, { borderColor: C.border, backgroundColor: C.background }]}
+                    >
+                      <Text style={[styles.miniBtnText, { color: C.textSecondary }]}>
+                        {(activeSet.cropZoom ?? 1).toFixed(1)}×
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      testID="hub-motion-zoom-in"
+                      onPress={() => adjustCropZoom(0.2)}
+                      style={[styles.cropMiniBtn, { borderColor: C.border, backgroundColor: C.background }]}
+                    >
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>+</Text>
+                    </Pressable>
+                  </View>
                 </View>
                 <View style={styles.scrubCol}>
                   <View style={styles.previewHeaderRow}>
@@ -721,7 +843,9 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                     </Pressable>
                   </View>
                   <Text numberOfLines={1} style={[styles.hintText, { color: C.textTertiary }]}>
-                    {activeSet.sourceLabel} ({activeSet.frames.length}f)
+                    {ko
+                      ? "원형 화면 드래그로 위치 조정 · 확대 가능"
+                      : "Drag circle to pan · zoom with −/+"}
                   </Text>
                   <View style={styles.scrubBtns}>
                     <Pressable onPress={() => { setIsPreviewPlaying(false); stepPreview(-6); }} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
@@ -766,7 +890,10 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                   onPress={() => {
                     setSelectedSlot("idle");
                     setIsPreviewPlaying(false);
-                    if (activeSet.idleMode === "loop") {
+                    if (activeSet.idleMode === "empty") {
+                      updateSet({ idleMode: "loop" });
+                      setPreviewToTimeMs(activeSet.idleStartMs ?? 0);
+                    } else {
                       setPreviewToTimeMs(activeSet.idleStartMs ?? 0);
                     }
                   }}
@@ -791,9 +918,27 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                   return (
                     <Pressable
                       key={beatIdx}
+                      testID={`hub-motion-slot-${beatIdx}`}
                       onPress={() => {
                         setSelectedSlot(beatIdx);
                         setIsPreviewPlaying(false);
+                        if (!hasMarker) {
+                          const placement = computeNewBeatPlacement(
+                            activeSet.markers,
+                            beatIdx,
+                            selectedBeatCount,
+                            activeSet.durationMs,
+                            previewFrame.timeMs,
+                          );
+                          updateSet({
+                            markers: {
+                              ...activeSet.markers,
+                              [String(beatIdx)]: placement,
+                            },
+                          });
+                          setPreviewToTimeMs(placement.startMs);
+                          return;
+                        }
                         const seg = resolveBeatSegment(
                           activeSet.markers,
                           beatIdx,
@@ -810,7 +955,13 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                       ]}
                     >
                       <Text style={[styles.slotChipText, { color: isSlotSelected ? C.accent : C.text }]}>
-                        {ko ? `${beatIdx + 1}박` : `B${beatIdx + 1}`}
+                        {hasMarker
+                          ? ko
+                            ? `${beatIdx + 1}박`
+                            : `B${beatIdx + 1}`
+                          : ko
+                            ? `+ ${beatIdx + 1}박`
+                            : `+ B${beatIdx + 1}`}
                       </Text>
                       {hasMarker && <View style={[styles.savedDot, { backgroundColor: C.accent }]} />}
                     </Pressable>
@@ -1024,14 +1175,30 @@ const styles = StyleSheet.create({
   errorText: { fontFamily: "SpaceGrotesk_500Medium", fontSize: FontSize.caption },
   editorBody: { gap: Spacing.sm, paddingTop: Spacing.xs },
   previewRow: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
+  previewFrameCol: { alignItems: "center", gap: Spacing.xs },
   circlePreview: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+    width: 96,
+    height: 96,
+    borderRadius: 48,
     borderWidth: 2,
     overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  circlePreviewImg: { width: "100%", height: "100%" },
+  cropZoomRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+  },
+  cropMiniBtn: {
+    minWidth: 28,
+    minHeight: 22,
+    paddingHorizontal: Spacing.xs,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   scrubCol: { flex: 1, gap: Spacing.xs },
   previewHeaderRow: {
     flexDirection: "row",
