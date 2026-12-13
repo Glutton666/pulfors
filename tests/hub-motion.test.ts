@@ -1,6 +1,9 @@
 import {
+  computeTimelineTimeFromX,
+  hitTestTimelineControl,
   isUnsupportedStreamingVideoUrl,
   resolveBeatSegment,
+  sampleFilmstripFrames,
   sampleHubMotionFrame,
   type HubMotionFrame,
   type HubMotionSet,
@@ -150,5 +153,29 @@ describe("sampleHubMotionFrame", () => {
   it("flags unsupported streaming video URLs", () => {
     expect(isUnsupportedStreamingVideoUrl("https://youtu.be/abc123")).toBe(true);
     expect(isUnsupportedStreamingVideoUrl("https://example.com/loop.mp4")).toBe(false);
+  });
+});
+
+describe("hub-motion timeline helpers", () => {
+  it("samples evenly distributed filmstrip frames across the full clip", () => {
+    const frames = makeFrames(41, 100); // 0..4000ms
+    const strip = sampleFilmstripFrames(frames, 5);
+    expect(strip.map((f) => f.timeMs)).toEqual([0, 1000, 2000, 3000, 4000]);
+  });
+
+  it("maps timeline X coordinates to clamped timestamps", () => {
+    expect(computeTimelineTimeFromX(0, 200, 4000)).toBe(0);
+    expect(computeTimelineTimeFromX(100, 200, 4000)).toBe(2000);
+    expect(computeTimelineTimeFromX(250, 200, 4000)).toBe(4000);
+    expect(computeTimelineTimeFromX(-20, 200, 4000)).toBe(0);
+  });
+
+  it("hit-tests active segment start/end handles vs track scrub", () => {
+    const seg = { startMs: 1000, endMs: 3000 };
+    // trackWidth=200, duration=4000 -> startX=50, endX=150
+    expect(hitTestTimelineControl(52, 200, 4000, seg)).toBe("start");
+    expect(hitTestTimelineControl(148, 200, 4000, seg)).toBe("end");
+    expect(hitTestTimelineControl(100, 200, 4000, seg)).toBe("scrub");
+    expect(hitTestTimelineControl(10, 200, 4000, seg)).toBe("scrub");
   });
 });

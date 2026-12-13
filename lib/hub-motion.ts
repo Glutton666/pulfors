@@ -190,3 +190,55 @@ export function formatMsShort(ms: number): string {
   const sec = clamped / 1000;
   return `${sec.toFixed(2)}s`;
 }
+
+/** Picks up to `count` evenly distributed representative frames for a filmstrip timeline. */
+export function sampleFilmstripFrames(
+  frames: readonly HubMotionFrame[],
+  count = 8,
+): HubMotionFrame[] {
+  if (frames.length === 0 || count <= 0) return [];
+  if (frames.length <= count) return [...frames];
+  if (count === 1) return [frames[0]];
+  const out: HubMotionFrame[] = [];
+  for (let i = 0; i < count; i++) {
+    const idx = Math.round((i * (frames.length - 1)) / (count - 1));
+    out.push(frames[idx]);
+  }
+  return out;
+}
+
+/** Converts a horizontal touch/pointer X offset on a timeline track into a clamped timestamp in ms. */
+export function computeTimelineTimeFromX(
+  x: number,
+  trackWidth: number,
+  durationMs: number,
+): number {
+  if (trackWidth <= 0 || durationMs <= 0) return 0;
+  const ratio = clamp(x / trackWidth, 0, 1);
+  return Math.round(ratio * durationMs);
+}
+
+export type TimelineDragTarget = "start" | "end" | "scrub";
+
+/** Determines whether a press at `x` targets the active segment's start handle, end handle, or playhead scrub. */
+export function hitTestTimelineControl(
+  x: number,
+  trackWidth: number,
+  durationMs: number,
+  activeSegment: ResolvedBeatSegment | null,
+  handleHitRadiusPx = 18,
+): TimelineDragTarget {
+  if (!activeSegment || trackWidth <= 0 || durationMs <= 0) return "scrub";
+  const startX = (clamp(activeSegment.startMs, 0, durationMs) / durationMs) * trackWidth;
+  const endX = (clamp(activeSegment.endMs, 0, durationMs) / durationMs) * trackWidth;
+  const distStart = Math.abs(x - startX);
+  const distEnd = Math.abs(x - endX);
+  const hitsStart = distStart <= handleHitRadiusPx;
+  const hitsEnd = distEnd <= handleHitRadiusPx;
+  if (hitsStart && hitsEnd) {
+    return distStart <= distEnd ? "start" : "end";
+  }
+  if (hitsStart) return "start";
+  if (hitsEnd) return "end";
+  return "scrub";
+}
