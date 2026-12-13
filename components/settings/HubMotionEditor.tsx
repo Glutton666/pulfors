@@ -1,0 +1,654 @@
+import React, { useCallback, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { Ionicons } from "@expo/vector-icons";
+import { useTheme } from "@/contexts/ThemeContext";
+import { useLanguage } from "@/contexts/LanguageContext";
+import { useScale } from "@/lib/scale";
+import { Spacing, Radius, FontSize } from "@/constants/tokens";
+import { onAccentColor } from "@/lib/color-contrast";
+import {
+  formatMsShort,
+  resolveBeatSegment,
+  type HubDisplaySource,
+  type HubMotionBeatMarker,
+  type HubMotionIdleMode,
+  type HubMotionSet,
+  type HubMotionTimingMode,
+} from "@/lib/hub-motion";
+import { extractHubMotionFrames } from "@/lib/hub-motion-frames";
+
+const BEAT_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8, 9, 12] as const;
+
+export function HubMotionEditor() {
+  const {
+    colors: C,
+    hubMotionSets,
+    hubDisplaySource,
+    setHubDisplaySource,
+    saveHubMotionSet,
+    removeHubMotionSet,
+  } = useTheme();
+  const { language } = useLanguage();
+  const S = useScale();
+  const ko = language === "ko";
+
+  const [selectedBeatCount, setSelectedBeatCount] = useState<number>(4);
+  const [urlDraft, setUrlDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [errorText, setErrorText] = useState("");
+  const [previewIdx, setPreviewIdx] = useState(0);
+
+  const activeSet: HubMotionSet | undefined = hubMotionSets[String(selectedBeatCount)];
+  const safePreviewIdx = activeSet
+    ? Math.max(0, Math.min(activeSet.frames.length - 1, previewIdx))
+    : 0;
+  const previewFrame = activeSet?.frames[safePreviewIdx] ?? null;
+
+  const updateSet = useCallback(
+    (patch: Partial<HubMotionSet>) => {
+      if (!activeSet) return;
+      saveHubMotionSet({
+        ...activeSet,
+        ...patch,
+        updatedAt: Date.now(),
+      });
+    },
+    [activeSet, saveHubMotionSet],
+  );
+
+  const handleExtract = useCallback(
+    async (uri: string, sourceKind: "gif" | "video" | "url", sourceLabel: string) => {
+      setBusy(true);
+      setProgress(0);
+      setErrorText("");
+      try {
+        const extracted = await extractHubMotionFrames({
+          uri,
+          sourceKind,
+          onProgress: setProgress,
+        });
+        const newSet: HubMotionSet = {
+          beatCount: selectedBeatCount,
+          sourceKind: extracted.sourceKind,
+          sourceLabel,
+          durationMs: extracted.durationMs,
+          fps: extracted.fps,
+          frames: extracted.frames,
+          markers: { "0": { startMs: 0 } },
+          timingMode: activeSet?.timingMode ?? "stretch",
+          idleMode: activeSet?.idleMode ?? "loop",
+          updatedAt: Date.now(),
+        };
+        saveHubMotionSet(newSet);
+        setPreviewIdx(0);
+        if (hubDisplaySource !== "motion") {
+          setHubDisplaySource("motion");
+        }
+      } catch (err) {
+        setErrorText(
+          err instanceof Error
+            ? err.message
+            : ko
+              ? "프레임을 추출하지 못했습니다."
+              : "Could not extract frames.",
+        );
+      } finally {
+        setBusy(false);
+        setProgress(0);
+      }
+    },
+    [activeSet, hubDisplaySource, ko, saveHubMotionSet, selectedBeatCount, setHubDisplaySource],
+  );
+
+  const pickLocalMedia = useCallback(async () => {
+    setErrorText("");
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ["images", "videos"],
+      quality: 0.7,
+    });
+    if (result.canceled || !result.assets?.[0]) return;
+    const asset = result.assets[0];
+    const isVideo = asset.type === "video";
+    const isGif =
+      !isVideo &&
+      ((asset.mimeType ?? "").toLowerCase().includes("gif") ||
+        (asset.fileName ?? asset.uri).toLowerCase().includes(".gif"));
+    if (!isVideo && !isGif) {
+      setErrorText(
+        ko
+          ? "GIF 또는 동영상 파일을 선택해 주세요."
+          : "Please select a GIF or video file.",
+      );
+      return;
+    }
+    const label = asset.fileName || (isGif ? "GIF" : ko ? "로컬 동영상" : "Local video");
+    await handleExtract(asset.uri, isGif ? "gif" : "video", label);
+  }, [handleExtract, ko]);
+
+  const handleLoadUrl = useCallback(async () => {
+    const trimmed = urlDraft.trim();
+    if (!trimmed) return;
+    const isGif = trimmed.toLowerCase().includes(".gif");
+    await handleExtract(trimmed, isGif ? "gif" : "url", trimmed.slice(0, 48));
+  }, [handleExtract, urlDraft]);
+
+  const setBeatMarkerStart = useCallback(
+    (beatIdx: number) => {
+      if (!activeSet || !previewFrame) return;
+      const key = String(beatIdx);
+      const prev = activeSet.markers[key];
+      const nextMarker: HubMotionBeatMarker =
+        prev?.endMs !== undefined && prev.endMs > previewFrame.timeMs
+          ? { startMs: previewFrame.timeMs, endMs: prev.endMs }
+          : { startMs: previewFrame.timeMs };
+      updateSet({ markers: { ...activeSet.markers, [key]: nextMarker } });
+    },
+    [activeSet, previewFrame, updateSet],
+  );
+
+  const setBeatMarkerEnd = useCallback(
+    (beatIdx: number) => {
+      if (!activeSet || !previewFrame) return;
+      const key = String(beatIdx);
+      const prev = activeSet.markers[key];
+      const startMs = prev ? prev.startMs : 0;
+      if (previewFrame.timeMs <= startMs) {
+        setErrorText(
+          ko
+            ? "끝 지점은 시작 지점보다 뒤에 있어야 합니다."
+            : "End time must be after start time.",
+        );
+        return;
+      }
+      setErrorText("");
+      updateSet({
+        markers: {
+          ...activeSet.markers,
+          [key]: { startMs, endMs: previewFrame.timeMs },
+        },
+      });
+    },
+    [activeSet, ko, previewFrame, updateSet],
+  );
+
+  const clearBeatMarker = useCallback(
+    (beatIdx: number) => {
+      if (!activeSet) return;
+      const next = { ...activeSet.markers };
+      delete next[String(beatIdx)];
+      updateSet({ markers: next });
+    },
+    [activeSet, updateSet],
+  );
+
+  const stepPreview = useCallback(
+    (deltaFrames: number) => {
+      if (!activeSet) return;
+      setPreviewIdx((prev) =>
+        Math.max(0, Math.min(activeSet.frames.length - 1, prev + deltaFrames)),
+      );
+    },
+    [activeSet],
+  );
+
+  const sourceOptions: { value: HubDisplaySource; label: string }[] = useMemo(
+    () => [
+      { value: "photos", label: ko ? "정지 사진" : "Photos" },
+      { value: "motion", label: ko ? "영상·GIF 모션" : "Video/GIF" },
+      { value: "off", label: ko ? "끄기" : "Off" },
+    ],
+    [ko],
+  );
+
+  return (
+    <View style={styles.root} testID="hub-motion-editor">
+      <View style={styles.headerRow}>
+        <Ionicons name="film-outline" size={S.ms(18, 0.4)} color={C.accent} />
+        <Text style={[styles.sectionTitle, { color: C.text }]}>
+          {ko ? "중앙 허브 표시 방식" : "Center Hub Display"}
+        </Text>
+      </View>
+
+      <View style={styles.segmentRow}>
+        {sourceOptions.map((opt) => {
+          const active = hubDisplaySource === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              testID={`hub-source-${opt.value}`}
+              onPress={() => setHubDisplaySource(opt.value)}
+              style={[
+                styles.segmentBtn,
+                {
+                  borderColor: active ? C.accent : C.border,
+                  backgroundColor: active ? C.accentDim : C.surface,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentBtnText,
+                  { color: active ? C.accent : C.textSecondary },
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {hubDisplaySource === "motion" && (
+        <View style={[styles.card, { borderColor: C.border, backgroundColor: C.surface }]}>
+          <Text style={[styles.hintText, { color: C.textTertiary }]}>
+            {ko
+              ? "비트 수당 1개 세트가 기기 로컬에 저장됩니다. 현재 비트 수에 세트가 없으면 허브가 자동으로 비워집니다. (항상 음소거)"
+              : "1 set per beat count is stored locally. If the active beat count has no saved set, the hub stays empty (always muted)."}
+          </Text>
+
+          {/* Beat count selector */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.beatChips}>
+            {BEAT_COUNT_CHOICES.map((bc) => {
+              const selected = selectedBeatCount === bc;
+              const hasSaved = Boolean(hubMotionSets[String(bc)]);
+              return (
+                <Pressable
+                  key={bc}
+                  testID={`hub-motion-beat-count-${bc}`}
+                  onPress={() => {
+                    setSelectedBeatCount(bc);
+                    setPreviewIdx(0);
+                    setErrorText("");
+                  }}
+                  style={[
+                    styles.beatChip,
+                    {
+                      borderColor: selected ? C.accent : C.border,
+                      backgroundColor: selected ? C.accentDim : C.background,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.beatChipText, { color: selected ? C.accent : C.text }]}>
+                    {ko ? `${bc}비트` : `${bc}B`}
+                  </Text>
+                  {hasSaved && <View style={[styles.savedDot, { backgroundColor: C.accent }]} />}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
+          {/* Media picker + URL input */}
+          <Pressable
+            onPress={() => void pickLocalMedia()}
+            disabled={busy}
+            testID="hub-motion-pick-file"
+            style={[styles.primaryOutlineBtn, { borderColor: C.accent }]}
+          >
+            <Ionicons name="cloud-upload-outline" size={16} color={C.accent} />
+            <Text style={[styles.primaryOutlineBtnText, { color: C.accent }]}>
+              {ko ? "GIF / 동영상 파일 불러오기" : "Pick GIF or Video File"}
+            </Text>
+          </Pressable>
+
+          <View style={styles.urlRow}>
+            <TextInput
+              testID="hub-motion-url-input"
+              value={urlDraft}
+              onChangeText={setUrlDraft}
+              placeholder={ko ? "직접 영상/GIF URL (.mp4, .gif)" : "Direct .mp4 / .gif URL"}
+              placeholderTextColor={C.textTertiary}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[
+                styles.urlInput,
+                { borderColor: C.border, backgroundColor: C.background, color: C.text },
+              ]}
+            />
+            <Pressable
+              onPress={() => void handleLoadUrl()}
+              disabled={busy || !urlDraft.trim()}
+              testID="hub-motion-url-submit"
+              style={[
+                styles.urlBtn,
+                { backgroundColor: C.accent, opacity: busy || !urlDraft.trim() ? 0.45 : 1 },
+              ]}
+            >
+              <Text style={[styles.urlBtnText, { color: onAccentColor(C.accent) }]}>
+                {ko ? "변환" : "Load"}
+              </Text>
+            </Pressable>
+          </View>
+
+          {busy && (
+            <View style={styles.busyRow}>
+              <ActivityIndicator size="small" color={C.accent} />
+              <Text style={[styles.hintText, { color: C.textSecondary }]}>
+                {ko
+                  ? `프레임 변환 중… ${Math.round(progress * 100)}%`
+                  : `Extracting frames… ${Math.round(progress * 100)}%`}
+              </Text>
+            </View>
+          )}
+
+          {!!errorText && <Text style={[styles.errorText, { color: C.danger }]}>{errorText}</Text>}
+
+          {activeSet && previewFrame && (
+            <View style={styles.editorBody}>
+              {/* Circular preview + frame scrubber */}
+              <View style={styles.previewRow}>
+                <View style={[styles.circlePreview, { borderColor: C.accent }]}>
+                  <Image source={{ uri: previewFrame.uri }} style={styles.circlePreviewImg} />
+                </View>
+                <View style={styles.scrubCol}>
+                  <Text style={[styles.previewTime, { color: C.text }]}>
+                    {formatMsShort(previewFrame.timeMs)} / {formatMsShort(activeSet.durationMs)}
+                  </Text>
+                  <Text numberOfLines={1} style={[styles.hintText, { color: C.textTertiary }]}>
+                    {activeSet.sourceLabel} ({activeSet.frames.length}f)
+                  </Text>
+                  <View style={styles.scrubBtns}>
+                    <Pressable onPress={() => stepPreview(-6)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>«</Text>
+                    </Pressable>
+                    <Pressable onPress={() => stepPreview(-1)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>−1f</Text>
+                    </Pressable>
+                    <Pressable onPress={() => stepPreview(1)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>+1f</Text>
+                    </Pressable>
+                    <Pressable onPress={() => stepPreview(6)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                      <Text style={[styles.miniBtnText, { color: C.text }]}>»</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </View>
+
+              {/* Timing mode */}
+              <View style={styles.optionRow}>
+                <Text style={[styles.optionLabel, { color: C.textSecondary }]}>
+                  {ko ? "재생 방식" : "Timing"}
+                </Text>
+                <View style={styles.optionBtns}>
+                  {([
+                    { value: "stretch" as HubMotionTimingMode, label: ko ? "박자 맞춤 배속" : "Stretch" },
+                    { value: "jump" as HubMotionTimingMode, label: ko ? "원속도 후 점프" : "Normal + Jump" },
+                  ]).map((opt) => {
+                    const active = activeSet.timingMode === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() => updateSet({ timingMode: opt.value })}
+                        style={[
+                          styles.optionBtn,
+                          {
+                            borderColor: active ? C.accent : C.border,
+                            backgroundColor: active ? C.accentDim : C.background,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.optionBtnText, { color: active ? C.accent : C.textSecondary }]}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Idle mode */}
+              <View style={styles.optionRow}>
+                <Text style={[styles.optionLabel, { color: C.textSecondary }]}>
+                  {ko ? "정지 상태" : "When Idle"}
+                </Text>
+                <View style={styles.optionBtns}>
+                  {([
+                    { value: "loop" as HubMotionIdleMode, label: ko ? "반복 재생" : "Loop" },
+                    { value: "empty" as HubMotionIdleMode, label: ko ? "비우기" : "Empty" },
+                  ]).map((opt) => {
+                    const active = activeSet.idleMode === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() => updateSet({ idleMode: opt.value })}
+                        style={[
+                          styles.optionBtn,
+                          {
+                            borderColor: active ? C.accent : C.border,
+                            backgroundColor: active ? C.accentDim : C.background,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.optionBtnText, { color: active ? C.accent : C.textSecondary }]}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Per-beat marker rows */}
+              <View style={styles.markerList}>
+                {Array.from({ length: selectedBeatCount }, (_, beatIdx) => {
+                  const rawMarker = activeSet.markers[String(beatIdx)];
+                  const resolved = resolveBeatSegment(
+                    activeSet.markers,
+                    beatIdx,
+                    activeSet.durationMs,
+                  );
+                  return (
+                    <View
+                      key={beatIdx}
+                      style={[styles.markerRow, { borderColor: C.border, backgroundColor: C.background }]}
+                    >
+                      <View style={styles.markerInfo}>
+                        <Text style={[styles.markerBeat, { color: C.text }]}>
+                          {ko ? `${beatIdx + 1}박` : `B${beatIdx + 1}`}
+                        </Text>
+                        <Text style={[styles.markerRange, { color: resolved ? C.accent : C.textTertiary }]}>
+                          {resolved
+                            ? `${formatMsShort(resolved.startMs)} → ${formatMsShort(resolved.endMs)}${rawMarker?.endMs === undefined ? (ko ? " (자동)" : " (auto)") : ""}`
+                            : ko
+                              ? "미지정 (비움)"
+                              : "Unassigned"}
+                        </Text>
+                      </View>
+                      <View style={styles.markerActions}>
+                        <Pressable
+                          onPress={() => setBeatMarkerStart(beatIdx)}
+                          style={[styles.tagBtn, { borderColor: C.accent }]}
+                        >
+                          <Text style={[styles.tagBtnText, { color: C.accent }]}>
+                            {ko ? "시작" : "Start"}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => setBeatMarkerEnd(beatIdx)}
+                          style={[styles.tagBtn, { borderColor: C.border }]}
+                        >
+                          <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
+                            {ko ? "끝" : "End"}
+                          </Text>
+                        </Pressable>
+                        {rawMarker && (
+                          <Pressable onPress={() => clearBeatMarker(beatIdx)} hitSlop={6}>
+                            <Ionicons name="close-circle" size={18} color={C.danger} />
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+
+              <Pressable
+                onPress={() => removeHubMotionSet(selectedBeatCount)}
+                style={[styles.deleteSetBtn, { borderColor: C.danger }]}
+              >
+                <Text style={[styles.deleteSetBtnText, { color: C.danger }]}>
+                  {ko ? `${selectedBeatCount}비트 세트 삭제` : `Delete ${selectedBeatCount}-Beat Set`}
+                </Text>
+              </Pressable>
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { gap: Spacing.sm },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: Spacing.xs },
+  sectionTitle: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.body },
+  segmentRow: { flexDirection: "row", gap: Spacing.xs },
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segmentBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+  card: {
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  hintText: { fontFamily: "SpaceGrotesk_400Regular", fontSize: FontSize.caption, lineHeight: 16 },
+  beatChips: { gap: Spacing.xs, paddingVertical: Spacing.xxs },
+  beatChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  beatChipText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+  savedDot: { width: 6, height: 6, borderRadius: 3 },
+  primaryOutlineBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.xs,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+  },
+  primaryOutlineBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+  urlRow: { flexDirection: "row", gap: Spacing.xs, alignItems: "center" },
+  urlInput: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 36,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.sm,
+    fontFamily: "SpaceGrotesk_400Regular",
+    fontSize: FontSize.small,
+  },
+  urlBtn: {
+    minHeight: 36,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.sm,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  urlBtnText: { fontFamily: "SpaceGrotesk_700Bold", fontSize: FontSize.small },
+  busyRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  errorText: { fontFamily: "SpaceGrotesk_500Medium", fontSize: FontSize.caption },
+  editorBody: { gap: Spacing.sm, paddingTop: Spacing.xs },
+  previewRow: { flexDirection: "row", alignItems: "center", gap: Spacing.md },
+  circlePreview: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    borderWidth: 2,
+    overflow: "hidden",
+  },
+  circlePreviewImg: { width: "100%", height: "100%" },
+  scrubCol: { flex: 1, gap: Spacing.xs },
+  previewTime: {
+    fontFamily: "SpaceGrotesk_700Bold",
+    fontSize: FontSize.body,
+    fontVariant: ["tabular-nums"],
+  },
+  scrubBtns: { flexDirection: "row", gap: Spacing.xs },
+  miniBtn: {
+    flex: 1,
+    minHeight: 28,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  miniBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
+  optionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.sm,
+  },
+  optionLabel: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
+  optionBtns: { flex: 1, flexDirection: "row", gap: Spacing.xs },
+  optionBtn: {
+    flex: 1,
+    minHeight: 30,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: Spacing.xs,
+  },
+  optionBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
+  markerList: { gap: Spacing.xs },
+  markerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    gap: Spacing.xs,
+  },
+  markerInfo: { flex: 1, gap: Spacing.xxs },
+  markerBeat: { fontFamily: "SpaceGrotesk_700Bold", fontSize: FontSize.small },
+  markerRange: {
+    fontFamily: "SpaceGrotesk_500Medium",
+    fontSize: FontSize.caption,
+    fontVariant: ["tabular-nums"],
+  },
+  markerActions: { flexDirection: "row", alignItems: "center", gap: Spacing.xs },
+  tagBtn: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+  },
+  tagBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.micro },
+  deleteSetBtn: {
+    minHeight: 34,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: Spacing.xs,
+  },
+  deleteSetBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+});

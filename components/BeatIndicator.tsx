@@ -1,4 +1,5 @@
 import React, { useRef, useEffect, useCallback, useMemo, useState } from "react";
+import { HubMotionRenderer } from "@/components/HubMotionRenderer";
 import {
   View,
   Text,
@@ -276,7 +277,7 @@ export function BeatIndicator({
   playbackVisual = usePlaybackVisual(isPlaying) ?? playbackVisual;
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
-  const { colors: C, getImageForBeatType, hubImages } = useTheme();
+  const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource } = useTheme();
   const { t } = useLanguage();
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
@@ -1481,7 +1482,16 @@ export function BeatIndicator({
 
 
         <View style={[styles.centerArea, circular.draft && { opacity: 0 }]} pointerEvents={circular.draft ? "none" : "box-none"}>
-          {hubImages.length > 0 && (() => {
+          {hubDisplaySource === "motion" && hubMotionSets[String(beatsPerMeasure)] ? (
+            <HubMotionRenderer
+              set={hubMotionSets[String(beatsPerMeasure)]}
+              isPlaying={isPlaying}
+              currentBeat={currentBeat}
+              bpm={bpm ?? 120}
+              containerStyle={styles.centerImageContainer}
+              imageStyle={styles.centerImage}
+            />
+          ) : hubDisplaySource === "photos" && hubImages.length > 0 ? (() => {
             const currentBeatType = isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] || "normal") : (beatTypes[0] || "normal");
             const activeUri = getImageForBeatType(currentBeatType);
             return (
@@ -1498,7 +1508,7 @@ export function BeatIndicator({
                 ))}
               </View>
             );
-          })()}
+          })() : null}
 
           {(() => {
             const sigText = `${beatsPerMeasure}/${beatDenominator}`;

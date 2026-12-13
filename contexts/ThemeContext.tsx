@@ -5,6 +5,12 @@ import AsyncStorage from "@/lib/profile-storage";
 import Colors, { getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
 import { Duration } from "@/constants/tokens";
 import { isNoteVideoAssetId, parseYouTubeVideo, type NoteVideoSource } from "@/lib/note-video";
+import type { HubDisplaySource, HubMotionSet, HubMotionSetMap } from "@/lib/hub-motion";
+import {
+  loadLocalHubMotionState,
+  saveLocalHubDisplaySource,
+  saveLocalHubMotionSets,
+} from "@/lib/hub-motion-storage";
 
 const THEME_KEY = "metronome_theme_color";
 const CUSTOM_HEX_KEY = "metronome_custom_hex";
@@ -41,6 +47,11 @@ interface ThemeContextValue {
   getImageForBeatType: (beatType: string) => string | null;
   hubMedia: HubMedia | null;
   setHubMedia: (media: HubMedia | null) => void;
+  hubMotionSets: HubMotionSetMap;
+  hubDisplaySource: HubDisplaySource;
+  setHubDisplaySource: (source: HubDisplaySource) => void;
+  saveHubMotionSet: (set: HubMotionSet) => void;
+  removeHubMotionSet: (beatCount: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -81,6 +92,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themeMode, setThemeModeState] = useState<ThemeMode>("night");
   const [hubImages, setHubImagesState] = useState<HubImage[]>([]);
   const [hubMedia, setHubMediaState] = useState<HubMedia | null>(null);
+  const [hubMotionSets, setHubMotionSetsState] = useState<HubMotionSetMap>({});
+  const [hubDisplaySource, setHubDisplaySourceState] = useState<HubDisplaySource>("photos");
   const beatTypeCycleRef = useRef<Record<string, number>>({});
   const pendingHubMediaRef = useRef<HubMedia | null | undefined>(undefined);
   const hubMediaPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -88,13 +101,16 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [saved, savedHex, savedImages, savedMode, savedMedia] = await Promise.all([
+        const [saved, savedHex, savedImages, savedMode, savedMedia, localMotion] = await Promise.all([
           AsyncStorage.getItem(THEME_KEY),
           AsyncStorage.getItem(CUSTOM_HEX_KEY),
           AsyncStorage.getItem(HUB_IMAGES_KEY),
           AsyncStorage.getItem(THEME_MODE_KEY),
           AsyncStorage.getItem(HUB_MEDIA_KEY),
+          loadLocalHubMotionState(),
         ]);
+        setHubMotionSetsState(localMotion.sets);
+        setHubDisplaySourceState(localMotion.displaySource);
         if (saved) setThemeColorState(saved as ThemeColor);
         if (savedHex) setCustomHexState(savedHex);
         if (savedMode === "day" || savedMode === "night") setThemeModeState(savedMode);
@@ -206,15 +222,42 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: transitionOpacity.value }));
 
+  const setHubDisplaySource = useCallback((source: HubDisplaySource) => {
+    setHubDisplaySourceState(source);
+    void saveLocalHubDisplaySource(source);
+  }, []);
+
+  const saveHubMotionSet = useCallback((nextSet: HubMotionSet) => {
+    setHubMotionSetsState((prev) => {
+      const updated: HubMotionSetMap = {
+        ...prev,
+        [String(nextSet.beatCount)]: nextSet,
+      };
+      void saveLocalHubMotionSets(updated);
+      return updated;
+    });
+  }, []);
+
+  const removeHubMotionSet = useCallback((beatCount: number) => {
+    setHubMotionSetsState((prev) => {
+      const next: Record<string, HubMotionSet> = { ...prev };
+      delete next[String(beatCount)];
+      void saveLocalHubMotionSets(next);
+      return next;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
       hubMedia, setHubMedia,
+      hubMotionSets, hubDisplaySource, setHubDisplaySource, saveHubMotionSet, removeHubMotionSet,
     }),
     [themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
-      hubMedia, setHubMedia]
+      hubMedia, setHubMedia,
+      hubMotionSets, hubDisplaySource, setHubDisplaySource, saveHubMotionSet, removeHubMotionSet]
   );
 
   return (

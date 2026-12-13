@@ -1,0 +1,192 @@
+export type HubMotionTimingMode = "stretch" | "jump";
+export type HubMotionIdleMode = "empty" | "loop";
+export type HubDisplaySource = "photos" | "motion" | "off";
+
+export interface HubMotionFrame {
+  readonly timeMs: number;
+  readonly uri: string;
+}
+
+export interface HubMotionBeatMarker {
+  /** Start timestamp in ms within the extracted clip. */
+  readonly startMs: number;
+  /** Optional explicit end timestamp in ms. When omitted, auto-resolves to next beat's startMs or mirrors beat 1→2 span. */
+  readonly endMs?: number;
+}
+
+export interface HubMotionSet {
+  readonly beatCount: number;
+  readonly sourceKind: "gif" | "video" | "url";
+  readonly sourceLabel: string;
+  readonly durationMs: number;
+  readonly fps: number;
+  readonly frames: readonly HubMotionFrame[];
+  /** Keyed by 0-based beat index ("0" .. String(beatCount - 1)). Omitted indices are unassigned (empty hub). */
+  readonly markers: Readonly<Record<string, HubMotionBeatMarker>>;
+  readonly timingMode: HubMotionTimingMode;
+  readonly idleMode: HubMotionIdleMode;
+  readonly idleStartMs?: number;
+  readonly idleEndMs?: number;
+  readonly updatedAt: number;
+}
+
+export type HubMotionSetMap = Readonly<Record<string, HubMotionSet>>;
+
+export interface ResolvedBeatSegment {
+  readonly startMs: number;
+  readonly endMs: number;
+}
+
+export interface SampleHubMotionInput {
+  readonly isPlaying: boolean;
+  readonly beatIndex: number;
+  /** Normalized progress within the current beat in [0, 1). */
+  readonly beatProgress: number;
+  /** Duration of one beat in ms (60000 / bpm). */
+  readonly beatDurationMs: number;
+  /** Elapsed time in ms since idle loop started (used only when !isPlaying). */
+  readonly idleElapsedMs: number;
+}
+
+export const HUB_MOTION_MAX_DURATION_MS = 30_000;
+export const HUB_MOTION_DEFAULT_FPS = 12;
+export const HUB_MOTION_FRAME_SIZE = 240;
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function getReferenceBeatSpanMs(
+  markers: Readonly<Record<string, HubMotionBeatMarker>>,
+  totalDurationMs: number,
+): number | null {
+  const m0 = markers["0"];
+  const m1 = markers["1"];
+  if (m0 && m0.endMs !== undefined && m0.endMs > m0.startMs) {
+    return m0.endMs - m0.startMs;
+  }
+  if (m0 && m1 && m1.startMs > m0.startMs) {
+    return m1.startMs - m0.startMs;
+  }
+  // Fallback: first two assigned beats with increasing startMs
+  const sorted = Object.entries(markers)
+    .map(([k, v]) => ({ idx: Number(k), marker: v }))
+    .filter((e) => Number.isInteger(e.idx) && e.idx >= 0)
+    .sort((a, b) => a.idx - b.idx);
+  for (let i = 0; i < sorted.length; i++) {
+    const cur = sorted[i].marker;
+    if (cur.endMs !== undefined && cur.endMs > cur.startMs) {
+      return cur.endMs - cur.startMs;
+    }
+    const next = sorted[i + 1]?.marker;
+    if (next && next.startMs > cur.startMs) {
+      return next.startMs - cur.startMs;
+    }
+  }
+  return totalDurationMs > 0 ? totalDurationMs : null;
+}
+
+/**
+ * Resolves the active [startMs, endMs] media window for a 0-based beat index.
+ * - Unassigned beat -> returns null (hub stays empty).
+ * - Explicit endMs -> uses [startMs, endMs].
+ * - Omitted endMs -> uses next assigned beat's startMs when later than startMs;
+ *   for the last assigned beat, mirrors the beat 1→2 span (clamped to totalDurationMs).
+ */
+export function resolveBeatSegment(
+  markers: Readonly<Record<string, HubMotionBeatMarker>>,
+  beatIndex: number,
+  totalDurationMs: number,
+): ResolvedBeatSegment | null {
+  const marker = markers[String(beatIndex)];
+  if (!marker || totalDurationMs <= 0) return null;
+
+  const startMs = clamp(marker.startMs, 0, totalDurationMs);
+  if (marker.endMs !== undefined && marker.endMs > startMs) {
+    return { startMs, endMs: clamp(marker.endMs, startMs, totalDurationMs) };
+  }
+
+  // Look for the next assigned beat after beatIndex
+  const laterEntries = Object.entries(markers)
+    .map(([k, v]) => ({ idx: Number(k), marker: v }))
+    .filter((e) => Number.isInteger(e.idx) && e.idx > beatIndex)
+    .sort((a, b) => a.idx - b.idx);
+  const nextMarker = laterEntries[0]?.marker;
+  if (nextMarker && nextMarker.startMs > startMs) {
+    return { startMs, endMs: clamp(nextMarker.startMs, startMs, totalDurationMs) };
+  }
+
+  // Last assigned beat (or non-monotonic next): mirror beat 1→2 duration
+  const refSpan = getReferenceBeatSpanMs(markers, totalDurationMs);
+  const endMs = refSpan ? Math.min(totalDurationMs, startMs + refSpan) : totalDurationMs;
+  return { startMs, endMs: Math.max(startMs, endMs) };
+}
+
+/** Binary-searches sorted frames for the frame at or immediately preceding timeMs. */
+export function findFrameAtTime(
+  frames: readonly HubMotionFrame[],
+  timeMs: number,
+): HubMotionFrame | null {
+  if (frames.length === 0) return null;
+  if (timeMs <= frames[0].timeMs) return frames[0];
+  const last = frames[frames.length - 1];
+  if (timeMs >= last.timeMs) return last;
+
+  let lo = 0;
+  let hi = frames.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (frames[mid].timeMs <= timeMs) lo = mid;
+    else hi = mid - 1;
+  }
+  return frames[lo];
+}
+
+/**
+ * Selects the exact frame to display in the circular center hub at this instant.
+ * Returns null when the hub should remain empty (unassigned beat or empty idle mode).
+ */
+export function sampleHubMotionFrame(
+  set: HubMotionSet | null | undefined,
+  input: SampleHubMotionInput,
+): HubMotionFrame | null {
+  if (!set || set.frames.length === 0 || set.durationMs <= 0) return null;
+
+  if (!input.isPlaying) {
+    if (set.idleMode === "empty") return null;
+    const start = clamp(set.idleStartMs ?? 0, 0, set.durationMs);
+    const end = clamp(set.idleEndMs ?? set.durationMs, start, set.durationMs);
+    const span = end - start;
+    const targetMs = span <= 1 ? start : start + (Math.max(0, input.idleElapsedMs) % span);
+    return findFrameAtTime(set.frames, targetMs);
+  }
+
+  const seg = resolveBeatSegment(set.markers, input.beatIndex, set.durationMs);
+  if (!seg) return null;
+
+  const progress = clamp(input.beatProgress, 0, 1);
+  let targetMs: number;
+  if (set.timingMode === "stretch") {
+    targetMs = seg.startMs + progress * (seg.endMs - seg.startMs);
+  } else {
+    const elapsedInBeatMs = progress * Math.max(1, input.beatDurationMs);
+    targetMs = Math.min(seg.endMs, seg.startMs + elapsedInBeatMs);
+  }
+  return findFrameAtTime(set.frames, targetMs);
+}
+
+export function isUnsupportedStreamingVideoUrl(url: string): boolean {
+  const lower = url.trim().toLowerCase();
+  return (
+    lower.includes("youtube.com") ||
+    lower.includes("youtu.be") ||
+    lower.includes("vimeo.com") ||
+    lower.includes("tiktok.com")
+  );
+}
+
+export function formatMsShort(ms: number): string {
+  const clamped = Math.max(0, ms);
+  const sec = clamped / 1000;
+  return `${sec.toFixed(2)}s`;
+}
