@@ -110,4 +110,21 @@ describe("web desktop scale isolation", () => {
     expect(s.contentMaxWidth).toBe(1232);
     expect(s.scale).toBe(800 / 375);
   });
+
+  test("activates compact portrait and reserves vertical room on short or near-square viewports", () => {
+    const shortBrowser = layout(412, 520);
+    expect(shortBrowser.isCompactPortrait).toBe(true);
+    const shortAvailH = 520 - 101 - 24;
+    expect(shortBrowser.dialSize).toBeLessThanOrEqual(shortAvailH - 196);
+    expect(shortBrowser.dialSize).toBeGreaterThanOrEqual(120);
+
+    const squareFoldable = layout(620, 680);
+    expect(squareFoldable.isCompactPortrait).toBe(true);
+    expect(squareFoldable.scale).toBeLessThan(620 / 375);
+    const squareAvailH = 680 - 101 - 24;
+    expect(squareFoldable.dialSize).toBeLessThanOrEqual(squareAvailH - 196);
+
+    const standardPhone = layout(390, 844);
+    expect(standardPhone.isCompactPortrait).toBe(false);
+  });
 });
