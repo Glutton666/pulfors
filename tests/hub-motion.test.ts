@@ -1,0 +1,122 @@
+import {
+  isUnsupportedStreamingVideoUrl,
+  resolveBeatSegment,
+  sampleHubMotionFrame,
+  type HubMotionFrame,
+  type HubMotionSet,
+} from "@/lib/hub-motion";
+
+function makeFrames(count: number, stepMs = 100): HubMotionFrame[] {
+  return Array.from({ length: count }, (_, i) => ({
+    timeMs: i * stepMs,
+    uri: `frame://${i * stepMs}`,
+  }));
+}
+
+describe("hub-motion beat segment resolution", () => {
+  it("supports continuous start-to-next-start markers and mirrors beat 1→2 span on the last beat", () => {
+    const markers = {
+      "0": { startMs: 0 },
+      "1": { startMs: 1000 },
+      "2": { startMs: 2000 },
+      "3": { startMs: 3000 },
+    };
+    expect(resolveBeatSegment(markers, 0, 5000)).toEqual({ startMs: 0, endMs: 1000 });
+    expect(resolveBeatSegment(markers, 1, 5000)).toEqual({ startMs: 1000, endMs: 2000 });
+    expect(resolveBeatSegment(markers, 2, 5000)).toEqual({ startMs: 2000, endMs: 3000 });
+    // Last beat mirrors beat 1→2 span (1000ms) -> 3000..4000, not 3000..5000
+    expect(resolveBeatSegment(markers, 3, 5000)).toEqual({ startMs: 3000, endMs: 4000 });
+  });
+
+  it("supports explicit start→end markers and leaves unassigned beats empty (null)", () => {
+    const markers = {
+      "0": { startMs: 0, endMs: 600 },
+      "1": { startMs: 1200, endMs: 1800 },
+    };
+    expect(resolveBeatSegment(markers, 0, 4000)).toEqual({ startMs: 0, endMs: 600 });
+    expect(resolveBeatSegment(markers, 1, 4000)).toEqual({ startMs: 1200, endMs: 1800 });
+    expect(resolveBeatSegment(markers, 2, 4000)).toBeNull();
+    expect(resolveBeatSegment(markers, 3, 4000)).toBeNull();
+  });
+});
+
+describe("sampleHubMotionFrame", () => {
+  const baseSet: HubMotionSet = {
+    beatCount: 4,
+    sourceKind: "gif",
+    sourceLabel: "demo.gif",
+    durationMs: 4000,
+    fps: 10,
+    frames: makeFrames(41, 100), // 0..4000ms every 100ms
+    markers: {
+      "0": { startMs: 0 },
+      "1": { startMs: 1000 },
+    },
+    timingMode: "stretch",
+    idleMode: "loop",
+    updatedAt: 1,
+  };
+
+  it("stretches a 1000ms segment across the current beat in stretch mode", () => {
+    const mid = sampleHubMotionFrame(baseSet, {
+      isPlaying: true,
+      beatIndex: 0,
+      beatProgress: 0.5,
+      beatDurationMs: 500,
+      idleElapsedMs: 0,
+    });
+    expect(mid?.timeMs).toBe(500);
+  });
+
+  it("plays at natural speed and clamps at segment end in jump mode", () => {
+    const jumpSet: HubMotionSet = { ...baseSet, timingMode: "jump" };
+    // 50% of a 500ms beat = 250ms elapsed -> 200ms frame
+    const mid = sampleHubMotionFrame(jumpSet, {
+      isPlaying: true,
+      beatIndex: 0,
+      beatProgress: 0.5,
+      beatDurationMs: 500,
+      idleElapsedMs: 0,
+    });
+    expect(mid?.timeMs).toBe(200);
+  });
+
+  it("returns null on unassigned beats", () => {
+    const unassigned = sampleHubMotionFrame(baseSet, {
+      isPlaying: true,
+      beatIndex: 2,
+      beatProgress: 0.3,
+      beatDurationMs: 500,
+      idleElapsedMs: 0,
+    });
+    expect(unassigned).toBeNull();
+  });
+
+  it("supports both looping and empty idle states when stopped", () => {
+    const looped = sampleHubMotionFrame(baseSet, {
+      isPlaying: false,
+      beatIndex: 0,
+      beatProgress: 0,
+      beatDurationMs: 500,
+      idleElapsedMs: 4300, // wraps 4000ms -> 300ms
+    });
+    expect(looped?.timeMs).toBe(300);
+
+    const emptyIdle = sampleHubMotionFrame(
+      { ...baseSet, idleMode: "empty" },
+      {
+        isPlaying: false,
+        beatIndex: 0,
+        beatProgress: 0,
+        beatDurationMs: 500,
+        idleElapsedMs: 500,
+      },
+    );
+    expect(emptyIdle).toBeNull();
+  });
+
+  it("flags unsupported streaming video URLs", () => {
+    expect(isUnsupportedStreamingVideoUrl("https://youtu.be/abc123")).toBe(true);
+    expect(isUnsupportedStreamingVideoUrl("https://example.com/loop.mp4")).toBe(false);
+  });
+});

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { HubMotionEditor } from "@/components/settings/HubMotionEditor";
 import {
   View,
   Text,
@@ -107,7 +108,7 @@ export function SettingsThemeTab({
   practiceCameraSettings = DEFAULT_PRACTICE_CAMERA_SETTINGS,
   onPracticeCameraSettingsChange,
 }: SettingsThemeTabProps) {
-  const { themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors: C, hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes } = useTheme();
+  const { themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors: C, hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, hubDisplaySource } = useTheme();
   const S = useScale();
   const styles = make_styles(C);
   const { language, setLanguage, t } = useLanguage();
@@ -606,52 +607,58 @@ export function SettingsThemeTab({
         {renderPracticeCameraControls()}
         <View style={[styles.divider, { backgroundColor: C.border }]} />
         <View testID="settings-beat-hub-images" style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="images-outline" size={S.ms(18, 0.4)} color={C.accent} />
-            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hubImages")}</Text>
-          </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hubImagesHint")}</Text>
-          {hubImages.map((img) => {
-            const beatTypeOptions: { key: BeatTypeKey; label: string; icon: any }[] = [
-              { key: "normal", label: t("beatTypes", "normal"), icon: "ellipse-outline" },
-              { key: "accent", label: t("beatTypes", "accent"), icon: "chevron-up-outline" },
-              { key: "strong", label: t("beatTypes", "strong"), icon: "chevron-up" },
-            ];
-            return (
-              <View key={img.id} style={styles.hubImageCard}>
-                <View style={styles.hubImageTop}>
-                  <Image source={{ uri: img.uri }} style={styles.hubImageThumb} />
-                  <View style={styles.hubImageChips}>
-                    {beatTypeOptions.map((bt) => {
-                      const active = img.beatTypes.includes(bt.key);
-                      return (
-                        <Pressable key={bt.key}
-                          onPress={() => {
-                            const next = active ? img.beatTypes.filter((t2) => t2 !== bt.key) : [...img.beatTypes, bt.key];
-                            if (next.length > 0) updateHubImageBeatTypes(img.id, next);
-                          }}
-                          style={[styles.beatTypeChip, active
-                            ? { backgroundColor: C.accentDim, borderColor: C.accent }
-                            : { backgroundColor: C.surface, borderColor: C.border }]}
-                        >
-                          <Ionicons name={bt.icon} size={S.ms(12, 0.4)} color={active ? C.accent : C.textTertiary} />
-                          <Text style={[styles.beatTypeChipText, { color: active ? C.accent : C.textTertiary }]}>{bt.label}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-                  <Pressable onPress={() => removeHubImage(img.id)} style={styles.hubImageRemove}>
-                    <Ionicons name="close-circle" size={S.ms(22, 0.4)} color={C.danger} />
-                  </Pressable>
-                </View>
+          <HubMotionEditor />
+          {hubDisplaySource === "photos" && (
+            <>
+              <View style={[styles.divider, { backgroundColor: C.border }]} />
+              <View style={styles.sectionHeader}>
+                <Ionicons name="images-outline" size={S.ms(18, 0.4)} color={C.accent} />
+                <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hubImages")}</Text>
               </View>
-            );
-          })}
-          {hubImages.length < 3 && (
-            <Pressable onPress={pickHubImage} style={[styles.addHubImageBtn, { borderColor: C.accent }]}>
-              <Ionicons name="add-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
-              <Text style={[styles.addHubImageText, { color: C.accent }]}>{t("settings", "addImage")} ({hubImages.length}/3)</Text>
-            </Pressable>
+              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hubImagesHint")}</Text>
+              {hubImages.map((img) => {
+                const beatTypeOptions: { key: BeatTypeKey; label: string; icon: any }[] = [
+                  { key: "normal", label: t("beatTypes", "normal"), icon: "ellipse-outline" },
+                  { key: "accent", label: t("beatTypes", "accent"), icon: "chevron-up-outline" },
+                  { key: "strong", label: t("beatTypes", "strong"), icon: "chevron-up" },
+                ];
+                return (
+                  <View key={img.id} style={styles.hubImageCard}>
+                    <View style={styles.hubImageTop}>
+                      <Image source={{ uri: img.uri }} style={styles.hubImageThumb} />
+                      <View style={styles.hubImageChips}>
+                        {beatTypeOptions.map((bt) => {
+                          const active = img.beatTypes.includes(bt.key);
+                          return (
+                            <Pressable key={bt.key}
+                              onPress={() => {
+                                const next = active ? img.beatTypes.filter((t2) => t2 !== bt.key) : [...img.beatTypes, bt.key];
+                                if (next.length > 0) updateHubImageBeatTypes(img.id, next);
+                              }}
+                              style={[styles.beatTypeChip, active
+                                ? { backgroundColor: C.accentDim, borderColor: C.accent }
+                                : { backgroundColor: C.surface, borderColor: C.border }]}
+                            >
+                              <Ionicons name={bt.icon} size={S.ms(12, 0.4)} color={active ? C.accent : C.textTertiary} />
+                              <Text style={[styles.beatTypeChipText, { color: active ? C.accent : C.textTertiary }]}>{bt.label}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                      <Pressable onPress={() => removeHubImage(img.id)} style={styles.hubImageRemove}>
+                        <Ionicons name="close-circle" size={S.ms(22, 0.4)} color={C.danger} />
+                      </Pressable>
+                    </View>
+                  </View>
+                );
+              })}
+              {hubImages.length < 3 && (
+                <Pressable onPress={pickHubImage} style={[styles.addHubImageBtn, { borderColor: C.accent }]}>
+                  <Ionicons name="add-circle-outline" size={S.ms(20, 0.4)} color={C.accent} />
+                  <Text style={[styles.addHubImageText, { color: C.accent }]}>{t("settings", "addImage")} ({hubImages.length}/3)</Text>
+                </Pressable>
+              )}
+            </>
           )}
         </View>
       </SettingsGroup>}
