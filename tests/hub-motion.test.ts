@@ -115,6 +115,38 @@ describe("sampleHubMotionFrame", () => {
     expect(emptyIdle).toBeNull();
   });
 
+  it("supports 1-beat repeating clips and custom idle sub-ranges", () => {
+    const oneBeatSet: HubMotionSet = {
+      ...baseSet,
+      beatCount: 1,
+      markers: { "0": { startMs: 0 } },
+      idleMode: "loop",
+      idleStartMs: 1000,
+      idleEndMs: 2000,
+    };
+    expect(resolveBeatSegment(oneBeatSet.markers, 0, oneBeatSet.durationMs)).toEqual({
+      startMs: 0,
+      endMs: 4000,
+    });
+    const playingMid = sampleHubMotionFrame(oneBeatSet, {
+      isPlaying: true,
+      beatIndex: 0,
+      beatProgress: 0.5,
+      beatDurationMs: 500,
+      idleElapsedMs: 0,
+    });
+    expect(playingMid?.timeMs).toBe(2000);
+
+    const idleMid = sampleHubMotionFrame(oneBeatSet, {
+      isPlaying: false,
+      beatIndex: 0,
+      beatProgress: 0,
+      beatDurationMs: 500,
+      idleElapsedMs: 1300, // wraps within [1000, 2000] -> 1300ms
+    });
+    expect(idleMid?.timeMs).toBe(1300);
+  });
+
   it("flags unsupported streaming video URLs", () => {
     expect(isUnsupportedStreamingVideoUrl("https://youtu.be/abc123")).toBe(true);
     expect(isUnsupportedStreamingVideoUrl("https://example.com/loop.mp4")).toBe(false);
