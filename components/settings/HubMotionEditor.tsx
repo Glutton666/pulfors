@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -17,6 +17,7 @@ import { useScale } from "@/lib/scale";
 import { Spacing, Radius, FontSize } from "@/constants/tokens";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
+  findFrameAtTime,
   formatMsShort,
   resolveBeatSegment,
   type HubDisplaySource,
@@ -24,9 +25,11 @@ import {
   type HubMotionIdleMode,
   type HubMotionSet,
   type HubMotionTimingMode,
+  type ResolvedBeatSegment,
 } from "@/lib/hub-motion";
 import { extractHubMotionFrames } from "@/lib/hub-motion-frames";
 import { MAX_BEATS, MIN_BEATS } from "@/lib/beat-staff-logic";
+import { HubMotionTimeline, type TimelineOverlaySlot } from "@/components/settings/HubMotionTimeline";
 
 const BEAT_COUNT_CHOICES = Array.from(
   { length: MAX_BEATS - MIN_BEATS + 1 },
@@ -54,6 +57,8 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const ko = language === "ko";
 
   const [selectedBeatCount, setSelectedBeatCount] = useState<number>(4);
+  const [selectedSlot, setSelectedSlot] = useState<"idle" | number>(0);
+  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
   const [urlDraft, setUrlDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -61,10 +66,85 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const [previewIdx, setPreviewIdx] = useState(0);
 
   const activeSet: HubMotionSet | undefined = hubMotionSets[String(selectedBeatCount)];
+  const safeSelectedSlot: "idle" | number =
+    selectedSlot === "idle"
+      ? "idle"
+      : Math.max(0, Math.min(selectedBeatCount - 1, selectedSlot));
   const safePreviewIdx = activeSet
     ? Math.max(0, Math.min(activeSet.frames.length - 1, previewIdx))
     : 0;
   const previewFrame = activeSet?.frames[safePreviewIdx] ?? null;
+
+  const setPreviewToTimeMs = useCallback(
+    (timeMs: number) => {
+      if (!activeSet || activeSet.frames.length === 0) return;
+      const frame = findFrameAtTime(activeSet.frames, timeMs);
+      if (!frame) return;
+      const idx = activeSet.frames.indexOf(frame);
+      if (idx >= 0) setPreviewIdx(idx);
+    },
+    [activeSet],
+  );
+
+  const activeSlotSegment: ResolvedBeatSegment | null = useMemo(() => {
+    if (!activeSet) return null;
+    if (safeSelectedSlot === "idle") {
+      if (activeSet.idleMode === "empty") return null;
+      return {
+        startMs: activeSet.idleStartMs ?? 0,
+        endMs: activeSet.idleEndMs ?? activeSet.durationMs,
+      };
+    }
+    return resolveBeatSegment(activeSet.markers, safeSelectedSlot, activeSet.durationMs);
+  }, [activeSet, safeSelectedSlot]);
+
+  const activeSlotLabel = useMemo(() => {
+    if (safeSelectedSlot === "idle") return ko ? "정지" : "Idle";
+    return ko ? `${safeSelectedSlot + 1}박` : `B${safeSelectedSlot + 1}`;
+  }, [ko, safeSelectedSlot]);
+
+  const timelineOverlays: TimelineOverlaySlot[] = useMemo(() => {
+    if (!activeSet) return [];
+    const list: TimelineOverlaySlot[] = [];
+    if (activeSet.idleMode === "loop") {
+      list.push({
+        id: "idle",
+        label: ko ? "정지" : "Idle",
+        segment: {
+          startMs: activeSet.idleStartMs ?? 0,
+          endMs: activeSet.idleEndMs ?? activeSet.durationMs,
+        },
+        isActive: safeSelectedSlot === "idle",
+      });
+    }
+    for (let i = 0; i < selectedBeatCount; i++) {
+      const seg = resolveBeatSegment(activeSet.markers, i, activeSet.durationMs);
+      if (seg) {
+        list.push({
+          id: `beat-${i}`,
+          label: `${i + 1}`,
+          segment: seg,
+          isActive: safeSelectedSlot === i,
+        });
+      }
+    }
+    return list;
+  }, [activeSet, ko, safeSelectedSlot, selectedBeatCount]);
+
+  // Preview playback loop (loops the active slot's segment, or full clip if unassigned)
+  useEffect(() => {
+    if (!isPreviewPlaying || !activeSet || activeSet.frames.length === 0) return;
+    const segStart = activeSlotSegment?.startMs ?? 0;
+    const segEnd = activeSlotSegment?.endMs ?? activeSet.durationMs;
+    const span = Math.max(1, segEnd - segStart);
+    const startedAt = Date.now();
+    const timer = setInterval(() => {
+      const elapsed = Date.now() - startedAt;
+      const targetMs = segStart + (elapsed % span);
+      setPreviewToTimeMs(targetMs);
+    }, Math.max(33, Math.round(1000 / Math.max(1, activeSet.fps))));
+    return () => clearInterval(timer);
+  }, [activeSet, activeSlotSegment, isPreviewPlaying, setPreviewToTimeMs]);
 
   const updateSet = useCallback(
     (patch: Partial<HubMotionSet>) => {
@@ -238,6 +318,76 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     updateSet({ idleStartMs: undefined, idleEndMs: undefined });
   }, [activeSet, updateSet]);
 
+  const handleTimelineScrub = useCallback(
+    (timeMs: number) => {
+      setIsPreviewPlaying(false);
+      setPreviewToTimeMs(timeMs);
+    },
+    [setPreviewToTimeMs],
+  );
+
+  const handleTimelineDragStart = useCallback(
+    (timeMs: number) => {
+      if (!activeSet) return;
+      setIsPreviewPlaying(false);
+      setErrorText("");
+      if (safeSelectedSlot === "idle") {
+        const curEnd = activeSet.idleEndMs ?? activeSet.durationMs;
+        updateSet({
+          idleMode: "loop",
+          idleStartMs: timeMs,
+          idleEndMs: curEnd > timeMs ? curEnd : activeSet.durationMs,
+        });
+        return;
+      }
+      const key = String(safeSelectedSlot);
+      const resolved = resolveBeatSegment(activeSet.markers, safeSelectedSlot, activeSet.durationMs);
+      const existing = activeSet.markers[key];
+      const nextEnd =
+        existing?.endMs !== undefined
+          ? Math.max(timeMs + 50, existing.endMs)
+          : resolved
+            ? Math.max(timeMs + 50, resolved.endMs)
+            : undefined;
+      updateSet({
+        markers: {
+          ...activeSet.markers,
+          [key]:
+            existing?.endMs !== undefined && nextEnd !== undefined
+              ? { startMs: timeMs, endMs: Math.min(activeSet.durationMs, nextEnd) }
+              : { startMs: timeMs },
+        },
+      });
+    },
+    [activeSet, safeSelectedSlot, updateSet],
+  );
+
+  const handleTimelineDragEnd = useCallback(
+    (timeMs: number) => {
+      if (!activeSet) return;
+      setIsPreviewPlaying(false);
+      setErrorText("");
+      if (safeSelectedSlot === "idle") {
+        const curStart = activeSet.idleStartMs ?? 0;
+        updateSet({
+          idleMode: "loop",
+          idleStartMs: curStart,
+          idleEndMs: Math.max(curStart + 50, timeMs),
+        });
+        return;
+      }
+      const key = String(safeSelectedSlot);
+      const curStart = activeSet.markers[key]?.startMs ?? 0;
+      updateSet({
+        markers: {
+          ...activeSet.markers,
+          [key]: { startMs: curStart, endMs: Math.max(curStart + 50, timeMs) },
+        },
+      });
+    },
+    [activeSet, safeSelectedSlot, updateSet],
+  );
+
   const stepPreview = useCallback(
     (deltaFrames: number) => {
       if (!activeSet) return;
@@ -388,6 +538,8 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                   testID={`hub-motion-beat-count-${bc}`}
                   onPress={() => {
                     setSelectedBeatCount(bc);
+                    setSelectedSlot(0);
+                    setIsPreviewPlaying(false);
                     setPreviewIdx(0);
                     setErrorText("");
                   }}
@@ -465,34 +617,71 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
 
           {activeSet && previewFrame && (
             <View style={styles.editorBody}>
-              {/* Circular preview + frame scrubber */}
+              {/* Circular preview + play toggle + fine frame controls */}
               <View style={styles.previewRow}>
                 <View style={[styles.circlePreview, { borderColor: C.accent }]}>
                   <Image source={{ uri: previewFrame.uri }} style={styles.circlePreviewImg} />
                 </View>
                 <View style={styles.scrubCol}>
-                  <Text style={[styles.previewTime, { color: C.text }]}>
-                    {formatMsShort(previewFrame.timeMs)} / {formatMsShort(activeSet.durationMs)}
-                  </Text>
+                  <View style={styles.previewHeaderRow}>
+                    <Text style={[styles.previewTime, { color: C.text }]}>
+                      {formatMsShort(previewFrame.timeMs)} / {formatMsShort(activeSet.durationMs)}
+                    </Text>
+                    <Pressable
+                      testID="hub-motion-preview-play"
+                      onPress={() => setIsPreviewPlaying((prev) => !prev)}
+                      style={[
+                        styles.playMiniBtn,
+                        {
+                          borderColor: isPreviewPlaying ? C.accent : C.border,
+                          backgroundColor: isPreviewPlaying ? C.accentDim : C.background,
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isPreviewPlaying ? "pause" : "play"}
+                        size={14}
+                        color={isPreviewPlaying ? C.accent : C.text}
+                      />
+                    </Pressable>
+                  </View>
                   <Text numberOfLines={1} style={[styles.hintText, { color: C.textTertiary }]}>
                     {activeSet.sourceLabel} ({activeSet.frames.length}f)
                   </Text>
                   <View style={styles.scrubBtns}>
-                    <Pressable onPress={() => stepPreview(-6)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                    <Pressable onPress={() => { setIsPreviewPlaying(false); stepPreview(-6); }} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
                       <Text style={[styles.miniBtnText, { color: C.text }]}>«</Text>
                     </Pressable>
-                    <Pressable onPress={() => stepPreview(-1)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                    <Pressable onPress={() => { setIsPreviewPlaying(false); stepPreview(-1); }} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
                       <Text style={[styles.miniBtnText, { color: C.text }]}>−1f</Text>
                     </Pressable>
-                    <Pressable onPress={() => stepPreview(1)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                    <Pressable onPress={() => { setIsPreviewPlaying(false); stepPreview(1); }} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
                       <Text style={[styles.miniBtnText, { color: C.text }]}>+1f</Text>
                     </Pressable>
-                    <Pressable onPress={() => stepPreview(6)} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
+                    <Pressable onPress={() => { setIsPreviewPlaying(false); stepPreview(6); }} style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}>
                       <Text style={[styles.miniBtnText, { color: C.text }]}>»</Text>
                     </Pressable>
                   </View>
                 </View>
               </View>
+
+              {/* Full-clip visual filmstrip timeline with draggable Start/End handles */}
+              <HubMotionTimeline
+                frames={activeSet.frames}
+                durationMs={activeSet.durationMs}
+                currentTimeMs={previewFrame.timeMs}
+                activeSegment={activeSlotSegment}
+                activeSlotLabel={activeSlotLabel}
+                overlays={timelineOverlays}
+                onScrubTime={handleTimelineScrub}
+                onDragStartHandle={handleTimelineDragStart}
+                onDragEndHandle={handleTimelineDragEnd}
+              />
+              <Text style={[styles.hintText, { color: C.textTertiary }]}>
+                {ko
+                  ? "아래에서 정지 또는 1~N박을 선택한 뒤, 타임라인 양쪽 핸들을 드래그하거나 현재 위치에 시작·끝을 지정하세요."
+                  : "Select Idle or Beat 1..N below, then drag the timeline handles or tap Start/End at the playhead."}
+              </Text>
 
               {/* Timing mode */}
               <View style={styles.optionRow}>
@@ -561,12 +750,25 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
               {/* Idle + Per-beat (1..N) marker rows */}
               <View style={styles.markerList}>
                 {/* Idle (정지) row */}
-                <View
+                <Pressable
                   testID="hub-motion-idle-row"
-                  style={[styles.markerRow, { borderColor: C.border, backgroundColor: C.background }]}
+                  onPress={() => {
+                    setSelectedSlot("idle");
+                    setIsPreviewPlaying(false);
+                    if (activeSet.idleMode === "loop") {
+                      setPreviewToTimeMs(activeSet.idleStartMs ?? 0);
+                    }
+                  }}
+                  style={[
+                    styles.markerRow,
+                    {
+                      borderColor: safeSelectedSlot === "idle" ? C.accent : C.border,
+                      backgroundColor: safeSelectedSlot === "idle" ? C.accentDim : C.background,
+                    },
+                  ]}
                 >
                   <View style={styles.markerInfo}>
-                    <Text style={[styles.markerBeat, { color: C.text }]}>
+                    <Text style={[styles.markerBeat, { color: safeSelectedSlot === "idle" ? C.accent : C.text }]}>
                       {ko ? "정지" : "Idle"}
                     </Text>
                     <Text
@@ -584,7 +786,10 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                   </View>
                   <View style={styles.markerActions}>
                     <Pressable
-                      onPress={setIdleStart}
+                      onPress={() => {
+                        setSelectedSlot("idle");
+                        setIdleStart();
+                      }}
                       style={[styles.tagBtn, { borderColor: C.accent }]}
                     >
                       <Text style={[styles.tagBtnText, { color: C.accent }]}>
@@ -592,7 +797,10 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                       </Text>
                     </Pressable>
                     <Pressable
-                      onPress={setIdleEnd}
+                      onPress={() => {
+                        setSelectedSlot("idle");
+                        setIdleEnd();
+                      }}
                       style={[styles.tagBtn, { borderColor: C.border }]}
                     >
                       <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
@@ -605,7 +813,7 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                       </Pressable>
                     )}
                   </View>
-                </View>
+                </Pressable>
 
                 {Array.from({ length: selectedBeatCount }, (_, beatIdx) => {
                   const rawMarker = activeSet.markers[String(beatIdx)];
@@ -614,13 +822,25 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                     beatIdx,
                     activeSet.durationMs,
                   );
+                  const isSlotSelected = safeSelectedSlot === beatIdx;
                   return (
-                    <View
+                    <Pressable
                       key={beatIdx}
-                      style={[styles.markerRow, { borderColor: C.border, backgroundColor: C.background }]}
+                      onPress={() => {
+                        setSelectedSlot(beatIdx);
+                        setIsPreviewPlaying(false);
+                        if (resolved) setPreviewToTimeMs(resolved.startMs);
+                      }}
+                      style={[
+                        styles.markerRow,
+                        {
+                          borderColor: isSlotSelected ? C.accent : C.border,
+                          backgroundColor: isSlotSelected ? C.accentDim : C.background,
+                        },
+                      ]}
                     >
                       <View style={styles.markerInfo}>
-                        <Text style={[styles.markerBeat, { color: C.text }]}>
+                        <Text style={[styles.markerBeat, { color: isSlotSelected ? C.accent : C.text }]}>
                           {ko ? `${beatIdx + 1}박` : `B${beatIdx + 1}`}
                         </Text>
                         <Text style={[styles.markerRange, { color: resolved ? C.accent : C.textTertiary }]}>
@@ -633,7 +853,10 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                       </View>
                       <View style={styles.markerActions}>
                         <Pressable
-                          onPress={() => setBeatMarkerStart(beatIdx)}
+                          onPress={() => {
+                            setSelectedSlot(beatIdx);
+                            setBeatMarkerStart(beatIdx);
+                          }}
                           style={[styles.tagBtn, { borderColor: C.accent }]}
                         >
                           <Text style={[styles.tagBtnText, { color: C.accent }]}>
@@ -641,7 +864,10 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                           </Text>
                         </Pressable>
                         <Pressable
-                          onPress={() => setBeatMarkerEnd(beatIdx)}
+                          onPress={() => {
+                            setSelectedSlot(beatIdx);
+                            setBeatMarkerEnd(beatIdx);
+                          }}
                           style={[styles.tagBtn, { borderColor: C.border }]}
                         >
                           <Text style={[styles.tagBtnText, { color: C.textSecondary }]}>
@@ -654,7 +880,7 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                           </Pressable>
                         )}
                       </View>
-                    </View>
+                    </Pressable>
                   );
                 })}
               </View>
@@ -750,6 +976,20 @@ const styles = StyleSheet.create({
   },
   circlePreviewImg: { width: "100%", height: "100%" },
   scrubCol: { flex: 1, gap: Spacing.xs },
+  previewHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: Spacing.xs,
+  },
+  playMiniBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   previewTime: {
     fontFamily: "SpaceGrotesk_700Bold",
     fontSize: FontSize.body,
