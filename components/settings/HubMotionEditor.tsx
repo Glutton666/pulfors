@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "@/contexts/ThemeContext";
+import { useTheme, type BeatTypeKey } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import { Spacing, Radius, FontSize } from "@/constants/tokens";
@@ -33,16 +33,23 @@ const BEAT_COUNT_CHOICES = Array.from(
   (_, idx) => MIN_BEATS + idx,
 );
 
-export function HubMotionEditor() {
+export interface HubMotionEditorProps {
+  readonly onPickHubImage?: () => void;
+}
+
+export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const {
     colors: C,
+    hubImages,
+    removeHubImage,
+    updateHubImageBeatTypes,
     hubMotionSets,
     hubDisplaySource,
     setHubDisplaySource,
     saveHubMotionSet,
     removeHubMotionSet,
   } = useTheme();
-  const { language } = useLanguage();
+  const { language, t } = useLanguage();
   const S = useScale();
   const ko = language === "ko";
 
@@ -287,6 +294,80 @@ export function HubMotionEditor() {
           );
         })}
       </View>
+
+      {hubDisplaySource === "photos" && (
+        <View style={[styles.card, { borderColor: C.border, backgroundColor: C.surface }]}>
+          <Text style={[styles.hintText, { color: C.textTertiary }]}>
+            {t("settings", "hubImagesHint")}
+          </Text>
+          {hubImages.map((img) => {
+            const beatTypeOptions: { key: BeatTypeKey; label: string; icon: "ellipse-outline" | "chevron-up-outline" | "chevron-up" }[] = [
+              { key: "normal", label: t("beatTypes", "normal"), icon: "ellipse-outline" },
+              { key: "accent", label: t("beatTypes", "accent"), icon: "chevron-up-outline" },
+              { key: "strong", label: t("beatTypes", "strong"), icon: "chevron-up" },
+            ];
+            return (
+              <View
+                key={img.id}
+                style={[styles.photoRow, { borderColor: C.border, backgroundColor: C.background }]}
+              >
+                <Image source={{ uri: img.uri }} style={styles.photoThumb} />
+                <View style={styles.photoChips}>
+                  {beatTypeOptions.map((bt) => {
+                    const active = img.beatTypes.includes(bt.key);
+                    return (
+                      <Pressable
+                        key={bt.key}
+                        onPress={() => {
+                          const next = active
+                            ? img.beatTypes.filter((t2) => t2 !== bt.key)
+                            : [...img.beatTypes, bt.key];
+                          if (next.length > 0) updateHubImageBeatTypes(img.id, next);
+                        }}
+                        style={[
+                          styles.photoChip,
+                          active
+                            ? { backgroundColor: C.accentDim, borderColor: C.accent }
+                            : { backgroundColor: C.surface, borderColor: C.border },
+                        ]}
+                      >
+                        <Ionicons
+                          name={bt.icon}
+                          size={S.ms(12, 0.4)}
+                          color={active ? C.accent : C.textTertiary}
+                        />
+                        <Text
+                          style={[
+                            styles.photoChipText,
+                            { color: active ? C.accent : C.textTertiary },
+                          ]}
+                        >
+                          {bt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Pressable onPress={() => removeHubImage(img.id)} hitSlop={6}>
+                  <Ionicons name="close-circle" size={S.ms(20, 0.4)} color={C.danger} />
+                </Pressable>
+              </View>
+            );
+          })}
+          {hubImages.length < 3 && onPickHubImage && (
+            <Pressable
+              onPress={onPickHubImage}
+              testID="hub-photo-add-btn"
+              style={[styles.primaryOutlineBtn, { borderColor: C.accent }]}
+            >
+              <Ionicons name="add-circle-outline" size={16} color={C.accent} />
+              <Text style={[styles.primaryOutlineBtnText, { color: C.accent }]}>
+                {t("settings", "addImage")} ({hubImages.length}/3)
+              </Text>
+            </Pressable>
+          )}
+        </View>
+      )}
 
       {hubDisplaySource === "motion" && (
         <View style={[styles.card, { borderColor: C.border, backgroundColor: C.surface }]}>
@@ -737,4 +818,37 @@ const styles = StyleSheet.create({
     marginTop: Spacing.xs,
   },
   deleteSetBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+  photoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+  },
+  photoThumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+  },
+  photoChips: {
+    flex: 1,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: Spacing.xs,
+  },
+  photoChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xxs,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: Radius.xs,
+    borderWidth: 1,
+  },
+  photoChipText: {
+    fontFamily: "SpaceGrotesk_600SemiBold",
+    fontSize: FontSize.micro,
+  },
 });
