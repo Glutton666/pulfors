@@ -1,5 +1,7 @@
 import {
   buildEvenBeatMarkers,
+  clampHubSizeRatio,
+  computeHubDiameter,
   computeHubMotionImageLayout,
   computeNewBeatPlacement,
   computeTimelineTimeFromX,
@@ -233,5 +235,18 @@ describe("hub-motion timeline helpers", () => {
     const zoomed = computeHubMotionImageLayout(100, 400, 200, 2, -0.5, 1);
     expect(zoomed.translateX).toBe(-75);
     expect(zoomed.translateY).toBe(50);
+  });
+
+  it("computes hub diameter as a ratio capped strictly inside the beat dots", () => {
+    expect(clampHubSizeRatio(0.1)).toBe(0.4);
+    expect(clampHubSizeRatio(1.5)).toBe(1.0);
+
+    // dotRadiusFromCenter=120, dotSize=40 -> inner edge at 100px; with 4px gap -> maxSafeDiameter=192px
+    const maxDiam = computeHubDiameter(120, 40, 1.0, 4);
+    expect(maxDiam).toBe(192);
+    expect(maxDiam / 2).toBeLessThan(120 - 40 / 2);
+
+    const halfDiam = computeHubDiameter(120, 40, 0.5, 4);
+    expect(halfDiam).toBe(96);
   });
 });

@@ -53,6 +53,8 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     hubMotionSets,
     hubDisplaySource,
     setHubDisplaySource,
+    hubSizeRatio,
+    setHubSizeRatio,
     saveHubMotionSet,
     removeHubMotionSet,
   } = useTheme();
@@ -578,6 +580,58 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
           );
         })}
       </View>
+
+      {hubDisplaySource !== "off" && (
+        <View
+          testID="hub-size-ratio-control"
+          style={[styles.sizeRatioCard, { borderColor: C.border, backgroundColor: C.surface }]}
+        >
+          <View style={styles.sizeRatioHeader}>
+            <Text style={[styles.optionLabel, { color: C.textSecondary }]}>
+              {ko ? "허브 크기 (비트 점 안쪽 비율)" : "Hub Size (Inside Beat Dots)"}
+            </Text>
+            <Text style={[styles.sizeRatioValue, { color: C.accent }]}>
+              {Math.round(hubSizeRatio * 100)}%
+            </Text>
+          </View>
+          <View style={styles.sizeRatioRow}>
+            <Pressable
+              testID="hub-size-ratio-minus"
+              onPress={() => setHubSizeRatio(hubSizeRatio - 0.05)}
+              style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}
+            >
+              <Text style={[styles.miniBtnText, { color: C.text }]}>−5%</Text>
+            </Pressable>
+            {([0.5, 0.75, 1.0] as const).map((preset) => {
+              const active = Math.abs(hubSizeRatio - preset) < 0.01;
+              return (
+                <Pressable
+                  key={preset}
+                  onPress={() => setHubSizeRatio(preset)}
+                  style={[
+                    styles.miniBtn,
+                    {
+                      borderColor: active ? C.accent : C.border,
+                      backgroundColor: active ? C.accentDim : C.background,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.miniBtnText, { color: active ? C.accent : C.textSecondary }]}>
+                    {Math.round(preset * 100)}%
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <Pressable
+              testID="hub-size-ratio-plus"
+              onPress={() => setHubSizeRatio(hubSizeRatio + 0.05)}
+              style={[styles.miniBtn, { borderColor: C.border, backgroundColor: C.background }]}
+            >
+              <Text style={[styles.miniBtnText, { color: C.text }]}>+5%</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
 
       {hubDisplaySource === "photos" && (
         <View style={[styles.card, { borderColor: C.border, backgroundColor: C.surface }]}>
@@ -1111,6 +1165,28 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   segmentBtnText: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.small },
+  sizeRatioCard: {
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    gap: Spacing.xs,
+  },
+  sizeRatioHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  sizeRatioValue: {
+    fontFamily: "SpaceGrotesk_700Bold",
+    fontSize: FontSize.small,
+    fontVariant: ["tabular-nums"],
+  },
+  sizeRatioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
   card: {
     borderRadius: Radius.md,
     borderWidth: 1,
