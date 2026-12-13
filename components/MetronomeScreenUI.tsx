@@ -2077,12 +2077,12 @@ export function MetronomeScreenUI(props: Props) {
           )}
         </View>
 
-        {!isLandscape && !barMode && (windowHeight > 600 || S.isTablet) && (
+        {!isLandscape && !barMode && !S.isCompactPortrait && (windowHeight > 600 || S.isTablet) && (
           <Text style={[styles.beatHintText, { color: C.textTertiary, textAlign: "center" }]}>{t("main", "beatHint")}</Text>
         )}
 
         {!isLandscape && !barMode && (
-          <View style={{ alignItems: "center", gap: S.ms(6, 0.3) }}>
+          <View style={{ alignItems: "center", flexShrink: 0, gap: S.isCompactPortrait ? Spacing.xxs : S.ms(6, 0.3) }}>
             <SubdivisionBar
               pattern={subdivisionPattern}
               staffNotation={beatStaffNotation}
@@ -2110,7 +2110,7 @@ export function MetronomeScreenUI(props: Props) {
               activeBeatPattern={isPlaying && currentBeat >= 0 ? (beatSubdivisions[String(currentBeat)] || null) : null}
                 currentBeatType={isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] ?? "normal") : null}
             />
-            {showSubdivisionLongPressHint && (
+            {showSubdivisionLongPressHint && !S.isCompactPortrait && (
               <Pressable
                 onPress={() => {
                   setShowSubdivisionLongPressHint(false);
@@ -2206,7 +2206,14 @@ export function MetronomeScreenUI(props: Props) {
           </View>
         )}
         {!isLandscape && !barMode && (
-        <View style={[styles.bpmSection, { flex: 2, width: "100%" }]}>
+        <View
+          style={[
+            styles.bpmSection,
+            S.isCompactPortrait
+              ? { flex: 0, flexShrink: 0, width: "100%" }
+              : { flex: 2, width: "100%" },
+          ]}
+        >
           {easterEggActive ? (
             <EasterEggQuiz
               onGuess={guardedEasterEggGuess}
@@ -2223,6 +2230,7 @@ export function MetronomeScreenUI(props: Props) {
             <BpmSlider
               bpm={bpm}
               frameless
+              compact={Boolean(S.isCompactPortrait)}
               onBpmChange={tutorialBpmChange}
               onTapTempo={tutorialTapTempo}
               onDenominatorCycle={guardedDenominatorCycle}

@@ -24,6 +24,7 @@ export interface ScaleValues {
   isTablet: boolean;
   isLandscape: boolean;
   isWideWebDesktop?: boolean;
+  isCompactPortrait?: boolean;
   scale: number;
   dialSize: number;
   dialRadius: number;
@@ -48,7 +49,20 @@ export function useScale(): ScaleValues {
     // composition; both dimensions are live values so zoom/resize falls back.
     const isWideWebDesktop = isWeb && isLandscape && width >= 1100 && height >= 650;
 
-    const scaleBase = isLandscape ? minDim : width;
+    const safeH = height - WEB_INSET_VERT;
+    const paddingVert = isLandscape ? 16 : 24;
+    const availH = safeH - paddingVert;
+    const aspectRatio = height / Math.max(1, width);
+    // Short or near-square portrait viewports (e.g. foldable inner screens, split-screen,
+    // or mobile browsers with tall chrome) lack vertical room for full-size stacked controls.
+    const isCompactPortrait =
+      !isLandscape && (availH < 560 || (aspectRatio < 1.32 && availH < 720));
+
+    const scaleBase = isLandscape
+      ? minDim
+      : isCompactPortrait
+        ? Math.min(width, Math.max(320, height * 0.65))
+        : width;
     const maxScale = isWideWebDesktop
       ? 1.35
       : isTablet
@@ -58,10 +72,6 @@ export function useScale(): ScaleValues {
 
     const ms = (size: number, factor = 0.5): number =>
       size + (s - 1) * size * factor;
-
-    const safeH = height - WEB_INSET_VERT;
-    const paddingVert = isLandscape ? 16 : 24;
-    const availH = safeH - paddingVert;
 
     let contentMaxWidth: number | undefined;
     if (isTablet) {
@@ -106,7 +116,9 @@ export function useScale(): ScaleValues {
         const tabletContentWidth = Math.min(width, contentMaxWidth ?? width);
         const portraitControlWidth = tabletContentWidth - 64;
         const fixedMiddle = 56;
-        const dialAreaH = (availH - fixedMiddle) * 5 / 7;
+        const dialAreaH = isCompactPortrait
+          ? availH - 196
+          : (availH - fixedMiddle) * 5 / 7;
         dialSize = Math.min(
           portraitControlWidth,
           ms(380),
@@ -136,7 +148,9 @@ export function useScale(): ScaleValues {
       // the full available width instead of surrounding it with dead space.
       const fixedMiddle = 56;
       const flexArea = availH - fixedMiddle;
-      const dialAreaH = flexArea * 5 / 7;
+      const dialAreaH = isCompactPortrait
+        ? availH - 196
+        : flexArea * 5 / 7;
       dialSize = Math.min(
         width - 16,
         ms(350),
@@ -159,6 +173,7 @@ export function useScale(): ScaleValues {
       isTablet,
       isLandscape,
       isWideWebDesktop,
+      isCompactPortrait,
       scale: s,
       dialSize,
       dialRadius,
