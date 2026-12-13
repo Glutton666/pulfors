@@ -60,6 +60,31 @@ export const HUB_MOTION_MAX_DURATION_MS = 30_000;
 export const HUB_MOTION_DEFAULT_FPS = 12;
 export const HUB_MOTION_FRAME_SIZE = 240;
 
+export const HUB_SIZE_RATIO_MIN = 0.4;
+export const HUB_SIZE_RATIO_MAX = 1.0;
+export const HUB_SIZE_RATIO_DEFAULT = 0.75;
+
+export function clampHubSizeRatio(ratio: number): number {
+  if (!Number.isFinite(ratio)) return HUB_SIZE_RATIO_DEFAULT;
+  return Math.round(clamp(ratio, HUB_SIZE_RATIO_MIN, HUB_SIZE_RATIO_MAX) * 100) / 100;
+}
+
+/**
+ * Computes the circular hub diameter from the dial's inner clear space inside the beat dots.
+ * At ratio = 1.0 (100%), the hub stops `safetyGapPx` short of the inner edge of the beat dots,
+ * guaranteeing it never invades or overlaps the dots at any screen size or beat count.
+ */
+export function computeHubDiameter(
+  dotRadiusFromCenter: number,
+  dotSize: number,
+  ratio: number,
+  safetyGapPx = 4,
+): number {
+  const innerClearRadius = Math.max(0, dotRadiusFromCenter - dotSize / 2 - safetyGapPx);
+  const maxSafeDiameter = Math.max(40, Math.floor(innerClearRadius * 2));
+  return Math.max(24, Math.round(maxSafeDiameter * clampHubSizeRatio(ratio)));
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }

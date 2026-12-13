@@ -5,7 +5,13 @@ import AsyncStorage from "@/lib/profile-storage";
 import Colors, { getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
 import { Duration } from "@/constants/tokens";
 import { isNoteVideoAssetId, parseYouTubeVideo, type NoteVideoSource } from "@/lib/note-video";
-import type { HubDisplaySource, HubMotionSet, HubMotionSetMap } from "@/lib/hub-motion";
+import {
+  clampHubSizeRatio,
+  HUB_SIZE_RATIO_DEFAULT,
+  type HubDisplaySource,
+  type HubMotionSet,
+  type HubMotionSetMap,
+} from "@/lib/hub-motion";
 import {
   loadLocalHubMotionState,
   saveLocalHubDisplaySource,
@@ -50,6 +56,8 @@ interface ThemeContextValue {
   hubMotionSets: HubMotionSetMap;
   hubDisplaySource: HubDisplaySource;
   setHubDisplaySource: (source: HubDisplaySource) => void;
+  hubSizeRatio: number;
+  setHubSizeRatio: (ratio: number) => void;
   saveHubMotionSet: (set: HubMotionSet) => void;
   removeHubMotionSet: (beatCount: number) => void;
 }
@@ -94,6 +102,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [hubMedia, setHubMediaState] = useState<HubMedia | null>(null);
   const [hubMotionSets, setHubMotionSetsState] = useState<HubMotionSetMap>({});
   const [hubDisplaySource, setHubDisplaySourceState] = useState<HubDisplaySource>("photos");
+  const [hubSizeRatio, setHubSizeRatioState] = useState<number>(HUB_SIZE_RATIO_DEFAULT);
   const beatTypeCycleRef = useRef<Record<string, number>>({});
   const pendingHubMediaRef = useRef<HubMedia | null | undefined>(undefined);
   const hubMediaPersistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -101,16 +110,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [saved, savedHex, savedImages, savedMode, savedMedia, localMotion] = await Promise.all([
+        const [saved, savedHex, savedImages, savedMode, savedMedia, savedHubRatio, localMotion] = await Promise.all([
           AsyncStorage.getItem(THEME_KEY),
           AsyncStorage.getItem(CUSTOM_HEX_KEY),
           AsyncStorage.getItem(HUB_IMAGES_KEY),
           AsyncStorage.getItem(THEME_MODE_KEY),
           AsyncStorage.getItem(HUB_MEDIA_KEY),
+          AsyncStorage.getItem("metronome_hub_size_ratio_v1"),
           loadLocalHubMotionState(),
         ]);
         setHubMotionSetsState(localMotion.sets);
         setHubDisplaySourceState(localMotion.displaySource);
+        if (savedHubRatio) {
+          const parsedRatio = Number(savedHubRatio);
+          if (Number.isFinite(parsedRatio)) setHubSizeRatioState(clampHubSizeRatio(parsedRatio));
+        }
         if (saved) setThemeColorState(saved as ThemeColor);
         if (savedHex) setCustomHexState(savedHex);
         if (savedMode === "day" || savedMode === "night") setThemeModeState(savedMode);
@@ -227,6 +241,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     void saveLocalHubDisplaySource(source);
   }, []);
 
+  const setHubSizeRatio = useCallback((ratio: number) => {
+    const next = clampHubSizeRatio(ratio);
+    setHubSizeRatioState(next);
+    AsyncStorage.setItem("metronome_hub_size_ratio_v1", String(next)).catch(() => {});
+  }, []);
+
   const saveHubMotionSet = useCallback((nextSet: HubMotionSet) => {
     setHubMotionSetsState((prev) => {
       const updated: HubMotionSetMap = {
@@ -252,12 +272,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
       hubMedia, setHubMedia,
-      hubMotionSets, hubDisplaySource, setHubDisplaySource, saveHubMotionSet, removeHubMotionSet,
+      hubMotionSets, hubDisplaySource, setHubDisplaySource, hubSizeRatio, setHubSizeRatio, saveHubMotionSet, removeHubMotionSet,
     }),
     [themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
       hubMedia, setHubMedia,
-      hubMotionSets, hubDisplaySource, setHubDisplaySource, saveHubMotionSet, removeHubMotionSet]
+      hubMotionSets, hubDisplaySource, setHubDisplaySource, hubSizeRatio, setHubSizeRatio, saveHubMotionSet, removeHubMotionSet]
   );
 
   return (

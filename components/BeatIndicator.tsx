@@ -1,5 +1,6 @@
 import React, { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { HubMotionRenderer } from "@/components/HubMotionRenderer";
+import { computeHubDiameter } from "@/lib/hub-motion";
 import {
   View,
   Text,
@@ -277,7 +278,7 @@ export function BeatIndicator({
   playbackVisual = usePlaybackVisual(isPlaying) ?? playbackVisual;
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
-  const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource } = useTheme();
+  const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource, hubSizeRatio } = useTheme();
   const { t } = useLanguage();
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
@@ -1482,34 +1483,51 @@ export function BeatIndicator({
 
 
         <View style={[styles.centerArea, circular.draft && { opacity: 0 }]} pointerEvents={circular.draft ? "none" : "box-none"}>
-          {hubDisplaySource === "motion" && hubMotionSets[String(beatsPerMeasure)] ? (
-            <HubMotionRenderer
-              set={hubMotionSets[String(beatsPerMeasure)]}
-              isPlaying={isPlaying}
-              currentBeat={currentBeat}
-              bpm={bpm ?? 120}
-              beatPulseKey={playbackVisual}
-              containerStyle={styles.centerImageContainer}
-              imageStyle={styles.centerImage}
-            />
-          ) : hubDisplaySource === "photos" && hubImages.length > 0 ? (() => {
-            const currentBeatType = isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] || "normal") : (beatTypes[0] || "normal");
-            const activeUri = getImageForBeatType(currentBeatType);
-            return (
-              <View style={styles.centerImageContainer} pointerEvents="none">
-                {hubImages.map((img) => (
-                  <Image
-                    key={img.id}
-                    source={{ uri: img.uri }}
-                    style={[
-                      styles.centerImage,
-                      { position: "absolute", opacity: img.uri === activeUri ? 1 : 0 },
-                    ]}
-                  />
-                ))}
-              </View>
+          {(() => {
+            const hubDiameter = computeHubDiameter(
+              beatDotLayout.dotRadiusFromCenter,
+              beatDotLayout.dotSize,
+              hubSizeRatio,
             );
-          })() : null}
+            const hubBoxStyle = {
+              width: hubDiameter,
+              height: hubDiameter,
+              borderRadius: hubDiameter / 2,
+            };
+            if (hubDisplaySource === "motion" && hubMotionSets[String(beatsPerMeasure)]) {
+              return (
+                <HubMotionRenderer
+                  set={hubMotionSets[String(beatsPerMeasure)]}
+                  isPlaying={isPlaying}
+                  currentBeat={currentBeat}
+                  bpm={bpm ?? 120}
+                  beatPulseKey={playbackVisual}
+                  containerStyle={[styles.centerImageContainer, hubBoxStyle]}
+                  imageStyle={[styles.centerImage, hubBoxStyle]}
+                />
+              );
+            }
+            if (hubDisplaySource === "photos" && hubImages.length > 0) {
+              const currentBeatType = isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] || "normal") : (beatTypes[0] || "normal");
+              const activeUri = getImageForBeatType(currentBeatType);
+              return (
+                <View style={[styles.centerImageContainer, hubBoxStyle]} pointerEvents="none">
+                  {hubImages.map((img) => (
+                    <Image
+                      key={img.id}
+                      source={{ uri: img.uri }}
+                      style={[
+                        styles.centerImage,
+                        hubBoxStyle,
+                        { position: "absolute", opacity: img.uri === activeUri ? 1 : 0 },
+                      ]}
+                    />
+                  ))}
+                </View>
+              );
+            }
+            return null;
+          })()}
 
           {(() => {
             const sigText = `${beatsPerMeasure}/${beatDenominator}`;
