@@ -1127,7 +1127,7 @@ export function NoteModeView({
             style={({ pressed }) => [
               styles.noteSettingsButton,
               {
-                gap: 2,
+                gap: Spacing.xxs,
                 borderColor: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.border,
                 backgroundColor:
                   noteCameraArmed || noteCameraStatus === "recording"
