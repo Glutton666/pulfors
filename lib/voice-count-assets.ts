@@ -2,7 +2,7 @@ import { loadPCM } from "./pcm-loader";
 import { getClickPCM, getDecodedPCM } from "./pcm-cache";
 import { emphasizeCountPCM, voiceCountEvent, type VoiceCountLanguage, type VoiceCountSlot, type VoiceCountSpeaker } from "./voice-count";
 import type { ClickPCMs } from "./audio-renderer";
-import { raiseVoiceCountPitch } from "./voice-count-pitch";
+import { levelVoiceCountPCM, raiseVoiceCountPitch } from "./voice-count-pitch";
 
 // Static requires are intentional: Metro must include every offline speaker.
 import { NoteTtsSession, OFFLINE_KOREAN_COUNT_WORDS } from "./note-tts";
@@ -68,11 +68,14 @@ export async function prepareVoiceCountPCMs(
     const rolesCacheKey = language === "ko"
       ? `voice:roles:ko:${koreanPCMs!.voiceId}:${number}`
       : `voice:roles:en:${speaker}:${number}`;
-    const roles = await getClickPCM(rolesCacheKey, async () => ({
-      strong: raiseVoiceCountPitch(emphasizeCountPCM(pcm!, "strong")),
-      high: emphasizeCountPCM(pcm!, "high"),
-      low: emphasizeCountPCM(pcm!, "low"),
-    }), signal);
+    const roles = await getClickPCM(rolesCacheKey, async () => {
+      const leveled = levelVoiceCountPCM(pcm!, language, speaker, number!);
+      return {
+        strong: raiseVoiceCountPitch(emphasizeCountPCM(leveled, "strong")),
+        high: emphasizeCountPCM(leveled, "high"),
+        low: emphasizeCountPCM(leveled, "low"),
+      };
+    }, signal);
     return [number!, roles] as const;
   }));
   return new Map(prepared);
