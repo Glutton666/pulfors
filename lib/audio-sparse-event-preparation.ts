@@ -273,14 +273,14 @@ export async function prepareSparseEvents(
       const metroChannel: MetroChannel =
         params.metroChannelsByBeat?.[String(tick.beat)] ?? params.metronomeChannel ?? "both";
       if (metroChannel !== "off" && clickGain > 0) {
-        const event = voiceCountEvent(tick, params.voiceCountLanguage ?? "off");
+        const event = voiceCountEvent(tick, params.voiceCountLanguage ?? "off", params.voiceCountOutput);
         let speech: Float32Array | undefined;
         if (event) {
           const roles = params.voiceCountPCMs?.get(event.clip);
           if (!roles) throw new Error(`Voice count PCM unavailable: ${params.voiceCountLanguage}/${event.clip}`);
           speech = roles[event.role];
         }
-        const click = shouldPlayCountClicks(params.voiceCountLanguage, params.voiceCountOutput)
+        const click = shouldPlayCountClicks(params.voiceCountLanguage, params.voiceCountOutput, tick.subBeat)
           ? clickPCMForTick(tick, params.clickPCMs, params.layerClickPCMs) : undefined;
         const channel = metroChannel as SampleChannel;
         if (click || speech) {

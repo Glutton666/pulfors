@@ -5,10 +5,15 @@ import { noteTtsNative } from "@/lib/note-tts-runtime";
 import type { SoundSet } from "@/lib/storage";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import {
+  composeVoiceCountOutput,
+  parseVoiceCountOutput,
+  type VoiceCountLanguage,
+  type VoiceCountOutput,
+  type VoiceCountSpeaker,
+} from "@/lib/voice-count";
 
-export type VoiceCountLanguage = "off" | "ko" | "en";
-export type VoiceCountOutput = "mixed" | "voice-only";
-export type VoiceCountSpeaker = "male" | "female";
+export type { VoiceCountLanguage, VoiceCountOutput, VoiceCountSpeaker };
 export type OverlayOption = { value: SoundSet; label: string };
 
 export function VoiceCountControl({
@@ -40,10 +45,11 @@ export function VoiceCountControl({
     ? ko ? "iOS·Android 네이티브 앱에서 사용" : "Use a native iOS/Android app"
     : ko ? "네이티브 앱 설치본 필요" : "Requires a native app build";
   const choices: { value: VoiceCountLanguage; label: string; detail: string; disabled?: boolean }[] = [
-    { value: "off", label: ko ? "끔" : "Off", detail: ko ? "음성 카운트 끔" : "No spoken count" },
+    { value: "off", label: ko ? "끔" : "Off", detail: ko ? "메트로놈만 재생" : "Metronome only" },
     { value: "ko", label: "한국어", detail: nativeKoreanAvailable ? "공 · 일 · 둘 · 삼…" : koreanUnavailableDetail, disabled: !nativeKoreanAvailable },
     { value: "en", label: "English", detail: "One · two · three…" },
   ];
+  const { clickMode, voiceScope } = parseVoiceCountOutput(output);
   const toggleStyle = (active: boolean, disabled = false) => ({
     flex: 1,
     minWidth: 78,
@@ -88,26 +94,68 @@ export function VoiceCountControl({
           );
         })}
       </View>
+      <View style={{ gap: 5 }}>
+        <Text style={{ color: C.textSecondary, fontSize: 10, fontFamily: "SpaceGrotesk_600SemiBold" }}>
+          {ko ? "출력 조합" : "Output"}
+        </Text>
+        <View style={{ flexDirection: "row", gap: 5 }}>
+          {([
+            {
+              mode: "none" as const,
+              testId: "voice-count-output-voice-only",
+              label: ko ? "음성만" : "Voice only",
+            },
+            {
+              mode: "beats" as const,
+              testId: "voice-count-output-beat-mixed",
+              label: ko ? "비트 + 음성" : "Beat + voice",
+            },
+            {
+              mode: "all" as const,
+              testId: "voice-count-output-mixed",
+              label: ko ? "비트·서브 + 음성" : "All + voice",
+            },
+          ]).map((choice) => {
+            const active = clickMode === choice.mode;
+            return (
+              <Pressable
+                key={choice.mode}
+                testID={choice.testId}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active, disabled: !voiceEnabled }}
+                aria-pressed={active}
+                disabled={!voiceEnabled}
+                onPress={() => onOutputChange?.(composeVoiceCountOutput(choice.mode, voiceScope))}
+                style={[toggleStyle(active, !voiceEnabled), { minWidth: 0, paddingHorizontal: 4 }]}
+              >
+                <Text numberOfLines={1} style={{ color: active ? C.accent : C.text, fontSize: 10, fontFamily: "SpaceGrotesk_600SemiBold", textAlign: "center" }}>
+                  {choice.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1, gap: 5 }}>
           <Text style={{ color: C.textSecondary, fontSize: 10, fontFamily: "SpaceGrotesk_600SemiBold" }}>
-            {ko ? "출력" : "Output"}
+            {ko ? "음성 범위" : "Voice range"}
           </Text>
           <View style={{ flexDirection: "row", gap: 5 }}>
             {([
-              { value: "mixed" as const, label: ko ? "클릭 + 음성" : "Click + voice" },
-              { value: "voice-only" as const, label: ko ? "음성만" : "Voice only" },
+              { scope: "beats" as const, label: ko ? "비트만" : "Beats only" },
+              { scope: "all" as const, label: ko ? "서브디비전까지" : "With subdiv" },
             ]).map((choice) => {
-              const active = output === choice.value;
+              const active = voiceScope === choice.scope;
               return (
                 <Pressable
-                  key={choice.value}
-                  testID={`voice-count-output-${choice.value}`}
+                  key={choice.scope}
+                  testID={`voice-count-scope-${choice.scope}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active, disabled: !voiceEnabled }}
                   aria-pressed={active}
                   disabled={!voiceEnabled}
-                  onPress={() => onOutputChange?.(choice.value)}
+                  onPress={() => onOutputChange?.(composeVoiceCountOutput(clickMode, choice.scope))}
                   style={[toggleStyle(active, !voiceEnabled), { minWidth: 0, paddingHorizontal: 4 }]}
                 >
                   <Text numberOfLines={1} style={{ color: active ? C.accent : C.text, fontSize: 10, fontFamily: "SpaceGrotesk_600SemiBold", textAlign: "center" }}>

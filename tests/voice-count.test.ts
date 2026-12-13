@@ -1,4 +1,13 @@
-import { emphasizeCountPCM, voiceCountEvent, KOREAN_COUNT_WORDS, ENGLISH_COUNT_WORDS } from "@/lib/voice-count";
+import {
+  composeVoiceCountOutput,
+  emphasizeCountPCM,
+  parseVoiceCountOutput,
+  sanitizeVoiceCountOutput,
+  shouldPlayCountClicks,
+  voiceCountEvent,
+  KOREAN_COUNT_WORDS,
+  ENGLISH_COUNT_WORDS,
+} from "@/lib/voice-count";
 import { renderMeasure, renderMeasureAbortable, type ClickPCMs, type TickInfo } from "@/lib/audio-renderer";
 import { AUDIO_OUTPUT_CEILING } from "@/lib/audio-tone-snapshot";
 
@@ -57,6 +66,30 @@ describe("offline count identity and emphasis", () => {
     expect(power(emphasizeCountPCM(src, "high"))).toBeGreaterThan(power(emphasizeCountPCM(src, "low")));
     expect(Array.from(src)).toEqual(original);
   });
+  it("supports beat-only vs subdivision voice scope and beat-only vs full click output", () => {
+    expect(parseVoiceCountOutput("mixed")).toEqual({ clickMode: "all", voiceScope: "all" });
+    expect(parseVoiceCountOutput("mixed-beats")).toEqual({ clickMode: "all", voiceScope: "beats" });
+    expect(parseVoiceCountOutput("beat-mixed")).toEqual({ clickMode: "beats", voiceScope: "all" });
+    expect(parseVoiceCountOutput("beat-mixed-beats")).toEqual({ clickMode: "beats", voiceScope: "beats" });
+    expect(parseVoiceCountOutput("voice-only")).toEqual({ clickMode: "none", voiceScope: "all" });
+    expect(parseVoiceCountOutput("voice-only-beats")).toEqual({ clickMode: "none", voiceScope: "beats" });
+    expect(composeVoiceCountOutput("beats", "beats")).toBe("beat-mixed-beats");
+    expect(composeVoiceCountOutput("all", "all")).toBe("mixed");
+    expect(sanitizeVoiceCountOutput("beat-mixed-beats")).toBe("beat-mixed-beats");
+
+    // Click gating by subBeat
+    expect(shouldPlayCountClicks("off", "voice-only-beats", 1)).toBe(true);
+    expect(shouldPlayCountClicks("ko", "voice-only", 0)).toBe(false);
+    expect(shouldPlayCountClicks("ko", "beat-mixed", 0)).toBe(true);
+    expect(shouldPlayCountClicks("ko", "beat-mixed", 1)).toBe(false);
+    expect(shouldPlayCountClicks("ko", "mixed", 1)).toBe(true);
+
+    // Voice scope gating by subBeat
+    expect(voiceCountEvent(slot(1, 0), "ko", "beat-mixed-beats")!.number).toBe(2);
+    expect(voiceCountEvent(slot(1, 1), "ko", "beat-mixed-beats")).toBeNull();
+    expect(voiceCountEvent(slot(1, 1), "ko", "beat-mixed")!.number).toBe(2);
+    expect(voiceCountEvent(slot(1, 1), "en", "voice-only-beats")).toBeNull();
+  });
 });
 describe("count speech shares rendered onset, stereo routing, limiter and cancellation", () => {
   const base = { clickPCMs: silent, samplePCMs: new Map(), clickVolume: 1, sampleVolume: 0 };
@@ -78,6 +111,16 @@ describe("count speech shares rendered onset, stereo routing, limiter and cancel
     const off = renderMeasure({ ...params, voiceCountLanguage: "off" }) as Float32Array;
     expect(off[0]).toBeCloseTo(0.12);
     expect(off[4410]).toBeCloseTo(0.1);
+    const beatMixedBeats = renderMeasure({
+      ...params,
+      schedule: [{ ...slot(0, 0), time: 0 }, { ...slot(0, 1), time: 100 }],
+      voiceCountOutput: "beat-mixed-beats",
+      voiceCountPCMs: new Map([[1, roles(1)], [2, roles(2)]]),
+    }) as Float32Array;
+    // Main beat (t=0): sample(0.02) + click(0.1) + voice(0.001) = 0.121
+    expect(beatMixedBeats[0]).toBeCloseTo(0.121);
+    // Subdivision (t=100ms): neither click nor voice
+    expect(beatMixedBeats[4410]).toBe(0);
   });
   it("voice-only respects metro-off while independent samples retain their channel", async () => {
     const params = { ...base, schedule: [{ ...slot(0), time: 0 }], measureDurationMs: 500,
