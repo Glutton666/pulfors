@@ -69,7 +69,7 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const [errorText, setErrorText] = useState("");
   const [previewIdx, setPreviewIdx] = useState(0);
 
-  const activeSet: HubMotionSet | undefined = hubMotionSets[String(selectedBeatCount)];
+  const savedSet: HubMotionSet | undefined = hubMotionSets[String(selectedBeatCount)];
   const reusableSourceSet: HubMotionSet | undefined = useMemo(() => {
     const candidates = Object.values(hubMotionSets).filter(
       (s) => s.beatCount !== selectedBeatCount && s.frames.length > 0,
@@ -77,6 +77,29 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     if (candidates.length === 0) return undefined;
     return candidates.sort((a, b) => b.updatedAt - a.updatedAt)[0];
   }, [hubMotionSets, selectedBeatCount]);
+
+  // Keep the loaded clip visible on the timeline even when switching to another beat count
+  const activeSet: HubMotionSet | undefined = useMemo(() => {
+    if (savedSet) return savedSet;
+    if (!reusableSourceSet) return undefined;
+    return {
+      beatCount: selectedBeatCount,
+      sourceKind: reusableSourceSet.sourceKind,
+      sourceLabel: reusableSourceSet.sourceLabel,
+      durationMs: reusableSourceSet.durationMs,
+      fps: reusableSourceSet.fps,
+      frameWidth: reusableSourceSet.frameWidth,
+      frameHeight: reusableSourceSet.frameHeight,
+      cropOffsetX: reusableSourceSet.cropOffsetX ?? 0,
+      cropOffsetY: reusableSourceSet.cropOffsetY ?? 0,
+      cropZoom: reusableSourceSet.cropZoom ?? 1,
+      frames: reusableSourceSet.frames,
+      markers: {},
+      timingMode: reusableSourceSet.timingMode,
+      idleMode: reusableSourceSet.idleMode,
+      updatedAt: reusableSourceSet.updatedAt,
+    };
+  }, [reusableSourceSet, savedSet, selectedBeatCount]);
 
   const safeSelectedSlot: "idle" | number =
     selectedSlot === "idle"
@@ -194,7 +217,9 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
           cropOffsetY: 0,
           cropZoom: 1,
           frames: extracted.frames,
-          markers: buildEvenBeatMarkers(selectedBeatCount, extracted.durationMs),
+          markers: {
+            "0": computeNewBeatPlacement({}, 0, selectedBeatCount, extracted.durationMs, 0),
+          },
           timingMode: activeSet?.timingMode ?? "stretch",
           idleMode: activeSet?.idleMode ?? "loop",
           updatedAt: Date.now(),
@@ -336,34 +361,6 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
     if (!activeSet) return;
     updateSet({ idleStartMs: undefined, idleEndMs: undefined });
   }, [activeSet, updateSet]);
-
-  const handleReuseLoadedMedia = useCallback(() => {
-    if (!reusableSourceSet) return;
-    setErrorText("");
-    const clonedSet: HubMotionSet = {
-      beatCount: selectedBeatCount,
-      sourceKind: reusableSourceSet.sourceKind,
-      sourceLabel: reusableSourceSet.sourceLabel,
-      durationMs: reusableSourceSet.durationMs,
-      fps: reusableSourceSet.fps,
-      frameWidth: reusableSourceSet.frameWidth,
-      frameHeight: reusableSourceSet.frameHeight,
-      cropOffsetX: reusableSourceSet.cropOffsetX ?? 0,
-      cropOffsetY: reusableSourceSet.cropOffsetY ?? 0,
-      cropZoom: reusableSourceSet.cropZoom ?? 1,
-      frames: reusableSourceSet.frames,
-      markers: buildEvenBeatMarkers(selectedBeatCount, reusableSourceSet.durationMs),
-      timingMode: reusableSourceSet.timingMode,
-      idleMode: reusableSourceSet.idleMode,
-      updatedAt: Date.now(),
-    };
-    saveHubMotionSet(clonedSet);
-    setSelectedSlot(0);
-    setPreviewIdx(0);
-    if (hubDisplaySource !== "motion") {
-      setHubDisplaySource("motion");
-    }
-  }, [hubDisplaySource, reusableSourceSet, saveHubMotionSet, selectedBeatCount, setHubDisplaySource]);
 
   const handleEvenSplit = useCallback(() => {
     if (!activeSet) return;
@@ -665,6 +662,9 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
           </Text>
 
           {/* Beat count selector */}
+          <Text style={[styles.subSectionLabel, { color: C.textSecondary }]}>
+            {ko ? "편집할 박자 수" : "Beat Count Set"}
+          </Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.beatChips}>
             {BEAT_COUNT_CHOICES.map((bc) => {
               const selected = selectedBeatCount === bc;
@@ -696,25 +696,6 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
               );
             })}
           </ScrollView>
-
-          {/* Reuse already-loaded media across beat counts */}
-          {!activeSet && reusableSourceSet && (
-            <Pressable
-              onPress={handleReuseLoadedMedia}
-              testID="hub-motion-reuse-source"
-              style={[
-                styles.primaryOutlineBtn,
-                { borderColor: C.accent, backgroundColor: C.accentDim },
-              ]}
-            >
-              <Ionicons name="copy-outline" size={16} color={C.accent} />
-              <Text numberOfLines={1} style={[styles.primaryOutlineBtnText, { color: C.accent }]}>
-                {ko
-                  ? `불러온 영상 그대로 쓰기 (${reusableSourceSet.sourceLabel})`
-                  : `Reuse loaded clip (${reusableSourceSet.sourceLabel})`}
-              </Text>
-            </Pressable>
-          )}
 
           {/* Media picker + URL input */}
           <Pressable
@@ -864,22 +845,12 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                 </View>
               </View>
 
-              {/* Full-clip visual filmstrip timeline with draggable Start/End handles */}
-              <HubMotionTimeline
-                frames={activeSet.frames}
-                durationMs={activeSet.durationMs}
-                currentTimeMs={previewFrame.timeMs}
-                activeSlotId={activeSlotId}
-                activeSegment={activeSlotSegment}
-                activeSlotLabel={activeSlotLabel}
-                overlays={timelineOverlays}
-                onSelectSlot={handleSelectSlotFromTimeline}
-                onScrubTime={handleTimelineScrub}
-                onDragStartHandle={handleTimelineDragStart}
-                onDragEndHandle={handleTimelineDragEnd}
-              />
-
-              {/* Compact horizontal slot selector (정지, 1박..N박) */}
+              {/* Tap-to-add beat slot selector directly ABOVE the timeline */}
+              <Text style={[styles.subSectionLabel, { color: C.textSecondary }]}>
+                {ko
+                  ? "박자 버튼을 누르면 타임라인에 추가됩니다"
+                  : "Tap a beat below to add or select it on the timeline"}
+              </Text>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -968,6 +939,21 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                   );
                 })}
               </ScrollView>
+
+              {/* Full-clip visual filmstrip timeline with draggable Start/End handles */}
+              <HubMotionTimeline
+                frames={activeSet.frames}
+                durationMs={activeSet.durationMs}
+                currentTimeMs={previewFrame.timeMs}
+                activeSlotId={activeSlotId}
+                activeSegment={activeSlotSegment}
+                activeSlotLabel={activeSlotLabel}
+                overlays={timelineOverlays}
+                onSelectSlot={handleSelectSlotFromTimeline}
+                onScrubTime={handleTimelineScrub}
+                onDragStartHandle={handleTimelineDragStart}
+                onDragEndHandle={handleTimelineDragEnd}
+              />
 
               {/* Active slot quick bar: shows current Start → End + Start/End/Clear + Even Split */}
               <View style={[styles.activeSlotBar, { borderColor: C.border, backgroundColor: C.background }]}>
@@ -1093,14 +1079,16 @@ export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
                 </View>
               </View>
 
-              <Pressable
-                onPress={() => removeHubMotionSet(selectedBeatCount)}
-                style={[styles.deleteSetBtn, { borderColor: C.danger }]}
-              >
-                <Text style={[styles.deleteSetBtnText, { color: C.danger }]}>
-                  {ko ? `${selectedBeatCount}비트 세트 삭제` : `Delete ${selectedBeatCount}-Beat Set`}
-                </Text>
-              </Pressable>
+              {savedSet && (
+                <Pressable
+                  onPress={() => removeHubMotionSet(selectedBeatCount)}
+                  style={[styles.deleteSetBtn, { borderColor: C.danger }]}
+                >
+                  <Text style={[styles.deleteSetBtnText, { color: C.danger }]}>
+                    {ko ? `${selectedBeatCount}비트 세트 삭제` : `Delete ${selectedBeatCount}-Beat Set`}
+                  </Text>
+                </Pressable>
+              )}
             </View>
           )}
         </View>
@@ -1130,6 +1118,7 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
   },
   hintText: { fontFamily: "SpaceGrotesk_400Regular", fontSize: FontSize.caption, lineHeight: 16 },
+  subSectionLabel: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: FontSize.caption },
   beatChips: { gap: Spacing.xs, paddingVertical: Spacing.xxs },
   beatChip: {
     flexDirection: "row",
