@@ -1843,10 +1843,11 @@ export function MetronomeScreenUI(props: Props) {
             : barMode
               ? { flex: 5, justifyContent: "flex-start" as const, alignItems: "stretch" as const }
               : {
-                  flex: 5,
+                  flex: S.isCompactPortrait ? 1 : 5,
+                  minHeight: 0,
                   justifyContent: "center" as const,
                   alignItems: "center" as const,
-                  transform: [{ translateY: windowHeight > 600 || S.isTablet ? -S.ms(4, 0.3) : 0 }],
+                  transform: [{ translateY: !S.isCompactPortrait && (windowHeight > 600 || S.isTablet) ? -S.ms(4, 0.3) : 0 }],
                 }
         }>
           <BeatIndicator
@@ -2210,7 +2211,7 @@ export function MetronomeScreenUI(props: Props) {
           style={[
             styles.bpmSection,
             S.isCompactPortrait
-              ? { flex: 0, flexShrink: 0, width: "100%" }
+              ? { flexShrink: 0, width: "100%" }
               : { flex: 2, width: "100%" },
           ]}
         >

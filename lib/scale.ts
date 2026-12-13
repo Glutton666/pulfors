@@ -61,7 +61,7 @@ export function useScale(): ScaleValues {
     const scaleBase = isLandscape
       ? minDim
       : isCompactPortrait
-        ? Math.min(width, Math.max(320, height * 0.65))
+        ? Math.min(width, Math.max(360, height * 0.72))
         : width;
     const maxScale = isWideWebDesktop
       ? 1.35
@@ -116,15 +116,24 @@ export function useScale(): ScaleValues {
         const tabletContentWidth = Math.min(width, contentMaxWidth ?? width);
         const portraitControlWidth = tabletContentWidth - 64;
         const fixedMiddle = 56;
-        const dialAreaH = isCompactPortrait
-          ? availH - 196
-          : (availH - fixedMiddle) * 5 / 7;
-        dialSize = Math.min(
-          portraitControlWidth,
-          ms(380),
-          dialAreaH,
-          height * 0.54,
-        );
+        if (isCompactPortrait) {
+          // Reserve ~176px from real viewport height for compact SubdivisionBar + tempoLabel + compact BpmSlider
+          // so the dial fills the remaining space generously without dead margins or overlap.
+          const compactDialH = height - 176;
+          dialSize = Math.min(
+            portraitControlWidth,
+            compactDialH,
+            height * 0.64,
+          );
+        } else {
+          const dialAreaH = (availH - fixedMiddle) * 5 / 7;
+          dialSize = Math.min(
+            portraitControlWidth,
+            ms(380),
+            dialAreaH,
+            height * 0.54,
+          );
+        }
       }
     } else if (isLandscape) {
       const padH = ms(16, 0.3) * 2;
@@ -148,15 +157,23 @@ export function useScale(): ScaleValues {
       // the full available width instead of surrounding it with dead space.
       const fixedMiddle = 56;
       const flexArea = availH - fixedMiddle;
-      const dialAreaH = isCompactPortrait
-        ? availH - 196
-        : flexArea * 5 / 7;
-      dialSize = Math.min(
-        width - 16,
-        ms(350),
-        dialAreaH,
-        height * 0.49
-      );
+      if (isCompactPortrait) {
+        // Reserve ~176px from real viewport height for compact lower controls and let the dial use the rest.
+        const compactDialH = height - 176;
+        dialSize = Math.min(
+          width - 20,
+          compactDialH,
+          height * 0.64,
+        );
+      } else {
+        const dialAreaH = flexArea * 5 / 7;
+        dialSize = Math.min(
+          width - 16,
+          ms(350),
+          dialAreaH,
+          height * 0.49
+        );
+      }
     }
     dialSize = Math.max(dialSize, 120);
 

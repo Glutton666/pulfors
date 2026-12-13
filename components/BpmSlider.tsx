@@ -356,7 +356,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
         </Animated.View>
       </View>
 
-      {!embedded && <Text style={[styles.hint, { color: C.text }]}>{t("main", "bpmHint")}</Text>}
+      {!embedded && !compact && <Text style={[styles.hint, { color: C.text }]}>{t("main", "bpmHint")}</Text>}
       {centerHoldHint && (
         <Text style={[styles.hint, { color: C.textSecondary, opacity: 1, textAlign: "center" }, compact && { fontSize: S.ms(10, 0.3), letterSpacing: 0 }]}>{centerHoldHint}</Text>
       )}
