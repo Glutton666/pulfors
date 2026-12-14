@@ -20,10 +20,34 @@ type ExtractionWaveformProps = {
   end: number;
   onChange: (start: number, end: number) => void;
   disabled?: boolean;
+  belowViewport?: React.ReactNode;
+  onTogglePlay?: () => void;
+  initialMarginSeconds?: number;
 };
 
 const PEAK_COLUMNS = 128;
 const MIN_TOUCH_SIZE = 44;
+const DOUBLE_TAP_WINDOW_MS = 350;
+const DOUBLE_TAP_MAX_DRIFT_PX = 36;
+const DRAG_ACTIVATION_PX = 4;
+
+export function computeInitialWaveformView(
+  validDuration: number,
+  selectionStart: number,
+  selectionEnd: number,
+  initialMarginSeconds?: number,
+): { zoom: number; viewCenter: number } {
+  if (!Number.isFinite(validDuration) || validDuration <= 0) {
+    return { zoom: 1, viewCenter: 0 };
+  }
+  if (!Number.isFinite(initialMarginSeconds) || !initialMarginSeconds || initialMarginSeconds <= 0) {
+    return { zoom: 1, viewCenter: validDuration / 2 };
+  }
+  const selectionLength = Math.max(0, selectionEnd - selectionStart);
+  const targetVisible = Math.min(validDuration, selectionLength + initialMarginSeconds * 2);
+  const zoom = targetVisible > 0 ? Math.max(1, Math.min(256, validDuration / targetVisible)) : 1;
+  return { zoom, viewCenter: (selectionStart + selectionEnd) / 2 };
+}
 
 export function ExtractionWaveform({
   pcm,
@@ -32,6 +56,9 @@ export function ExtractionWaveform({
   end,
   onChange,
   disabled = false,
+  belowViewport,
+  onTogglePlay,
+  initialMarginSeconds,
 }: ExtractionWaveformProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
@@ -50,9 +77,10 @@ export function ExtractionWaveform({
   const selectionEnd = Math.max(selectionStart + minSelection, boundedEnd);
   const selectionLength = Math.max(minSelection, selectionEnd - selectionStart);
 
+  const initialView = computeInitialWaveformView(validDuration, selectionStart, selectionEnd, initialMarginSeconds);
   const [width, setWidth] = useState(0);
-  const [zoom, setZoom] = useState(1);
-  const [viewCenter, setViewCenter] = useState(validDuration / 2);
+  const [zoom, setZoom] = useState(initialView.zoom);
+  const [viewCenter, setViewCenter] = useState(initialView.viewCenter);
   const [startText, setStartText] = useState(formatSeconds(selectionStart));
   const [endText, setEndText] = useState(formatSeconds(selectionEnd));
   const [editingStart, setEditingStart] = useState(false);
@@ -60,6 +88,7 @@ export function ExtractionWaveform({
   const viewportRef = useRef<View>(null);
   const boundsRef = useRef({ x: 0, width: 0 });
   const dragRef = useRef({ start, end, span: 0 });
+  const lastInsideTapRef = useRef<{ atMs: number; x: number } | null>(null);
   const textRef = useRef({ start: startText, end: endText });
   textRef.current = { start: startText, end: endText };
 
@@ -75,27 +104,42 @@ export function ExtractionWaveform({
     start: selectionStart,
     end: selectionEnd,
     onChange,
+    onTogglePlay,
     disabled,
     validDuration,
     minSelection,
     viewStart,
     visibleDuration,
+    initialMarginSeconds,
   });
   latestRef.current = {
     start: selectionStart,
     end: selectionEnd,
     onChange,
+    onTogglePlay,
     disabled,
     validDuration,
     minSelection,
     viewStart,
     visibleDuration,
+    initialMarginSeconds,
   };
 
   useEffect(() => {
     if (!editingStart) setStartText(formatSeconds(selectionStart));
     if (!editingEnd) setEndText(formatSeconds(selectionEnd));
   }, [selectionStart, selectionEnd, editingStart, editingEnd, formatSeconds]);
+
+  useEffect(() => {
+    const next = computeInitialWaveformView(
+      validDuration,
+      latestRef.current.start,
+      latestRef.current.end,
+      initialMarginSeconds,
+    );
+    setZoom(next.zoom);
+    setViewCenter(next.viewCenter);
+  }, [pcm, validDuration, initialMarginSeconds]);
 
   useEffect(() => {
     if (!validDuration) {
@@ -170,27 +214,63 @@ export function ExtractionWaveform({
   if (!endPanRef.current) endPanRef.current = makeResponder("end");
   const startPan = startPanRef.current;
   const endPan = endPanRef.current;
-  const regionDrag = useRef({ start: 0, length: 0, span: 0 });
+  const regionDrag = useRef({ start: 0, length: 0, span: 0, inside: false, moved: false, grantX: 0 });
   const bodyPan = useRef<ReturnType<typeof PanResponder.create> | null>(null);
   if (!bodyPan.current) bodyPan.current = PanResponder.create({
     onStartShouldSetPanResponder: () => !latestRef.current.disabled,
     onPanResponderTerminationRequest: () => false,
     onPanResponderGrant: event => {
       const current = latestRef.current, measuredWidth = boundsRef.current.width;
-      regionDrag.current = { start: 0, length: 0, span: 0 };
-      if (measuredWidth <= 0 || current.validDuration <= 0 || !Number.isFinite(event.nativeEvent.locationX)) return;
-      const at = current.viewStart + Math.max(0, Math.min(1, event.nativeEvent.locationX / measuredWidth)) * current.visibleDuration;
+      regionDrag.current = { start: 0, length: 0, span: 0, inside: false, moved: false, grantX: 0 };
+      const localX = Number.isFinite(event.nativeEvent.locationX)
+        ? event.nativeEvent.locationX
+        : event.nativeEvent.pageX - boundsRef.current.x;
+      if (measuredWidth <= 0 || current.validDuration <= 0 || !Number.isFinite(localX)) return;
+      const at = current.viewStart + Math.max(0, Math.min(1, localX / measuredWidth)) * current.visibleDuration;
       const selectedLength = current.end - current.start;
-      const length = Math.min(current.validDuration, selectedLength < current.visibleDuration * 0.8 ? selectedLength : 0.3);
+      const isFullAudio = current.start <= current.minSelection + 0.001
+        && current.end >= current.validDuration - current.minSelection - 0.001
+        && !(current.initialMarginSeconds && current.initialMarginSeconds > 0);
+      const insideSelection = !isFullAudio && at >= current.start && at <= current.end;
+      if (insideSelection) {
+        regionDrag.current = {
+          start: current.start,
+          length: selectedLength,
+          span: current.visibleDuration,
+          inside: true,
+          moved: false,
+          grantX: localX,
+        };
+        return;
+      }
+      lastInsideTapRef.current = null;
+      const length = Math.min(current.validDuration, !isFullAudio && selectedLength < current.visibleDuration * 0.8 ? selectedLength : 0.3);
       const from = Math.max(0, Math.min(current.validDuration - length, at - length / 2));
-      regionDrag.current = { start: from, length, span: current.visibleDuration };
+      regionDrag.current = { start: from, length, span: current.visibleDuration, inside: false, moved: false, grantX: localX };
       current.onChange(from, from + length);
     },
     onPanResponderMove: (_event, gesture) => {
       const current = latestRef.current, drag = regionDrag.current, measuredWidth = boundsRef.current.width;
       if (current.disabled || !measuredWidth || !drag.length) return;
+      if (drag.inside && !drag.moved && Math.abs(gesture.dx) < DRAG_ACTIVATION_PX) return;
+      drag.moved = true;
       const from = Math.max(0, Math.min(current.validDuration - drag.length, drag.start + gesture.dx / measuredWidth * drag.span));
       current.onChange(from, from + drag.length);
+    },
+    onPanResponderRelease: () => {
+      const current = latestRef.current, drag = regionDrag.current;
+      if (drag.inside && !drag.moved && !current.disabled) {
+        const now = Date.now();
+        const prev = lastInsideTapRef.current;
+        if (prev && now - prev.atMs <= DOUBLE_TAP_WINDOW_MS && Math.abs(drag.grantX - prev.x) <= DOUBLE_TAP_MAX_DRIFT_PX) {
+          lastInsideTapRef.current = null;
+          current.onTogglePlay?.();
+        } else {
+          lastInsideTapRef.current = { atMs: now, x: drag.grantX };
+        }
+      } else if (drag.moved) {
+        lastInsideTapRef.current = null;
+      }
     },
   });
 
@@ -395,6 +475,8 @@ export function ExtractionWaveform({
           </>
         )}
       </View>
+
+      {belowViewport}
 
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ width: 48, color: C.textSecondary, fontSize: 13, fontWeight: "600" }}>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Switch, Text, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
@@ -20,6 +20,7 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
   const { play, stop, error, playing } = previewController ?? ownPreview;
   const [candidates, setCandidates] = useState<number[] | null>(null);
   const [loop, setLoop] = useState(true);
+  const [fineEditCollapsed, setFineEditCollapsed] = useState(false);
   const auditionCandidate = useRef(false);
   const [previousRegion, setPreviousRegion] = useState<{ start: number; end: number } | null>(null);
   const raw = useMemo(() => extractRange(pcm, EXTRACTION_RATE, start, end), [pcm, start, end]);
@@ -32,32 +33,112 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
     }
   }, [pcm, start, end, effects, raw, stop, play, disabled]);
   useEffect(() => { setCandidates(null); setPreviousRegion(null); }, [pcm]);
+  const togglePlay = useCallback(() => {
+    if (disabled) return;
+    if (playing) stop();
+    else void play(effectsOnly ? processed : raw, loop);
+  }, [disabled, playing, stop, play, effectsOnly, processed, raw, loop]);
   const button = (key: string, press: () => void, id = key) =>
     <Pressable testID={`extraction-${id}`} accessibilityRole="button" onPress={press} disabled={disabled}
       style={{ minHeight: 44, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: C.border, backgroundColor: C.surface }}>
       <Text style={{ color: C.accent }}>{t("sampleExtraction", key as "original")}</Text>
     </Pressable>;
-  return <View style={{ gap: 14 }}>
-    <ExtractionWaveform pcm={pcm} sampleRate={EXTRACTION_RATE} start={start} end={end} onChange={onChange} disabled={disabled} />
-    {!effectsOnly && <>
-      {button("findHits", () => setCandidates(extractionCandidates(pcm, EXTRACTION_RATE, start, end)))}
-      {candidates?.length === 0 && <View>
+  const hasCandidates = !!candidates?.length;
+  const stepOneBelowViewport = !effectsOnly ? (
+    <View testID="extraction-below-viewport" style={{ gap: 8 }}>
+      {hasCandidates ? (
+        button("back", () => {
+          if (previousRegion) onChange(previousRegion.start, previousRegion.end);
+          setPreviousRegion(null);
+          setCandidates(null);
+        }, "candidates-back")
+      ) : (
+        button("findHits", () => {
+          const found = extractionCandidates(pcm, EXTRACTION_RATE, start, end);
+          setPreviousRegion(found.length ? { start, end } : null);
+          setCandidates(found);
+        })
+      )}
+      {candidates?.length === 0 && <View style={{ gap: 8 }}>
         <Text style={{ color: C.textSecondary }}>{t("sampleExtraction", "noHits")}</Text>
         {button("chooseManually", () => setCandidates(null))}
       </View>}
-      {!!candidates?.length && <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        {candidates.map((time, index) => <Pressable key={time} testID={`extraction-candidate-${index}`}
-          accessibilityRole="button" disabled={disabled} onPress={() => {
-            const from = Math.max(0, time - 0.015), to = Math.min(pcm.length / EXTRACTION_RATE, time + 0.3);
-            setPreviousRegion(current => current ?? { start, end });
-            auditionCandidate.current = true;
-            onChange(from, to);
-          }} style={{ minHeight: 44, padding: 12, backgroundColor: C.accentDim, borderRadius: 8 }}>
-          <Text style={{ color: C.accent }}>{time.toFixed(3)} s</Text>
-        </Pressable>)}
+      {hasCandidates && <View style={{ gap: 8 }}>
+        <Text testID="extraction-candidate-legend" style={{ color: C.textSecondary, fontSize: 12 }}>
+          {t("sampleExtraction", "candidateLegend")}
+        </Text>
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          {candidates.map((time, index) => <Pressable key={time} testID={`extraction-candidate-${index}`}
+            accessibilityRole="button" disabled={disabled} onPress={() => {
+              const from = Math.max(0, time - 0.015), to = Math.min(pcm.length / EXTRACTION_RATE, time + 0.3);
+              setPreviousRegion(current => current ?? { start, end });
+              auditionCandidate.current = true;
+              onChange(from, to);
+            }} style={{ minHeight: 44, padding: 12, backgroundColor: C.accentDim, borderRadius: 8 }}>
+            <Text style={{ color: C.accent }}>{time.toFixed(3)} s</Text>
+          </Pressable>)}
+        </View>
       </View>}
-      {previousRegion && button("restoreRegion", () => { onChange(previousRegion.start, previousRegion.end); setPreviousRegion(null); })}
-    </>}
+    </View>
+  ) : undefined;
+  const selectionLength = Math.max(0, end - start);
+  const secondsUnit = t("sampleExtraction", "seconds");
+  return <View style={{ gap: 14 }}>
+    {effectsOnly ? (
+      <View style={{ gap: 10 }}>
+        <Pressable
+          testID="extraction-fine-edit-toggle"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: !fineEditCollapsed }}
+          onPress={() => setFineEditCollapsed(collapsed => !collapsed)}
+          style={{
+            minHeight: 44,
+            paddingHorizontal: 12,
+            paddingVertical: 10,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: C.border,
+            backgroundColor: C.surface,
+            gap: 4,
+          }}
+        >
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ color: C.text, fontWeight: "600" }}>{t("sampleExtraction", "fineEdit")}</Text>
+            <Text style={{ color: C.accent, fontWeight: "600" }}>
+              {t("sampleExtraction", fineEditCollapsed ? "expandFineEdit" : "collapseFineEdit")}
+            </Text>
+          </View>
+          {fineEditCollapsed && (
+            <Text testID="extraction-fine-edit-summary" style={{ color: C.textSecondary, fontSize: 13, fontVariant: ["tabular-nums"] }}>
+              {start.toFixed(3)} – {end.toFixed(3)} {secondsUnit} ({selectionLength.toFixed(3)} {secondsUnit})
+            </Text>
+          )}
+        </Pressable>
+        {!fineEditCollapsed && (
+          <ExtractionWaveform
+            pcm={pcm}
+            sampleRate={EXTRACTION_RATE}
+            start={start}
+            end={end}
+            onChange={onChange}
+            disabled={disabled}
+            onTogglePlay={togglePlay}
+            initialMarginSeconds={0.15}
+          />
+        )}
+      </View>
+    ) : (
+      <ExtractionWaveform
+        pcm={pcm}
+        sampleRate={EXTRACTION_RATE}
+        start={start}
+        end={end}
+        onChange={onChange}
+        disabled={disabled}
+        belowViewport={stepOneBelowViewport}
+        onTogglePlay={togglePlay}
+      />
+    )}
     {effectsOnly && (["trimSilence", "fade", "normalize"] as const).map(key =>
       <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <Text style={{ flex: 1, color: C.text }}>{t("sampleExtraction", key)}</Text>

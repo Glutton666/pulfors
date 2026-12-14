@@ -115,6 +115,16 @@ test("adjust candidates by typing and touch, queue independent sounds, group and
     - Number(await page.getByTestId("extraction-start").inputValue())).toBeLessThan(0.31);
   await page.getByTestId("extraction-full-region").click();
   await page.getByTestId("extraction-findHits").click();
+  await expect(page.getByTestId("extraction-candidate-legend")).toBeVisible();
+  await expect(page.getByTestId("extraction-candidates-back")).toBeVisible();
+  await page.getByTestId("extraction-candidate-0").click();
+  await expect(page.getByTestId("extraction-candidate-1")).toBeVisible();
+  await page.getByTestId("extraction-candidates-back").click();
+  await expect(page.getByTestId("extraction-findHits")).toBeVisible();
+  await expect(page.getByTestId("extraction-candidate-legend")).toHaveCount(0);
+  await expect.poll(async () => Number(await page.getByTestId("extraction-end").inputValue())
+    - Number(await page.getByTestId("extraction-start").inputValue())).toBeGreaterThan(11.5);
+  await page.getByTestId("extraction-findHits").click();
   await page.getByTestId("extraction-candidate-0").click();
   await expect(page.getByTestId("extraction-candidate-1")).toBeVisible();
   await page.getByTestId("extraction-candidate-1").click();
@@ -163,6 +173,15 @@ test("adjust candidates by typing and touch, queue independent sounds, group and
   await page.screenshot({ path: "generated-artifacts/extraction-confirmed-regions.jpg" });
   await page.getByTestId("extraction-setup-next").click();
   await expect(page.getByTestId("extraction-name")).toBeVisible();
+  // Step 2 opens zoomed in to short margins around the trimmed clip, and supports collapsing fine-tune controls.
+  await expect(page.getByTestId("extraction-zoom-label")).not.toContainText("1.0×");
+  await page.getByTestId("extraction-show-all").click();
+  await expect(page.getByTestId("extraction-zoom-label")).toContainText("1.0×");
+  await page.getByTestId("extraction-fine-edit-toggle").click();
+  await expect(page.getByTestId("extraction-waveform")).toHaveCount(0);
+  await expect(page.getByTestId("extraction-fine-edit-summary")).toBeVisible();
+  await page.getByTestId("extraction-fine-edit-toggle").click();
+  await expect(page.getByTestId("extraction-waveform")).toBeVisible();
   await page.getByTestId("extraction-name").fill("First tap");
   await page.getByTestId("extraction-band-low").click();
   await page.getByTestId("extraction-original").click();

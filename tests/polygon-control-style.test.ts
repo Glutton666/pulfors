@@ -34,7 +34,7 @@ describe("polygon controls styling", () => {
     expect(slider).toContain("embedded");
     const bpmSource = readSource("components/BpmSlider.tsx");
     expect(bpmSource).toContain("compact && { paddingTop: S.ms(4, 0.3), paddingBottom: S.ms(4, 0.3)");
-    expect(bpmSource).toContain("{!embedded && <Text");
+    expect(bpmSource).toContain("{!embedded && !compact && <Text");
   });
 
   it("keeps side-count plus/minus targets at 32px without a circular container", () => {

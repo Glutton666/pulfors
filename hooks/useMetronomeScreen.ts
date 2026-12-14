@@ -322,7 +322,7 @@ export function useMetronomeScreen() {
     noteIsPlaying, setNoteIsPlaying, noteIsPlayingRef,
     noteMeasureCount, setNoteMeasureCount, noteMeasureCountRef, noteFirstBeatFiredRef,
     noteBarEntries, setNoteBarEntries, noteAdvanceQueueRef,
-    noteEntryTransitionEpochRef, noteShuffledIndicesRef, noteShuffledPosRef,
+    noteEntryTransitionEpochRef, noteShuffledIndicesRef, noteShuffledPosRef, noteUpcomingRandomIndices,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue,
     handleNoteQueueItemImageChange, handleNoteInsertNext, handleNoteQueueItemVideoChange, handleNoteQueueNotebookLayout,
     handleNoteLoadPracticeSources, handleNoteSourceSelectionChange, resetNoteQueue,
@@ -4101,10 +4101,7 @@ export function useMetronomeScreen() {
     handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange,
     handleNoteQueueNotebookLayout, queueNotebookView,
-    noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
-    noteUpcomingRandomIndices: notePlayMode === "random"
-      ? noteShuffledIndicesRef.current.slice(noteShuffledPosRef.current)
-      : undefined,
+    noteVideoSession, noteUpcomingRandomIndices, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
     handleNoteLoadPracticeSources,
     handleNoteSourceSelectionChange,
     // Note samples / recorder
