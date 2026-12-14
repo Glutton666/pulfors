@@ -39,6 +39,7 @@ export interface UseNoteSessionResult {
   noteEntryTransitionEpochRef: MutableRefObject<number>;
   noteShuffledIndicesRef: MutableRefObject<number[]>;
   noteShuffledPosRef: MutableRefObject<number>;
+  noteUpcomingRandomIndices?: number[];
   handleNoteAddToQueue: (entry: PracticeEntry, insertAt?: number) => void;
   handleNoteRemoveFromQueue: (index: number) => void;
   handleNoteReorderQueue: (fromIndex: number, toIndex: number) => void;
@@ -244,6 +245,7 @@ export function useNoteSession({
     noteMeasureCount, setNoteMeasureCount, noteMeasureCountRef, noteFirstBeatFiredRef,
     noteBarEntries, setNoteBarEntries, noteAdvanceQueueRef,
     noteEntryTransitionEpochRef, noteShuffledIndicesRef, noteShuffledPosRef,
+    noteUpcomingRandomIndices: notePlayMode === "random" ? noteShuffledIndicesRef.current.slice(noteShuffledPosRef.current) : undefined,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue,
     handleNoteQueueItemImageChange, handleNoteQueueItemVideoChange, handleNoteQueueNotebookLayout, handleNoteInsertNext,
     handleNoteLoadPracticeSources, handleNoteSourceSelectionChange, resetNoteQueue,

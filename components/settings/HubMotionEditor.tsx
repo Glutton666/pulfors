@@ -47,13 +47,13 @@ export interface HubMotionEditorProps {
 export function HubMotionEditor({ onPickHubImage }: HubMotionEditorProps = {}) {
   const {
     colors: C,
-    hubImages,
+    hubImages = [],
     removeHubImage,
     updateHubImageBeatTypes,
-    hubMotionSets,
+    hubMotionSets = {},
     hubDisplaySource,
     setHubDisplaySource,
-    hubSizeRatio,
+    hubSizeRatio = 0.5,
     setHubSizeRatio,
     saveHubMotionSet,
     removeHubMotionSet,

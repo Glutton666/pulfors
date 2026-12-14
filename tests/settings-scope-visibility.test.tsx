@@ -167,7 +167,7 @@ describe("theme settings scope visibility", () => {
   test("beat settings contain only beat-specific appearance controls", () => {
     const view = renderTheme("beat");
 
-    expect(view.getByText("hubImages")).toBeTruthy();
+    expect(view.getByTestId("settings-beat-hub-images")).toBeTruthy();
     expect(view.getByText("landscapeReversed")).toBeTruthy();
     expect(view.getByText("beatDirection")).toBeTruthy();
     expect(view.getByTestId("onboarding-beat-style-ring")).toBeTruthy();

@@ -718,7 +718,7 @@ export function NoteModeView({
       <View
         pointerEvents={videoActive ? "auto" : "none"}
         style={videoActive
-          ? { flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: 8, paddingHorizontal: 10, paddingTop: 10 }
+          ? { flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm, paddingHorizontal: 10, paddingTop: 10 }
           : styles.hiddenVideoPool}
       >
         {onVideoDriver && onVideoReading && preloadSlots.length > 0 && (
