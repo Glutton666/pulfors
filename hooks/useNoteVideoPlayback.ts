@@ -231,9 +231,9 @@ export function useNoteVideoPlayback() {
       // Extrapolate only a small distance from a recent player timestamp. A stalled
       // decoder, a suspended browser, or an ad/seek discontinuity must not free-run.
       const mediaPosition = item.reading.seconds * 1000 + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate;
-      if (item.video.loopEndSeconds !== undefined && mediaPosition >= item.video.loopEndSeconds * 1000) {
+      if (item.video.endSeconds !== undefined && mediaPosition >= item.video.endSeconds * 1000) {
         if (!item.repeat) { stop(); item.done(); return; }
-        const position = readNoteMediaClock(item.musicalClock, item.video.loopEndSeconds * 1000, item.reading.rate, item.video);
+        const position = readNoteMediaClock(item.musicalClock, item.video.endSeconds * 1000, item.reading.rate, item.video);
         if (item.video.loopAlignment !== "immediate" && beginCycleTail(item, position, now)) {
           setSession(state => state?.key === item.key ? { ...state, alignmentWaiting: true } : state);
         } else restartMediaLoop(item, now);

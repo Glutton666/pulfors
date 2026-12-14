@@ -75,7 +75,7 @@ test("a repeated media segment waits for the next cycle boundary before restarti
   const driver = { play: jest.fn(), pause: jest.fn(), seek: jest.fn() };
   const request = {
     ...engine.getScheduleInfo(),
-    video: { ...video, loopEndSeconds: 2.5, loopAlignment: "cycle" as const },
+    video: { ...video, endSeconds: 2.5, loopAlignment: "cycle" as const },
     repeat: true, beats: 2, beatMs: 500, fire: jest.fn(),
     cue: jest.fn(), silence: jest.fn(), done: jest.fn(),
   };

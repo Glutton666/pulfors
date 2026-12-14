@@ -8,8 +8,8 @@ export interface NoteVideoAttachment {
   source: NoteVideoSource;
   startSeconds: number;
   firstBeatSeconds: number;
-  /** Optional exclusive end of the repeated media segment. */
-  loopEndSeconds?: number;
+  /** Optional media end position; omitted means the source's natural end. */
+  endSeconds?: number;
   /** Keep the musical cycle continuous when the repeated media segment ends. */
   loopAlignment?: "immediate" | "cycle";
   countInMeasures: number;
@@ -69,7 +69,8 @@ export function getNoteMediaVolume(value: unknown): number {
 
 export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachment | undefined {
   if (!raw || typeof raw !== "object") return;
-  const data = raw as Partial<NoteVideoAttachment>;
+  const data = raw as Partial<NoteVideoAttachment> & { loopEndSeconds?: number };
+  const endSeconds = data.endSeconds !== undefined ? data.endSeconds : data.loopEndSeconds;
   const src = data.source;
   if (!src || typeof src !== "object") return;
   let source: NoteVideoSource;
@@ -82,14 +83,14 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
       !bounded(data.firstBeatSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(data.offsetMs, -500, 500) ||
       !bounded(data.countInMeasures, 0, 16) || !Number.isInteger(data.countInMeasures)) return;
-  if ((data.loopEndSeconds !== undefined &&
-      (!bounded(data.loopEndSeconds, data.startSeconds, MAX_NOTE_VIDEO_SECONDS) || data.loopEndSeconds <= data.startSeconds)) ||
+  if ((endSeconds !== undefined &&
+      (!bounded(endSeconds, data.startSeconds, MAX_NOTE_VIDEO_SECONDS) || endSeconds <= data.startSeconds)) ||
       (data.loopAlignment !== undefined && data.loopAlignment !== "immediate" && data.loopAlignment !== "cycle")) return;
   if ((data.mediaRate !== undefined && !isNoteMediaRate(data.mediaRate)) ||
       (data.metronomeRate !== undefined && !isNoteMediaRate(data.metronomeRate)) ||
       (data.syncRates !== undefined && typeof data.syncRates !== "boolean")) return;
   return { source, startSeconds: data.startSeconds, firstBeatSeconds: data.firstBeatSeconds,
-    ...(bounded(data.loopEndSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ? { loopEndSeconds: data.loopEndSeconds } : {}),
+    ...(bounded(endSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ? { endSeconds } : {}),
     ...(data.loopAlignment === "immediate" || data.loopAlignment === "cycle" ? { loopAlignment: data.loopAlignment } : {}),
     countInMeasures: data.countInMeasures, offsetMs: data.offsetMs,
     ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}),

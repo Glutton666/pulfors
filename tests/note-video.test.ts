@@ -30,9 +30,10 @@ describe("Note queue video", () => {
       startSeconds: 42, firstBeatSeconds: 44, countInMeasures: 1 as const, offsetMs: 25,
     };
     expect(readNoteVideo(config)).toEqual(config);
-    expect(readNoteVideo({ ...config, loopEndSeconds: 48, loopAlignment: "cycle" })?.loopEndSeconds).toBe(48);
-    expect(readNoteVideo({ ...config, loopEndSeconds: 42 })).toBeUndefined();
-    expect(readNoteVideo({ ...config, loopEndSeconds: 41 })).toBeUndefined();
+    expect(readNoteVideo({ ...config, endSeconds: 48, loopAlignment: "cycle" })?.endSeconds).toBe(48);
+    expect(readNoteVideo({ ...config, loopEndSeconds: 48 })?.endSeconds).toBe(48);
+    expect(readNoteVideo({ ...config, endSeconds: 42 })).toBeUndefined();
+    expect(readNoteVideo({ ...config, endSeconds: 41 })).toBeUndefined();
     expect(readNoteVideo({ ...config, loopAlignment: "unknown" })).toBeUndefined();
     expect(readNoteVideo(config, false)).toBeUndefined();
     expect(readNoteVideo({ ...config, offsetMs: 501 })).toBeUndefined();
