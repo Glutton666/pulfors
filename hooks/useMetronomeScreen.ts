@@ -4102,6 +4102,9 @@ export function useMetronomeScreen() {
     handleNoteQueueItemVideoChange,
     handleNoteQueueNotebookLayout, queueNotebookView,
     noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
+    noteUpcomingRandomIndices: notePlayMode === "random"
+      ? noteShuffledIndicesRef.current.slice(noteShuffledPosRef.current)
+      : undefined,
     handleNoteLoadPracticeSources,
     handleNoteSourceSelectionChange,
     // Note samples / recorder

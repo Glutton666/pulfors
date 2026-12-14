@@ -66,6 +66,11 @@ function beginCycleTail(item: Active, position: number, now: number) {
   item.tailStartedPosition = position;
   item.tailBoundary = boundary;
   item.driver?.pause();
+  // Pre-seek back to the start position while the metronome finishes the cycle
+  // so the next loop iteration starts without waiting for a fresh seek/buffer.
+  if (Math.abs(item.reading.seconds - item.video.startSeconds) > 0.05) {
+    item.driver?.seek(item.video.startSeconds);
+  }
   item.silence();
   return true;
 }
@@ -81,9 +86,18 @@ function restartMediaLoop(item: Active, now: number) {
   item.resumeAfterPause = undefined;
   item.musicalClock = createNoteMediaClock();
   item.deadline = now + 20000;
+  const alreadyAtStart = ["ready", "paused"].includes(item.reading.phase) &&
+    Math.abs(item.reading.seconds - item.video.startSeconds) <= 0.05;
+  if (alreadyAtStart) {
+    item.seekTo = null;
+    item.bufferWaitUntil = null;
+    return;
+  }
   item.seekTo = item.video.startSeconds;
   item.driver?.pause();
-  item.driver?.seek(item.video.startSeconds);
+  if (item.reading.phase !== "seeking") {
+    item.driver?.seek(item.video.startSeconds);
+  }
 }
 
 export function resumeNoteVideoAudio() {
@@ -223,7 +237,9 @@ export function useNoteVideoPlayback() {
         }
         if (position >= (item.tailBoundary ?? Infinity)) {
           restartMediaLoop(item, now);
-          setSession(state => state?.key === item.key ? { ...state, alignmentWaiting: false, preparingBuffer: true } : state);
+          maybeStartAfterBuffer(item, now);
+          const stillWaiting = (item.phase as Active["phase"]) === "setup";
+          setSession(state => state?.key === item.key ? { ...state, alignmentWaiting: false, preparingBuffer: stillWaiting } : state);
         }
         return;
       }
@@ -258,14 +274,27 @@ export function useNoteVideoPlayback() {
   }, [maybeStartAfterBuffer, stop]);
 
   const onDriver = useCallback((key: number, driver: VideoDriver | null) => {
-    if (active.current?.key === key) active.current.driver = driver;
-  }, []);
+    const item = active.current;
+    if (!item || item.key !== key) return;
+    item.driver = driver;
+    if (driver && item.phase === "setup" && ["ready", "paused", "playing"].includes(item.reading.phase)) {
+      if (item.seekTo !== null) {
+        const seek = item.seekTo;
+        item.seekTo = null;
+        if (Math.abs(item.reading.seconds - seek) > 0.025) {
+          driver.seek(seek);
+          return;
+        }
+      }
+      maybeStartAfterBuffer(item);
+    }
+  }, [maybeStartAfterBuffer]);
 
   const onReading = useCallback((key: number, reading: VideoReading) => {
     const item = active.current;
     if (!item || item.key !== key || item.invalidPosition) return;
     const before = item.reading;
-    if (Math.abs(reading.seconds - before.seconds) > 0.30 || (reading.phase === "seeking" && before.phase !== "seeking")) {
+    if (item.phase !== "tail" && (Math.abs(reading.seconds - before.seconds) > 0.30 || (reading.phase === "seeking" && before.phase !== "seeking"))) {
       item.cursor = null;
       item.advanceAt = null;
       item.musicalClock = createNoteMediaClock();
@@ -282,7 +311,7 @@ export function useNoteVideoPlayback() {
           Math.floor(state.reading.seconds * 10) === Math.floor(reading.seconds * 10)) return state;
       return { ...state, reading, musicalTimeMs };
     });
-    if (before.phase === "playing" && reading.phase !== "playing") item.silence();
+    if (item.phase !== "tail" && before.phase === "playing" && reading.phase !== "playing") item.silence();
     if (reading.phase === "error" || reading.phase === "blocked") {
       item.phase = "paused";
       setSession((state) => state?.key === key && !state.paused
