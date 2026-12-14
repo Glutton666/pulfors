@@ -17,7 +17,7 @@ import { NoteMediaSpeedControls } from "./NoteMediaSpeedControls";
 import { formatNoteMediaPercent, isNoteMediaRate, noteMediaRate, parseNoteMediaPercent } from "@/lib/note-media-speed";
 import { MetronomeEngine } from "@/lib/metronome-engine";
 import { applyEntryToEngine } from "@/lib/practice-entry-helpers";
-import { getCycleBoundaryDistances } from "@/lib/note-cycle-position";
+import { getAdjacentCycleEnds, getCycleBoundaryDistances } from "@/lib/note-cycle-position";
 
 type MediaDraft = {
   source?: NoteVideoSource; link: string; start: string; first: string; end: string;
@@ -156,18 +156,25 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   };
   const input = { color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 8,
     paddingHorizontal: 10, minHeight: 44, fontSize: 14 } as const;
-  const field = (title: string, value: string, property: "start" | "first" | "end", id: string) => <View style={{ gap: 5 }}>
-    <Text style={{ color: C.textSecondary }}>{title}</Text>
-    <TextInput testID={id} accessibilityLabel={title} value={value} editable={persistence.ready}
-      onChangeText={value => { stop(); change({ [property]: value }); }} style={input} placeholder="0:42" placeholderTextColor={C.textTertiary} />
-    {property !== "end" && <Button text={property === "start" ? tr("현재 위치를 연습 시작으로", "Use current time as start") : tr("현재 위치를 첫 박으로", "Use current time as first beat")}
-      disabled={!reading.duration} onPress={() => { stop(); change({ [property]: formatVideoPosition(reading.seconds) }); }} />}
-    {property === "end" && <Button text={tr("현재 위치를 끝 지점으로", "Use current time as end")}
-      disabled={!reading.duration || start === null || reading.seconds <= start} onPress={() => { stop(); change({ end: formatVideoPosition(reading.seconds) }); }} />}
-  </View>;
+  const field = (title: string, value: string, property: "start" | "first" | "end", id: string) => {
+    const placeholder = property === "end"
+      ? (reading.duration
+        ? tr(`비우면 미디어 끝 (${formatVideoPosition(reading.duration)})`, `Empty = media end (${formatVideoPosition(reading.duration)})`)
+        : tr("비우면 미디어 끝", "Empty = media end"))
+      : "0:00";
+    return <View style={{ gap: 5 }}>
+      <Text style={{ color: C.textSecondary }}>{title}</Text>
+      <TextInput testID={id} accessibilityLabel={title} value={value} editable={persistence.ready}
+        onChangeText={value => { stop(); change({ [property]: value }); }} style={input} placeholder={placeholder} placeholderTextColor={C.textTertiary} />
+      {property !== "end" && <Button text={property === "start" ? tr("현재 위치를 연습 시작으로", "Use current time as start") : tr("현재 위치를 첫 박으로", "Use current time as first beat")}
+        disabled={!reading.duration} onPress={() => { stop(); change({ [property]: formatVideoPosition(reading.seconds) }); }} />}
+      {property === "end" && <Button text={tr("현재 위치를 끝 지점으로", "Use current time as end")}
+        disabled={!reading.duration || start === null || reading.seconds <= start} onPress={() => { stop(); change({ end: formatVideoPosition(reading.seconds) }); }} />}
+    </View>;
+  };
+  const speedRatio = (draft.syncRates === false ? metronomeRate ?? 1 : mediaRate ?? 1) / (mediaRate ?? 1);
   const cyclePosition = (seconds: number | undefined) => {
     if (seconds === undefined || first === null || !schedule.durationMs) return null;
-    const speedRatio = (draft.syncRates === false ? metronomeRate ?? 1 : mediaRate ?? 1) / (mediaRate ?? 1);
     if (seconds < first) return { beforeMs: (first - seconds) * 1000 * speedRatio };
     const elapsedMs = (seconds - first) * 1000 * speedRatio;
     const boundaries = getCycleBoundaryDistances(elapsedMs, schedule.durationMs);
@@ -185,6 +192,16 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   };
   const startPosition = cyclePosition(start ?? undefined);
   const endPosition = cyclePosition(mediaEnd ?? undefined);
+  const endCycleNeighbors = mediaEnd !== undefined && mediaEnd !== null && first !== null && schedule.durationMs
+    ? getAdjacentCycleEnds({
+      mediaSeconds: mediaEnd,
+      firstBeatSeconds: first,
+      cycleDurationMs: schedule.durationMs,
+      speedRatio,
+      startSeconds: start ?? undefined,
+      maxSeconds: reading.duration || undefined,
+    })
+    : null;
   return <Modal visible transparent animationType="fade" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1, backgroundColor: "#0009", padding: 12, justifyContent: "center", alignItems: "center" }}>
@@ -277,6 +294,67 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                     {tr("이 지점에서 재생을 마쳐요. 반복 항목이면 사이클 정렬도 적용돼요. 비우면 미디어 끝을 사용해요.", "Playback ends here. Repeating items also use the selected cycle alignment. Leave empty to use the media end.")}
                   </Text>
                   {endPosition && endPosition.beforeMs === undefined ? <>
+                    {endCycleNeighbors && <View testID="note-media-cycle-stepper" style={{ flexDirection: "row", alignItems: "stretch", gap: 6 }}>
+                      <Pressable
+                        testID="note-media-end-prev-cycle"
+                        accessibilityRole="button"
+                        accessibilityLabel={tr("전 사이클 끝으로 이동", "Move to previous cycle end")}
+                        disabled={!persistence.ready || endCycleNeighbors.previousSeconds === null}
+                        onPress={() => {
+                          if (endCycleNeighbors.previousSeconds === null) return;
+                          stop();
+                          change({ end: formatVideoPosition(endCycleNeighbors.previousSeconds) });
+                        }}
+                        style={{
+                          flex: 1, minHeight: 52, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8,
+                          borderWidth: 1, borderColor: C.border, backgroundColor: C.background,
+                          justifyContent: "center", alignItems: "center",
+                          opacity: !persistence.ready || endCycleNeighbors.previousSeconds === null ? 0.4 : 1,
+                        }}
+                      >
+                        <Text style={{ color: C.textSecondary, fontSize: 11 }}>{tr("전 사이클 끝", "Prev cycle")}</Text>
+                        <Text style={{ color: C.text, fontWeight: "700", fontVariant: ["tabular-nums"], fontSize: 13 }}>
+                          ‹ {endCycleNeighbors.previousSeconds !== null ? formatVideoPosition(endCycleNeighbors.previousSeconds) : "—"}
+                        </Text>
+                      </Pressable>
+                      <View
+                        testID="note-media-end-current-time"
+                        style={{
+                          flex: 1, minHeight: 52, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8,
+                          borderWidth: 1, borderColor: C.accent, backgroundColor: C.background,
+                          justifyContent: "center", alignItems: "center",
+                        }}
+                      >
+                        <Text style={{ color: C.textSecondary, fontSize: 11 }}>
+                          {draft.end.trim() ? tr("작성한 시간", "Selected time") : tr("미디어 끝", "Media end")}
+                        </Text>
+                        <Text style={{ color: C.accent, fontWeight: "700", fontVariant: ["tabular-nums"], fontSize: 13 }}>
+                          {formatVideoPosition(mediaEnd ?? reading.duration)}
+                        </Text>
+                      </View>
+                      <Pressable
+                        testID="note-media-end-next-cycle"
+                        accessibilityRole="button"
+                        accessibilityLabel={tr("후 사이클 끝으로 이동", "Move to next cycle end")}
+                        disabled={!persistence.ready || endCycleNeighbors.nextSeconds === null}
+                        onPress={() => {
+                          if (endCycleNeighbors.nextSeconds === null) return;
+                          stop();
+                          change({ end: formatVideoPosition(endCycleNeighbors.nextSeconds) });
+                        }}
+                        style={{
+                          flex: 1, minHeight: 52, paddingVertical: 6, paddingHorizontal: 8, borderRadius: 8,
+                          borderWidth: 1, borderColor: C.border, backgroundColor: C.background,
+                          justifyContent: "center", alignItems: "center",
+                          opacity: !persistence.ready || endCycleNeighbors.nextSeconds === null ? 0.4 : 1,
+                        }}
+                      >
+                        <Text style={{ color: C.textSecondary, fontSize: 11 }}>{tr("후 사이클 끝", "Next cycle")}</Text>
+                        <Text style={{ color: C.text, fontWeight: "700", fontVariant: ["tabular-nums"], fontSize: 13 }}>
+                          {endCycleNeighbors.nextSeconds !== null ? formatVideoPosition(endCycleNeighbors.nextSeconds) : "—"} ›
+                        </Text>
+                      </Pressable>
+                    </View>}
                     <Text style={{ color: C.textSecondary }}>
                       {formatVideoPosition(mediaEnd ?? reading.duration)} → {tr(`사이클 ${endPosition.cycle} · ${endPosition.beat}박`, `Cycle ${endPosition.cycle} · beat ${endPosition.beat}`)}
                     </Text>
