@@ -66,3 +66,33 @@ test.each([true, false])("legacy count-in is ignored and media starts immediatel
   expect(cues).toHaveLength(0);
   hook.unmount();
 });
+
+test("a repeated media segment waits for the next cycle boundary before restarting", () => {
+  jest.useFakeTimers();
+  const engine = new MetronomeEngine();
+  engine.setBpm(120); engine.setBeatsPerMeasure(2);
+  const hook = renderHook(() => useNoteVideoPlayback());
+  const driver = { play: jest.fn(), pause: jest.fn(), seek: jest.fn() };
+  const request = {
+    ...engine.getScheduleInfo(),
+    video: { ...video, loopEndSeconds: 2.5, loopAlignment: "cycle" as const },
+    repeat: true, beats: 2, beatMs: 500, fire: jest.fn(),
+    cue: jest.fn(), silence: jest.fn(), done: jest.fn(),
+  };
+  let key = 0;
+  act(() => { key = hook.result.current.begin(request); });
+  act(() => {
+    hook.result.current.onDriver(key, driver);
+    hook.result.current.onReading(key, { phase: "ready", seconds: 0, duration: 10, rate: 1, bufferedAheadSeconds: 5 });
+    hook.result.current.onReading(key, { phase: "playing", seconds: 2.5, duration: 10, rate: 1, bufferedAheadSeconds: 5 });
+    jest.advanceTimersByTime(12);
+  });
+  expect(hook.result.current.session?.alignmentWaiting).toBe(true);
+  expect(driver.pause).toHaveBeenCalled();
+  expect(driver.seek).not.toHaveBeenCalled();
+
+  act(() => jest.advanceTimersByTime(520));
+  expect(driver.seek).toHaveBeenCalledWith(0);
+  expect(hook.result.current.session?.alignmentWaiting).toBe(false);
+  hook.unmount();
+});

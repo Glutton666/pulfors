@@ -5,7 +5,7 @@ import type { ScheduledTick } from "@/lib/metronome-engine-pure";
 import { soundSets, toEngineBpm, type MetronomeEngine } from "@/lib/metronome-engine";
 import { ensureWebClickBuffers, getWebAudioContext } from "@/lib/audio-renderer";
 import type { PracticeEntry } from "@/lib/storage";
-import { createNoteMediaClock, readNoteMediaClock, type NoteMediaClock } from "@/lib/note-media-speed";
+import { createNoteMediaClock, effectiveNoteMetronomeRate, readNoteMediaClock, type NoteMediaClock } from "@/lib/note-media-speed";
 
 interface Request {
   video: NoteVideoAttachment;
@@ -25,7 +25,7 @@ interface Active extends Request {
   musicalClock: NoteMediaClock;
   key: number;
   driver: VideoDriver | null;
-  phase: "setup" | "media" | "paused";
+  phase: "setup" | "media" | "tail" | "paused";
   reading: VideoReading;
   cursor: number | null;
   seekTo: number | null;
@@ -34,6 +34,11 @@ interface Active extends Request {
   deadline: number;
   observedAt: number;
   advanceAt: number | null;
+  tailStartedAt?: number;
+  tailStartedPosition?: number;
+  tailBoundary?: number;
+  tailPausedAt?: number;
+  resumeAfterPause?: "media" | "tail";
   invalidPosition?: boolean;
 }
 
@@ -46,10 +51,40 @@ export interface NoteVideoPlayback {
   preparingBuffer: boolean;
   /** Original entry's musical timeline, after independent speed conversion. */
   musicalTimeMs?: number;
+  alignmentWaiting?: boolean;
 }
 
 const MIN_START_BUFFER_SECONDS = 0.9;
 const MAX_START_BUFFER_WAIT_MS = 1200;
+
+function beginCycleTail(item: Active, position: number, now: number) {
+  const cycle = Math.max(1, item.durationMs);
+  const boundary = Math.max(0, Math.ceil((position - 0.01) / cycle) * cycle);
+  if (boundary <= position + 20) return false;
+  item.phase = "tail";
+  item.tailStartedAt = now;
+  item.tailStartedPosition = position;
+  item.tailBoundary = boundary;
+  item.driver?.pause();
+  item.silence();
+  return true;
+}
+
+function restartMediaLoop(item: Active, now: number) {
+  item.phase = "setup";
+  item.cursor = null;
+  item.advanceAt = null;
+  item.tailStartedAt = undefined;
+  item.tailStartedPosition = undefined;
+  item.tailBoundary = undefined;
+  item.tailPausedAt = undefined;
+  item.resumeAfterPause = undefined;
+  item.musicalClock = createNoteMediaClock();
+  item.deadline = now + 20000;
+  item.seekTo = item.video.startSeconds;
+  item.driver?.pause();
+  item.driver?.seek(item.video.startSeconds);
+}
 
 export function resumeNoteVideoAudio() {
   if (Platform.OS !== "web") return;
@@ -174,10 +209,36 @@ export function useNoteVideoPlayback() {
         return;
       }
       if (item.phase === "setup") maybeStartAfterBuffer(item, now);
+      if (item.phase === "tail") {
+        const rate = effectiveNoteMetronomeRate(item.video, item.reading.rate);
+        const position = (item.tailStartedPosition ?? 0) + Math.max(0, now - (item.tailStartedAt ?? now)) * rate;
+        if (item.advanceAt !== null && position >= item.advanceAt) { stop(); item.done(); return; }
+        const floor = Math.max(position - 35, item.cursor ?? -Infinity);
+        const next = nextVideoTick(item.ticks, item.durationMs, 0, floor, true);
+        if (next && next.atMs <= position) {
+          for (let index = next.index; item.ticks[index]?.time === item.ticks[next.index].time; index++) {
+            item.fire(item.ticks[index]);
+          }
+          item.cursor = next.atMs + 0.01;
+        }
+        if (position >= (item.tailBoundary ?? Infinity)) {
+          restartMediaLoop(item, now);
+          setSession(state => state?.key === item.key ? { ...state, alignmentWaiting: false, preparingBuffer: true } : state);
+        }
+        return;
+      }
       if (item.phase !== "media" || item.reading.phase !== "playing") return;
       // Extrapolate only a small distance from a recent player timestamp. A stalled
       // decoder, a suspended browser, or an ad/seek discontinuity must not free-run.
       const mediaPosition = item.reading.seconds * 1000 + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate;
+      if (item.video.loopEndSeconds !== undefined && mediaPosition >= item.video.loopEndSeconds * 1000) {
+        if (!item.repeat) { stop(); item.done(); return; }
+        const position = readNoteMediaClock(item.musicalClock, item.video.loopEndSeconds * 1000, item.reading.rate, item.video);
+        if (item.video.loopAlignment !== "immediate" && beginCycleTail(item, position, now)) {
+          setSession(state => state?.key === item.key ? { ...state, alignmentWaiting: true } : state);
+        } else restartMediaLoop(item, now);
+        return;
+      }
       const position = readNoteMediaClock(item.musicalClock, mediaPosition, item.reading.rate, item.video);
       const anchor = 0;
       if (item.advanceAt !== null && position >= item.advanceAt) { stop(); item.done(); return; }
@@ -250,12 +311,11 @@ export function useNoteVideoPlayback() {
     } else if (item.phase === "media" && reading.phase === "ended") {
       if (!item.repeat) { stop(); item.done(); }
       else {
-        item.phase = "setup";
-        item.cursor = null;
-        item.advanceAt = null;
-        item.deadline = performance.now() + 20000;
-        item.seekTo = item.video.startSeconds;
-        item.driver?.seek(item.video.startSeconds);
+        const now = performance.now();
+        const position = readNoteMediaClock(item.musicalClock, reading.seconds * 1000, reading.rate, item.video);
+        if (item.video.loopAlignment !== "immediate" && beginCycleTail(item, position, now)) {
+          setSession(state => state?.key === key ? { ...state, alignmentWaiting: true } : state);
+        } else restartMediaLoop(item, now);
       }
     }
   }, [maybeStartAfterBuffer, stop]);
@@ -275,12 +335,30 @@ export function useNoteVideoPlayback() {
     const item = active.current;
     if (!item) return false;
     if (item.invalidPosition || item.reading.phase === "error") return true;
-    if (item.phase === "paused" || (item.phase === "media" && item.reading.phase === "paused")) {
+    if (item.phase === "paused") {
+      if (item.resumeAfterPause === "tail") {
+        item.tailStartedAt = (item.tailStartedAt ?? performance.now()) + Math.max(0, performance.now() - (item.tailPausedAt ?? performance.now()));
+        item.phase = "tail";
+        item.tailPausedAt = undefined;
+        item.resumeAfterPause = undefined;
+      } else {
+        item.phase = "media";
+        item.driver?.play();
+      }
+      setSession((state) => state ? { ...state, paused: false } : state);
+    } else if (item.phase === "media" && item.reading.phase === "paused") {
       // Keep playback in the user gesture for browser autoplay policies.
       item.phase = "media";
       item.driver?.play();
       setSession((state) => state ? { ...state, paused: false } : state);
+    } else if (item.phase === "tail") {
+      item.resumeAfterPause = "tail";
+      item.tailPausedAt = performance.now();
+      item.phase = "paused";
+      item.silence();
+      setSession((state) => state ? { ...state, paused: true } : state);
     } else {
+      item.resumeAfterPause = "media";
       item.phase = "paused";
       item.driver?.pause();
       item.silence();
@@ -291,7 +369,7 @@ export function useNoteVideoPlayback() {
 
   const seek = useCallback((seconds: number) => {
     const item = active.current;
-    if (!item || item.phase === "setup" || !item.driver || !item.reading.duration) return;
+    if (!item || item.phase === "setup" || item.phase === "tail" || !item.driver || !item.reading.duration) return;
     item.cursor = null;
     item.advanceAt = null;
     item.silence();
@@ -312,8 +390,12 @@ export function useNoteVideoPlayback() {
     const pause = () => {
       const item = active.current;
       if (item && item.phase !== "paused") {
+        if (item.phase === "tail") {
+          item.resumeAfterPause = "tail";
+          item.tailPausedAt = performance.now();
+        } else item.resumeAfterPause = "media";
         item.phase = "paused";
-        item.driver?.pause();
+        if (item.resumeAfterPause === "media") item.driver?.pause();
         item.silence();
         setSession((state) => state?.key === item.key ? { ...state, paused: true } : state);
       }

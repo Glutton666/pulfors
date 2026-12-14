@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { KeyboardAvoidingView, Modal, Platform, Pressable, Text, TextInput, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -15,9 +15,12 @@ import { Button, MediaVolumeControl, OpenYouTube, Timeline, useVideoText } from 
 import { NoteVideoPlayer } from "./NoteVideoPlayer";
 import { NoteMediaSpeedControls } from "./NoteMediaSpeedControls";
 import { formatNoteMediaPercent, isNoteMediaRate, noteMediaRate, parseNoteMediaPercent } from "@/lib/note-media-speed";
+import { MetronomeEngine } from "@/lib/metronome-engine";
+import { applyEntryToEngine } from "@/lib/practice-entry-helpers";
 
 type MediaDraft = {
-  source?: NoteVideoSource; link: string; start: string; first: string;
+  source?: NoteVideoSource; link: string; start: string; first: string; loopEnd: string;
+  loopAlignment: "immediate" | "cycle";
   count: number; offset: string; volume: number; metronomeVolume: number; step: number; assets: string[];
   mediaPercent?: string; metronomePercent?: string; syncRates?: boolean;
 };
@@ -25,6 +28,8 @@ function isDraft(value: unknown): value is MediaDraft {
   if (!value || typeof value !== "object") return false;
   const d = value as MediaDraft;
   return [d.link, d.start, d.first, d.offset].every(s => typeof s === "string") &&
+    (d.loopEnd === undefined || typeof d.loopEnd === "string") &&
+    (d.loopAlignment === undefined || d.loopAlignment === "immediate" || d.loopAlignment === "cycle") &&
     Number.isInteger(d.step) && d.step >= 0 && d.step <= 2 &&
     Number.isInteger(d.count) && d.count >= 0 && d.count <= 16 &&
     [d.volume, d.metronomeVolume].every(n => Number.isFinite(n) && n >= 0 && n <= 1) &&
@@ -43,6 +48,8 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   const [draft, setDraft] = useState<MediaDraft>(() => ({
     source: video?.source, link: video?.source.kind === "youtube" ? `https://www.youtube.com/watch?v=${video.source.videoId}` : "",
     start: formatVideoPosition(video?.startSeconds ?? 0), first: formatVideoPosition(video?.firstBeatSeconds ?? 0),
+    loopEnd: video?.loopEndSeconds === undefined ? "" : formatVideoPosition(video.loopEndSeconds),
+    loopAlignment: video?.loopAlignment ?? "cycle",
     count: 0, offset: String(video?.offsetMs ?? 0),
     volume: getNoteMediaVolume(video?.volume), metronomeVolume: getNoteMediaVolume(video?.metronomeVolume), step: 0, assets: [],
     mediaPercent: formatNoteMediaPercent(noteMediaRate(video?.mediaRate)),
@@ -53,8 +60,15 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   const [picking, setPicking] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const driver = useRef<VideoDriver | null>(null), mounted = useRef(true);
   const profile = useRef(activeStorageProfile());
-  const persistence = useSetupDraft({ id: `note-media:${draftId}`, snapshot: draft, restore: setDraft, validate: isDraft });
+  const persistence = useSetupDraft({ id: `note-media:${draftId}`, snapshot: draft,
+    restore: value => setDraft({ ...value, loopEnd: value.loopEnd ?? "", loopAlignment: value.loopAlignment ?? "cycle" }),
+    validate: isDraft });
   const preview = useMediaSetupPreview(entry, soundSet, denominator, masterVolume, draft.metronomeVolume);
+  const schedule = useMemo(() => {
+    const engine = new MetronomeEngine();
+    applyEntryToEngine(engine, entry, denominator);
+    return engine.getScheduleInfo();
+  }, [entry, denominator]);
   const { stop: stopPreview, onDriver: registerDriver, onReading: registerReading } = preview;
   const stop = useCallback(() => { stopPreview(); driver.current?.pause(); }, [stopPreview]);
   const onDriver = useCallback((handle: VideoDriver | null) => {
@@ -82,13 +96,19 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
         : kind === "media" ? { mediaPercent: percent } : { metronomePercent: percent }) }));
   };
   const start = parseVideoPosition(draft.start), first = parseVideoPosition(draft.first);
+  const chosenEnd = draft.loopEnd.trim() ? parseVideoPosition(draft.loopEnd) : undefined;
+  const loopEnd = chosenEnd ?? (draft.loopEnd.trim() ? null : reading.duration || undefined);
   const linkId = draft.link.trim() ? parseYouTubeVideo(draft.link) : null;
   const validSource = !!source && (!draft.link.trim() || source.kind === "youtube" && source.videoId === linkId);
   const positionValid = validSource && start !== null && first !== null &&
-    (!reading.duration || start < reading.duration && first < reading.duration);
+    (!reading.duration || start < reading.duration && first < reading.duration) &&
+    (!draft.loopEnd.trim() || (chosenEnd !== null && chosenEnd !== undefined && start !== null &&
+      chosenEnd > start && (!reading.duration || chosenEnd <= reading.duration)));
   const offsetValid = /^[+-]?\d{1,3}$/.test(draft.offset.trim()) && Math.abs(Number(draft.offset)) <= 500;
   const attachment = (): NoteVideoAttachment | undefined => positionValid && offsetValid && ratesValid ? readNoteVideo({
-    source, startSeconds: start, firstBeatSeconds: first, countInMeasures: 0,
+    source, startSeconds: start, firstBeatSeconds: first,
+    ...(chosenEnd !== undefined && chosenEnd !== null ? { loopEndSeconds: chosenEnd } : {}),
+    loopAlignment: draft.loopAlignment, countInMeasures: 0,
     offsetMs: Number(draft.offset), volume: draft.volume, metronomeVolume: draft.metronomeVolume,
     mediaRate, metronomeRate, syncRates: draft.syncRates !== false,
   }) : undefined;
@@ -130,13 +150,34 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   };
   const input = { color: C.text, borderColor: C.border, borderWidth: 1, borderRadius: 8,
     paddingHorizontal: 10, minHeight: 44, fontSize: 14 } as const;
-  const field = (title: string, value: string, property: "start" | "first", id: string) => <View style={{ gap: 5 }}>
+  const field = (title: string, value: string, property: "start" | "first" | "loopEnd", id: string) => <View style={{ gap: 5 }}>
     <Text style={{ color: C.textSecondary }}>{title}</Text>
     <TextInput testID={id} accessibilityLabel={title} value={value} editable={persistence.ready}
       onChangeText={value => { stop(); change({ [property]: value }); }} style={input} placeholder="0:42" placeholderTextColor={C.textTertiary} />
-    <Button text={property === "start" ? tr("현재 위치를 연습 시작으로", "Use current time as start") : tr("현재 위치를 첫 박으로", "Use current time as first beat")}
-      disabled={!reading.duration} onPress={() => { stop(); change({ [property]: formatVideoPosition(reading.seconds) }); }} />
+    {property !== "loopEnd" && <Button text={property === "start" ? tr("현재 위치를 연습 시작으로", "Use current time as start") : tr("현재 위치를 첫 박으로", "Use current time as first beat")}
+      disabled={!reading.duration} onPress={() => { stop(); change({ [property]: formatVideoPosition(reading.seconds) }); }} />}
+    {property === "loopEnd" && <Button text={tr("현재 위치를 반복 끝으로", "Use current time as loop end")}
+      disabled={!reading.duration || start === null || reading.seconds <= start} onPress={() => { stop(); change({ loopEnd: formatVideoPosition(reading.seconds) }); }} />}
   </View>;
+  const cyclePosition = (seconds: number | undefined) => {
+    if (seconds === undefined || first === null || !schedule.durationMs) return null;
+    const speedRatio = (draft.syncRates === false ? metronomeRate ?? 1 : mediaRate ?? 1) / (mediaRate ?? 1);
+    if (seconds < first) return { beforeMs: (first - seconds) * 1000 * speedRatio };
+    const elapsedMs = (seconds - first) * 1000 * speedRatio;
+    const cycleIndex = Math.floor(elapsedMs / schedule.durationMs);
+    const withinCycle = elapsedMs - cycleIndex * schedule.durationMs;
+    const mainBeats = schedule.ticks.filter(tick => tick.isMainBeat);
+    let beat = 0;
+    for (const tick of mainBeats) {
+      if (tick.time > withinCycle) break;
+      beat = tick.beat;
+    }
+    const remaining = withinCycle < 25 ? 0 : schedule.durationMs - withinCycle;
+    return { beforeMs: undefined, cycle: cycleIndex + 1, beat: beat + 1, withinCycle, duration: schedule.durationMs,
+      remaining, aligned: Math.min(withinCycle, schedule.durationMs - withinCycle) < 25 };
+  };
+  const startPosition = cyclePosition(start ?? undefined);
+  const endPosition = cyclePosition(loopEnd ?? undefined);
   return <Modal visible transparent animationType="fade" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1, backgroundColor: "#0009", padding: 12, justifyContent: "center", alignItems: "center" }}>
@@ -169,7 +210,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
           }} /> : undefined}
           steps={[
             { id: "positions", title: tr("미디어와 시작 위치", "Media and positions"), valid: positionValid,
-              summary: `${source?.kind === "file" ? source.name : draft.link}\n${draft.start} → ${draft.first}`, content: <>
+               summary: `${source?.kind === "file" ? source.name : draft.link}\n${draft.start} → ${draft.first} · ${draft.loopEnd || tr("미디어 끝", "media end")}`, content: <>
                 <TextInput testID="note-video-link" accessibilityLabel={tr("유튜브 링크", "YouTube link")} value={draft.link}
                   onChangeText={link => change({ link })} editable={persistence.ready} autoCapitalize="none" autoCorrect={false}
                   placeholder={tr("유튜브 링크", "YouTube link")} placeholderTextColor={C.textTertiary} style={input} />
@@ -211,7 +252,47 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                     {tr("이 파일은 이 기기에만 저장되며 백업에 포함되지 않아요.", "This file stays on this device and is not included in backups.")}</Text>}
                 </>}
                 {field(tr("연습 시작", "Practice start"), draft.start, "start", "note-video-start")}
+                <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                  {startPosition && startPosition.beforeMs === undefined
+                    ? tr(`시작 지점: 사이클 ${startPosition.cycle} · ${startPosition.beat}박`, `Start point: cycle ${startPosition.cycle} · beat ${startPosition.beat}`)
+                    : startPosition
+                      ? tr(`첫 박보다 ${formatVideoPosition(startPosition.beforeMs / 1000)} 앞`, `${formatVideoPosition(startPosition.beforeMs / 1000)} before the first beat`)
+                      : tr("사이클 위치 계산 중", "Calculating cycle position")}
+                </Text>
                 {field(tr("첫 박", "First beat"), draft.first, "first", "note-video-first-beat")}
+                <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                  {tr(`첫 박 지점: 사이클 1 · 1박 · ${formatVideoPosition(0)}`, `First beat: cycle 1 · beat 1 · ${formatVideoPosition(0)}`)}
+                </Text>
+                {field(tr("반복 구간 끝 (선택)", "Loop segment end (optional)"), draft.loopEnd, "loopEnd", "note-video-loop-end")}
+                <View style={{ gap: 6, padding: 10, borderRadius: 8, backgroundColor: C.surface }}>
+                  <Text style={{ color: C.text, fontWeight: "700" }}>{tr("반복 끝과 사이클", "Loop end and cycle")}</Text>
+                  <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                    {tr("반복 큐 항목에 적용돼요. 비워 두면 미디어 끝을 사용해요.", "Applies to repeating queue items. Leave empty to use the media end.")}
+                  </Text>
+                  {endPosition && endPosition.beforeMs === undefined ? <>
+                    <Text style={{ color: C.textSecondary }}>
+                      {formatVideoPosition(loopEnd ?? reading.duration)} → {tr(`사이클 ${endPosition.cycle} · ${endPosition.beat}박`, `Cycle ${endPosition.cycle} · beat ${endPosition.beat}`)}
+                    </Text>
+                    <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                      {tr("현재 사이클 진행", "Position in cycle")}: {formatVideoPosition(endPosition.withinCycle / 1000)} / {formatVideoPosition(endPosition.duration / 1000)}
+                    </Text>
+                    <Text style={{ color: endPosition.aligned ? C.accent : C.textSecondary, fontSize: 12 }}>
+                      {endPosition.aligned
+                        ? tr("반복 끝이 사이클 경계에 맞아요.", "The loop end is aligned with the cycle.")
+                        : tr(`끝난 뒤 사이클을 맞추려면 약 ${formatVideoPosition(endPosition.remaining / 1000)} 더 기다립니다.`, `Wait about ${formatVideoPosition(endPosition.remaining / 1000)} to finish the cycle before restarting.`)}
+                    </Text>
+                  </> : endPosition ? <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                    {tr(`끝 지점이 첫 박보다 ${formatVideoPosition(endPosition.beforeMs / 1000)} 앞이에요.`, `The loop end is ${formatVideoPosition(endPosition.beforeMs / 1000)} before the first beat.`)}
+                  </Text> : <Text style={{ color: C.textSecondary, fontSize: 12 }}>
+                    {tr("첫 박 위치와 유효한 미디어 끝을 지정하면 사이클 위치를 보여줘요.", "Set a first-beat position and a valid media end to see its cycle position.")}
+                  </Text>}
+                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                    <Button text={tr("바로 처음부터", "Restart immediately")} selected={draft.loopAlignment === "immediate"}
+                      onPress={() => change({ loopAlignment: "immediate" })} />
+                    <Button text={tr("사이클을 마친 뒤", "Finish cycle first")} selected={draft.loopAlignment === "cycle"}
+                      onPress={() => change({ loopAlignment: "cycle" })} />
+                  </View>
+                </View>
                 {!positionValid && <Text style={{ color: C.textSecondary }}>{tr("미디어와 재생 길이 안의 두 위치를 지정하세요.", "Choose media and both positions within its duration.")}</Text>}
               </> },
             { id: "balance", title: tr("배속·소리 균형", "Speed and balance"), valid: offsetValid && ratesValid,
