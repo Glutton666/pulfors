@@ -109,6 +109,17 @@ test("adjust candidates by typing and touch, queue independent sounds, group and
   await expect(page.getByTestId("extraction-zoom-label")).toContainText(/Zoom|배율/);
   await page.getByTestId("extraction-zoom-in").click();
   await expect(page.getByTestId("extraction-zoom-label")).toContainText("1.6");
+  // Keep −/+ and ‹/› paired without orphaning a single button even at 175.9× zoom.
+  for (let i = 0; i < 10; i++) await page.getByTestId("extraction-zoom-in").click();
+  await expect(page.getByTestId("extraction-zoom-label")).toContainText("175.9");
+  const zoomOutBox = await page.getByTestId("extraction-zoom-out").boundingBox();
+  const zoomInBox = await page.getByTestId("extraction-zoom-in").boundingBox();
+  const panPrevBox = await page.getByTestId("extraction-pan-earlier").boundingBox();
+  const panNextBox = await page.getByTestId("extraction-pan-later").boundingBox();
+  expect(Math.abs(zoomOutBox!.y - zoomInBox!.y)).toBeLessThan(2);
+  expect(Math.abs(panPrevBox!.y - panNextBox!.y)).toBeLessThan(2);
+  expect(zoomOutBox!.height).toBeGreaterThanOrEqual(44);
+  expect(panPrevBox!.height).toBeGreaterThanOrEqual(44);
   await page.getByTestId("extraction-show-all").click();
   await page.getByTestId("extraction-region-drag").tap({ position: { x: 170, y: 65 } });
   await expect.poll(async () => Number(await page.getByTestId("extraction-end").inputValue())

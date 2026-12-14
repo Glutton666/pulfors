@@ -236,4 +236,68 @@ describe("ExtractionEditor & ExtractionWaveform UI improvements", () => {
     expect(utils.getByTestId("extraction-original")).toBeTruthy();
     expect(utils.getByTestId("extraction-stop")).toBeTruthy();
   });
+
+  it("styles Show all as a padded text button and keeps zoom and pan button pairs grouped at high zoom", () => {
+    const pcm = makePcmWithHits(12, [3.0]);
+    const utils = render(
+      <ExtractionEditor
+        pcm={pcm}
+        start={2.5}
+        end={3.5}
+        onChange={jest.fn()}
+        effects={DEFAULT_EXTRACTION_EFFECTS}
+        onEffectsChange={jest.fn()}
+        previewController={{ play: jest.fn(async () => {}), stop: jest.fn(), error: "", playing: false }}
+      />,
+    );
+
+    const zoomGroup = utils.getByTestId("extraction-zoom-group");
+    const zoomOut = utils.getByTestId("extraction-zoom-out");
+    const zoomIn = utils.getByTestId("extraction-zoom-in");
+    const showAll = utils.getByTestId("extraction-show-all");
+    expect(zoomGroup.contains(zoomOut)).toBe(true);
+    expect(zoomGroup.contains(zoomIn)).toBe(true);
+    expect(zoomGroup.contains(showAll)).toBe(true);
+    expect(utils.queryByTestId("extraction-pan-group")).toBeNull();
+
+    // Text button uses compact typography and horizontal padding while preserving 44px touch target
+    const getStyleProp = (node: Element) => {
+      const key = Object.keys(node).find((k) => k.startsWith("__reactFiber$"));
+      let fiber = key ? (node as unknown as Record<string, any>)[key] : null;
+      while (fiber) {
+        if (fiber.memoizedProps?.style && typeof fiber.memoizedProps.style === "object") {
+          return fiber.memoizedProps.style;
+        }
+        fiber = fiber.return;
+      }
+      return {};
+    };
+    const showAllStyle = getStyleProp(showAll);
+    expect(showAllStyle.paddingHorizontal).toBeGreaterThanOrEqual(12);
+    expect(showAllStyle.minHeight).toBeGreaterThanOrEqual(44);
+    const showAllText = showAll.querySelector("span") ?? showAll.firstElementChild as HTMLElement | null;
+    expect(showAllText).toBeTruthy();
+    expect(getStyleProp(showAllText!).fontSize).toBeLessThanOrEqual(14);
+
+    // Zoom in repeatedly past 175.9x (1.6^11 ≈ 175.9x)
+    for (let i = 0; i < 11; i++) {
+      fireEvent.click(zoomIn);
+    }
+    expect(utils.getByTestId("extraction-zoom-label").textContent).toContain("175.9×");
+    const panGroup = utils.getByTestId("extraction-pan-group");
+    const panEarlier = utils.getByTestId("extraction-pan-earlier");
+    const panLater = utils.getByTestId("extraction-pan-later");
+    expect(panGroup.contains(panEarlier)).toBe(true);
+    expect(panGroup.contains(panLater)).toBe(true);
+    const panEarlierStyle = getStyleProp(panEarlier);
+    expect(panEarlierStyle.minWidth).toBeGreaterThanOrEqual(44);
+    expect(panEarlierStyle.minHeight).toBeGreaterThanOrEqual(44);
+
+    // Panning and resetting to show all still work cleanly
+    fireEvent.click(panEarlier);
+    fireEvent.click(panLater);
+    fireEvent.click(showAll);
+    expect(utils.getByTestId("extraction-zoom-label").textContent).toContain("1.0×");
+    expect(utils.queryByTestId("extraction-pan-group")).toBeNull();
+  });
 });
