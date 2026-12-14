@@ -89,10 +89,19 @@ test("a repeated media segment waits for the next cycle boundary before restarti
   });
   expect(hook.result.current.session?.alignmentWaiting).toBe(true);
   expect(driver.pause).toHaveBeenCalled();
-  expect(driver.seek).not.toHaveBeenCalled();
+  expect(driver.seek).toHaveBeenCalledWith(0);
+  expect(driver.play).toHaveBeenCalledTimes(1);
+
+  // Pre-seek settles while still waiting for the cycle boundary; playback stays paused until the boundary.
+  act(() => {
+    hook.result.current.onReading(key, { phase: "paused", seconds: 0, duration: 10, rate: 1, bufferedAheadSeconds: 5 });
+  });
+  expect(hook.result.current.session?.alignmentWaiting).toBe(true);
+  expect(driver.play).toHaveBeenCalledTimes(1);
 
   act(() => jest.advanceTimersByTime(520));
-  expect(driver.seek).toHaveBeenCalledWith(0);
   expect(hook.result.current.session?.alignmentWaiting).toBe(false);
+  expect(driver.seek).toHaveBeenCalledTimes(1);
+  expect(driver.play).toHaveBeenCalledTimes(2);
   hook.unmount();
 });

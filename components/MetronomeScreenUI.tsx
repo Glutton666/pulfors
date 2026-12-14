@@ -204,7 +204,7 @@ export function MetronomeScreenUI(props: Props) {
     handleNoteTogglePlay, handleNoteManualNext, handleNoteManualNextImmediate,
     noteNextPending,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
-    handleNoteQueueItemVideoChange, noteVideoSession, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
+    handleNoteQueueItemVideoChange, noteVideoSession, noteUpcomingRandomIndices, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
     handleNoteQueueNotebookLayout, queueNotebookView,
     handleNoteLoadPracticeSources, handleNoteSourceSelectionChange,
     noteSamples, noteSampleNames, noteSampleSources, noteSampleChannels, noteSampleVolumes, noteSampleSpeeds, noteSampleMetroChannels,
@@ -1807,6 +1807,7 @@ export function MetronomeScreenUI(props: Props) {
             notebookPlayback={{ ...queueNotebookView.position, measure: queueNotebookView.measure, preparing: queueNotebookView.preparing }}
             readNotebookClock={readNotebookClock}
             videoSession={noteVideoSession}
+            upcomingRandomIndices={noteUpcomingRandomIndices}
             onVideoDriver={onNoteVideoDriver}
             onVideoReading={onNoteVideoReading}
             onVideoSeek={seekNoteVideo}

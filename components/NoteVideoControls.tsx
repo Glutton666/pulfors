@@ -90,7 +90,7 @@ export function OpenYouTube({ source }: { source: NoteVideoSource }) {
 }
 
 
-export function NoteVideoStage({ session, driver, reading, seek, compact, children, companion }: {
+export function NoteVideoStage({ session, driver, reading, seek, compact, children, companion, omitPlayer = false }: {
   session: NoteVideoPlayback;
   driver: (key: number, handle: VideoDriver | null) => void;
   reading: (key: number, state: VideoReading) => void;
@@ -98,6 +98,7 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
   compact: boolean;
   children: React.ReactNode;
   companion?: React.ReactNode;
+  omitPlayer?: boolean;
 }) {
   const tr = useVideoText();
   const { colors: C } = useTheme();
@@ -120,11 +121,11 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     style={{ color: phase === "error" ? C.danger : C.textSecondary, maxWidth: statusInline ? "28%" : undefined }}>
     {status}
   </Text>;
-  return <View style={s.stage} testID="note-video-stage">
-    {companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
+  return <View style={omitPlayer ? s.stageFooter : s.stage} testID="note-video-stage">
+    {!omitPlayer && (companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
       <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
       {companion}
-    </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />}
+    </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />)}
     {!statusInline && statusLabel}
     <View style={s.row}>
       {statusInline && statusLabel}
@@ -140,6 +141,7 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
 
 const s = StyleSheet.create({
   stage: { flex: 1, minHeight: 0, gap: 8, padding: 10 },
+  stageFooter: { gap: 8, paddingHorizontal: 10, paddingBottom: 10, paddingTop: 8 },
   overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 12, backgroundColor: "#0009" },
   card: { width: "100%", maxWidth: 560, maxHeight: "94%", borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },

@@ -34,7 +34,9 @@ import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
 import { clampNoteImageCropToFrame, fitNoteImageFrame, normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import { BarPlayButton } from "@/components/BarPlayButton";
 import { NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
+import { NoteVideoPreloadPool } from "@/components/NoteVideoPreloadPool";
 import { NoteMediaSetup as NoteVideoEditor } from "@/components/NoteMediaSetup";
+import { noteVideoSlotKey, selectNoteQueueVideosToPreload } from "@/lib/note-queue-video-preload";
 import { noteMediaBpm } from "@/lib/note-media-speed";
 import { isNoteAudioSource, readNoteVideo, type NoteVideoAttachment, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { NoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
@@ -71,6 +73,7 @@ interface NoteModeViewProps {
   notebookPlayback?: { row: number; measure: number; preparing: boolean };
   readNotebookClock?: () => NotebookAudioClock | null;
   videoSession?: NoteVideoPlayback | null;
+  upcomingRandomIndices?: number[];
   onVideoDriver?: (key: number, driver: VideoDriver | null) => void;
   onVideoReading?: (key: number, reading: VideoReading) => void;
   onVideoSeek?: (seconds: number) => void;
@@ -511,7 +514,7 @@ export function NoteModeView({
   onQueueItemImageChange,
   onQueueItemVideoChange,
   onQueueNotebookLayout, notebookPlayback, readNotebookClock,
-  videoSession, onVideoDriver, onVideoReading, onVideoSeek, onVideoClose,
+  videoSession, upcomingRandomIndices, onVideoDriver, onVideoReading, onVideoSeek, onVideoClose,
   onLoadPracticeSources,
   onSourceSelectionChange,
   onOpenSettings,
@@ -690,8 +693,57 @@ export function NoteModeView({
     </View>
   );
 
+  const videoActive = !!(videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek);
+  const editingVideoEntryId = videoEditor !== null ? queue[videoEditor]?.id ?? null : null;
+  const preloadSlots = useMemo(() => {
+    const selected = selectNoteQueueVideosToPreload({
+      queue,
+      currentIndex,
+      playMode,
+      isPlaying: isPlaying || !!videoSession,
+      upcomingRandomIndices,
+      excludeEntryId: editingVideoEntryId,
+    });
+    if (videoSession && currentEntry && !selected.some((slot) => slot.entryId === currentEntry.id)) {
+      return [
+        { key: noteVideoSlotKey(currentEntry.id, videoSession.video), entryId: currentEntry.id, video: videoSession.video },
+        ...selected.slice(0, 2),
+      ];
+    }
+    return selected;
+  }, [queue, currentIndex, playMode, isPlaying, videoSession, upcomingRandomIndices, editingVideoEntryId, currentEntry]);
+
+  const wrapWithPreloadPool = (content: React.ReactNode) => (
+    <View style={styles.container}>
+      <View
+        pointerEvents={videoActive ? "auto" : "none"}
+        style={videoActive
+          ? { flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: 8, paddingHorizontal: 10, paddingTop: 10 }
+          : styles.hiddenVideoPool}
+      >
+        {onVideoDriver && onVideoReading && preloadSlots.length > 0 && (
+          <NoteVideoPreloadPool
+            slots={preloadSlots}
+            activeEntryId={videoActive && currentEntry ? currentEntry.id : null}
+            activeSession={videoActive ? videoSession : null}
+            onActiveDriver={onVideoDriver}
+            onActiveReading={onVideoReading}
+          />
+        )}
+        {videoActive && currentEntry?.queueNotebook && (
+          <AttachedNotebookPaper
+            item={currentEntry.queueNotebook}
+            bpm={currentEntry.bpm}
+            mediaTimeMs={videoSession.musicalTimeMs ?? 0}
+          />
+        )}
+      </View>
+      {content}
+    </View>
+  );
+
   if (isPlaying && currentEntry?.queueNotebook && !videoSession && notebookPlayback) {
-    return <View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
+    return wrapWithPreloadPool(<View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
       <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
       {currentEntry.imageUri && <FramedPracticeImage uri={currentEntry.imageUri} crop={currentEntry.imageCrop} style={{ flex: 1, minHeight: 0 }} />}
       {usesNotebookAudio(currentEntry)
@@ -711,10 +763,10 @@ export function NoteModeView({
         {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button" accessibilityLabel={t("noteMode", "nextBeat")}
           onPress={onManualNext} style={{ padding: 10 }}><Ionicons name="play-skip-forward" size={23} color={C.accent} /></Pressable>}
       </View>
-    </View>;
+    </View>);
   }
 
-  if (videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek) {
+  if (videoActive) {
     const preparing = videoSession.preparingBuffer;
     const paused = videoSession.paused || (videoSession.reading.phase === "paused" && videoSession.countBeat === null);
     const audioOnly = isNoteAudioSource(videoSession.video.source);
@@ -723,10 +775,8 @@ export function NoteModeView({
       : audioOnly
         ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
         : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
-    return <View style={styles.container}>
-      <NoteVideoStage key={videoSession.key} session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}
-        companion={currentEntry.queueNotebook ? <AttachedNotebookPaper item={currentEntry.queueNotebook} bpm={currentEntry.bpm}
-          mediaTimeMs={videoSession.musicalTimeMs ?? 0} /> : undefined}>
+    return wrapWithPreloadPool(
+      <NoteVideoStage omitPlayer session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
         <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
           <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
             <View style={{ flex: 1, minWidth: 0 }}>
@@ -751,13 +801,13 @@ export function NoteModeView({
           {renderBeatProgress(true)}
         </View>
       </NoteVideoStage>
-    </View>;
+    );
   }
 
   if (isPlaying && queue.length > 0) {
     if (isLandscape) {
       const hasImgL = !!currentEntry?.imageUri;
-      return (
+      return wrapWithPreloadPool(
         <View style={[styles.container, { flexDirection: "row" as const }]}>
           {/* 가로모드: 사진이 있으면 전체 배경으로 */}
           {hasImgL && (
@@ -823,7 +873,7 @@ export function NoteModeView({
 
     const hasImg = !!currentEntry?.imageUri;
 
-    return (
+    return wrapWithPreloadPool(
       <View style={styles.container}>
         {/* 사진 전체 화면 배경 */}
         {hasImg && (
@@ -1358,7 +1408,7 @@ export function NoteModeView({
   };
 
   if (isLandscape) {
-    return (
+    return wrapWithPreloadPool(
       <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
         {videoEditorModal}
         {notebookModal}
@@ -1377,7 +1427,7 @@ export function NoteModeView({
     );
   }
 
-  return (
+  return wrapWithPreloadPool(
     <View style={[styles.container, S.isTablet && { maxWidth: 720, alignSelf: "center" as const, width: "100%" as const }]}>
       {videoEditorModal}
       {notebookModal}
@@ -1399,6 +1449,13 @@ export function NoteModeView({
 const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   container: {
     flex: 1,
+  },
+  hiddenVideoPool: {
+    position: "absolute",
+    width: 1,
+    height: 1,
+    opacity: 0.01,
+    overflow: "hidden",
   },
   header: {
     flexDirection: "row",
