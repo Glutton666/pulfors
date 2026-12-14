@@ -319,30 +319,49 @@ export function ExtractionWaveform({
     }).filter((item): item is { x: number; y1: number; y2: number; key: number } => item !== null);
   }, [validDuration, peaks, viewStart, viewEnd, visibleDuration, peakMax]);
 
-  const controlButton = (label: string, onPress: () => void, testID: string, accessibilityLabel: string) => (
-    <Pressable
-      key={testID}
-      testID={testID}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={onPress}
-      style={{
-        minWidth: MIN_TOUCH_SIZE,
-        minHeight: MIN_TOUCH_SIZE,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: 10,
-        borderWidth: 1,
-        borderColor: C.border,
-        backgroundColor: C.surface,
-        opacity: disabled ? 0.45 : 1,
-      }}
-    >
-      <Text style={{ color: C.text, fontSize: 18, fontWeight: "700" }}>{label}</Text>
-    </Pressable>
-  );
+  const controlButton = (
+    label: string,
+    onPress: () => void,
+    testID: string,
+    accessibilityLabel: string,
+    variant: "symbol" | "text" = "symbol",
+  ) => {
+    const isText = variant === "text";
+    return (
+      <Pressable
+        key={testID}
+        testID={testID}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ disabled }}
+        disabled={disabled}
+        onPress={onPress}
+        style={{
+          minWidth: MIN_TOUCH_SIZE,
+          minHeight: MIN_TOUCH_SIZE,
+          paddingHorizontal: isText ? 12 : 0,
+          alignItems: "center",
+          justifyContent: "center",
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: C.border,
+          backgroundColor: C.surface,
+          opacity: disabled ? 0.45 : 1,
+        }}
+      >
+        <Text
+          numberOfLines={1}
+          style={{
+            color: C.text,
+            fontSize: isText ? 13 : 18,
+            fontWeight: isText ? "600" : "700",
+          }}
+        >
+          {label}
+        </Text>
+      </Pressable>
+    );
+  };
 
   const inputStyle = {
     flex: 1,
@@ -361,15 +380,62 @@ export function ExtractionWaveform({
 
   return (
     <View testID="extraction-waveform" style={{ gap: 12, width: "100%" }}>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", gap: 8 }}>
-        <Text testID="extraction-zoom-label" style={{ color: C.textSecondary }}>{t("sampleExtraction", "scale")} {(visibleDuration ? validDuration / visibleDuration : 1).toFixed(1)}×</Text>
-        {controlButton("−", () => changeZoom(-1), "extraction-zoom-out", t("sampleExtraction", "zoomOut"))}
-        {controlButton("+", () => changeZoom(1), "extraction-zoom-in", t("sampleExtraction", "zoomIn"))}
-        {controlButton(t("sampleExtraction", "showAll"), () => { setZoom(1); setViewCenter(validDuration / 2); }, "extraction-show-all", t("sampleExtraction", "showAll"))}
-        {zoom > 1 && <>
-          {controlButton("‹", () => setViewCenter(Math.max(visibleDuration / 2, viewCenter - visibleDuration * 0.7)), "extraction-pan-earlier", t("sampleExtraction", "earlier"))}
-          {controlButton("›", () => setViewCenter(Math.min(validDuration - visibleDuration / 2, viewCenter + visibleDuration * 0.7)), "extraction-pan-later", t("sampleExtraction", "later"))}
-        </>}
+      <View
+        testID="extraction-zoom-toolbar"
+        style={{
+          flexDirection: "row",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+        }}
+      >
+        <Text
+          testID="extraction-zoom-label"
+          numberOfLines={1}
+          style={{
+            color: C.textSecondary,
+            fontSize: 13,
+            fontWeight: "600",
+            fontVariant: ["tabular-nums"],
+          }}
+        >
+          {t("sampleExtraction", "scale")} {(visibleDuration ? validDuration / visibleDuration : 1).toFixed(1)}×
+        </Text>
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "flex-end",
+            flexGrow: 1,
+            gap: 8,
+          }}
+        >
+          <View
+            testID="extraction-zoom-group"
+            style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}
+          >
+            {controlButton("−", () => changeZoom(-1), "extraction-zoom-out", t("sampleExtraction", "zoomOut"))}
+            {controlButton("+", () => changeZoom(1), "extraction-zoom-in", t("sampleExtraction", "zoomIn"))}
+            {controlButton(
+              t("sampleExtraction", "showAll"),
+              () => { setZoom(1); setViewCenter(validDuration / 2); },
+              "extraction-show-all",
+              t("sampleExtraction", "showAll"),
+              "text",
+            )}
+          </View>
+          {zoom > 1 && (
+            <View
+              testID="extraction-pan-group"
+              style={{ flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 }}
+            >
+              {controlButton("‹", () => setViewCenter(Math.max(visibleDuration / 2, viewCenter - visibleDuration * 0.7)), "extraction-pan-earlier", t("sampleExtraction", "earlier"))}
+              {controlButton("›", () => setViewCenter(Math.min(validDuration - visibleDuration / 2, viewCenter + visibleDuration * 0.7)), "extraction-pan-later", t("sampleExtraction", "later"))}
+            </View>
+          )}
+        </View>
       </View>
 
       <View
