@@ -8,6 +8,10 @@ export interface NoteVideoAttachment {
   source: NoteVideoSource;
   startSeconds: number;
   firstBeatSeconds: number;
+  /** Optional exclusive end of the repeated media segment. */
+  loopEndSeconds?: number;
+  /** Keep the musical cycle continuous when the repeated media segment ends. */
+  loopAlignment?: "immediate" | "cycle";
   countInMeasures: number;
   offsetMs: number;
   /** Per-attachment gain. Older attachments default to full volume. */
@@ -78,10 +82,15 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
       !bounded(data.firstBeatSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ||
       !bounded(data.offsetMs, -500, 500) ||
       !bounded(data.countInMeasures, 0, 16) || !Number.isInteger(data.countInMeasures)) return;
+  if ((data.loopEndSeconds !== undefined &&
+      (!bounded(data.loopEndSeconds, data.startSeconds, MAX_NOTE_VIDEO_SECONDS) || data.loopEndSeconds <= data.startSeconds)) ||
+      (data.loopAlignment !== undefined && data.loopAlignment !== "immediate" && data.loopAlignment !== "cycle")) return;
   if ((data.mediaRate !== undefined && !isNoteMediaRate(data.mediaRate)) ||
       (data.metronomeRate !== undefined && !isNoteMediaRate(data.metronomeRate)) ||
       (data.syncRates !== undefined && typeof data.syncRates !== "boolean")) return;
   return { source, startSeconds: data.startSeconds, firstBeatSeconds: data.firstBeatSeconds,
+    ...(bounded(data.loopEndSeconds, 0, MAX_NOTE_VIDEO_SECONDS) ? { loopEndSeconds: data.loopEndSeconds } : {}),
+    ...(data.loopAlignment === "immediate" || data.loopAlignment === "cycle" ? { loopAlignment: data.loopAlignment } : {}),
     countInMeasures: data.countInMeasures, offsetMs: data.offsetMs,
     ...(bounded(data.volume, 0, 1) ? { volume: data.volume } : {}),
     ...(bounded(data.metronomeVolume, 0, 1) ? { metronomeVolume: data.metronomeVolume } : {}),
