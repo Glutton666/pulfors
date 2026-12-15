@@ -288,6 +288,59 @@ describe("Unified PremiumModal copy & interaction", () => {
       fireEvent.click(ui.getByTestId("premium-roadmap-toggle"));
       expect(ui.getByTestId("premium-roadmap-content")).toBeTruthy();
       expect(ui.getByText("개발 방향이며, 이 결제에 포함되지 않아요.")).toBeTruthy();
+
+      // Purchasing closes the modal immediately and unlocks features
+      await act(async () => {
+        fireEvent.click(ui.getByTestId("premium-purchase-btn"));
+        await Promise.resolve();
+      });
+      expect(ui.queryByTestId("premium-modal")).toBeNull();
+    } finally {
+      Platform.OS = origOS;
+    }
+  });
+
+  it("closes PremiumModal and unlocks staffNotebook immediately after restore succeeds", async () => {
+    const adapter: StoreBillingAdapter = {
+      fetchProductInfo: async () => ({ productId: "pulfors_lifetime_premium", localizedPrice: "₩9,900" }),
+      checkEntitlement: async () => ({ kind: "not_owned", verifiedAt: Date.now(), localizedPrice: "₩9,900" }),
+      purchaseLifetime: async () => ({ kind: "cancelled" }),
+      restorePurchases: async () => ({ kind: "active", verifiedAt: Date.now() }),
+    };
+
+    const { usePremium } = require("@/contexts/PremiumContext");
+    const latestRequireRef: { current: ((f: "staffNotebook") => boolean) | null } = { current: null };
+    function Trigger() {
+      const { openPremiumModal, requirePremium } = usePremium();
+      latestRequireRef.current = requirePremium;
+      return <button data-testid="open-premium" onClick={openPremiumModal}>open</button>;
+    }
+
+    const { Platform } = require("react-native");
+    const origOS = Platform.OS;
+    Platform.OS = "ios";
+    try {
+      const ui = render(
+        <PremiumProvider adapter={adapter} platformOverride="ios">
+          <Trigger />
+          <PremiumModal />
+        </PremiumProvider>,
+      );
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      fireEvent.click(ui.getByTestId("open-premium"));
+      expect(ui.getByTestId("premium-modal")).toBeTruthy();
+
+      await act(async () => {
+        fireEvent.click(ui.getByTestId("premium-restore-btn"));
+        await Promise.resolve();
+      });
+
+      expect(ui.queryByTestId("premium-modal")).toBeNull();
+      expect(latestRequireRef.current?.("staffNotebook")).toBe(true);
     } finally {
       Platform.OS = origOS;
     }
