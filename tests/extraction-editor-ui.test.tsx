@@ -391,5 +391,29 @@ describe("ExtractionEditor & ExtractionWaveform UI improvements", () => {
     fireEvent.click(utils.getByTestId("extraction-effect-remove"));
     expect(currentEffects.chain).toHaveLength(1);
     expect(currentEffects.chain?.[0].type).toBe("eq");
+
+    // Add Reverb -> processed waveform duration grows beyond 0.300s and gated toggle reveals gate cutoff control
+    const beforeDur = parseFloat(utils.getByTestId("extraction-processed-duration").textContent || "0");
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-reverb"));
+    expect(utils.getByTestId("effect-controller-reverb")).toBeTruthy();
+    const afterDur = parseFloat(utils.getByTestId("extraction-processed-duration").textContent || "0");
+    expect(afterDur).toBeGreaterThan(beforeDur);
+
+    fireEvent.click(utils.getByTestId("effect-reverb-gated-toggle"));
+    expect(utils.getByTestId("effect-rev-gate-value")).toBeTruthy();
+
+    // Add Delay, Reverse, Pitch Shifter -> dedicated controllers render
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-delay"));
+    expect(utils.getByTestId("effect-controller-delay")).toBeTruthy();
+
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-reverse"));
+    expect(utils.getByTestId("effect-controller-reverse")).toBeTruthy();
+
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-pitch"));
+    expect(utils.getByTestId("effect-controller-pitch")).toBeTruthy();
   });
 });

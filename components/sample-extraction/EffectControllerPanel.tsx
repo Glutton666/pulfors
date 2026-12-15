@@ -9,6 +9,7 @@ import {
   measureLimiterGainReductionDb,
   type ExtractionEffectNode,
   type FadeCurveType,
+  type PitchShiftMode,
   type SaturationMode,
 } from "@/lib/sample-extraction-pure";
 
@@ -443,20 +444,149 @@ export function EffectControllerPanel({
     );
   }
 
-  // exciter
-  const freqX = 55 + ((node.freqHz - 2000) / 6000) * 90;
-  const boostY = 72 - (node.amount / 100) * 54;
+  if (node.type === "exciter") {
+    const freqX = 55 + ((node.freqHz - 2000) / 6000) * 90;
+    const boostY = 72 - (node.amount / 100) * 54;
+    return (
+      <View testID="effect-controller-exciter" style={{ gap: 12 }}>
+        <View style={{ height: 82, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
+            <Line x1="0" y1="72" x2="200" y2="72" stroke={C.border} strokeWidth="1.5" strokeDasharray="4 4" />
+            <Path d={`M 0 72 L ${freqX} 72 Q ${(freqX + 200) / 2} ${boostY} 200 ${boostY}`} stroke={C.accent} strokeWidth="3" fill="none" />
+            <Circle cx={freqX} cy="72" r="4.5" fill={C.accent} />
+          </Svg>
+        </View>
+        <StepBar label={copy("effectAmount")} valueText={`${node.amount}%`} value={node.amount} min={0} max={100} step={5} disabled={disabled} testIDPrefix="effect-exc-amount" onChange={(amount) => onChange({ ...node, amount })} />
+        <StepBar label={copy("effectFreq")} valueText={`${node.freqHz} Hz`} value={node.freqHz} min={2000} max={8000} step={200} disabled={disabled} testIDPrefix="effect-exc-freq" onChange={(freqHz) => onChange({ ...node, freqHz })} />
+      </View>
+    );
+  }
+
+  if (node.type === "reverb") {
+    const maxTimeMs = 3000;
+    const decayX = clamp((node.decayMs / maxTimeMs) * 184 + 12, 24, 196);
+    const gateX = clamp((node.gateMs / maxTimeMs) * 184 + 12, 20, 192);
+    const topY = 88 - (0.25 + (node.mix / 100) * 0.65) * 74;
+    const decayPath = node.gated
+      ? `M 12 ${topY} Q ${(12 + gateX) / 2} ${topY + 14} ${gateX} ${Math.min(84, topY + 26)} L ${gateX + 4} 88 L 196 88`
+      : `M 12 ${topY} Q ${(12 + decayX) / 2} ${Math.min(86, topY + 46)} ${decayX} 88 L 196 88`;
+    return (
+      <View testID="effect-controller-reverb" style={{ gap: 12 }}>
+        <View style={{ height: 90, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
+            <Line x1="0" y1="88" x2="200" y2="88" stroke={C.border} strokeWidth="1.5" />
+            <Path d={decayPath} stroke={C.accent} strokeWidth="3" fill="none" />
+            {node.gated && (
+              <Line x1={gateX} y1="8" x2={gateX} y2="88" stroke={C.danger} strokeWidth="1.5" strokeDasharray="4 3" />
+            )}
+          </Svg>
+        </View>
+        <Pressable
+          testID="effect-reverb-gated-toggle"
+          accessibilityRole="switch"
+          accessibilityState={{ checked: node.gated, disabled }}
+          disabled={disabled}
+          onPress={() => onChange({ ...node, gated: !node.gated })}
+          style={{
+            minHeight: MIN_TOUCH,
+            paddingHorizontal: 12,
+            borderRadius: 10,
+            borderWidth: 1,
+            borderColor: node.gated ? C.accent : C.border,
+            backgroundColor: node.gated ? C.accentDim : C.surfaceLight,
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "space-between",
+          }}
+        >
+          <Text style={{ color: node.gated ? C.accent : C.text, fontSize: 13, fontWeight: "600" }}>
+            {copy("effectGatedReverb")}
+          </Text>
+          <Text style={{ color: node.gated ? C.accent : C.textSecondary, fontSize: 12, fontWeight: "700" }}>
+            {copy(node.gated ? "effectOn" : "effectBypassed")}
+          </Text>
+        </Pressable>
+        <StepBar label={copy("effectRoomSize")} valueText={`${node.roomSize}%`} value={node.roomSize} min={10} max={100} step={5} disabled={disabled} testIDPrefix="effect-rev-room" onChange={(roomSize) => onChange({ ...node, roomSize })} />
+        <StepBar label={copy("effectDecay")} valueText={`${node.decayMs} ms`} value={node.decayMs} min={100} max={3000} step={100} disabled={disabled} testIDPrefix="effect-rev-decay" onChange={(decayMs) => onChange({ ...node, decayMs })} />
+        <StepBar label={copy("effectMix")} valueText={`${node.mix}%`} value={node.mix} min={0} max={100} step={5} disabled={disabled} testIDPrefix="effect-rev-mix" onChange={(mix) => onChange({ ...node, mix })} />
+        {node.gated && (
+          <StepBar label={copy("effectGateCut")} valueText={`${node.gateMs} ms`} value={node.gateMs} min={50} max={1200} step={25} disabled={disabled} testIDPrefix="effect-rev-gate" onChange={(gateMs) => onChange({ ...node, gateMs })} />
+        )}
+      </View>
+    );
+  }
+
+  if (node.type === "delay") {
+    const stepPx = clamp((node.delayMs / 800) * 56 + 14, 14, 70);
+    const fb = node.feedback / 100;
+    const bars: Array<{ x: number; h: number; dry: boolean }> = [{ x: 14, h: 72, dry: true }];
+    for (let i = 1; i <= 6; i++) {
+      const x = 14 + i * stepPx;
+      if (x > 190) break;
+      const amp = (node.mix / 100) * Math.pow(Math.max(0.15, fb), i - 1);
+      bars.push({ x, h: Math.max(6, amp * 68), dry: false });
+    }
+    return (
+      <View testID="effect-controller-delay" style={{ gap: 12 }}>
+        <View style={{ height: 88, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
+            <Line x1="0" y1="88" x2="200" y2="88" stroke={C.border} strokeWidth="1.5" />
+            {bars.map((bar, idx) => (
+              <Rect
+                key={idx}
+                x={bar.x}
+                y={88 - bar.h}
+                width="8"
+                height={bar.h}
+                rx="3"
+                fill={bar.dry ? C.textSecondary : C.accent}
+                opacity={bar.dry ? 0.55 : 0.85}
+              />
+            ))}
+          </Svg>
+        </View>
+        <StepBar label={copy("effectDelayTime")} valueText={`${node.delayMs} ms`} value={node.delayMs} min={15} max={800} step={15} disabled={disabled} testIDPrefix="effect-del-time" onChange={(delayMs) => onChange({ ...node, delayMs })} />
+        <StepBar label={copy("effectFeedback")} valueText={`${node.feedback}%`} value={node.feedback} min={0} max={85} step={5} disabled={disabled} testIDPrefix="effect-del-fb" onChange={(feedback) => onChange({ ...node, feedback })} />
+        <StepBar label={copy("effectMix")} valueText={`${node.mix}%`} value={node.mix} min={0} max={100} step={5} disabled={disabled} testIDPrefix="effect-del-mix" onChange={(mix) => onChange({ ...node, mix })} />
+      </View>
+    );
+  }
+
+  if (node.type === "reverse") {
+    return (
+      <View testID="effect-controller-reverse" style={{ gap: 10 }}>
+        <View style={{ height: 72, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
+            <Line x1="0" y1="50" x2="200" y2="50" stroke={C.border} strokeWidth="1.5" />
+            <Path d="M 18 50 Q 110 46 182 14 L 182 86 Q 110 54 18 50" stroke={C.accent} strokeWidth="2.5" fill={C.accentDim} />
+            <Path d="M 118 35 L 92 50 L 118 65" stroke={C.accent} strokeWidth="3" fill="none" />
+          </Svg>
+        </View>
+        <Text style={{ color: C.textSecondary, fontSize: 13 }}>{copy("effectReverseHint")}</Text>
+      </View>
+    );
+  }
+
+  // pitch
+  const pitchPos = clamp((node.semitones + 12) / 24, 0, 1);
+  const markerX = 16 + pitchPos * 168;
+  const pitchModeOptions: ReadonlyArray<{ value: PitchShiftMode; label: string }> = [
+    { value: "resample", label: copy("effectPitchResample") },
+    { value: "preserve", label: copy("effectPitchPreserve") },
+  ];
   return (
-    <View testID="effect-controller-exciter" style={{ gap: 12 }}>
-      <View style={{ height: 82, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+    <View testID="effect-controller-pitch" style={{ gap: 12 }}>
+      <View style={{ height: 72, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
         <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
-          <Line x1="0" y1="72" x2="200" y2="72" stroke={C.border} strokeWidth="1.5" strokeDasharray="4 4" />
-          <Path d={`M 0 72 L ${freqX} 72 Q ${(freqX + 200) / 2} ${boostY} 200 ${boostY}`} stroke={C.accent} strokeWidth="3" fill="none" />
-          <Circle cx={freqX} cy="72" r="4.5" fill={C.accent} />
+          <Line x1="16" y1="50" x2="184" y2="50" stroke={C.border} strokeWidth="2" />
+          <Line x1="100" y1="24" x2="100" y2="76" stroke={C.textSecondary} strokeWidth="1.5" strokeDasharray="3 3" />
+          <Line x1="100" y1="50" x2={markerX} y2="50" stroke={C.accent} strokeWidth="4" />
+          <Circle cx={markerX} cy="50" r="7" fill={C.accent} />
         </Svg>
       </View>
-      <StepBar label={copy("effectAmount")} valueText={`${node.amount}%`} value={node.amount} min={0} max={100} step={5} disabled={disabled} testIDPrefix="effect-exc-amount" onChange={(amount) => onChange({ ...node, amount })} />
-      <StepBar label={copy("effectFreq")} valueText={`${node.freqHz} Hz`} value={node.freqHz} min={2000} max={8000} step={200} disabled={disabled} testIDPrefix="effect-exc-freq" onChange={(freqHz) => onChange({ ...node, freqHz })} />
+      <ChoiceChips options={pitchModeOptions} value={node.mode} disabled={disabled} testIDPrefix="effect-pitch-mode" onChange={(mode) => onChange({ ...node, mode })} />
+      <StepBar label={copy("effectSemitones")} valueText={`${node.semitones > 0 ? "+" : ""}${node.semitones} st`} value={node.semitones} min={-12} max={12} step={1} bidirectional disabled={disabled} testIDPrefix="effect-pitch-semi" onChange={(semitones) => onChange({ ...node, semitones })} />
+      <StepBar label={copy("effectCents")} valueText={`${node.cents > 0 ? "+" : ""}${node.cents} ct`} value={node.cents} min={-50} max={50} step={5} bidirectional disabled={disabled} testIDPrefix="effect-pitch-cents" onChange={(cents) => onChange({ ...node, cents })} />
     </View>
   );
 }
