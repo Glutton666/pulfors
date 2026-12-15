@@ -12,6 +12,7 @@ import {
   type PitchShiftMode,
   type SaturationMode,
 } from "@/lib/sample-extraction-pure";
+import { CreativeEffectControllers } from "./CreativeEffectControllers";
 
 const MIN_TOUCH = 44;
 
@@ -567,26 +568,37 @@ export function EffectControllerPanel({
     );
   }
 
-  // pitch
-  const pitchPos = clamp((node.semitones + 12) / 24, 0, 1);
-  const markerX = 16 + pitchPos * 168;
-  const pitchModeOptions: ReadonlyArray<{ value: PitchShiftMode; label: string }> = [
-    { value: "resample", label: copy("effectPitchResample") },
-    { value: "preserve", label: copy("effectPitchPreserve") },
-  ];
-  return (
-    <View testID="effect-controller-pitch" style={{ gap: 12 }}>
-      <View style={{ height: 72, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
-        <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
-          <Line x1="16" y1="50" x2="184" y2="50" stroke={C.border} strokeWidth="2" />
-          <Line x1="100" y1="24" x2="100" y2="76" stroke={C.textSecondary} strokeWidth="1.5" strokeDasharray="3 3" />
-          <Line x1="100" y1="50" x2={markerX} y2="50" stroke={C.accent} strokeWidth="4" />
-          <Circle cx={markerX} cy="50" r="7" fill={C.accent} />
-        </Svg>
+  if (node.type === "pitch") {
+    const pitchPos = clamp((node.semitones + 12) / 24, 0, 1);
+    const markerX = 16 + pitchPos * 168;
+    const pitchModeOptions: ReadonlyArray<{ value: PitchShiftMode; label: string }> = [
+      { value: "resample", label: copy("effectPitchResample") },
+      { value: "preserve", label: copy("effectPitchPreserve") },
+    ];
+    return (
+      <View testID="effect-controller-pitch" style={{ gap: 12 }}>
+        <View style={{ height: 72, borderRadius: 10, backgroundColor: C.surfaceLight, overflow: "hidden", borderWidth: 1, borderColor: C.border }}>
+          <Svg width="100%" height="100%" viewBox="0 0 200 100" preserveAspectRatio="none">
+            <Line x1="16" y1="50" x2="184" y2="50" stroke={C.border} strokeWidth="2" />
+            <Line x1="100" y1="24" x2="100" y2="76" stroke={C.textSecondary} strokeWidth="1.5" strokeDasharray="3 3" />
+            <Line x1="100" y1="50" x2={markerX} y2="50" stroke={C.accent} strokeWidth="4" />
+            <Circle cx={markerX} cy="50" r="7" fill={C.accent} />
+          </Svg>
+        </View>
+        <ChoiceChips options={pitchModeOptions} value={node.mode} disabled={disabled} testIDPrefix="effect-pitch-mode" onChange={(mode) => onChange({ ...node, mode })} />
+        <StepBar label={copy("effectSemitones")} valueText={`${node.semitones > 0 ? "+" : ""}${node.semitones} st`} value={node.semitones} min={-12} max={12} step={1} bidirectional disabled={disabled} testIDPrefix="effect-pitch-semi" onChange={(semitones) => onChange({ ...node, semitones })} />
+        <StepBar label={copy("effectCents")} valueText={`${node.cents > 0 ? "+" : ""}${node.cents} ct`} value={node.cents} min={-50} max={50} step={5} bidirectional disabled={disabled} testIDPrefix="effect-pitch-cents" onChange={(cents) => onChange({ ...node, cents })} />
       </View>
-      <ChoiceChips options={pitchModeOptions} value={node.mode} disabled={disabled} testIDPrefix="effect-pitch-mode" onChange={(mode) => onChange({ ...node, mode })} />
-      <StepBar label={copy("effectSemitones")} valueText={`${node.semitones > 0 ? "+" : ""}${node.semitones} st`} value={node.semitones} min={-12} max={12} step={1} bidirectional disabled={disabled} testIDPrefix="effect-pitch-semi" onChange={(semitones) => onChange({ ...node, semitones })} />
-      <StepBar label={copy("effectCents")} valueText={`${node.cents > 0 ? "+" : ""}${node.cents} ct`} value={node.cents} min={-50} max={50} step={5} bidirectional disabled={disabled} testIDPrefix="effect-pitch-cents" onChange={(cents) => onChange({ ...node, cents })} />
-    </View>
+    );
+  }
+
+  return (
+    <CreativeEffectControllers
+      node={node}
+      onChange={onChange}
+      disabled={disabled}
+      StepBar={StepBar}
+      ChoiceChips={ChoiceChips}
+    />
   );
 }

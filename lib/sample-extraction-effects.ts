@@ -4,6 +4,8 @@ export const MAX_EFFECT_CHAIN_LENGTH = 16;
 export type FadeCurveType = "linear" | "smooth" | "sharp";
 export type SaturationMode = "tape" | "tube" | "hard";
 export type PitchShiftMode = "resample" | "preserve";
+export type ModulationMode = "phaser" | "flanger" | "chorus";
+export type AutoFilterSource = "envelope" | "lfo";
 
 export interface CompressorEffectNode {
   id: string;
@@ -120,6 +122,71 @@ export interface PitchEffectNode {
   mode: PitchShiftMode;
 }
 
+export interface ModulationEffectNode {
+  id: string;
+  type: "modulation";
+  enabled: boolean;
+  mode: ModulationMode;
+  rateHz: number; // 0.2..12
+  depth: number; // 0..100
+  mix: number; // 0..100
+}
+
+export interface AutoFilterEffectNode {
+  id: string;
+  type: "autoFilter";
+  enabled: boolean;
+  source: AutoFilterSource;
+  cutoffHz: number; // 150..6000
+  resonance: number; // 0..90
+  depth: number; // 0..100
+  rateHz: number; // 0.5..12
+}
+
+export interface CombEffectNode {
+  id: string;
+  type: "comb";
+  enabled: boolean;
+  freqHz: number; // 60..1200
+  feedback: number; // 0..92
+  mix: number; // 0..100
+}
+
+export interface RingModEffectNode {
+  id: string;
+  type: "ringMod";
+  enabled: boolean;
+  freqHz: number; // 20..2000
+  mix: number; // 0..100
+}
+
+export interface BitcrusherEffectNode {
+  id: string;
+  type: "bitcrusher";
+  enabled: boolean;
+  bits: number; // 2..16
+  downsample: number; // 1..32
+  mix: number; // 0..100
+}
+
+export interface StutterEffectNode {
+  id: string;
+  type: "stutter";
+  enabled: boolean;
+  sliceMs: number; // 15..250
+  repeats: number; // 2..8
+  decay: number; // 0..90
+}
+
+export interface TapeEffectNode {
+  id: string;
+  type: "tape";
+  enabled: boolean;
+  wowFlutter: number; // 0..100
+  warmth: number; // 0..100
+  drive: number; // 0..100
+}
+
 export type ExtractionEffectNode =
   | CompressorEffectNode
   | TransientEffectNode
@@ -133,10 +200,17 @@ export type ExtractionEffectNode =
   | ReverbEffectNode
   | DelayEffectNode
   | ReverseEffectNode
-  | PitchEffectNode;
+  | PitchEffectNode
+  | ModulationEffectNode
+  | AutoFilterEffectNode
+  | CombEffectNode
+  | RingModEffectNode
+  | BitcrusherEffectNode
+  | StutterEffectNode
+  | TapeEffectNode;
 
 export type ExtractionEffectType = ExtractionEffectNode["type"];
-export type ExtractionEffectCategory = "dynamics" | "tone" | "space";
+export type ExtractionEffectCategory = "dynamics" | "tone" | "space" | "modulation" | "creative";
 
 export const EFFECT_CATALOG: ReadonlyArray<{
   type: ExtractionEffectType;
@@ -155,11 +229,20 @@ export const EFFECT_CATALOG: ReadonlyArray<{
   { type: "delay", category: "space" },
   { type: "reverse", category: "space" },
   { type: "pitch", category: "space" },
+  { type: "modulation", category: "modulation" },
+  { type: "autoFilter", category: "modulation" },
+  { type: "comb", category: "modulation" },
+  { type: "ringMod", category: "modulation" },
+  { type: "bitcrusher", category: "creative" },
+  { type: "stutter", category: "creative" },
+  { type: "tape", category: "creative" },
 ];
 
 const FADE_CURVES: readonly FadeCurveType[] = ["linear", "smooth", "sharp"];
 const SAT_MODES: readonly SaturationMode[] = ["tape", "tube", "hard"];
 const PITCH_MODES: readonly PitchShiftMode[] = ["resample", "preserve"];
+const MOD_MODES: readonly ModulationMode[] = ["phaser", "flanger", "chorus"];
+const FILTER_SOURCES: readonly AutoFilterSource[] = ["envelope", "lfo"];
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function createEffectNode(type: ExtractionEffectType, id?: string): ExtractionEffectNode {
@@ -193,6 +276,20 @@ export function createEffectNode(type: ExtractionEffectType, id?: string): Extra
       return { id: safeId, type, enabled: true };
     case "pitch":
       return { id: safeId, type, enabled: true, semitones: 0, cents: 0, mode: "resample" };
+    case "modulation":
+      return { id: safeId, type, enabled: true, mode: "chorus", rateHz: 2.5, depth: 55, mix: 50 };
+    case "autoFilter":
+      return { id: safeId, type, enabled: true, source: "envelope", cutoffHz: 800, resonance: 45, depth: 70, rateHz: 4 };
+    case "comb":
+      return { id: safeId, type, enabled: true, freqHz: 220, feedback: 65, mix: 55 };
+    case "ringMod":
+      return { id: safeId, type, enabled: true, freqHz: 320, mix: 60 };
+    case "bitcrusher":
+      return { id: safeId, type, enabled: true, bits: 6, downsample: 4, mix: 80 };
+    case "stutter":
+      return { id: safeId, type, enabled: true, sliceMs: 45, repeats: 4, decay: 25 };
+    case "tape":
+      return { id: safeId, type, enabled: true, wowFlutter: 35, warmth: 45, drive: 35 };
   }
 }
 
@@ -340,6 +437,77 @@ export function validateEffectChain(value: unknown): ExtractionEffectNode[] {
           semitones: Math.round(finiteIn(item.semitones, -12, 12)),
           cents: finiteIn(item.cents, -50, 50),
           mode: item.mode as PitchShiftMode,
+        };
+      case "modulation":
+        if (!MOD_MODES.includes(item.mode as ModulationMode)) {
+          throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
+        }
+        return {
+          id: item.id,
+          type: "modulation",
+          enabled: item.enabled,
+          mode: item.mode as ModulationMode,
+          rateHz: finiteIn(item.rateHz, 0.2, 12),
+          depth: finiteIn(item.depth, 0, 100),
+          mix: finiteIn(item.mix, 0, 100),
+        };
+      case "autoFilter":
+        if (!FILTER_SOURCES.includes(item.source as AutoFilterSource)) {
+          throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
+        }
+        return {
+          id: item.id,
+          type: "autoFilter",
+          enabled: item.enabled,
+          source: item.source as AutoFilterSource,
+          cutoffHz: finiteIn(item.cutoffHz, 150, 6000),
+          resonance: finiteIn(item.resonance, 0, 90),
+          depth: finiteIn(item.depth, 0, 100),
+          rateHz: finiteIn(item.rateHz, 0.5, 12),
+        };
+      case "comb":
+        return {
+          id: item.id,
+          type: "comb",
+          enabled: item.enabled,
+          freqHz: finiteIn(item.freqHz, 60, 1200),
+          feedback: finiteIn(item.feedback, 0, 92),
+          mix: finiteIn(item.mix, 0, 100),
+        };
+      case "ringMod":
+        return {
+          id: item.id,
+          type: "ringMod",
+          enabled: item.enabled,
+          freqHz: finiteIn(item.freqHz, 20, 2000),
+          mix: finiteIn(item.mix, 0, 100),
+        };
+      case "bitcrusher":
+        return {
+          id: item.id,
+          type: "bitcrusher",
+          enabled: item.enabled,
+          bits: Math.round(finiteIn(item.bits, 2, 16)),
+          downsample: Math.round(finiteIn(item.downsample, 1, 32)),
+          mix: finiteIn(item.mix, 0, 100),
+        };
+      case "stutter":
+        return {
+          id: item.id,
+          type: "stutter",
+          enabled: item.enabled,
+          sliceMs: finiteIn(item.sliceMs, 15, 250),
+          repeats: Math.round(finiteIn(item.repeats, 2, 8)),
+          decay: finiteIn(item.decay, 0, 90),
+        };
+      case "tape":
+        return {
+          id: item.id,
+          type: "tape",
+          enabled: item.enabled,
+          wowFlutter: finiteIn(item.wowFlutter, 0, 100),
+          warmth: finiteIn(item.warmth, 0, 100),
+          drive: finiteIn(item.drive, 0, 100),
         };
       default:
         throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
@@ -737,6 +905,181 @@ function applyPitch(pcm: Float32Array, node: PitchEffectNode, rate: number, maxO
   return out;
 }
 
+function applyModulation(pcm: Float32Array, node: ModulationEffectNode, rate: number): Float32Array {
+  const out = new Float32Array(pcm.length);
+  const mix = node.mix / 100;
+  const depth = node.depth / 100;
+  if (node.mode === "phaser") {
+    const z = [0, 0, 0, 0];
+    for (let i = 0; i < pcm.length; i++) {
+      const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+      const lfo = 0.5 + 0.5 * Math.sin((2 * Math.PI * node.rateHz * i) / rate);
+      const fc = 300 + lfo * depth * 2800;
+      const a = (1 - Math.tan((Math.PI * fc) / rate)) / (1 + Math.tan((Math.PI * fc) / rate));
+      const coeff = Math.max(-0.95, Math.min(0.95, a));
+      let y = s;
+      for (let st = 0; st < 4; st++) {
+        const next = -coeff * y + z[st];
+        z[st] = y + coeff * next;
+        y = next;
+      }
+      out[i] = clampSample(s * (1 - mix) + y * mix);
+    }
+    return out;
+  }
+
+  // Flanger (0.5..5.5ms) or Chorus (8..22ms)
+  const baseMs = node.mode === "flanger" ? 1.0 : 12.0;
+  const sweepMs = node.mode === "flanger" ? 4.5 : 10.0;
+  const maxDelay = Math.ceil(((baseMs + sweepMs + 2) / 1000) * rate);
+  const ring = new Float32Array(Math.max(16, maxDelay));
+  const fb = node.mode === "flanger" ? 0.35 * depth : 0.1 * depth;
+  let w = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    const lfo = 0.5 + 0.5 * Math.sin((2 * Math.PI * node.rateHz * i) / rate);
+    const delaySamples = ((baseMs + lfo * sweepMs * depth) / 1000) * rate;
+    let rPos = w - delaySamples;
+    while (rPos < 0) rPos += ring.length;
+    const idx = Math.floor(rPos) % ring.length;
+    const nextIdx = (idx + 1) % ring.length;
+    const frac = rPos - Math.floor(rPos);
+    const wet = ring[idx] + (ring[nextIdx] - ring[idx]) * frac;
+    ring[w] = clampSample(s + wet * fb);
+    w = (w + 1) % ring.length;
+    out[i] = clampSample(s * (1 - mix) + wet * mix);
+  }
+  return out;
+}
+
+function applyAutoFilter(pcm: Float32Array, node: AutoFilterEffectNode, rate: number): Float32Array {
+  const out = new Float32Array(pcm.length);
+  const depth = node.depth / 100;
+  const q = 1 / (1.05 - (node.resonance / 100) * 0.92);
+  const envAtk = Math.exp(-1 / Math.max(1, 0.004 * rate));
+  const envRel = Math.exp(-1 / Math.max(1, 0.06 * rate));
+  let env = 0;
+  let lp = 0;
+  let bp = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    const abs = Math.abs(s);
+    env = abs > env ? envAtk * env + (1 - envAtk) * abs : envRel * env + (1 - envRel) * abs;
+    const mod = node.source === "envelope"
+      ? Math.min(1, env * 2.5)
+      : 0.5 + 0.5 * Math.sin((2 * Math.PI * node.rateHz * i) / rate);
+    const fc = Math.max(80, Math.min(rate * 0.4, node.cutoffHz * Math.pow(2, mod * depth * 3.2)));
+    const f = Math.min(0.85, 2 * Math.sin((Math.PI * fc) / rate));
+    const hp = s - lp - bp / q;
+    bp = clampSample(bp + f * hp);
+    lp = clampSample(lp + f * bp);
+    out[i] = clampSample(lp * 0.65 + bp * 0.35);
+  }
+  return out;
+}
+
+function applyComb(pcm: Float32Array, node: CombEffectNode, rate: number, maxOutLength: number): Float32Array {
+  const mix = node.mix / 100;
+  if (mix <= 0 || pcm.length === 0) return pcm.slice();
+  const delaySamples = Math.max(4, Math.round(rate / node.freqHz));
+  const fb = node.feedback / 100;
+  const decayRepeats = fb > 0.01 ? Math.min(180, Math.ceil(Math.log(0.005) / Math.log(fb))) : 1;
+  const totalLen = Math.min(maxOutLength, Math.max(pcm.length, pcm.length + delaySamples * decayRepeats));
+  const wet = new Float32Array(totalLen);
+  const out = new Float32Array(totalLen);
+  for (let i = 0; i < totalLen; i++) {
+    const dry = i < pcm.length && Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    const prev = i - delaySamples >= 0 ? wet[i - delaySamples] : 0;
+    wet[i] = clampSample(dry + prev * fb);
+    out[i] = clampSample(dry * (1 - mix) + wet[i] * mix);
+  }
+  return trimSilentTail(out, pcm.length);
+}
+
+function applyRingMod(pcm: Float32Array, node: RingModEffectNode, rate: number): Float32Array {
+  const out = new Float32Array(pcm.length);
+  const mix = node.mix / 100;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    const carrier = Math.sin((2 * Math.PI * node.freqHz * i) / rate);
+    const wet = s * carrier;
+    out[i] = clampSample(s * (1 - mix) + wet * mix);
+  }
+  return out;
+}
+
+function applyBitcrusher(pcm: Float32Array, node: BitcrusherEffectNode): Float32Array {
+  const out = new Float32Array(pcm.length);
+  const mix = node.mix / 100;
+  const levels = Math.pow(2, node.bits - 1);
+  let held = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    if (i % node.downsample === 0) {
+      held = Math.round(s * levels) / levels;
+    }
+    out[i] = clampSample(s * (1 - mix) + held * mix);
+  }
+  return out;
+}
+
+function applyStutter(pcm: Float32Array, node: StutterEffectNode, rate: number, maxOutLength: number): Float32Array {
+  if (pcm.length === 0) return pcm.slice();
+  const sliceLen = Math.max(32, Math.min(pcm.length, Math.round((node.sliceMs / 1000) * rate)));
+  const fadeLen = Math.min(Math.floor(sliceLen / 4), Math.round(0.002 * rate));
+  const decayFactor = 1 - (node.decay / 100) * 0.7;
+  const stutterLen = sliceLen * node.repeats;
+  const totalLen = Math.min(maxOutLength, stutterLen + pcm.length);
+  const out = new Float32Array(totalLen);
+
+  for (let r = 0; r < node.repeats; r++) {
+    const gain = Math.pow(decayFactor, r);
+    const offset = r * sliceLen;
+    for (let j = 0; j < sliceLen && offset + j < totalLen; j++) {
+      let env = 1;
+      if (fadeLen > 0 && j < fadeLen) env = j / fadeLen;
+      else if (fadeLen > 0 && j >= sliceLen - fadeLen) env = (sliceLen - 1 - j) / fadeLen;
+      const s = Number.isFinite(pcm[j]) ? pcm[j] : 0;
+      out[offset + j] = clampSample(s * gain * env);
+    }
+  }
+  for (let i = 0; i < pcm.length && stutterLen + i < totalLen; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    out[stutterLen + i] = clampSample(s);
+  }
+  return out;
+}
+
+function applyTape(pcm: Float32Array, node: TapeEffectNode, rate: number): Float32Array {
+  const out = new Float32Array(pcm.length);
+  const wobble = (node.wowFlutter / 100) * 0.003 * rate;
+  const maxDelay = Math.max(16, Math.ceil(wobble * 2 + 8));
+  const ring = new Float32Array(maxDelay);
+  const cutoffHz = 18000 - (node.warmth / 100) * 14500;
+  const alphaLp = 1 - Math.exp((-2 * Math.PI * Math.max(1500, cutoffHz)) / rate);
+  const k = 1 + (node.drive / 100) * 4.5;
+  const norm = Math.tanh(k) || 1;
+  let lp = 0;
+  let w = 0;
+  for (let i = 0; i < pcm.length; i++) {
+    const s = Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    ring[w] = s;
+    const wow = Math.sin((2 * Math.PI * 1.2 * i) / rate);
+    const flutter = 0.35 * Math.sin((2 * Math.PI * 6.5 * i) / rate);
+    const d = Math.max(1, wobble + (wow + flutter) * wobble * 0.65);
+    let rPos = w - d;
+    while (rPos < 0) rPos += ring.length;
+    const idx = Math.floor(rPos) % ring.length;
+    const nextIdx = (idx + 1) % ring.length;
+    const frac = rPos - Math.floor(rPos);
+    const delayed = ring[idx] + (ring[nextIdx] - ring[idx]) * frac;
+    w = (w + 1) % ring.length;
+    lp += alphaLp * (delayed - lp);
+    out[i] = clampSample(Math.tanh(lp * k) / norm);
+  }
+  return out;
+}
+
 export function applyEffectNode(
   pcm: Float32Array,
   node: ExtractionEffectNode,
@@ -771,6 +1114,20 @@ export function applyEffectNode(
       return applyReverse(pcm);
     case "pitch":
       return applyPitch(pcm, node, rate, maxOutLength);
+    case "modulation":
+      return applyModulation(pcm, node, rate);
+    case "autoFilter":
+      return applyAutoFilter(pcm, node, rate);
+    case "comb":
+      return applyComb(pcm, node, rate, maxOutLength);
+    case "ringMod":
+      return applyRingMod(pcm, node, rate);
+    case "bitcrusher":
+      return applyBitcrusher(pcm, node);
+    case "stutter":
+      return applyStutter(pcm, node, rate, maxOutLength);
+    case "tape":
+      return applyTape(pcm, node, rate);
   }
 }
 

@@ -415,5 +415,21 @@ describe("ExtractionEditor & ExtractionWaveform UI improvements", () => {
     fireEvent.click(utils.getByTestId("extraction-effect-add"));
     fireEvent.click(utils.getByTestId("extraction-effect-pick-pitch"));
     expect(utils.getByTestId("effect-controller-pitch")).toBeTruthy();
+
+    // Add all 7 modulation, filter, vintage & glitch controllers and verify dedicated UIs render
+    for (const [type, extraTestId] of [
+      ["modulation", "effect-mod-xypad"],
+      ["autoFilter", "effect-af-xypad"],
+      ["comb", "effect-comb-freq-value"],
+      ["ringMod", "effect-ring-freq-value"],
+      ["bitcrusher", "effect-bit-bits-value"],
+      ["stutter", "effect-stut-rep-value"],
+      ["tape", "effect-tape-wow-value"],
+    ] as const) {
+      fireEvent.click(utils.getByTestId("extraction-effect-add"));
+      fireEvent.click(utils.getByTestId(`extraction-effect-pick-${type}`));
+      expect(utils.getByTestId(`effect-controller-${type}`)).toBeTruthy();
+      expect(utils.getByTestId(extraTestId)).toBeTruthy();
+    }
   });
 });

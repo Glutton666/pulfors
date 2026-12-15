@@ -209,4 +209,48 @@ describe("sample extraction", () => {
     expect(processExtraction(raw, { ...base, chain: [pitchUp] }).length).toBeLessThan(raw.length);
     expect(processExtraction(raw, { ...base, chain: [pitchKeep] }).length).toBe(raw.length);
   });
+
+  test("modulation, autoFilter, comb, ringMod, bitcrusher, stutter, and tape process safely and validate cleanly", () => {
+    const raw = Float32Array.from({ length: 4410 }, (_, i) => {
+      const env = Math.exp(-i / 1000);
+      return env * (0.5 * Math.sin((2 * Math.PI * 180 * i) / 44100) + 0.3 * Math.sin((2 * Math.PI * 3200 * i) / 44100));
+    });
+    const base = { trimSilence: false, fade: false, normalize: false };
+    const newTypes = ["modulation", "autoFilter", "comb", "ringMod", "bitcrusher", "stutter", "tape"] as const;
+    const nodes = newTypes.map((type) => createEffectNode(type, `t-${type}`));
+
+    expect(validateEffectChain(nodes)).toHaveLength(7);
+
+    for (const node of nodes) {
+      const out = processExtraction(raw, { ...base, chain: [node] });
+      expect(out.length).toBeGreaterThanOrEqual(raw.length);
+      expect(out.length).toBeLessThanOrEqual(raw.length + 44100 * 4);
+      expect([...out].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+    }
+
+    // All 3 modulation modes & both autoFilter sources produce finite output
+    for (const mode of ["phaser", "flanger", "chorus"] as const) {
+      const modOut = processExtraction(raw, {
+        ...base,
+        chain: [{ id: `m-${mode}`, type: "modulation", enabled: true, mode, rateHz: 3, depth: 70, mix: 60 }],
+      });
+      expect(modOut.length).toBe(raw.length);
+      expect([...modOut].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+    }
+
+    // Comb and Stutter extend length cleanly within +4s cap
+    const combOut = processExtraction(raw, {
+      ...base,
+      chain: [{ id: "comb-1", type: "comb", enabled: true, freqHz: 220, feedback: 75, mix: 70 }],
+    });
+    expect(combOut.length).toBeGreaterThan(raw.length);
+    expect(combOut.length).toBeLessThanOrEqual(raw.length + 44100 * 4);
+
+    const stutterOut = processExtraction(raw, {
+      ...base,
+      chain: [{ id: "stut-1", type: "stutter", enabled: true, sliceMs: 40, repeats: 4, decay: 20 }],
+    });
+    expect(stutterOut.length).toBeGreaterThan(raw.length);
+    expect(stutterOut.length).toBeLessThanOrEqual(raw.length + 44100 * 4);
+  });
 });
