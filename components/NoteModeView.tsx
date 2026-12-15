@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { confirmDestructive } from "@/lib/confirm";
+import { Alert } from "@/lib/alert";
+import { analyzeNoteQueuePremiumAccess, type FeatureAccess } from "@/lib/premium-entitlement";
 import * as ImagePicker from "expo-image-picker";
 import { Ionicons } from "@expo/vector-icons";
 import Colors from "@/constants/colors";
@@ -91,6 +93,11 @@ interface NoteModeViewProps {
   onResumeNoteCameraWithCountIn?: () => void;
   onStopNoteCamera?: () => void;
   onOpenScheduledStart?: () => void;
+  noteCameraAccess?: FeatureAccess;
+  onOpenCameraLocked?: () => void;
+  staffNotebookAccess?: FeatureAccess;
+  onOpenNotebookLocked?: () => void;
+  onPlayFreeQueueOnly?: () => void;
 }
 
 export const NOTE_SOURCE_HEADER_LAYOUT = {
@@ -527,6 +534,11 @@ export function NoteModeView({
   onResumeNoteCameraWithCountIn,
   onStopNoteCamera,
   onOpenScheduledStart,
+  noteCameraAccess = "allowed",
+  onOpenCameraLocked,
+  staffNotebookAccess = "allowed",
+  onOpenNotebookLocked,
+  onPlayFreeQueueOnly,
 }: NoteModeViewProps) {
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
@@ -585,10 +597,50 @@ export function NoteModeView({
     });
   }, [onReset, t]);
 
+  const openNotebookEditor = useCallback((target: number | "add") => {
+    if (staffNotebookAccess === "allowed") {
+      setNotebookEditor(target);
+      return;
+    }
+    if (staffNotebookAccess === "locked") {
+      onOpenNotebookLocked?.();
+      return;
+    }
+    Alert.alert(t("premium", "appOnlyNoticeTitle"), t("premium", "appOnlyNoticeBody"));
+  }, [staffNotebookAccess, onOpenNotebookLocked, t]);
+
   const handlePlayButtonPress = useCallback(() => {
+    if (!isPlaying) {
+      const analysis = analyzeNoteQueuePremiumAccess(queue, staffNotebookAccess === "allowed");
+      if (analysis.hasLocked) {
+        const buttons: Array<{ text: string; style?: "cancel" | "default" | "destructive"; onPress?: () => void }> = [];
+        if (staffNotebookAccess === "locked" && onOpenNotebookLocked) {
+          buttons.push({
+            text: t("premium", "mixedQueueOpenPremium"),
+            onPress: onOpenNotebookLocked,
+          });
+        }
+        if (!analysis.allLocked && onPlayFreeQueueOnly) {
+          buttons.push({
+            text: t("premium", "mixedQueuePlayFree"),
+            onPress: onPlayFreeQueueOnly,
+          });
+        }
+        buttons.push({ text: t("main", "cancel"), style: "cancel" });
+        const body =
+          staffNotebookAccess === "hidden"
+            ? t("premium", "mixedQueueWebOnlyBody")
+            : analysis.allLocked
+              ? t("premium", "mixedQueueAllLockedBody")
+              : t("premium", "mixedQueueBody").replace("{count}", String(analysis.lockedIndices.length));
+        Alert.alert(t("premium", "mixedQueueTitle"), body, buttons);
+        return;
+      }
+    }
     if (
       !isPlaying &&
       noteCameraArmed &&
+      noteCameraAccess === "allowed" &&
       onOpenNoteCamera &&
       (noteCameraStatus === "idle" || noteCameraStatus === "error")
     ) {
@@ -596,7 +648,19 @@ export function NoteModeView({
       return;
     }
     onTogglePlay();
-  }, [isPlaying, noteCameraArmed, noteCameraStatus, onOpenNoteCamera, onTogglePlay]);
+  }, [
+    isPlaying,
+    queue,
+    staffNotebookAccess,
+    onOpenNotebookLocked,
+    onPlayFreeQueueOnly,
+    noteCameraArmed,
+    noteCameraAccess,
+    noteCameraStatus,
+    onOpenNoteCamera,
+    onTogglePlay,
+    t,
+  ]);
 
   const handleRandomPlayRequest = useCallback(() => {
     onPlayModeChange("random");
@@ -1050,8 +1114,8 @@ export function NoteModeView({
                 onMoveDown={() => onReorderQueue(index, index + 1)}
                 onImageChange={(uri) => onQueueItemImageChange?.(index, uri)}
                 onImageFrame={(uri, crop) => onQueueItemImageChange?.(index, uri, crop)}
-                onNotebook={() => setNotebookEditor(index)}
-                onVideo={item.queueNotebook ? () => setNotebookEditor(index) : !onQueueItemVideoChange ? undefined : () => setVideoEditor(index)}
+                onNotebook={() => openNotebookEditor(index)}
+                onVideo={item.queueNotebook ? () => openNotebookEditor(index) : !onQueueItemVideoChange ? undefined : () => setVideoEditor(index)}
                 imageCrop={item.imageCrop}
                 currentMeasureIdx={isPlaying && index === currentIndex ? playingBarIdx : undefined}
                 previewUnit={previewUnit}
@@ -1165,41 +1229,68 @@ export function NoteModeView({
       style={[styles.playControls, isLandscape && { marginBottom: S.ms(4, 0.3) }]}
     >
       <View style={styles.playModeRow}>
-        {onOpenNoteCamera && (
+        {onOpenNoteCamera && noteCameraAccess !== "hidden" && (
           <Pressable
             testID="note-on-air-button"
-            disabled={noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
-            onPress={() => setNoteCameraArmed((prev) => !prev)}
-            accessibilityRole="switch"
+            disabled={noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
+            onPress={() => {
+              if (noteCameraAccess === "locked") {
+                onOpenCameraLocked?.();
+                return;
+              }
+              setNoteCameraArmed((prev) => !prev);
+            }}
+            accessibilityRole={noteCameraAccess === "locked" ? "button" : "switch"}
             accessibilityState={{
-              checked: noteCameraArmed || noteCameraStatus === "recording",
-              disabled: noteCameraStatus !== "idle" && noteCameraStatus !== "error",
+              checked: noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording"),
+              disabled: noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error",
             }}
             accessibilityLabel={t("practiceCamera", "onAir")}
             style={({ pressed }) => [
               styles.noteSettingsButton,
               {
                 gap: Spacing.xxs,
-                borderColor: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.border,
+                borderColor:
+                  noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                    ? "#E5484D"
+                    : noteCameraAccess === "locked"
+                      ? C.accent
+                      : C.border,
                 backgroundColor:
-                  noteCameraArmed || noteCameraStatus === "recording"
+                  noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
                     ? "rgba(229,72,77,0.16)"
                     : C.surface,
-                opacity: noteCameraStatus !== "idle" && noteCameraStatus !== "error" ? 0.65 : pressed ? 0.72 : 1,
+                opacity:
+                  noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"
+                    ? 0.65
+                    : pressed
+                      ? 0.72
+                      : 1,
               },
             ]}
           >
             <Ionicons
-              name="radio-button-on"
-              size={14}
-              color={noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary}
+              name={noteCameraAccess === "locked" ? "lock-closed" : "radio-button-on"}
+              size={noteCameraAccess === "locked" ? 12 : 14}
+              color={
+                noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                  ? "#E5484D"
+                  : noteCameraAccess === "locked"
+                    ? C.accent
+                    : C.textSecondary
+              }
             />
             <Text
               style={{
                 fontFamily: "SpaceGrotesk_700Bold",
                 fontSize: S.ms(8, 0.25),
                 letterSpacing: 0.2,
-                color: noteCameraArmed || noteCameraStatus === "recording" ? "#E5484D" : C.textSecondary,
+                color:
+                  noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                    ? "#E5484D"
+                    : noteCameraAccess === "locked"
+                      ? C.accent
+                      : C.textSecondary,
               }}
               numberOfLines={1}
             >
@@ -1207,7 +1298,7 @@ export function NoteModeView({
             </Text>
           </Pressable>
         )}
-        {onOpenNoteCamera && <View style={styles.noteSettingsDivider} />}
+        {onOpenNoteCamera && noteCameraAccess !== "hidden" && <View style={styles.noteSettingsDivider} />}
         <View style={styles.noteDocumentActions}>
           <Pressable
             onPress={handleSaveWithFeedback}
@@ -1319,7 +1410,7 @@ export function NoteModeView({
 
   const editorEntry = videoEditor === null ? undefined : queue[videoEditor];
   const notebookModal = <>{attachmentOpen && <NoteAttachmentChooser close={() => setAttachmentOpen(false)}
-    notebook={() => setNotebookEditor("add")} />}
+    notebook={() => openNotebookEditor("add")} />}
     {notebookEditor !== null && <NoteQueueNotebookPicker key={String(notebookEditor)}
     current={typeof notebookEditor === "number" ? queue[notebookEditor]?.queueNotebook : undefined}
     attaching={typeof notebookEditor === "number"}

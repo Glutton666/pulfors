@@ -136,19 +136,26 @@ export interface ModeDialSession {
 }
 
 /** Build the canonical starting point for a newly opened dial session. */
-export function modeDialSessionForMode(mode: ModeSlot): ModeDialSession {
-  const index = Math.max(0, MODE_DIAL_SLOTS.indexOf(mode));
+export function modeDialSessionForMode(
+  mode: ModeSlot,
+  slots: readonly ModeSlot[] = MODE_DIAL_SLOTS,
+): ModeDialSession {
+  const index = Math.max(0, slots.indexOf(mode));
   return { selectedIndex: index, scrollPosition: index };
 }
 
-export function wrapModeDialPosition(value: number): number {
-  const count = MODE_DIAL_SLOTS.length;
+export function wrapModeDialPosition(
+  value: number,
+  count = MODE_DIAL_SLOTS.length,
+): number {
   return ((value % count) + count) % count;
 }
 
-export function snapModeDialPosition(value: number): number {
-  const count = MODE_DIAL_SLOTS.length;
-  return ((Math.round(wrapModeDialPosition(value)) % count) + count) % count;
+export function snapModeDialPosition(
+  value: number,
+  count = MODE_DIAL_SLOTS.length,
+): number {
+  return ((Math.round(wrapModeDialPosition(value, count)) % count) + count) % count;
 }
 
 /**
@@ -156,9 +163,11 @@ export function snapModeDialPosition(value: number): number {
  * The canonical snapped index remains suitable for state, while this value
  * prevents a spring from travelling across the whole dial at its wrap seam.
  */
-export function nearestModeDialSnapTarget(value: number): number {
-  const count = MODE_DIAL_SLOTS.length;
-  const snapped = snapModeDialPosition(value);
+export function nearestModeDialSnapTarget(
+  value: number,
+  count = MODE_DIAL_SLOTS.length,
+): number {
+  const snapped = snapModeDialPosition(value, count);
   return snapped + Math.round((value - snapped) / count) * count;
 }
 
@@ -171,9 +180,12 @@ export function nearestModeDialSnapTarget(value: number): number {
  * side where that icon is actually rendered instead of always forcing a
  * positive ("forward") turn.
  */
-export function shortestModeDialTarget(currentPosition: number, targetIndex: number): number {
-  const count = MODE_DIAL_SLOTS.length;
-  const target = snapModeDialPosition(targetIndex);
+export function shortestModeDialTarget(
+  currentPosition: number,
+  targetIndex: number,
+  count = MODE_DIAL_SLOTS.length,
+): number {
+  const target = snapModeDialPosition(targetIndex, count);
   const rawDelta = target - currentPosition;
   const visualDelta = rawDelta - Math.round(rawDelta / count) * count;
   return currentPosition + visualDelta;
@@ -189,8 +201,9 @@ export function shortestModeDialTarget(currentPosition: number, targetIndex: num
 export function modeDialTransitionDirection(
   currentPosition: number,
   targetIndex: number,
+  count = MODE_DIAL_SLOTS.length,
 ): "left" | "right" {
-  return shortestModeDialTarget(currentPosition, targetIndex) < currentPosition
+  return shortestModeDialTarget(currentPosition, targetIndex, count) < currentPosition
     ? "left"
     : "right";
 }

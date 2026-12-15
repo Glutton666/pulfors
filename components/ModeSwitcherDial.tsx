@@ -257,6 +257,7 @@ function ModeIcon({ mode, size, color }: { mode: ModeSlot; size: number; color: 
 interface DialIconSlotProps {
   mode: ModeSlot;
   index: number;
+  slotCount: number;
   selectedIndex: number;
   scrollPosition: SharedValue<number>;
   selectionPulse: SharedValue<number>;
@@ -267,6 +268,7 @@ interface DialIconSlotProps {
   colors: ReturnType<typeof useTheme>["colors"];
   iconSize: number;
   label: string;
+  locked?: boolean;
 }
 
 /**
@@ -276,6 +278,7 @@ interface DialIconSlotProps {
 function DialIconSlot({
   mode,
   index,
+  slotCount,
   selectedIndex,
   scrollPosition,
   selectionPulse,
@@ -286,11 +289,12 @@ function DialIconSlot({
   colors: C,
   iconSize,
   label,
+  locked = false,
 }: DialIconSlotProps) {
   const isSelected = selectedIndex === index;
   const motionStyle = useAnimatedStyle(() => {
     const rawOff = index - scrollPosition.value;
-    const offset = rawOff - Math.round(rawOff / N_MODES) * N_MODES;
+    const offset = rawOff - Math.round(rawOff / slotCount) * slotCount;
     const deg = centAng - offset * ANGLE_STEP;
     const rad = (deg * Math.PI) / 180;
     const distance = Math.abs(offset);
@@ -366,6 +370,26 @@ function DialIconSlot({
             {label}
           </Text>
         )}
+        {locked && (
+          <View
+            testID={`mode-dial-lock-${mode}`}
+            style={{
+              position: "absolute",
+              top: -4,
+              right: -4,
+              backgroundColor: C.surface,
+              borderColor: C.accent,
+              borderWidth: 1,
+              borderRadius: 9,
+              width: 18,
+              height: 18,
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <Ionicons name="lock-closed" size={10} color={C.accent} />
+          </View>
+        )}
       </Animated.View>
     </Animated.View>
   );
@@ -388,6 +412,8 @@ interface ModeSwitcherDialProps {
   hideHandle?: boolean;
   onOpenChange?: (isOpen: boolean) => void;
   returnFocusRef?: React.RefObject<View | null>;
+  lockedModes?: readonly ModeSlot[];
+  hiddenModes?: readonly ModeSlot[];
 }
 
 export const ModeSwitcherDial = forwardRef(
@@ -400,6 +426,8 @@ function ModeSwitcherDial({
   hideHandle = false,
   onOpenChange,
   returnFocusRef,
+  lockedModes,
+  hiddenModes,
 }: ModeSwitcherDialProps, ref: React.ForwardedRef<ModeSwitcherDialHandle>) {
   const { colors: C } = useTheme();
   // 테마 accent 색에서 림 색상 파생 — 외곽 테두리는 69%, 내부 링은 33% 불투명도
@@ -466,8 +494,16 @@ function ModeSwitcherDial({
     return () => cancelAnimationFrame(frame);
   }, [isOpen]);
 
+  const visibleModes = React.useMemo(
+    () => (hiddenModes?.length ? MODES.filter((m) => !hiddenModes.includes(m)) : MODES),
+    [hiddenModes],
+  );
+  const visibleCount = visibleModes.length;
+  const visibleModesRef = useRef(visibleModes);
+  visibleModesRef.current = visibleModes;
+
   // ── Rotary scroll position ───────────────────────────────────────────────
-  const initIdx = Math.max(0, MODES.indexOf(currentMode));
+  const initIdx = Math.max(0, visibleModes.indexOf(currentMode));
   const scrollPosRef = useRef<number>(initIdx);
   const scrollPosition = useSharedValue(initIdx);
   const [selectedIndex, setSelectedIndex] = useState(initIdx);
@@ -488,7 +524,7 @@ function ModeSwitcherDial({
   const iconSlotsRef = useRef<{ i: number; dx: number; dy: number }[]>([]);
 
   const highlightPosition = useCallback((position: number, pulse = true) => {
-    const nextIndex = snapModeDialPosition(position);
+    const nextIndex = snapModeDialPosition(position, visibleModesRef.current.length);
     if (selectedIndexRef.current === nextIndex) return;
     selectedIndexRef.current = nextIndex;
     setSelectedIndex(nextIndex);
@@ -501,9 +537,10 @@ function ModeSwitcherDial({
   }, [selectionPulse, reduceMotion]);
 
   const settleToPosition = useCallback((position: number) => {
+    const count = visibleModesRef.current.length;
     const animationGeneration = ++animationGenerationRef.current;
-    const snapped = snapModeDialPosition(position);
-    const visualTarget = nearestModeDialSnapTarget(position);
+    const snapped = snapModeDialPosition(position, count);
+    const visualTarget = nearestModeDialSnapTarget(position, count);
     cancelAnimation(scrollPosition);
     scrollPosRef.current = snapped;
     highlightPosition(snapped);
@@ -524,7 +561,7 @@ function ModeSwitcherDial({
   }, [highlightPosition, scrollPosition, reduceMotion]);
 
   const resetDialSession = useCallback((mode: ModeSlot) => {
-    const session = modeDialSessionForMode(mode);
+    const session = modeDialSessionForMode(mode, visibleModesRef.current);
     if (settleTimerRef.current) {
       clearTimeout(settleTimerRef.current);
       settleTimerRef.current = null;
@@ -707,7 +744,10 @@ function ModeSwitcherDial({
     if (!swipe.moved && Math.max(Math.abs(dx), Math.abs(dy)) <= 5) return;
     swipe.moved = true;
     const { axis, sign } = SWIPE_CFG[swipe.wall];
-    const next = wrapModeDialPosition(swipe.startScroll + (axis === "x" ? dx : dy) / PX_PER_STEP * sign);
+    const next = wrapModeDialPosition(
+      swipe.startScroll + (axis === "x" ? dx : dy) / PX_PER_STEP * sign,
+      visibleModesRef.current.length,
+    );
     scrollPosRef.current = next;
     scrollPosition.value = next;
     highlightPositionRef.current(next);
@@ -731,7 +771,9 @@ function ModeSwitcherDial({
       if (distance < bestDist) { bestDist = distance; best = i; }
     }
     if (best >= 0 && bestDist <= ICON_S) {
-      settleToPositionRef.current(shortestModeDialTarget(scrollPosRef.current, best));
+      settleToPositionRef.current(
+        shortestModeDialTarget(scrollPosRef.current, best, visibleModesRef.current.length),
+      );
     }
   }, [moveFanSwipe]);
 
@@ -793,10 +835,11 @@ function ModeSwitcherDial({
     if (!isOpenRef.current || isConfirmingRef.current) return;
     isConfirmingRef.current = true;
     const selectionGeneration = ++selectionGenerationRef.current;
-    const snapped = snapModeDialPosition(scrollPosRef.current);
+    const modes = visibleModesRef.current;
+    const snapped = snapModeDialPosition(scrollPosRef.current, modes.length);
     // 탭/스와이프 애니메이션과 같은 최단 경로 기준으로 전환 방향 결정
-    const currentIdx = MODES.indexOf(currentModeRef.current);
-    const direction = modeDialTransitionDirection(currentIdx, snapped);
+    const currentIdx = Math.max(0, modes.indexOf(currentModeRef.current));
+    const direction = modeDialTransitionDirection(currentIdx, snapped, modes.length);
     if (!reduceMotion) selectionPulse.value = withSequence(
       withTiming(1, { duration: 70, easing: Easing.out(Easing.quad) }),
       withTiming(0, { duration: 130, easing: Easing.in(Easing.quad) }),
@@ -810,7 +853,7 @@ function ModeSwitcherDial({
         // note-mode setup) has handed control back. Releasing it on a fixed
         // animation timeout lets rapid native taps queue a second transition.
         Promise.resolve(
-          onSelectModeRef.current(MODES[snapped], direction),
+          onSelectModeRef.current(modes[snapped], direction),
         ).then(
           () => {
             if (selectionGeneration === selectionGenerationRef.current) {
@@ -937,10 +980,10 @@ function ModeSwitcherDial({
 
   // Keep a JS geometry snapshot only for tap hit-testing. Rendering itself is
   // driven by the UI-thread shared scroll position in DialIconSlot.
-  const iconSlots = MODES.map((mode, i) => {
+  const iconSlots = visibleModes.map((mode, i) => {
     // Circular shortest-path offset so wrapping works smoothly
     const rawOff         = i - scrollPosRef.current;
-    const offset         = rawOff - Math.round(rawOff / N_MODES) * N_MODES;
+    const offset         = rawOff - Math.round(rawOff / visibleCount) * visibleCount;
     // 부호를 빼기로: 배열 순서(비트→바→…)가 사용자가 읽는 방향과 일치하도록
     // (top 벽: 다음 모드가 오른쪽, right 벽: 다음 모드가 아래쪽)
     const deg            = centAng - offset * ANGLE_STEP;
@@ -957,10 +1000,10 @@ function ModeSwitcherDial({
   iconSlotsRef.current = iconSlots.map(({ i, dx, dy }) => ({ i, dx, dy }));
 
   // Collapsed mini-arc: current mode (icon) centred, ±1 neighbour dots
-  const currentIdx = MODES.indexOf(currentMode);
+  const currentIdx = Math.max(0, visibleModes.indexOf(currentMode));
   const miniSlots = [-1, 0, 1].map((offset) => {
     const idx  = currentIdx + offset;
-    const mode = MODES[idx] as ModeSlot | undefined;
+    const mode = visibleModes[idx] as ModeSlot | undefined;
     const deg  = centAng - offset * MINI_A_STEP;  // 확장 부채꼴과 같은 방향
     const rad  = (deg * Math.PI) / 180;
     return {
@@ -1009,9 +1052,9 @@ function ModeSwitcherDial({
                 // RN Web/Reanimated can omit the legacy accessibilityValue
                 // object. A slider needs its actual range/value in the DOM.
                 "aria-valuemin": 1,
-                "aria-valuemax": N_MODES,
+                "aria-valuemax": visibleCount,
                 "aria-valuenow": selectedIndex + 1,
-                "aria-valuetext": t("switcher", MODES[selectedIndex]),
+                "aria-valuetext": t("switcher", visibleModes[selectedIndex] ?? visibleModes[0]),
               } as unknown as React.ComponentProps<typeof Animated.View>)
             : {})}
           accessible
@@ -1021,9 +1064,9 @@ function ModeSwitcherDial({
           accessibilityState={{ expanded: true }}
           accessibilityValue={{
             min: 1,
-            max: N_MODES,
+            max: visibleCount,
             now: selectedIndex + 1,
-            text: t("switcher", MODES[selectedIndex]),
+            text: t("switcher", visibleModes[selectedIndex] ?? visibleModes[0]),
           }}
           accessibilityActions={[
             { name: "increment", label: t("switcher", "nextMode") },
@@ -1110,11 +1153,12 @@ function ModeSwitcherDial({
           </View>
 
             {/* Rotary dial icons — visual only; gesture handled in the stable overlay below. */}
-            {MODES.map((mode, index) => (
+            {visibleModes.map((mode, index) => (
               <DialIconSlot
                 key={mode}
                 mode={mode}
                 index={index}
+                slotCount={visibleCount}
                 selectedIndex={selectedIndex}
                 scrollPosition={scrollPosition}
                 selectionPulse={selectionPulse}
@@ -1125,6 +1169,7 @@ function ModeSwitcherDial({
                 colors={C}
                 iconSize={S.ms(25, 0.3)}
                 label={t("switcher", mode)}
+                locked={Boolean(lockedModes?.includes(mode))}
               />
             ))}
           </Animated.View>

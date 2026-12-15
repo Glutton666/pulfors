@@ -60,6 +60,133 @@ export const translations = {
     mediaSetup: { ko: "영상·음원·링크 설정", en: "Video, audio & link setup" },
     mediaSetupHint: { ko: "시작 위치·첫 박·배속·음량·클릭 오프셋을 노트 모드와 동일하게 설정해요.", en: "Set start time, first beat, speed, volume, and click offset just like Note mode." },
   },
+  premium: {
+    badgePro: { ko: "PRO", en: "PRO" },
+    title: {
+      ko: "PulFors의 다음 단계를 응원해 주세요",
+      en: "Support the next chapter of PulFors",
+    },
+    bodyLine1: {
+      ko: "PulFors는 연습에 정말 필요한 도구를 고민하며 계속 만들어 가는 앱이에요.",
+      en: "PulFors is built continuously around the tools musicians actually need to practice.",
+    },
+    bodyLine2: {
+      ko: "한 번 응원해 주시면 아래 기능이 바로 열리고, 앞으로 기능을 다듬고 새 기능을 준비하는 데 큰 힘이 돼요.",
+      en: "One-time support unlocks everything below right away and helps refine and build what comes next.",
+    },
+    subtitleImmediate: {
+      ko: "지금 바로 열려요 · 1회 결제, 계속 사용",
+      en: "Unlocks right away · One-time purchase, yours to keep",
+    },
+    benefitNoAds: {
+      ko: "광고 제거: 정지 화면의 배너 광고가 사라져요.",
+      en: "No ads: removes idle banner ads across the app.",
+    },
+    benefitStaffNotebook: {
+      ko: "오선 노트 (얼리 액세스): 악보를 쓰고 고치고 재생해요.",
+      en: "Staff Notebook (Early Access): write, edit, and play back notation.",
+    },
+    benefitPracticeCamera: {
+      ko: "연습 촬영 (얼리 액세스): 타임랩스, 60초 다시보기, 연주 영상 촬영",
+      en: "Practice Camera (Early Access): timelapse, 60s replay, and performance recording.",
+    },
+    benefitLabAll: {
+      ko: "실험실 전체: 어시스턴트, 다각형, 드럼킷, 그리고 앞으로 실험실에 추가되는 기능도 모두 포함돼요.",
+      en: "Full Lab access: Assistant, Polygon, Drum Kit, plus future Lab additions.",
+    },
+    earlyAccessNote: {
+      ko: "얼리 액세스 기능은 아직 다듬는 중이에요. 정식 기능이 되어도 계속 쓸 수 있어요.",
+      en: "Early Access features are still being refined. You keep full access when they become official.",
+    },
+    roadmapTitle: {
+      ko: "앞으로 도전해 보고 싶은 것",
+      en: "Things we hope to explore next",
+    },
+    roadmapCloud: {
+      ko: "기기 간 클라우드 동기화와 자동 백업",
+      en: "Cross-device cloud sync and automatic backup",
+    },
+    roadmapTeacher: {
+      ko: "선생님·학생이 과제와 피드백을 주고받는 연습 공간",
+      en: "A shared practice space for teachers and students to exchange assignments and feedback",
+    },
+    roadmapOnlineJam: {
+      ko: "떨어져 있어도 함께 박자를 맞추는 온라인 합주",
+      en: "Online ensemble sync to keep time together remotely",
+    },
+    roadmapDisclaimer: {
+      ko: "개발 방향이며, 이 결제에 포함되지 않아요.",
+      en: "These are future directions and are not included in this purchase.",
+    },
+    ctaSupport: {
+      ko: "응원하고 열기",
+      en: "Support & unlock",
+    },
+    restore: {
+      ko: "구매 복원",
+      en: "Restore purchase",
+    },
+    close: {
+      ko: "닫기",
+      en: "Close",
+    },
+    statusChecking: {
+      ko: "스토어 구매 상태를 확인하고 있어요.",
+      en: "Checking your store purchase status.",
+    },
+    statusPending: {
+      ko: "결제 승인을 기다리고 있어요. 승인이 끝나면 자동으로 열려요.",
+      en: "Your purchase is pending approval and will unlock automatically once confirmed.",
+    },
+    statusRestoring: {
+      ko: "복원 중…",
+      en: "Restoring…",
+    },
+    statusRevoked: {
+      ko: "스토어 권한이 해제되었어요. 기존 자료는 안전하게 보관되어 있어요.",
+      en: "Store access was revoked. Your saved data remains safely preserved.",
+    },
+    statusError: {
+      ko: "스토어와 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
+      en: "Could not reach the store. Please try again in a moment.",
+    },
+    restoreNotFound: {
+      ko: "이 스토어 계정에서 복원할 구매 내역을 찾지 못했어요.",
+      en: "No previous lifetime purchase was found for this store account.",
+    },
+    mixedQueueTitle: {
+      ko: "잠긴 오선 노트 항목이 포함되어 있어요",
+      en: "Locked Staff Notebook items in queue",
+    },
+    mixedQueueBody: {
+      ko: "이 큐에 오선 노트 항목({count}개)이 들어 있어요. 자료는 그대로 유지되며, 일반 항목만 먼저 재생하거나 Premium으로 열 수 있어요.",
+      en: "This queue includes {count} Staff Notebook item(s). Your data stays intact — you can play the free items only or unlock Premium.",
+    },
+    mixedQueueAllLockedBody: {
+      ko: "이 큐의 모든 항목이 오선 노트 항목이에요. 자료는 그대로 유지되며, 백업·내보내기는 계속할 수 있어요.",
+      en: "Every item in this queue is a Staff Notebook item. Your data stays intact and can still be backed up or exported.",
+    },
+    mixedQueueWebOnlyBody: {
+      ko: "오선 노트는 iOS·Android 앱 전용 기능이에요. 자료는 그대로 유지되며, 일반 항목만 재생하거나 백업할 수 있어요.",
+      en: "Staff Notebook is available in the iOS and Android apps. Your data stays intact, and you can play free items or back up.",
+    },
+    mixedQueuePlayFree: {
+      ko: "일반 항목만 재생",
+      en: "Play free items only",
+    },
+    mixedQueueOpenPremium: {
+      ko: "Premium 열기",
+      en: "Open Premium",
+    },
+    appOnlyNoticeTitle: {
+      ko: "앱 전용 기능이에요",
+      en: "App-only feature",
+    },
+    appOnlyNoticeBody: {
+      ko: "오선 노트는 iOS·Android 앱에서 사용할 수 있어요. 저장된 자료는 그대로 유지되며 백업·내보내기가 가능해요.",
+      en: "Staff Notebook is available in the iOS and Android apps. Saved data remains intact for backup and export.",
+    },
+  },
   sampleExtraction: {
     scale: { ko: "배율", en: "Zoom" },
     showAll: { ko: "전체 보기", en: "Show all" },

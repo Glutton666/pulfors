@@ -451,29 +451,33 @@ export function SettingsSoundTab({
       </SettingsGroup>
       <View style={[styles.divider, { backgroundColor: C.border }]} />
 
-      <SettingsGroup title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="chatbubble-ellipses-outline" size={S.ms(18, 0.4)} color={C.accent} />
-            <Text style={[styles.sectionLabel, { color: C.text, flex: 1 }]}>
-              {language === "ko" ? "음성 카운트" : "Voice count"}
-            </Text>
-          </View>
-          <View style={{ marginTop: Spacing.sm }}>
-            <VoiceCountControl
-              labUnlocked={labUnlocked}
-              value={voiceCountLanguage}
-              onChange={onVoiceCountLanguageChange}
-              language={language}
-              output={voiceCountOutput}
-              onOutputChange={onVoiceCountOutputChange}
-              speaker={voiceCountSpeaker}
-              onSpeakerChange={onVoiceCountSpeakerChange}
-            />
-          </View>
-        </View>
-      </SettingsGroup>
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      {labUnlocked && (
+        <>
+          <SettingsGroup title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
+            <View style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Ionicons name="chatbubble-ellipses-outline" size={S.ms(18, 0.4)} color={C.accent} />
+                <Text style={[styles.sectionLabel, { color: C.text, flex: 1 }]}>
+                  {language === "ko" ? "음성 카운트" : "Voice count"}
+                </Text>
+              </View>
+              <View style={{ marginTop: Spacing.sm }}>
+                <VoiceCountControl
+                  labUnlocked={labUnlocked}
+                  value={voiceCountLanguage}
+                  onChange={onVoiceCountLanguageChange}
+                  language={language}
+                  output={voiceCountOutput}
+                  onOutputChange={onVoiceCountOutputChange}
+                  speaker={voiceCountSpeaker}
+                  onSpeakerChange={onVoiceCountSpeakerChange}
+                />
+              </View>
+            </View>
+          </SettingsGroup>
+          <View style={[styles.divider, { backgroundColor: C.border }]} />
+        </>
+      )}
 
       {/* Timer stop mode */}
       <SettingsGroup title={t("settings", "timerStop")} testID="settings-sound-timer">

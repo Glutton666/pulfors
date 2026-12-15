@@ -7,6 +7,7 @@ import {
   Pressable,
   Modal,
   TextInput,
+  Keyboard,
   KeyboardAvoidingView,
 } from "react-native";
 import { StatusBar } from "expo-status-bar";
@@ -31,6 +32,9 @@ import PracticeStatsGraph from "@/components/PracticeStatsGraph";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
 import { useTheme } from "@/contexts/ThemeContext";
+import { usePremium } from "@/contexts/PremiumContext";
+import { AdBannerSlot } from "@/components/AdBannerSlot";
+import { computeAdLayout, isAdSuppressed } from "@/lib/ad-layout-policy";
 import { OnboardingModal } from "@/components/OnboardingModal";
 import { ScoreListScreen } from "@/components/ScoreListScreen";
 import { ScoreEditorScreen } from "@/components/ScoreEditorScreen";
@@ -198,7 +202,7 @@ export function MetronomeScreenUI(props: Props) {
     noteQueue, noteBarEntries, notePlayMode, noteCurrentIndex, noteIsPlaying, noteMeasureCount,
     setNotePlayMode,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue, handleNoteInsertNext,
-    handleNoteTogglePlay, handleNoteScheduledStart, handleNoteCancelScheduledStart, handleNoteManualNext, handleNoteManualNextImmediate,
+    handleNoteTogglePlay, handleNotePlayFreeOnly, handleNoteScheduledStart, handleNoteCancelScheduledStart, handleNoteManualNext, handleNoteManualNextImmediate,
     noteNextPending,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange, noteVideoSession, noteUpcomingRandomIndices, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
@@ -327,6 +331,44 @@ export function MetronomeScreenUI(props: Props) {
     togglePlayPause();
     recordTutorialAction("toggle_play");
   }, [recordTutorialAction, togglePlayPause]);
+  const { hasPremium, getAccess, requirePremium } = usePremium();
+  const notebookAccess = getAccess("staffNotebook");
+  const labAccess = getAccess("lab");
+  const cameraAccess = getAccess("practiceCamera");
+  const voiceCountAccess = getAccess("voiceCount");
+  const barTtsAccess = getAccess("barTts");
+
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  useEffect(() => {
+    const showSub = Keyboard.addListener("keyboardDidShow", () => setIsKeyboardVisible(true));
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setIsKeyboardVisible(false));
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const adSuppressed = isAdSuppressed({
+    hasPremium,
+    isPlaying,
+    isPreparing,
+    noteIsPlaying,
+    isAudioRecovering: audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing",
+    hasActiveVideoSession: noteVideoSession !== null,
+    hasActiveCameraSession: practiceCamera.status !== "idle" && practiceCamera.status !== "error",
+    isPreviewAudioActive: showSignalGen || showDrumKit || recorderTarget !== null,
+    isKeyboardVisible,
+    hasBlockingModal: activeModal !== null && activeModal !== "menu",
+  });
+  const adLayout = computeAdLayout({
+    platformOS: Platform.OS,
+    width: windowWidth,
+    height: S.screenHeight,
+    suppressed: adSuppressed,
+    consentGranted: true,
+    slotAvailable: true,
+  });
+
   const tutorialNotePlay = useCallback(() => {
     handleNoteTogglePlay();
     recordTutorialAction("note_play");
@@ -334,6 +376,7 @@ export function MetronomeScreenUI(props: Props) {
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
       if (labScoreTab === "notebook" || isPlaying || isPreparing || noteIsPlaying) return;
+      if (!requirePremium("staffNotebook")) return;
       practiceBookReturnRef.current = null;
       setPracticeBookFilter(undefined);
       clearMenuItemReturn();
@@ -525,6 +568,8 @@ export function MetronomeScreenUI(props: Props) {
       hideHandle
       onOpenChange={setIsModeDialOpen}
       returnFocusRef={modeDialTriggerRef}
+      lockedModes={notebookAccess === "locked" ? ["notebook"] : undefined}
+      hiddenModes={notebookAccess === "hidden" ? ["notebook"] : undefined}
     />
   ) : null;
 
@@ -542,9 +587,11 @@ export function MetronomeScreenUI(props: Props) {
       >
         {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
         <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
+          {cameraAccess !== "hidden" && (
           <Pressable
             testID="beat-on-air-button"
             onPress={() => {
+              if (!requirePremium("practiceCamera")) return;
               if (
                 practiceCamera.owner === "beat_timelapse" &&
                 practiceCamera.status !== "idle" &&
@@ -565,22 +612,26 @@ export function MetronomeScreenUI(props: Props) {
               paddingVertical: 4,
               borderRadius: 999,
               backgroundColor:
+                cameraAccess === "allowed" &&
                 practiceCamera.owner === "beat_timelapse" &&
                 practiceCamera.status !== "idle" &&
                 practiceCamera.status !== "error"
                   ? "#E5484D"
                   : "rgba(0,0,0,0.55)",
+              borderWidth: cameraAccess === "locked" ? 1 : 0,
+              borderColor: cameraAccess === "locked" ? C.accent : "transparent",
             }}
           >
             <Ionicons
-              name="radio-button-on"
+              name={cameraAccess === "locked" ? "lock-closed" : "radio-button-on"}
               size={S.ms(12, 0.3)}
-              color="#FFFFFF"
+              color={cameraAccess === "locked" ? C.accent : "#FFFFFF"}
             />
             <Text style={{ color: "#FFFFFF", fontSize: S.ms(10, 0.3), fontWeight: "800" }}>
               {t("practiceCamera", "onAir")}
             </Text>
           </Pressable>
+          )}
           {practiceCamera.owner === "beat_timelapse" &&
             practiceCamera.status !== "idle" &&
             practiceCamera.status !== "error" &&
@@ -957,6 +1008,24 @@ export function MetronomeScreenUI(props: Props) {
         ]}
       />
 
+        <AdBannerSlot placement="top" visible={adLayout.mode === "top"} />
+        {adLayout.mode === "sides" && (
+          <>
+            <View
+              pointerEvents="box-none"
+              style={{ position: "absolute", top: 0, bottom: 0, left: 0, zIndex: 10, justifyContent: "center" }}
+            >
+              <AdBannerSlot placement="left" visible />
+            </View>
+            <View
+              pointerEvents="box-none"
+              style={{ position: "absolute", top: 0, bottom: 0, right: 0, zIndex: 10, justifyContent: "center" }}
+            >
+              <AdBannerSlot placement="right" visible />
+            </View>
+          </>
+        )}
+
       {isPlaying && fadeOutStatusText && (
         <View
           pointerEvents="none"
@@ -1137,11 +1206,19 @@ export function MetronomeScreenUI(props: Props) {
             }}
             onWorkUp={() => openMenuItem(() => openExclusive("workUp"))}
             onPolygon={() => {
+              if (!requirePremium("lab")) return;
               openMenuItem(() => openExclusive("polygon"));
             }}
-            onAssistant={() => openMenuItem(() => openExclusive("assistant"))}
-            onDrumKit={() => openMenuItem(() => openExclusive("drumKit"))}
-            labUnlocked={labUnlocked}
+            onAssistant={() => {
+              if (!requirePremium("lab")) return;
+              openMenuItem(() => openExclusive("assistant"));
+            }}
+            onDrumKit={() => {
+              if (!requirePremium("lab")) return;
+              openMenuItem(() => openExclusive("drumKit"));
+            }}
+            labAccess={labAccess}
+            onOpenLabLocked={() => requirePremium("lab")}
           />
         </Animated.View>
       )}
@@ -1356,7 +1433,7 @@ export function MetronomeScreenUI(props: Props) {
 
       {recorderTarget !== null && (
       <NoteRecorderModal
-        allowTts={barMode && labUnlocked}
+        allowTts={barMode && barTtsAccess === "allowed"}
         visible={recorderTarget !== null}
         onClose={() => setRecorderTarget(null)}
         onSave={handleNoteRecordSave}
@@ -1466,6 +1543,14 @@ export function MetronomeScreenUI(props: Props) {
         }}
         onSetGoal={handleSetPracticeNoteGoal}
         onOpenNotebook={(notebook) => {
+          if (notebookAccess === "locked") {
+            requirePremium("staffNotebook");
+            return;
+          }
+          if (notebookAccess === "hidden") {
+            Alert.alert(t("premium", "appOnlyNoticeTitle"), t("premium", "appOnlyNoticeBody"));
+            return;
+          }
           practiceBookReturnRef.current = null;
           setPracticeBookFilter(undefined);
           clearMenuItemReturn();
@@ -1595,14 +1680,14 @@ export function MetronomeScreenUI(props: Props) {
           if (!playbackEditsLocked) updateVolume(value);
         }}
         tonePosition={tonePosition}
-        labUnlocked={labUnlocked}
+        labUnlocked={voiceCountAccess === "allowed"}
         voiceCountLanguage={voiceCountLanguage}
         voiceCountOutput={voiceCountOutput}
         voiceCountSpeaker={voiceCountSpeaker}
-        onVoiceCountOutputChange={value => { if (labUnlocked && !playbackEditsLocked) updateVoiceCountOutput(value); }}
-        onVoiceCountSpeakerChange={value => { if (labUnlocked && !playbackEditsLocked) updateVoiceCountSpeaker(value); }}
+        onVoiceCountOutputChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountOutput(value); }}
+        onVoiceCountSpeakerChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountSpeaker(value); }}
         soundSetOverlays={soundSetOverlays}
-        onVoiceCountLanguageChange={value => { if (labUnlocked && !playbackEditsLocked) updateVoiceCountLanguage(value); }}
+        onVoiceCountLanguageChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountLanguage(value); }}
         onSoundSetOverlaysChange={value => { if (!playbackEditsLocked) updateSoundSetOverlays(value); }}
         prepareTonePreview={prepareTonePreview}
         onTonePositionChange={(value) => {
@@ -1671,8 +1756,8 @@ export function MetronomeScreenUI(props: Props) {
           setBarLandscapeReversed(val);
           persistSettings({ barLandscapeReversed: val });
         }}
-        practiceCameraSettings={practiceCameraSettings}
-        onPracticeCameraSettingsChange={updatePracticeCameraSettings}
+        practiceCameraSettings={cameraAccess === "allowed" ? practiceCameraSettings : undefined}
+        onPracticeCameraSettingsChange={cameraAccess === "allowed" ? updatePracticeCameraSettings : undefined}
         showLandscapeImage={showLandscapeImage}
         onShowLandscapeImageChange={(val) => {
           setShowLandscapeImage(val);
@@ -1812,10 +1897,18 @@ export function MetronomeScreenUI(props: Props) {
             noteCameraStatus={practiceCamera.owner === "note_normal" ? practiceCamera.status : "idle"}
             noteCameraElapsedSec={practiceCamera.elapsedSec}
             noteCountInBeat={practiceCamera.noteCountInBeat}
-            onOpenNoteCamera={() => void practiceCamera.openNotePreview()}
+            onOpenNoteCamera={() => {
+              if (!requirePremium("practiceCamera")) return;
+              void practiceCamera.openNotePreview();
+            }}
             onResumeNoteCameraWithCountIn={practiceCamera.resumeNoteRecordingWithCountIn}
             onStopNoteCamera={practiceCamera.stopNoteRecording}
             onOpenScheduledStart={() => openExclusive("scheduledStart")}
+            noteCameraAccess={cameraAccess}
+            onOpenCameraLocked={() => requirePremium("practiceCamera")}
+            staffNotebookAccess={notebookAccess}
+            onOpenNotebookLocked={() => requirePremium("staffNotebook")}
+            onPlayFreeQueueOnly={handleNotePlayFreeOnly}
           />
           </View>
         ) : (

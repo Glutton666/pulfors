@@ -15,6 +15,8 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { ThemeProvider } from "@/contexts/ThemeContext";
 import { LanguageProvider } from "@/contexts/LanguageContext";
+import { PremiumProvider } from "@/contexts/PremiumContext";
+import { PremiumModal } from "@/components/PremiumModal";
 import { DeepLinkProvider } from "@/contexts/DeepLinkContext";
 import { VoiceAssistantProvider } from "@/contexts/VoiceAssistantContext";
 import { initErrorTracking } from "@/lib/error-tracking";
@@ -240,12 +242,14 @@ export default function RootLayout() {
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
           <LanguageProvider>
+            <PremiumProvider>
             <DeepLinkProvider>
               <VoiceAssistantProvider>
               <GestureHandlerRootView style={{ flex: 1 }}>
                 <PlatformKeyboardProvider>
                   <StorageErrorAlert />
                   <WebAlertHost />
+                  <PremiumModal />
                   <Stack screenOptions={{ headerShown: false }}>
                     <Stack.Screen name="index" />
                     <Stack.Screen name="practice" />
@@ -254,6 +258,7 @@ export default function RootLayout() {
               </GestureHandlerRootView>
               </VoiceAssistantProvider>
             </DeepLinkProvider>
+            </PremiumProvider>
           </LanguageProvider>
         </ThemeProvider>
       </QueryClientProvider>
