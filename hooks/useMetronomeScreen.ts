@@ -118,7 +118,6 @@ import { usePracticeBookLoad } from "@/hooks/usePracticeBookLoad";
 import { useGoalPopups } from "@/hooks/useGoalPopups";
 import { usePracticeRoomTracking } from "@/hooks/usePracticeRoomTracking";
 import { useLabUnlock } from "@/hooks/useLabUnlock";
-import { useStageComposition } from "@/hooks/useStageComposition";
 import { useBeatTypeControls } from "@/hooks/useBeatTypeControls";
 import { useRandomBarSession } from "@/hooks/useRandomBarSession";
 import { useNoteSession } from "@/hooks/useNoteSession";
@@ -2110,28 +2109,6 @@ export function useMetronomeScreen() {
   };
   // bpmRef sync는 useSettings 내부에서 처리
 
-  const {
-    stageModeActive,
-    enterStageMode: enterStageModeForPlayback,
-    exitStageModeForPlayback,
-    stagePracticeEntries,
-    stagePracticeEntriesReady,
-    setStagePracticeEntries,
-    activeStagePracticeEntryId,
-    setActiveStagePracticeEntryId,
-  } = useStageComposition({
-    activeModeRef,
-    playbackModeRef,
-    menuItemReturnRef,
-    menuItemReturnGenerationRef,
-    setActiveModal: (modal) => setActiveModal(modal as ActiveModal),
-    setSettingsMode,
-    coreMode,
-    showPolygon,
-    stageSettings,
-    updateStageSettings,
-  });
-
   const updateTimeSignatureRef = useRef(updateTimeSignature);
   useEffect(() => { updateTimeSignatureRef.current = updateTimeSignature; }, [updateTimeSignature]);
   const beatsPerMeasureRef = useRef(beatsPerMeasure);
@@ -2195,12 +2172,8 @@ export function useMetronomeScreen() {
   const anyModalOpenRef = useRef(false);
   const notebookOwnsKeyboardRef = useRef(false);
   useEffect(() => {
-    // stageModeActive must count as "modal open" here too — otherwise global
-    // shortcuts (Tab → menu, P → practice book, etc.) stay live while Stage
-    // Mode is on screen and a stray key/pedal press silently kicks the user
-    // back out to another mode without going through exitStageMode().
-    anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts || showNativeKbHint || stageModeActive;
-  }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts, showNativeKbHint, stageModeActive]);
+    anyModalOpenRef.current = activeModal !== null || landscapeImageModalVisible || recorderTarget !== null || showKbShortcuts || showNativeKbHint;
+  }, [activeModal, landscapeImageModalVisible, recorderTarget, showKbShortcuts, showNativeKbHint]);
 
   const rootViewRef = useRef<View>(null);
 
@@ -2611,7 +2584,6 @@ export function useMetronomeScreen() {
             setBarRepeats({ ...(seamlessNext.barRepeats || {}) });
             setLoopBlocks([...(seamlessNext.loopBlocks || [])]);
           }
-          setActiveStagePracticeEntryId(seamlessNext.id);
           scheduleReRender();
           return; // 일반 정지 로직 스킵
         }
@@ -3406,8 +3378,6 @@ export function useMetronomeScreen() {
 
   const currentMode: ModeSlot = showMenu
     ? "menu"
-    : stageModeActive
-    ? "stage"
     : coreMode === "note"
     ? "note"
     : showPracticeBook
@@ -3427,7 +3397,7 @@ export function useMetronomeScreen() {
     const transitionGeneration = modeTransitionCoordinatorRef.current.begin();
     const state: ModeSwitchState = {
       currentMode,
-      stageModeActive, showMenu, showPracticeBook, activeModal,
+      stageModeActive: false, showMenu, showPracticeBook, activeModal,
     };
     // 콘텐츠가 바뀔 때 슬라이드+페이드 적용
     // 메뉴 진입·이탈 → 위에서 아래로 슬라이드 (Y축)
@@ -3453,17 +3423,12 @@ export function useMetronomeScreen() {
       }
     };
     const underlyingCoreMode = stageExitRevealMode(coreMode);
-    const underlyingMode: ModeSlot = stageModeActive ? "stage" : underlyingCoreMode;
+    const underlyingMode: ModeSlot = underlyingCoreMode;
     const cb: ModeSwitchCallbacks = {
       handleExitNoteMode: () => applyOwnedCoreMode("beat", handleExitNoteMode),
       handleBarModeChange: (v) => applyOwnedCoreMode(v ? "bar" : "beat", () => handleBarModeChange(v)),
       setScoreMode: (m) => applyOwnedCoreMode(m === null ? "beat" : "score", () => setScoreMode(m as "list" | "editor" | null)),
-      exitStageMode: () => {
-        // Stage is an overlay: closing it reveals whichever core mode was
-        // underneath, rather than necessarily returning to beat.
-        modeTransitionCoordinatorRef.current.expectModeCommit(underlyingCoreMode, transitionGeneration);
-        exitStageModeForPlayback();
-      },
+      exitStageMode: () => {},
       setActiveModal: (m) => {
         const expected = m === "menu"
           ? "menu"
@@ -3479,10 +3444,7 @@ export function useMetronomeScreen() {
         () => modeTransitionCoordinatorRef.current.isCurrent(transitionGeneration),
         transitionGeneration,
       ),
-      enterStageMode: () => {
-        modeTransitionCoordinatorRef.current.expectModeCommit("stage", transitionGeneration);
-        enterStageModeForPlayback();
-      },
+      enterStageMode: () => {},
       openExclusive: (m) => {
         if (m === "practiceBook") {
           modeTransitionCoordinatorRef.current.expectModeCommit("practice", transitionGeneration);
@@ -3502,13 +3464,6 @@ export function useMetronomeScreen() {
       modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
     }
-    // Stage practice entries are loaded by the stageModeActive effect above.
-    // Starting another load here can resolve after a live save event and
-    // overwrite the subscription's newer snapshot.
-    if (mode === "stage") {
-      modeTransitionCoordinatorRef.current.finish(transitionGeneration);
-      return;
-    }
     const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note" || mode === "practice"
       ? mode
       : null;
@@ -3516,7 +3471,7 @@ export function useMetronomeScreen() {
       openModeTutorial(tutorialTarget);
     }
     modeTransitionCoordinatorRef.current.finish(transitionGeneration);
-  }, [currentMode, coreMode, stageModeActive, showMenu, showPracticeBook, handleExitNoteMode, handleBarModeChange, handleEnterNoteMode, enterStageModeForPlayback, exitStageModeForPlayback, activeModal, openExclusive, modeSlideX, modeSlideY, modeSlideOpacity, windowWidth, openModeTutorial, tutorialShouldShow]);
+  }, [currentMode, coreMode, showMenu, showPracticeBook, handleExitNoteMode, handleBarModeChange, handleEnterNoteMode, activeModal, openExclusive, modeSlideX, modeSlideY, modeSlideOpacity, windowWidth, openModeTutorial, tutorialShouldShow]);
 
   // ── 상단 중앙 레이블 탭 → 다음 모드 순환 ──
   const MODE_CYCLE: ModeSlot[] = ["beat", "bar", "note", "practice"];
@@ -3582,6 +3537,33 @@ export function useMetronomeScreen() {
       void noteStartPlayingEntry(startIndex);
     }
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo, stopQueueMedia]);
+
+  const handleNoteScheduledStart = useCallback((startAtPerformanceTime: number) => {
+    const q = noteQueueRef.current;
+    if (q.length === 0) return;
+    let startIndex = 0;
+    if (notePlayModeRef.current === "random") {
+      const indices = createShuffledIndices(q.length);
+      noteShuffledIndicesRef.current = indices;
+      noteShuffledPosRef.current = 0;
+      startIndex = indices[0];
+    }
+    void noteStartPlayingEntry(startIndex, true, startAtPerformanceTime);
+  }, [createShuffledIndices, noteStartPlayingEntry]);
+
+  const handleNoteCancelScheduledStart = useCallback(() => {
+    noteEntryTransitionEpochRef.current += 1;
+    stopQueueMedia();
+    cancelNoteSamplePreload();
+    noteIsPlayingRef.current = false;
+    cancelScheduledMetronome();
+    if (isPreparingRef.current) {
+      cancelPlaybackAttempt(false);
+    }
+    setIsPlaying(false);
+    setNoteIsPlaying(false);
+    resetPlaybackVisuals();
+  }, [cancelNoteSamplePreload, cancelPlaybackAttempt, cancelScheduledMetronome, resetPlaybackVisuals, stopQueueMedia]);
 
   const handleCloseNoteVideo = useCallback(() => finishNoteQueuePlayback("manual"), [finishNoteQueuePlayback]);
 
@@ -4093,6 +4075,8 @@ export function useMetronomeScreen() {
     handleNoteReorderQueue,
     handleNoteInsertNext,
     handleNoteTogglePlay,
+    handleNoteScheduledStart,
+    handleNoteCancelScheduledStart,
     handleNoteManualNext,
     handleNoteManualNextImmediate,
     noteNextPending: noteMode && noteIsPlaying && noteNextPendingEpoch === noteEntryTransitionEpochRef.current,
@@ -4129,15 +4113,6 @@ export function useMetronomeScreen() {
     // Practice book
     handleLoadPracticeEntry,
     handleSetPracticeNoteGoal,
-    // Stage mode
-    stageModeActive,
-    enterStageMode: enterStageModeForPlayback,
-    exitStageMode: exitStageModeForPlayback,
-    stagePracticeEntries,
-    stagePracticeEntriesReady,
-    setStagePracticeEntries,
-    activeStagePracticeEntryId,
-    setActiveStagePracticeEntryId,
     // Fade out
     fadeOutPhase,
     fadeOutStatusText,

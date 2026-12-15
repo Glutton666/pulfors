@@ -90,6 +90,7 @@ interface NoteModeViewProps {
   onOpenNoteCamera?: () => void;
   onResumeNoteCameraWithCountIn?: () => void;
   onStopNoteCamera?: () => void;
+  onOpenScheduledStart?: () => void;
 }
 
 export const NOTE_SOURCE_HEADER_LAYOUT = {
@@ -525,6 +526,7 @@ export function NoteModeView({
   onOpenNoteCamera,
   onResumeNoteCameraWithCountIn,
   onStopNoteCamera,
+  onOpenScheduledStart,
 }: NoteModeViewProps) {
   const videoText = useVideoText();
   const [videoEditor, setVideoEditor] = useState<number | null>(null);
@@ -1239,6 +1241,21 @@ export function NoteModeView({
               {t("noteMode", "reset")}
             </Text>}
           </Pressable>
+          {onOpenScheduledStart && (
+            <Pressable
+              onPress={onOpenScheduledStart}
+              disabled={queue.length === 0}
+              testID="note-scheduled-start-button"
+              accessibilityRole="button"
+              accessibilityLabel={t("scheduledStart", "title")}
+              style={({ pressed }) => [
+                styles.playActionBtn,
+                { borderColor: C.accent, opacity: queue.length === 0 ? 0.45 : pressed ? 0.72 : 1 },
+              ]}
+            >
+              <Ionicons name="time-outline" size={18} color={C.accent} />
+            </Pressable>
+          )}
         </View>
       </View>
       <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: S.ms(6, 0.3) }}>
