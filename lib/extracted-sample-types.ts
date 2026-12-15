@@ -1,4 +1,4 @@
-import type { ExtractionEffects } from "./sample-extraction-pure";
+import { MAX_EXTRACTION_TAIL_SECONDS, validateEffectChain, type ExtractionEffects } from "./sample-extraction-pure";
 
 export const EXTRACTED_SAMPLES_KEY = "metronome_extracted_samples_v1";
 export const SOUND_LIBRARY_GROUPS_KEY = "metronome_sound_library_groups_v1";
@@ -42,19 +42,26 @@ export function validateExtractedSamples(value: unknown): ExtractedSample[] {
       || !localWav(item.sourceUri) || !localWav(item.sampleUri)
       || ![item.start, item.end, item.sourceDuration, item.duration].every(Number.isFinite)
       || item.start < 0 || item.end <= item.start || item.sourceDuration > 120.001
-      || item.end > item.sourceDuration + 1 / 44100 || item.duration <= 0 || item.duration > item.end - item.start + 1 / 44100
+      || item.end > item.sourceDuration + 1 / 44100 || item.duration <= 0
+      || item.duration > item.end - item.start + MAX_EXTRACTION_TAIL_SECONDS + 1 / 44100
       || !item.effects || !["trimSilence", "fade", "normalize"].every(key =>
         typeof (item.effects as unknown as Record<string, unknown>)[key] === "boolean")
       || (item.effects.band !== undefined && !["off", "low", "mid", "high"].includes(item.effects.band))) {
       throw new Error("Invalid extracted sample");
     }
+    const validatedChain = item.effects.chain !== undefined ? validateEffectChain(item.effects.chain) : undefined;
     ids.add(item.id);
     return {
       id: item.id, revision: item.revision, name: item.name,
       sourceUri: item.sourceUri, sampleUri: item.sampleUri,
       sourceDuration: item.sourceDuration, start: item.start, end: item.end, duration: item.duration,
-      effects: { trimSilence: item.effects.trimSilence, fade: item.effects.fade, normalize: item.effects.normalize,
-        ...(item.effects.band ? { band: item.effects.band } : {}) },
+      effects: {
+        trimSilence: item.effects.trimSilence,
+        fade: item.effects.fade,
+        normalize: item.effects.normalize,
+        ...(item.effects.band ? { band: item.effects.band } : {}),
+        ...(validatedChain && validatedChain.length > 0 ? { chain: validatedChain } : {}),
+      },
     };
   });
 }

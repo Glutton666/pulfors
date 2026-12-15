@@ -53,7 +53,11 @@ export function saveExtractedSample(input: {
       const entry: ExtractedSample = {
         id, revision: `${Date.now()}-${Math.random()}`, name: input.name.trim(),
         sourceUri, sampleUri, sourceDuration: source.pcm.length / EXTRACTION_RATE,
-        start: source.start, end: source.end, duration: result.length / EXTRACTION_RATE, effects: { ...effects },
+        start: source.start, end: source.end, duration: result.length / EXTRACTION_RATE,
+        effects: {
+          ...effects,
+          ...(effects.chain ? { chain: effects.chain.map(node => ({ ...node })) } : {}),
+        },
       };
       const updated = validateExtractedSamples([...entries.filter(item => item.id !== id), entry]);
       await Storage.setItem(EXTRACTED_SAMPLES_KEY, JSON.stringify(updated));

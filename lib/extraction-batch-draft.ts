@@ -1,6 +1,6 @@
 import { isSetupDraftFileToken } from "./setup-draft-files";
 import { validateExtractedSamples, type ExtractedSample } from "./extracted-sample-types";
-import type { ExtractionEffects } from "./sample-extraction-pure";
+import { validateEffectChain, type ExtractionEffects } from "./sample-extraction-pure";
 
 export interface ExtractionClip {
   id: string; token: string; start: number; end: number; duration: number;
@@ -41,9 +41,16 @@ export function parseExtractionBatchDraft(value: unknown): ExtractionBatchDraft 
       || (clip.originId !== undefined && (typeof clip.originId !== "string" || clip.originId.length > 100))
       || (clip.originalStart !== undefined && (!Number.isFinite(clip.originalStart) || clip.originalStart < 0))
       || (clip.originalEnd !== undefined && (!Number.isFinite(clip.originalEnd) || clip.originalEnd <= (clip.originalStart ?? 0)))) throw new Error("Invalid extraction clip");
+    const validatedChain = clip.effects.chain !== undefined ? validateEffectChain(clip.effects.chain) : undefined;
     if (clip.previous) validateExtractedSamples([clip.previous]);
     ids.add(clip.id);
-    return { ...clip, effects: { ...clip.effects } };
+    return {
+      ...clip,
+      effects: {
+        ...clip.effects,
+        ...(validatedChain !== undefined ? { chain: validatedChain } : {}),
+      },
+    };
   });
   return { version: 2, clips, files: [...input.files], step: input.step as number };
 }
