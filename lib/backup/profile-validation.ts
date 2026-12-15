@@ -11,6 +11,8 @@ const plainTextKeys = new Set([
   "metronome_onboarding_lang_done", "metronome_lab_unlocked",
   "metronome_voice_assistant_v1", "rhythm_lab_entry_mode_v1",
   "metronome_signal_sensitivity_v1",
+  // PracticeBookModal stores the raw string "grid" | "list" (not JSON).
+  "@practice_book_view_mode",
 ]);
 
 /** Reject corrupt structures before restoring files or publishing a new profile. */
