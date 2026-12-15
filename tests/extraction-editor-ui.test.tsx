@@ -354,6 +354,12 @@ describe("ExtractionEditor & ExtractionWaveform UI improvements", () => {
       );
     rerenderWith();
 
+    // Legacy trimSilence/fade/normalize toggles are removed; loop toggle remains
+    expect(utils.queryByTestId("extraction-trimSilence")).toBeNull();
+    expect(utils.queryByTestId("extraction-fade")).toBeNull();
+    expect(utils.queryByTestId("extraction-normalize")).toBeNull();
+    expect(utils.getByText("선택 구간 반복 재생")).toBeTruthy();
+
     // Collapse fine-edit -> processed waveform preview and effector rack appear
     fireEvent.click(utils.getByTestId("extraction-fine-edit-toggle"));
     expect(utils.getByTestId("extraction-processed-waveform")).toBeTruthy();
