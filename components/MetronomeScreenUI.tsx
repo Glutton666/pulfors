@@ -335,8 +335,6 @@ export function MetronomeScreenUI(props: Props) {
   const notebookAccess = getAccess("staffNotebook");
   const labAccess = getAccess("lab");
   const cameraAccess = getAccess("practiceCamera");
-  const voiceCountAccess = getAccess("voiceCount");
-  const barTtsAccess = getAccess("barTts");
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
   useEffect(() => {
@@ -1433,7 +1431,7 @@ export function MetronomeScreenUI(props: Props) {
 
       {recorderTarget !== null && (
       <NoteRecorderModal
-        allowTts={barMode && barTtsAccess === "allowed"}
+        allowTts={barMode}
         visible={recorderTarget !== null}
         onClose={() => setRecorderTarget(null)}
         onSave={handleNoteRecordSave}
@@ -1680,14 +1678,14 @@ export function MetronomeScreenUI(props: Props) {
           if (!playbackEditsLocked) updateVolume(value);
         }}
         tonePosition={tonePosition}
-        labUnlocked={voiceCountAccess === "allowed"}
+        labUnlocked
         voiceCountLanguage={voiceCountLanguage}
         voiceCountOutput={voiceCountOutput}
         voiceCountSpeaker={voiceCountSpeaker}
-        onVoiceCountOutputChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountOutput(value); }}
-        onVoiceCountSpeakerChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountSpeaker(value); }}
+        onVoiceCountOutputChange={value => { if (!playbackEditsLocked) updateVoiceCountOutput(value); }}
+        onVoiceCountSpeakerChange={value => { if (!playbackEditsLocked) updateVoiceCountSpeaker(value); }}
         soundSetOverlays={soundSetOverlays}
-        onVoiceCountLanguageChange={value => { if (voiceCountAccess === "allowed" && !playbackEditsLocked) updateVoiceCountLanguage(value); }}
+        onVoiceCountLanguageChange={value => { if (!playbackEditsLocked) updateVoiceCountLanguage(value); }}
         onSoundSetOverlaysChange={value => { if (!playbackEditsLocked) updateSoundSetOverlays(value); }}
         prepareTonePreview={prepareTonePreview}
         onTonePositionChange={(value) => {

@@ -403,8 +403,8 @@ export function useMetronomeScreen() {
   const [loggingEnabled, setLoggingEnabled] = useState(false);
   const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
   const { getAccess: getPremiumAccess } = usePremium();
-  const premiumVoiceCountRef = useRef(false);
-  premiumVoiceCountRef.current = getPremiumAccess("voiceCount") === "allowed";
+  // Voice count is free on every platform (not a Premium feature).
+  const voiceCountEnabledRef = useRef(true);
   const premiumStaffNotebookRef = useRef(false);
   premiumStaffNotebookRef.current = getPremiumAccess("staffNotebook") === "allowed";
   const noteSkipLockedOnlyRef = useRef(false);
@@ -700,7 +700,7 @@ export function useMetronomeScreen() {
     layerSoundSetsRef, noteSamplesRef, noteSampleChannelsRef, noteSampleVolumesRef, noteSampleSpeedsRef, barModeRef,
     barMetronomeChannelRef, noteSampleMetroChannelsRef, volumeRef, sampleVolumeRef,
     webClickReadyRef, noteSampleSoundsRef, tonePositionRef, tonePositionsRef,
-    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef: premiumVoiceCountRef,
+    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef: voiceCountEnabledRef,
     voiceCountOutputRef, voiceCountSpeakerRef,
     isPlayingRef, isPreparingRef, bpmRef, t, showRecoveryToast, persistAudioSettingsCallbackRef,
     fatalRenderFailureRef,
@@ -1543,7 +1543,7 @@ export function useMetronomeScreen() {
     engine.setOnScheduleRebuild(() => {
       if (isSparsePlaybackActive() || polygonOnBeatRef.current) return;
       stopRenderedAudio();
-      if (Platform.OS === "web" || (premiumVoiceCountRef.current && voiceCountLanguageRef.current !== "off")
+      if (Platform.OS === "web" || (voiceCountEnabledRef.current && voiceCountLanguageRef.current !== "off")
         || Object.keys(soundSetOverlaysRef.current).length > 0) {
         // A random pass or failed/replaced schedule must not leave the previous
         // PCM loop owning output. Hand audio to the look-ahead fallback now;
@@ -1986,7 +1986,7 @@ export function useMetronomeScreen() {
     clearAudioWatchdogRef,
     armAudioWatchdogRef,
     soundSetRef,
-    labUnlockedRef: premiumVoiceCountRef,
+    labUnlockedRef: voiceCountEnabledRef,
     captureAudioToneSnapshot,
     setActiveAudioToneSnapshot,
     customSoundSetsRef,

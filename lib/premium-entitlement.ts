@@ -24,9 +24,7 @@ export type EntitlementStatus =
 export type PremiumFeature =
   | "staffNotebook"
   | "practiceCamera"
-  | "lab"
-  | "voiceCount"
-  | "barTts";
+  | "lab";
 
 export type FeatureAccess = "allowed" | "locked" | "hidden";
 
@@ -152,11 +150,8 @@ export function getFeatureAccess(
   if (hasPremium) {
     return "allowed";
   }
-  // Top-level representative entry points stay visible with lock/PRO badge;
-  // sub-features (voiceCount, barTts) are hidden from free UI while also blocked at runtime.
-  if (feature === "voiceCount" || feature === "barTts") {
-    return "hidden";
-  }
+  // Entry points stay visible with a lock/PRO badge. Voice count and Bar TTS
+  // are free features and are not part of PremiumFeature.
   return "locked";
 }
 
