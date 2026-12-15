@@ -61,7 +61,8 @@ describe("sample extraction", () => {
     const processed = processExtraction(pcm, { trimSilence: false, fade: false, normalize: true });
     expect(Math.abs(processed[3])).toBeCloseTo(0.95);
     expect([...pcm]).toEqual([...new Float32Array([0, 0, 0.2, -0.4, 0.1])]);
-    expect(processExtraction(pcm, defaults).at(-1)).toBe(0);
+    expect(processExtraction(pcm, { trimSilence: false, fade: true, normalize: false }).at(-1)).toBe(0);
+    expect(defaults).toEqual({ trimSilence: false, fade: false, normalize: false });
   });
   test("silence and invalid samples never produce NaN or clipping", () => {
     for (const pcm of [new Float32Array(500), new Float32Array([NaN, Infinity, 20, -30])]) {

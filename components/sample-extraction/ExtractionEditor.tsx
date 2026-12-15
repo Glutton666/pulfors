@@ -198,12 +198,6 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
         </Pressable>
       </View>
     )}
-    {effectsOnly && (["trimSilence", "fade", "normalize"] as const).map(key =>
-      <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <Text style={{ flex: 1, color: C.text }}>{t("sampleExtraction", key)}</Text>
-        <Switch testID={`extraction-${key}`} accessibilityLabel={t("sampleExtraction", key)} disabled={disabled}
-          value={effects[key]} onValueChange={value => onEffectsChange({ ...effects, [key]: value })} />
-      </View>)}
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <Text style={{ color: C.text }}>{t("sampleExtraction", "loop")}</Text>
       <Switch accessibilityLabel={t("sampleExtraction", "loop")} value={loop} disabled={disabled} onValueChange={value => { stop(); setLoop(value); }} />

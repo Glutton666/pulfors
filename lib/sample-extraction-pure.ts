@@ -37,7 +37,7 @@ export interface ExtractionEffects {
   chain?: ExtractionEffectNode[];
 }
 export const DEFAULT_EXTRACTION_EFFECTS: ExtractionEffects = {
-  trimSilence: true, fade: true, normalize: true,
+  trimSilence: false, fade: false, normalize: false,
 };
 
 function range(pcm: Float32Array, rate: number, start: number, end: number) {
