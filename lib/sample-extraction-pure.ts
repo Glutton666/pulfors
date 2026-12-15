@@ -21,6 +21,7 @@ export {
   type ExtractionEffectCategory,
   type FadeCurveType,
   type SaturationMode,
+  type PitchShiftMode,
 } from "./sample-extraction-effects";
 
 export const EXTRACTION_RATE = 44100;

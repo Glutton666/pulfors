@@ -3,6 +3,7 @@ export const MAX_EFFECT_CHAIN_LENGTH = 16;
 
 export type FadeCurveType = "linear" | "smooth" | "sharp";
 export type SaturationMode = "tape" | "tube" | "hard";
+export type PitchShiftMode = "resample" | "preserve";
 
 export interface CompressorEffectNode {
   id: string;
@@ -84,6 +85,41 @@ export interface ExciterEffectNode {
   freqHz: number; // 2000..8000
 }
 
+export interface ReverbEffectNode {
+  id: string;
+  type: "reverb";
+  enabled: boolean;
+  roomSize: number; // 10..100
+  decayMs: number; // 100..3000
+  mix: number; // 0..100
+  gated: boolean;
+  gateMs: number; // 50..1200
+}
+
+export interface DelayEffectNode {
+  id: string;
+  type: "delay";
+  enabled: boolean;
+  delayMs: number; // 15..800
+  feedback: number; // 0..85
+  mix: number; // 0..100
+}
+
+export interface ReverseEffectNode {
+  id: string;
+  type: "reverse";
+  enabled: boolean;
+}
+
+export interface PitchEffectNode {
+  id: string;
+  type: "pitch";
+  enabled: boolean;
+  semitones: number; // -12..12
+  cents: number; // -50..50
+  mode: PitchShiftMode;
+}
+
 export type ExtractionEffectNode =
   | CompressorEffectNode
   | TransientEffectNode
@@ -93,10 +129,14 @@ export type ExtractionEffectNode =
   | EqEffectNode
   | SaturationEffectNode
   | SubHarmonicEffectNode
-  | ExciterEffectNode;
+  | ExciterEffectNode
+  | ReverbEffectNode
+  | DelayEffectNode
+  | ReverseEffectNode
+  | PitchEffectNode;
 
 export type ExtractionEffectType = ExtractionEffectNode["type"];
-export type ExtractionEffectCategory = "dynamics" | "tone";
+export type ExtractionEffectCategory = "dynamics" | "tone" | "space";
 
 export const EFFECT_CATALOG: ReadonlyArray<{
   type: ExtractionEffectType;
@@ -111,10 +151,15 @@ export const EFFECT_CATALOG: ReadonlyArray<{
   { type: "saturation", category: "tone" },
   { type: "subHarmonic", category: "tone" },
   { type: "exciter", category: "tone" },
+  { type: "reverb", category: "space" },
+  { type: "delay", category: "space" },
+  { type: "reverse", category: "space" },
+  { type: "pitch", category: "space" },
 ];
 
 const FADE_CURVES: readonly FadeCurveType[] = ["linear", "smooth", "sharp"];
 const SAT_MODES: readonly SaturationMode[] = ["tape", "tube", "hard"];
+const PITCH_MODES: readonly PitchShiftMode[] = ["resample", "preserve"];
 const ID_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
 export function createEffectNode(type: ExtractionEffectType, id?: string): ExtractionEffectNode {
@@ -140,6 +185,14 @@ export function createEffectNode(type: ExtractionEffectType, id?: string): Extra
       return { id: safeId, type, enabled: true, amount: 35, cutoffHz: 110 };
     case "exciter":
       return { id: safeId, type, enabled: true, amount: 35, freqHz: 3800 };
+    case "reverb":
+      return { id: safeId, type, enabled: true, roomSize: 45, decayMs: 900, mix: 35, gated: false, gateMs: 220 };
+    case "delay":
+      return { id: safeId, type, enabled: true, delayMs: 120, feedback: 35, mix: 35 };
+    case "reverse":
+      return { id: safeId, type, enabled: true };
+    case "pitch":
+      return { id: safeId, type, enabled: true, semitones: 0, cents: 0, mode: "resample" };
   }
 }
 
@@ -248,6 +301,45 @@ export function validateEffectChain(value: unknown): ExtractionEffectNode[] {
           enabled: item.enabled,
           amount: finiteIn(item.amount, 0, 100),
           freqHz: finiteIn(item.freqHz, 2000, 8000),
+        };
+      case "reverb":
+        if (typeof item.gated !== "boolean") throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
+        return {
+          id: item.id,
+          type: "reverb",
+          enabled: item.enabled,
+          roomSize: finiteIn(item.roomSize, 10, 100),
+          decayMs: finiteIn(item.decayMs, 100, 3000),
+          mix: finiteIn(item.mix, 0, 100),
+          gated: item.gated,
+          gateMs: finiteIn(item.gateMs, 50, 1200),
+        };
+      case "delay":
+        return {
+          id: item.id,
+          type: "delay",
+          enabled: item.enabled,
+          delayMs: finiteIn(item.delayMs, 15, 800),
+          feedback: finiteIn(item.feedback, 0, 85),
+          mix: finiteIn(item.mix, 0, 100),
+        };
+      case "reverse":
+        return {
+          id: item.id,
+          type: "reverse",
+          enabled: item.enabled,
+        };
+      case "pitch":
+        if (!PITCH_MODES.includes(item.mode as PitchShiftMode)) {
+          throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
+        }
+        return {
+          id: item.id,
+          type: "pitch",
+          enabled: item.enabled,
+          semitones: Math.round(finiteIn(item.semitones, -12, 12)),
+          cents: finiteIn(item.cents, -50, 50),
+          mode: item.mode as PitchShiftMode,
         };
       default:
         throw new Error("INVALID_EXTRACTION_EFFECT_CHAIN");
@@ -498,7 +590,159 @@ function applyExciter(pcm: Float32Array, node: ExciterEffectNode, rate: number):
   return out;
 }
 
-export function applyEffectNode(pcm: Float32Array, node: ExtractionEffectNode, rate: number): Float32Array {
+function trimSilentTail(buf: Float32Array, minLength: number, threshold = 1e-4): Float32Array {
+  let end = buf.length;
+  while (end > minLength && Math.abs(buf[end - 1]) < threshold) {
+    end--;
+  }
+  return end === buf.length ? buf : buf.slice(0, end);
+}
+
+function applyReverb(pcm: Float32Array, node: ReverbEffectNode, rate: number, maxOutLength: number): Float32Array {
+  const mix = node.mix / 100;
+  if (mix <= 0 || pcm.length === 0) return pcm.slice();
+  const scale = rate / 44100;
+  const sizeFactor = 0.55 + (node.roomSize / 100) * 0.95;
+  const combDelays = [1116, 1188, 1277, 1356].map((d) => Math.max(8, Math.round(d * scale * sizeFactor)));
+  const allpassDelays = [225, 556].map((d) => Math.max(8, Math.round(d * scale * sizeFactor)));
+  const decaySec = node.decayMs / 1000;
+  const combGains = combDelays.map((d) => Math.min(0.94, Math.pow(0.001, d / (Math.max(0.05, decaySec) * rate))));
+  const tailDurationSec = node.gated ? (node.gateMs + 25) / 1000 : decaySec * 1.15;
+  const totalLen = Math.min(maxOutLength, Math.max(pcm.length, pcm.length + Math.round(tailDurationSec * rate)));
+
+  const combBuffers = combDelays.map((len) => new Float32Array(len));
+  const combIdx = combDelays.map(() => 0);
+  const combLp = combDelays.map(() => 0);
+  const apBuffers = allpassDelays.map((len) => new Float32Array(len));
+  const apIdx = allpassDelays.map(() => 0);
+
+  const wet = new Float32Array(totalLen);
+  const damp = 0.28;
+  for (let i = 0; i < totalLen; i++) {
+    const dryIn = i < pcm.length && Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    let sum = 0;
+    for (let c = 0; c < combDelays.length; c++) {
+      const buf = combBuffers[c];
+      const idx = combIdx[c];
+      const delayed = buf[idx];
+      combLp[c] = delayed * (1 - damp) + combLp[c] * damp;
+      buf[idx] = dryIn + combLp[c] * combGains[c];
+      combIdx[c] = (idx + 1) % buf.length;
+      sum += delayed;
+    }
+    let y = sum * 0.25;
+    for (let a = 0; a < allpassDelays.length; a++) {
+      const buf = apBuffers[a];
+      const idx = apIdx[a];
+      const delayed = buf[idx];
+      const g = 0.5;
+      buf[idx] = y + delayed * g;
+      y = delayed - y * g;
+      apIdx[a] = (idx + 1) % buf.length;
+    }
+    wet[i] = y;
+  }
+
+  // Apply gated reverb cutoff if enabled
+  if (node.gated) {
+    const gateSamples = Math.round((node.gateMs / 1000) * rate);
+    const fadeSamples = Math.max(1, Math.round(0.012 * rate));
+    const cutStart = Math.min(totalLen, gateSamples);
+    for (let i = cutStart; i < totalLen; i++) {
+      const pos = i - cutStart;
+      if (pos < fadeSamples) {
+        wet[i] *= 1 - pos / fadeSamples;
+      } else {
+        wet[i] = 0;
+      }
+    }
+  }
+
+  const out = new Float32Array(totalLen);
+  for (let i = 0; i < totalLen; i++) {
+    const dry = i < pcm.length && Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    out[i] = clampSample(dry * (1 - mix) + wet[i] * mix);
+  }
+  return trimSilentTail(out, pcm.length);
+}
+
+function applyDelay(pcm: Float32Array, node: DelayEffectNode, rate: number, maxOutLength: number): Float32Array {
+  const mix = node.mix / 100;
+  if (mix <= 0 || pcm.length === 0) return pcm.slice();
+  const delaySamples = Math.max(1, Math.round((node.delayMs / 1000) * rate));
+  const fb = node.feedback / 100;
+  const repeats = fb > 0.01 ? Math.min(24, Math.ceil(Math.log(0.008) / Math.log(fb))) : 1;
+  const totalLen = Math.min(maxOutLength, Math.max(pcm.length, pcm.length + delaySamples * repeats));
+  const out = new Float32Array(totalLen);
+  const wet = new Float32Array(totalLen);
+
+  for (let i = 0; i < totalLen; i++) {
+    const dry = i < pcm.length && Number.isFinite(pcm[i]) ? pcm[i] : 0;
+    const prevIdx = i - delaySamples;
+    const delayed = prevIdx >= 0 ? (prevIdx < pcm.length ? pcm[prevIdx] : 0) + wet[prevIdx] * fb : 0;
+    wet[i] = delayed;
+    out[i] = clampSample(dry * (1 - mix) + delayed * mix);
+  }
+  return trimSilentTail(out, pcm.length);
+}
+
+function applyReverse(pcm: Float32Array): Float32Array {
+  const out = new Float32Array(pcm.length);
+  for (let i = 0; i < pcm.length; i++) {
+    const s = pcm[pcm.length - 1 - i];
+    out[i] = clampSample(Number.isFinite(s) ? s : 0);
+  }
+  return out;
+}
+
+function applyPitch(pcm: Float32Array, node: PitchEffectNode, rate: number, maxOutLength: number): Float32Array {
+  if (pcm.length === 0 || (node.semitones === 0 && node.cents === 0)) return pcm.slice();
+  const factor = Math.pow(2, (node.semitones + node.cents / 100) / 12);
+  if (node.mode === "resample") {
+    const outLen = Math.max(1, Math.min(maxOutLength, Math.round(pcm.length / factor)));
+    const out = new Float32Array(outLen);
+    for (let i = 0; i < outLen; i++) {
+      const pos = i * factor;
+      const idx = Math.floor(pos);
+      const frac = pos - idx;
+      const a = idx < pcm.length && Number.isFinite(pcm[idx]) ? pcm[idx] : 0;
+      const b = idx + 1 < pcm.length && Number.isFinite(pcm[idx + 1]) ? pcm[idx + 1] : a;
+      out[i] = clampSample(a + (b - a) * frac);
+    }
+    return out;
+  }
+
+  // Length-preserving Hann-windowed OLA grain pitch shift
+  const out = new Float32Array(pcm.length);
+  const weight = new Float32Array(pcm.length);
+  const grainLen = Math.max(128, Math.min(Math.round(0.03 * rate), Math.max(128, pcm.length)));
+  const hop = Math.max(32, Math.floor(grainLen / 4));
+  for (let center = 0; center < pcm.length; center += hop) {
+    for (let j = 0; j < grainLen; j++) {
+      const outIdx = center + j;
+      if (outIdx >= pcm.length) break;
+      const w = 0.5 * (1 - Math.cos((2 * Math.PI * j) / Math.max(1, grainLen - 1)));
+      const srcPos = center + j * factor;
+      const sIdx = Math.floor(srcPos);
+      const frac = srcPos - sIdx;
+      const a = sIdx >= 0 && sIdx < pcm.length && Number.isFinite(pcm[sIdx]) ? pcm[sIdx] : 0;
+      const b = sIdx + 1 >= 0 && sIdx + 1 < pcm.length && Number.isFinite(pcm[sIdx + 1]) ? pcm[sIdx + 1] : a;
+      out[outIdx] += (a + (b - a) * frac) * w;
+      weight[outIdx] += w;
+    }
+  }
+  for (let i = 0; i < pcm.length; i++) {
+    out[i] = clampSample(weight[i] > 1e-6 ? out[i] / weight[i] : 0);
+  }
+  return out;
+}
+
+export function applyEffectNode(
+  pcm: Float32Array,
+  node: ExtractionEffectNode,
+  rate: number,
+  maxOutLength = pcm.length + Math.round(MAX_EXTRACTION_TAIL_SECONDS * rate),
+): Float32Array {
   if (!node.enabled || pcm.length === 0) return pcm.slice();
   switch (node.type) {
     case "compressor":
@@ -519,14 +763,23 @@ export function applyEffectNode(pcm: Float32Array, node: ExtractionEffectNode, r
       return applySubHarmonic(pcm, node, rate);
     case "exciter":
       return applyExciter(pcm, node, rate);
+    case "reverb":
+      return applyReverb(pcm, node, rate, maxOutLength);
+    case "delay":
+      return applyDelay(pcm, node, rate, maxOutLength);
+    case "reverse":
+      return applyReverse(pcm);
+    case "pitch":
+      return applyPitch(pcm, node, rate, maxOutLength);
   }
 }
 
 export function applyEffectChain(pcm: Float32Array, chain: ExtractionEffectNode[], rate: number): Float32Array {
+  const maxOutLength = pcm.length + Math.round(MAX_EXTRACTION_TAIL_SECONDS * rate);
   let current = pcm;
   for (const node of chain) {
     if (!node.enabled) continue;
-    current = applyEffectNode(current, node, rate);
+    current = applyEffectNode(current, node, rate, maxOutLength);
   }
   return current === pcm ? pcm.slice() : current;
 }

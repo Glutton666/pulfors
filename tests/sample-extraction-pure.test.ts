@@ -167,4 +167,46 @@ describe("sample extraction", () => {
     });
     expect(draft.clips[0].effects.chain).toHaveLength(2);
   });
+
+  test("reverb, gated reverb, delay, reverse, and pitch shifter process and extend tails within safe bounds", () => {
+    const raw = Float32Array.from({ length: 4410 }, (_, i) => {
+      const env = Math.exp(-i / 600);
+      return env * 0.7 * Math.sin((2 * Math.PI * 220 * i) / 44100);
+    });
+    const base = { trimSilence: false, fade: false, normalize: false };
+
+    // Reverb extends output length beyond raw, within +4s cap
+    const rev = { ...createEffectNode("reverb", "rev-1"), type: "reverb" as const, roomSize: 60, decayMs: 800, mix: 50, gated: false, gateMs: 200 };
+    const revOut = processExtraction(raw, { ...base, chain: [rev] });
+    expect(revOut.length).toBeGreaterThan(raw.length);
+    expect(revOut.length).toBeLessThanOrEqual(raw.length + 44100 * 4);
+    expect([...revOut].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+
+    // Gated reverb cuts off shorter than ungated long decay
+    const gatedRev = { ...rev, id: "rev-2", decayMs: 2500, gated: true, gateMs: 120 };
+    const gatedOut = processExtraction(raw, { ...base, chain: [gatedRev] });
+    expect(gatedOut.length).toBeLessThan(revOut.length);
+
+    // Delay extends output length with echoes
+    const del = { ...createEffectNode("delay", "del-1"), type: "delay" as const, delayMs: 120, feedback: 45, mix: 50 };
+    const delOut = processExtraction(raw, { ...base, chain: [del] });
+    expect(delOut.length).toBeGreaterThan(raw.length);
+    expect(delOut.length).toBeLessThanOrEqual(raw.length + 44100 * 4);
+
+    // Reverse twice restores original samples
+    const revNode1 = createEffectNode("reverse", "r1");
+    const revNode2 = createEffectNode("reverse", "r2");
+    const reversedOnce = processExtraction(raw, { ...base, chain: [revNode1] });
+    expect(reversedOnce[0]).toBeCloseTo(raw[raw.length - 1], 5);
+    const reversedTwice = processExtraction(raw, { ...base, chain: [revNode1, revNode2] });
+    expect([...reversedTwice]).toEqual([...raw]);
+
+    // Pitch shifter: resample down lengthens, up shortens; preserve keeps exact length
+    const pitchDown = { ...createEffectNode("pitch", "p1"), type: "pitch" as const, semitones: -12, cents: 0, mode: "resample" as const };
+    const pitchUp = { ...createEffectNode("pitch", "p2"), type: "pitch" as const, semitones: 12, cents: 0, mode: "resample" as const };
+    const pitchKeep = { ...createEffectNode("pitch", "p3"), type: "pitch" as const, semitones: -5, cents: 0, mode: "preserve" as const };
+    expect(processExtraction(raw, { ...base, chain: [pitchDown] }).length).toBeGreaterThan(raw.length);
+    expect(processExtraction(raw, { ...base, chain: [pitchUp] }).length).toBeLessThan(raw.length);
+    expect(processExtraction(raw, { ...base, chain: [pitchKeep] }).length).toBe(raw.length);
+  });
 });
