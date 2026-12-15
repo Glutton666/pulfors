@@ -5,6 +5,8 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useExtractionPreview } from "@/hooks/useExtractionPreview";
 import { extractionCandidates, extractRange, EXTRACTION_RATE, processExtraction, type ExtractionEffects } from "@/lib/sample-extraction-pure";
 import { ExtractionWaveform } from "./ExtractionWaveform";
+import { ProcessedWaveformPreview } from "./ProcessedWaveformPreview";
+import { EffectRackPanel } from "./EffectRackPanel";
 
 export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffectsChange, effectsOnly = false, disabled = false, previewController }: {
   pcm: Float32Array; start: number; end: number;
@@ -114,7 +116,7 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
             </Text>
           )}
         </Pressable>
-        {!fineEditCollapsed && (
+        {!fineEditCollapsed ? (
           <ExtractionWaveform
             pcm={pcm}
             sampleRate={EXTRACTION_RATE}
@@ -125,6 +127,22 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
             onTogglePlay={togglePlay}
             initialMarginSeconds={0.15}
           />
+        ) : (
+          <View style={{ gap: 10 }}>
+            <ProcessedWaveformPreview
+              pcm={processed}
+              sampleRate={EXTRACTION_RATE}
+              onPressPlay={togglePlay}
+              playing={playing}
+              disabled={disabled}
+            />
+            <EffectRackPanel
+              chain={effects.chain ?? []}
+              onChangeChain={(chain) => onEffectsChange({ ...effects, chain })}
+              samplePcm={raw}
+              disabled={disabled}
+            />
+          </View>
         )}
       </View>
     ) : (
@@ -139,24 +157,53 @@ export function ExtractionEditor({ pcm, start, end, onChange, effects, onEffects
         onTogglePlay={togglePlay}
       />
     )}
+    {effectsOnly && effects.band && effects.band !== "off" && (
+      <View
+        testID="extraction-legacy-band-banner"
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 10,
+          borderWidth: 1,
+          borderColor: C.border,
+          backgroundColor: C.surface,
+        }}
+      >
+        <Text style={{ color: C.textSecondary, fontSize: 13, flex: 1 }}>
+          {t("sampleExtraction", "legacyBandActive")} · {t("sampleExtraction", `band_${effects.band}`)}
+        </Text>
+        <Pressable
+          testID="extraction-legacy-band-clear"
+          accessibilityRole="button"
+          disabled={disabled}
+          onPress={() => onEffectsChange({ ...effects, band: "off" })}
+          style={{
+            minHeight: 44,
+            paddingHorizontal: 12,
+            borderRadius: 8,
+            borderWidth: 1,
+            borderColor: C.border,
+            backgroundColor: C.surfaceLight,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Text style={{ color: C.accent, fontSize: 13, fontWeight: "600" }}>
+            {t("sampleExtraction", "legacyBandClear")}
+          </Text>
+        </Pressable>
+      </View>
+    )}
     {effectsOnly && (["trimSilence", "fade", "normalize"] as const).map(key =>
       <View key={key} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <Text style={{ flex: 1, color: C.text }}>{t("sampleExtraction", key)}</Text>
         <Switch testID={`extraction-${key}`} accessibilityLabel={t("sampleExtraction", key)} disabled={disabled}
           value={effects[key]} onValueChange={value => onEffectsChange({ ...effects, [key]: value })} />
       </View>)}
-    {effectsOnly && <View style={{ gap: 8 }}>
-      <Text style={{ color: C.text }}>{t("sampleExtraction", "frequencyBand")}</Text>
-      <Text style={{ color: C.textSecondary }}>{t("sampleExtraction", "bandHint")}</Text>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {(["off", "low", "mid", "high"] as const).map(band => <Pressable key={band} testID={`extraction-band-${band}`}
-          accessibilityRole="radio" accessibilityState={{ checked: (effects.band ?? "off") === band }} aria-checked={(effects.band ?? "off") === band} disabled={disabled}
-          onPress={() => onEffectsChange({ ...effects, band })}
-          style={{ padding: 12, minHeight: 44, borderWidth: 1, borderColor: C.border, backgroundColor: (effects.band ?? "off") === band ? C.accentDim : C.surface }}>
-          <Text style={{ color: C.text }}>{t("sampleExtraction", `band_${band}`)}</Text>
-        </Pressable>)}
-      </View>
-    </View>}
     <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
       <Text style={{ color: C.text }}>{t("sampleExtraction", "loop")}</Text>
       <Switch accessibilityLabel={t("sampleExtraction", "loop")} value={loop} disabled={disabled} onValueChange={value => { stop(); setLoop(value); }} />

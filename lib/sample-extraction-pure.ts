@@ -1,4 +1,27 @@
 import { calculateOnsetStrength } from "./audio-analysis-pure";
+import {
+  applyEffectChain,
+  validateEffectChain,
+  MAX_EXTRACTION_TAIL_SECONDS,
+  type ExtractionEffectNode,
+} from "./sample-extraction-effects";
+
+export {
+  MAX_EXTRACTION_TAIL_SECONDS,
+  MAX_EFFECT_CHAIN_LENGTH,
+  EFFECT_CATALOG,
+  createEffectNode,
+  validateEffectChain,
+  applyEffectNode,
+  applyEffectChain,
+  measureCompressorGainReductionDb,
+  measureLimiterGainReductionDb,
+  type ExtractionEffectNode,
+  type ExtractionEffectType,
+  type ExtractionEffectCategory,
+  type FadeCurveType,
+  type SaturationMode,
+} from "./sample-extraction-effects";
 
 export const EXTRACTION_RATE = 44100;
 export const MAX_EXTRACTION_SECONDS = 120;
@@ -8,6 +31,7 @@ export interface ExtractionEffects {
   fade: boolean;
   normalize: boolean;
   band?: "off" | "low" | "mid" | "high";
+  chain?: ExtractionEffectNode[];
 }
 export const DEFAULT_EXTRACTION_EFFECTS: ExtractionEffects = {
   trimSilence: true, fade: true, normalize: true,
@@ -40,6 +64,7 @@ export function retainExtractionSource(pcm: Float32Array, rate: number, start: n
 /** No mutation, no realtime graph; silent input remains silent and finite. */
 export function processExtraction(pcm: Float32Array, effects: ExtractionEffects): Float32Array {
   if (effects.band !== undefined && !["off", "low", "mid", "high"].includes(effects.band)) throw new Error("INVALID_EXTRACTION_BAND");
+  const validatedChain = effects.chain !== undefined ? validateEffectChain(effects.chain) : undefined;
   if (effects.band && effects.band !== "off") {
     const filtered = new Float32Array(pcm.length);
     const alphaLow = 1 - Math.exp(-2 * Math.PI * 250 / EXTRACTION_RATE);
@@ -60,7 +85,13 @@ export function processExtraction(pcm: Float32Array, effects: ExtractionEffects)
     while (first < pcm.length - 1
       && (!Number.isFinite(pcm[first]) || Math.abs(pcm[first]) <= silenceThreshold)) first++;
   }
-  const result = pcm.slice(first);
+  let result: Float32Array = pcm.slice(first);
+  for (let i = 0; i < result.length; i++) {
+    result[i] = Number.isFinite(result[i]) ? result[i] : 0;
+  }
+  if (validatedChain && validatedChain.length > 0) {
+    result = applyEffectChain(result, validatedChain, EXTRACTION_RATE);
+  }
   let peak = 0;
   for (let i = 0; i < result.length; i++) {
     result[i] = Number.isFinite(result[i]) ? result[i] : 0;

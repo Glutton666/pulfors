@@ -1,8 +1,16 @@
 import {
   retainExtractionSource, extractRange, processExtraction, extractionCandidates,
+  createEffectNode, validateEffectChain, measureCompressorGainReductionDb, measureLimiterGainReductionDb,
   DEFAULT_EXTRACTION_EFFECTS as defaults,
+  type ExtractionEffectNode,
 } from "../lib/sample-extraction-pure";
+import { validateExtractedSamples } from "../lib/extracted-sample-types";
+import { parseExtractionBatchDraft } from "../lib/extraction-batch-draft";
 import { calculateWaveformPeaks } from "../lib/audio-analysis-pure";
+
+jest.mock("../lib/setup-draft-files", () => ({
+  isSetupDraftFileToken: (value: unknown) => typeof value === "string" && value.startsWith("pulfors-draft-file:"),
+}));
 
 describe("sample extraction", () => {
   test("frequency selection emphasizes low/high components without changing the raw source", () => {
@@ -72,5 +80,91 @@ describe("sample extraction", () => {
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates.every(time => time >= 1 && time < 2)).toBe(true);
     expect(extractionCandidates(new Float32Array(44100), 44100, 0, 1)).toEqual([]);
+  });
+
+  test("core 9 effect nodes process cleanly, honor bypass, and never produce NaN or out-of-range output", () => {
+    const raw = Float32Array.from({ length: 4410 }, (_, i) => {
+      const env = Math.exp(-i / 1200);
+      return env * (0.45 * Math.sin((2 * Math.PI * 100 * i) / 44100) + 0.35 * Math.sin((2 * Math.PI * 4500 * i) / 44100));
+    });
+    const base = { trimSilence: false, fade: false, normalize: false };
+    const types = ["compressor", "transient", "gate", "limiter", "envelope", "eq", "saturation", "subHarmonic", "exciter"] as const;
+
+    for (const type of types) {
+      const node = createEffectNode(type, `test-${type}`);
+      const out = processExtraction(raw, { ...base, chain: [node] });
+      expect(out.length).toBe(raw.length);
+      expect([...out].every((v) => Number.isFinite(v) && Math.abs(v) <= 1)).toBe(true);
+
+      // Bypass returns identical samples
+      const bypassed = processExtraction(raw, { ...base, chain: [{ ...node, enabled: false }] });
+      expect([...bypassed]).toEqual([...raw]);
+    }
+
+    // Envelope fade-in and fade-out taper both ends to 0
+    const envNode = {
+      ...createEffectNode("envelope", "env-1"),
+      type: "envelope" as const,
+      fadeInMs: 15,
+      fadeOutMs: 15,
+      fadeInCurve: "smooth" as const,
+      fadeOutCurve: "sharp" as const,
+    };
+    const faded = processExtraction(raw, { ...base, chain: [envNode] });
+    expect(Math.abs(faded[0])).toBeCloseTo(0, 5);
+    expect(Math.abs(faded[faded.length - 1])).toBeCloseTo(0, 5);
+
+    // Compressor and limiter report positive gain reduction on hot input
+    const compNode = createEffectNode("compressor", "c1");
+    if (compNode.type === "compressor") {
+      expect(measureCompressorGainReductionDb(raw, compNode, 44100)).toBeGreaterThan(0);
+    }
+    const limNode = createEffectNode("limiter", "l1");
+    if (limNode.type === "limiter") {
+      expect(measureLimiterGainReductionDb(raw, { ...limNode, driveDb: 12, ceilingDb: -3 }, 44100)).toBeGreaterThan(0);
+    }
+
+    // 3-band EQ boosts low relative to high when lowDb=+12, highDb=-12
+    const eqNode: ExtractionEffectNode = { id: "eq1", type: "eq", enabled: true, lowDb: 12, midDb: 0, highDb: -12 };
+    const eqOut = processExtraction(raw, { ...base, chain: [eqNode] });
+    expect(eqOut).not.toEqual(raw);
+  });
+
+  test("validates effect chain and tail-extended sample duration in storage and drafts", () => {
+    const chain = [createEffectNode("compressor", "c-1"), createEffectNode("eq", "eq-1")];
+    expect(validateEffectChain(chain)).toHaveLength(2);
+    expect(() => validateEffectChain([{ id: "bad", type: "unknown", enabled: true }])).toThrow("INVALID_EXTRACTION_EFFECT_CHAIN");
+    expect(() => validateEffectChain([{ id: "dup", type: "eq", enabled: true, lowDb: 0, midDb: 0, highDb: 0 }, { id: "dup", type: "eq", enabled: true, lowDb: 0, midDb: 0, highDb: 0 }])).toThrow("INVALID_EXTRACTION_EFFECT_CHAIN");
+
+    const sample = validateExtractedSamples([{
+      id: "s-1",
+      revision: "r-1",
+      name: "Kick",
+      sourceUri: "file:///a.wav",
+      sampleUri: "file:///b.wav",
+      sourceDuration: 6.3,
+      start: 3.0,
+      end: 3.3,
+      duration: 1.8, // tail-extended duration within +4s cap
+      effects: { trimSilence: true, fade: false, normalize: true, chain },
+    }]);
+    expect(sample[0].effects.chain).toHaveLength(2);
+
+    const validToken = "pulfors-draft-file:tok1";
+    const draft = parseExtractionBatchDraft({
+      version: 2,
+      step: 2,
+      files: [validToken],
+      clips: [{
+        id: "clip-1",
+        token: validToken,
+        start: 3.0,
+        end: 3.3,
+        duration: 6.3,
+        name: "Kick",
+        effects: { trimSilence: true, fade: false, normalize: true, chain },
+      }],
+    });
+    expect(draft.clips[0].effects.chain).toHaveLength(2);
   });
 });

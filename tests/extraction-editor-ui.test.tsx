@@ -36,7 +36,7 @@ jest.mock("react-native-svg", () => {
   const React = require("react");
   const { View } = require("react-native");
   const Stub = ({ children, ...props }: { children?: React.ReactNode }) => React.createElement(View, props, children);
-  return { __esModule: true, default: Stub, Svg: Stub, Line: Stub, Rect: Stub };
+  return { __esModule: true, default: Stub, Svg: Stub, Line: Stub, Rect: Stub, Path: Stub, Circle: Stub };
 });
 
 function makePcmWithHits(seconds: number, hitTimes: number[]): Float32Array {
@@ -299,5 +299,97 @@ describe("ExtractionEditor & ExtractionWaveform UI improvements", () => {
     fireEvent.click(showAll);
     expect(utils.getByTestId("extraction-zoom-label").textContent).toContain("1.0×");
     expect(utils.queryByTestId("extraction-pan-group")).toBeNull();
+  });
+
+  it("shows processed waveform preview and effector tab rack when fine-edit is collapsed", () => {
+    const pcm = makePcmWithHits(6.3, [3.05]);
+    const play = jest.fn(async () => {});
+    const stop = jest.fn();
+    let currentEffects = { ...DEFAULT_EXTRACTION_EFFECTS };
+
+    const utils = render(
+      <ExtractionEditor
+        pcm={pcm}
+        start={3.0}
+        end={3.3}
+        onChange={jest.fn()}
+        effects={currentEffects}
+        onEffectsChange={(next) => {
+          currentEffects = next;
+          utils.rerender(
+            <ExtractionEditor
+              pcm={pcm}
+              start={3.0}
+              end={3.3}
+              onChange={jest.fn()}
+              effects={currentEffects}
+              onEffectsChange={(updated) => {
+                currentEffects = updated;
+              }}
+              effectsOnly
+              previewController={{ play, stop, error: "", playing: false }}
+            />,
+          );
+        }}
+        effectsOnly
+        previewController={{ play, stop, error: "", playing: false }}
+      />,
+    );
+
+    const rerenderWith = () =>
+      utils.rerender(
+        <ExtractionEditor
+          pcm={pcm}
+          start={3.0}
+          end={3.3}
+          onChange={jest.fn()}
+          effects={currentEffects}
+          onEffectsChange={(next) => {
+            currentEffects = next;
+            rerenderWith();
+          }}
+          effectsOnly
+          previewController={{ play, stop, error: "", playing: false }}
+        />,
+      );
+    rerenderWith();
+
+    // Collapse fine-edit -> processed waveform preview and effector rack appear
+    fireEvent.click(utils.getByTestId("extraction-fine-edit-toggle"));
+    expect(utils.getByTestId("extraction-processed-waveform")).toBeTruthy();
+    expect(utils.getByTestId("extraction-effect-rack")).toBeTruthy();
+    expect(utils.getByTestId("extraction-effect-empty")).toBeTruthy();
+
+    // Add 3-Band EQ via + picker -> tab 0 and EQ controller render
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    expect(utils.getByTestId("extraction-effect-picker")).toBeTruthy();
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-eq"));
+    expect(utils.getByTestId("extraction-effect-tab-0")).toBeTruthy();
+    expect(utils.getByTestId("effect-controller-eq")).toBeTruthy();
+
+    // Adjust EQ low band
+    fireEvent.click(utils.getByTestId("effect-eq-low-inc"));
+    expect(currentEffects.chain?.[0].type).toBe("eq");
+    if (currentEffects.chain?.[0].type === "eq") {
+      expect(currentEffects.chain[0].lowDb).toBe(1);
+    }
+
+    // Add Compressor -> tab 1 and Compressor controller with GR meter render
+    fireEvent.click(utils.getByTestId("extraction-effect-add"));
+    fireEvent.click(utils.getByTestId("extraction-effect-pick-compressor"));
+    expect(utils.getByTestId("extraction-effect-tab-1")).toBeTruthy();
+    expect(utils.getByTestId("effect-controller-compressor")).toBeTruthy();
+    expect(utils.getByTestId("effect-gr-meter")).toBeTruthy();
+
+    // Move Compressor earlier -> becomes index 0
+    fireEvent.click(utils.getByTestId("extraction-effect-move-earlier"));
+    expect(currentEffects.chain?.[0].type).toBe("compressor");
+
+    // Bypass toggle and remove work cleanly
+    fireEvent.click(utils.getByTestId("extraction-effect-bypass"));
+    expect(currentEffects.chain?.[0].enabled).toBe(false);
+    fireEvent.click(utils.getByTestId("extraction-effect-remove"));
+    expect(currentEffects.chain).toHaveLength(1);
+    expect(currentEffects.chain?.[0].type).toBe("eq");
   });
 });
