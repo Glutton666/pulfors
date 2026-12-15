@@ -406,7 +406,7 @@ export function MetronomeScreenUI(props: Props) {
       clearMenuItemReturn();
     }
     return switchToMode(mode, direction);
-  }, [switchToMode, showPracticeBook, clearMenuItemReturn, labScoreTab, isPlaying, isPreparing, noteIsPlaying]);
+  }, [switchToMode, showPracticeBook, clearMenuItemReturn, labScoreTab, isPlaying, isPreparing, noteIsPlaying, requirePremium]);
 
   const saveFailureBannerKey = getPersistFailureBannerKey(
     combinePersisterStatuses(persistStatus, noteSamplePersistStatus),

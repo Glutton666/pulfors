@@ -3526,15 +3526,13 @@ export function useMetronomeScreen() {
         camRef.current.restartNoteQueueWhileRecording();
         return;
       }
-      noteSkipLockedOnlyRef.current = false;
-      let startIndex = 0;
-      if (notePlayModeRef.current === "random") {
-        const indices = createShuffledIndices(q.length);
-        noteShuffledIndicesRef.current = indices;
-        noteShuffledPosRef.current = 0;
-        startIndex = indices[0];
-      }
-      void noteStartPlayingEntry(startIndex);
+      const res = selectInitialAllowedNoteIndex(
+        q, premiumStaffNotebookRef.current, notePlayModeRef.current, createShuffledIndices,
+      );
+      if (res.startIndex < 0) return;
+      noteSkipLockedOnlyRef.current = !premiumStaffNotebookRef.current;
+      if (res.shuffled) { noteShuffledIndicesRef.current = res.shuffled; noteShuffledPosRef.current = 0; }
+      void noteStartPlayingEntry(res.startIndex);
     }
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo, stopQueueMedia]);
 

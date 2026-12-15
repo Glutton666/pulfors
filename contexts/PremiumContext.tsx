@@ -62,9 +62,16 @@ export function PremiumProvider({
   );
 
   const [state, setState] = useState<PremiumState>(() => createInitialPremiumState(isWeb));
+  const stateRef = useRef<PremiumState>(state);
+  stateRef.current = state;
   const [modalVisible, setModalVisible] = useState(false);
   const generationRef = useRef(0);
   const mountedRef = useRef(true);
+
+  const commitState = useCallback((next: PremiumState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -95,28 +102,26 @@ export function PremiumProvider({
   const refreshEntitlement = useCallback(async () => {
     if (isWeb) return;
     const gen = ++generationRef.current;
-    setState((prev) => ({
-      ...prev,
-      status: prev.cachedVerifiedActive ? "active" : "checking",
+    commitState({
+      ...stateRef.current,
+      status: stateRef.current.cachedVerifiedActive ? "active" : "checking",
       lastError: null,
-    }));
+    });
     const [outcome, productInfo] = await Promise.all([
       adapter.checkEntitlement(),
       adapter.fetchProductInfo().catch(() => ({ productId: "", localizedPrice: null })),
     ]);
     if (!mountedRef.current || gen !== generationRef.current) return;
-    setState((prev) => {
-      const merged = reduceEntitlementOutcome(
-        {
-          ...prev,
-          localizedPrice: productInfo.localizedPrice ?? prev.localizedPrice,
-        },
-        outcome,
-      );
-      persistIfVerified(merged);
-      return merged;
-    });
-  }, [adapter, isWeb, persistIfVerified]);
+    const merged = reduceEntitlementOutcome(
+      {
+        ...stateRef.current,
+        localizedPrice: productInfo.localizedPrice ?? stateRef.current.localizedPrice,
+      },
+      outcome,
+    );
+    commitState(merged);
+    persistIfVerified(merged);
+  }, [adapter, isWeb, commitState, persistIfVerified]);
 
   useEffect(() => {
     if (isWeb) return;
@@ -125,20 +130,20 @@ export function PremiumProvider({
       const cached = await loadPersistedEntitlement();
       if (!active || !mountedRef.current) return;
       if (cached?.verifiedActive) {
-        setState((prev) => ({
-          ...prev,
+        commitState({
+          ...stateRef.current,
           status: "active",
           cachedVerifiedActive: true,
           hasPremium: true,
           lastVerifiedAt: cached.lastVerifiedAt,
-        }));
+        });
       }
       await refreshEntitlement();
     })();
     return () => {
       active = false;
     };
-  }, [isWeb, refreshEntitlement]);
+  }, [isWeb, commitState, refreshEntitlement]);
 
   const openPremiumModal = useCallback(() => {
     if (isWeb) return;
@@ -169,36 +174,28 @@ export function PremiumProvider({
   const purchasePremium = useCallback(async () => {
     if (isWeb) return false;
     const gen = ++generationRef.current;
-    setState((prev) => ({ ...prev, status: "purchasing", lastError: null }));
+    commitState({ ...stateRef.current, status: "purchasing", lastError: null });
     const outcome = await adapter.purchaseLifetime();
     if (!mountedRef.current || gen !== generationRef.current) return false;
-    let acquired = false;
-    setState((prev) => {
-      const next = reduceEntitlementOutcome(prev, outcome);
-      acquired = next.hasPremium;
-      persistIfVerified(next);
-      return next;
-    });
-    if (acquired) setModalVisible(false);
-    return acquired;
-  }, [adapter, isWeb, persistIfVerified]);
+    const next = reduceEntitlementOutcome(stateRef.current, outcome);
+    commitState(next);
+    persistIfVerified(next);
+    if (next.hasPremium) setModalVisible(false);
+    return next.hasPremium;
+  }, [adapter, isWeb, commitState, persistIfVerified]);
 
   const restorePremium = useCallback(async () => {
     if (isWeb) return false;
     const gen = ++generationRef.current;
-    setState((prev) => ({ ...prev, status: "restoring", lastError: null }));
+    commitState({ ...stateRef.current, status: "restoring", lastError: null });
     const outcome = await adapter.restorePurchases();
     if (!mountedRef.current || gen !== generationRef.current) return false;
-    let acquired = false;
-    setState((prev) => {
-      const next = reduceEntitlementOutcome(prev, outcome);
-      acquired = next.hasPremium;
-      persistIfVerified(next);
-      return next;
-    });
-    if (acquired) setModalVisible(false);
-    return acquired;
-  }, [adapter, isWeb, persistIfVerified]);
+    const next = reduceEntitlementOutcome(stateRef.current, outcome);
+    commitState(next);
+    persistIfVerified(next);
+    if (next.hasPremium) setModalVisible(false);
+    return next.hasPremium;
+  }, [adapter, isWeb, commitState, persistIfVerified]);
 
   const value = useMemo<PremiumContextValue>(
     () => ({
