@@ -261,6 +261,22 @@ export function selectNextAllowedNoteIndex(params: {
 }
 
 let registeredNativePurchases: any | null = null;
+const nativePurchasesListeners = new Set<() => void>();
+
+export function getRevenueCatApiKey(platformOS: string): string | null {
+  const raw =
+    platformOS === "ios"
+      ? process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY
+      : platformOS === "android"
+        ? process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY
+        : undefined;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function isRevenueCatKeyConfigured(platformOS: string): boolean {
+  return getRevenueCatApiKey(platformOS) !== null;
+}
 
 /**
  * Registers the native `react-native-purchases` SDK in native builds without
@@ -268,6 +284,20 @@ let registeredNativePurchases: any | null = null;
  */
 export function registerNativePurchasesModule(mod: any | null): void {
   registeredNativePurchases = mod?.default ?? mod ?? null;
+  for (const listener of nativePurchasesListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function subscribeNativePurchasesRegistration(listener: () => void): () => void {
+  nativePurchasesListeners.add(listener);
+  return () => {
+    nativePurchasesListeners.delete(listener);
+  };
 }
 
 export function getRegisteredNativePurchasesModule(): any | null {
@@ -332,10 +362,7 @@ export function createNativeStoreAdapter(platformOS: string): StoreBillingAdapte
     const Purchases = getPurchasesModule();
     if (!Purchases || typeof Purchases.configure !== "function") return null;
     if (configured) return Purchases;
-    const apiKey =
-      platformOS === "ios"
-        ? process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY
-        : process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY;
+    const apiKey = getRevenueCatApiKey(platformOS);
     if (!apiKey) return null;
     try {
       Purchases.configure({ apiKey });

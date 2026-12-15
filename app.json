@@ -29,6 +29,7 @@
         "NSPhotoLibraryUsageDescription": "PulFors accesses your photo library so you can pick profile photos and photos or videos to attach to notes.",
         "NSPhotoLibraryAddUsageDescription": "PulFors saves practice timelapses and recorded videos to your photo library.",
         "NSCameraUsageDescription": "PulFors uses the camera for practice timelapses, performance videos and profile photos.",
+        "NSUserTrackingUsageDescription": "PulFors uses this permission to measure and deliver ads in the free version.",
         "UIBackgroundModes": [
           "fetch",
           "remote-notification",
@@ -113,7 +114,15 @@
           "isAccessMediaLocationEnabled": false
         }
       ],
-      "@sentry/react-native"
+      "@sentry/react-native",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "delayAppMeasurementInit": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

@@ -150,6 +150,10 @@ export const translations = {
       ko: "스토어와 연결하지 못했어요. 잠시 후 다시 시도해 주세요.",
       en: "Could not reach the store. Please try again in a moment.",
     },
+    storePreparing: {
+      ko: "스토어 연결을 준비하고 있어요.",
+      en: "Store connection is being prepared.",
+    },
     restoreNotFound: {
       ko: "이 스토어 계정에서 복원할 구매 내역을 찾지 못했어요.",
       en: "No previous lifetime purchase was found for this store account.",
