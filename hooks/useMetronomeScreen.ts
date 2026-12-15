@@ -58,6 +58,8 @@ import * as Crypto from "expo-crypto";
 import AsyncStorage from "@/lib/profile-storage";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { usePremium } from "@/contexts/PremiumContext";
+import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
@@ -400,6 +402,12 @@ export function useMetronomeScreen() {
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
   const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
+  const { getAccess: getPremiumAccess } = usePremium();
+  const premiumVoiceCountRef = useRef(false);
+  premiumVoiceCountRef.current = getPremiumAccess("voiceCount") === "allowed";
+  const premiumStaffNotebookRef = useRef(false);
+  premiumStaffNotebookRef.current = getPremiumAccess("staffNotebook") === "allowed";
+  const noteSkipLockedOnlyRef = useRef(false);
   const practiceStartRef = useRef<number | null>(null);
   const practiceSessionRef = useRef<PracticeSessionTracker | null>(null);
   const featureStartRef = useRef<{ name: string; start: number } | null>(null);
@@ -692,7 +700,7 @@ export function useMetronomeScreen() {
     layerSoundSetsRef, noteSamplesRef, noteSampleChannelsRef, noteSampleVolumesRef, noteSampleSpeedsRef, barModeRef,
     barMetronomeChannelRef, noteSampleMetroChannelsRef, volumeRef, sampleVolumeRef,
     webClickReadyRef, noteSampleSoundsRef, tonePositionRef, tonePositionsRef,
-    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef,
+    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef: premiumVoiceCountRef,
     voiceCountOutputRef, voiceCountSpeakerRef,
     isPlayingRef, isPreparingRef, bpmRef, t, showRecoveryToast, persistAudioSettingsCallbackRef,
     fatalRenderFailureRef,
@@ -1535,7 +1543,7 @@ export function useMetronomeScreen() {
     engine.setOnScheduleRebuild(() => {
       if (isSparsePlaybackActive() || polygonOnBeatRef.current) return;
       stopRenderedAudio();
-      if (Platform.OS === "web" || (labUnlockedRef.current && voiceCountLanguageRef.current !== "off")
+      if (Platform.OS === "web" || (premiumVoiceCountRef.current && voiceCountLanguageRef.current !== "off")
         || Object.keys(soundSetOverlaysRef.current).length > 0) {
         // A random pass or failed/replaced schedule must not leave the previous
         // PCM loop owning output. Hand audio to the look-ahead fallback now;
@@ -1978,7 +1986,7 @@ export function useMetronomeScreen() {
     clearAudioWatchdogRef,
     armAudioWatchdogRef,
     soundSetRef,
-    labUnlockedRef,
+    labUnlockedRef: premiumVoiceCountRef,
     captureAudioToneSnapshot,
     setActiveAudioToneSnapshot,
     customSoundSetsRef,
@@ -3252,27 +3260,18 @@ export function useMetronomeScreen() {
       return;
     }
 
-    let nextIndex = -1;
-
-    if (mode === "once") {
-      if (ci + 1 < q.length) {
-        nextIndex = ci + 1;
-      }
-    } else if (mode === "loop") {
-      nextIndex = (ci + 1) % q.length;
-    } else if (mode === "random") {
-      let pos = noteShuffledPosRef.current + 1;
-      const indices = noteShuffledIndicesRef.current;
-      if (pos < indices.length && indices[pos] < q.length) {
-        noteShuffledPosRef.current = pos;
-        nextIndex = indices[pos];
-      } else {
-        const newIndices = createShuffledIndices(q.length);
-        noteShuffledIndicesRef.current = newIndices;
-        noteShuffledPosRef.current = 0;
-        nextIndex = newIndices[0];
-      }
-    }
+    const { nextIndex, shuffledIndices, shuffledPos } = selectNextAllowedNoteIndex({
+      queue: q,
+      currentIndex: ci,
+      playMode: mode,
+      skipLockedOnly: noteSkipLockedOnlyRef.current,
+      canUseStaffNotebook: premiumStaffNotebookRef.current,
+      shuffledIndices: noteShuffledIndicesRef.current,
+      shuffledPos: noteShuffledPosRef.current,
+      createShuffled: createShuffledIndices,
+    });
+    if (shuffledIndices) noteShuffledIndicesRef.current = shuffledIndices;
+    if (shuffledPos !== undefined) noteShuffledPosRef.current = shuffledPos;
 
     if (nextIndex >= 0) {
       void noteStartPlayingEntry(nextIndex);
@@ -3527,6 +3526,7 @@ export function useMetronomeScreen() {
         camRef.current.restartNoteQueueWhileRecording();
         return;
       }
+      noteSkipLockedOnlyRef.current = false;
       let startIndex = 0;
       if (notePlayModeRef.current === "random") {
         const indices = createShuffledIndices(q.length);
@@ -3538,18 +3538,21 @@ export function useMetronomeScreen() {
     }
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo, stopQueueMedia]);
 
-  const handleNoteScheduledStart = useCallback((startAtPerformanceTime: number) => {
-    const q = noteQueueRef.current;
-    if (q.length === 0) return;
-    let startIndex = 0;
-    if (notePlayModeRef.current === "random") {
-      const indices = createShuffledIndices(q.length);
-      noteShuffledIndicesRef.current = indices;
-      noteShuffledPosRef.current = 0;
-      startIndex = indices[0];
-    }
-    void noteStartPlayingEntry(startIndex, true, startAtPerformanceTime);
+  const startAllowedNoteQueue = useCallback((forceSkipLocked: boolean, startAt?: number) => {
+    const res = selectInitialAllowedNoteIndex(
+      noteQueueRef.current, premiumStaffNotebookRef.current, notePlayModeRef.current, createShuffledIndices,
+    );
+    if (res.startIndex < 0) return;
+    noteSkipLockedOnlyRef.current = forceSkipLocked;
+    if (res.shuffled) { noteShuffledIndicesRef.current = res.shuffled; noteShuffledPosRef.current = 0; }
+    void noteStartPlayingEntry(res.startIndex, true, startAt);
   }, [createShuffledIndices, noteStartPlayingEntry]);
+
+  const handleNotePlayFreeOnly = useCallback(() => startAllowedNoteQueue(true), [startAllowedNoteQueue]);
+  const handleNoteScheduledStart = useCallback(
+    (startAt: number) => startAllowedNoteQueue(!premiumStaffNotebookRef.current, startAt),
+    [startAllowedNoteQueue],
+  );
 
   const handleNoteCancelScheduledStart = useCallback(() => {
     noteEntryTransitionEpochRef.current += 1;
@@ -4075,6 +4078,7 @@ export function useMetronomeScreen() {
     handleNoteReorderQueue,
     handleNoteInsertNext,
     handleNoteTogglePlay,
+    handleNotePlayFreeOnly,
     handleNoteScheduledStart,
     handleNoteCancelScheduledStart,
     handleNoteManualNext,

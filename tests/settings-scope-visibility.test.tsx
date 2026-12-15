@@ -262,7 +262,7 @@ describe("settings revision order", () => {
   });
 
   test("sound sections retain their order and extras follow the requested sequence", () => {
-    const view = renderSound("global");
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...soundProps} labUnlocked />));
     precedes(view, "settings-sound-volume", "settings-sound-offset");
     precedes(view, "settings-sound-offset", "settings-sound-tone");
     precedes(view, "settings-sound-tone", "settings-sound-set");
@@ -284,17 +284,14 @@ describe("sound settings scope visibility", () => {
       onVoiceCountOutputChange: onOutput, onVoiceCountSpeakerChange: onSpeaker,
     };
     const view = expandGroups(render(<SettingsSoundTab scope="global" {...props} labUnlocked={false} />));
-    expect(view.getByTestId("voice-count-lab-locked")).toBeTruthy();
-    expect(view.getByTestId("voice-count-language-en").textContent).toContain("English");
-    for (const id of ["language-off", "language-en", "output-mixed", "speaker-female"]) {
-      const control = view.getByTestId(`voice-count-${id}`) as HTMLButtonElement;
-      expect(control.disabled).toBe(true);
-      fireEvent.click(control);
-    }
+    // Sub-options for voice count are hidden when locked (free / web).
+    expect(view.queryByTestId("settings-sound-voice")).toBeNull();
     expect(onLanguage).not.toHaveBeenCalled();
     expect(onOutput).not.toHaveBeenCalled();
     expect(onSpeaker).not.toHaveBeenCalled();
     view.rerender(<SettingsSoundTab scope="global" {...props} labUnlocked />);
+    expandGroups(view);
+    expect(view.getByTestId("settings-sound-voice")).toBeTruthy();
     expect(view.queryByTestId("voice-count-lab-locked")).toBeNull();
     fireEvent.click(view.getByTestId("voice-count-language-off"));
     fireEvent.click(view.getByTestId("voice-count-output-mixed"));

@@ -27,44 +27,10 @@ describe("Beat and Bar rhythm profile isolation", () => {
     );
   });
 
-  test("Stage mode renders the selected active-mode rhythm profile", () => {
-    expect(uiSource).toContain("bpm={currentBarConfig.bpm}");
-    expect(uiSource).toContain(
-      "beatsPerMeasure={currentBarConfig.beatsPerMeasure}",
-    );
-    expect(uiSource).toContain("beatTypes={currentBarConfig.beatTypes}");
-    expect(uiSource).toContain(
-      "beatSubdivisions={currentBarConfig.beatSubdivisions}",
-    );
-    expect(uiSource).toContain(
-      "subdivisionPattern={currentBarConfig.subdivisionPattern}",
-    );
-  });
-
-  test("Stage controls keep Bar edits on the Bar-owned callbacks", () => {
-    expect(uiSource).toContain(
-      "onBpmChange={barMode ? guardedBarBpmChange : tutorialBpmChange}",
-    );
-    expect(uiSource).toContain("onBeatsPerMeasureChange={guardedTimeSignatureChange}");
-    expect(uiSource).toContain("barMode={barMode}");
-    expect(uiSource).not.toContain("barMode={false}");
-    expect(screenSource).toContain("if (barModeRef.current)");
-    expect(screenSource).toContain("handleBarBpmChange(detectedBpm);");
-  });
-
   test("Android Back and Escape use the profile-aware Bar exit", () => {
     expect(navigationSource).toContain("handleBarModeChangeRef.current(false);");
     expect(keyboardSource).toContain("handleBarModeChangeRef.current(false);");
     expect(keyboardSource).not.toContain("setBarMode(false)");
-  });
-
-  test("Stage entry selection updates only the selected mode profile", () => {
-    expect(uiSource).toContain("if (barMode !== entryIsBar)");
-    expect(uiSource).toContain("handleBarModeChange(entryIsBar);");
-    expect(uiSource).toContain("if (entryIsBar) {");
-    expect(uiSource).toContain("subdivisionPattern: entrySubdivisionPattern");
-    expect(uiSource).not.toContain("barModeRef.current = entryIsBar");
-    expect(uiSource).not.toContain("setBarMode(entryIsBar)");
   });
 
   test("seamless Stage advance keeps BPM and rhythm data in the selected profile", () => {

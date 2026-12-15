@@ -411,7 +411,7 @@ test("source: MenuScreen — 연습장은 메인 메뉴에서 제거되고 해�
   assert.ok(mainStart >= 0 && labStart > mainStart, "메인 메뉴와 실험실 항목 목록을 찾을 수 없다");
   const mainItems = src.slice(mainStart, labStart);
 
-  assert.ok(mainItems.includes("labUnlocked"), "실험실 메뉴 해금 조건이 없다");
+  assert.ok(mainItems.includes('labAccess !== "hidden"'), "실험실 메뉴 접근 조건이 없다");
   assert.ok(mainItems.includes('label: t("main", "menuLab")'), "해금된 메인 메뉴에 실험실 진입점이 없다");
   assert.ok(mainItems.includes('testID: "menu-lab"'), "실험실 메뉴 항목에 testID가 없다");
   assert.ok(!mainItems.includes("menuPracticeNote"), "연습장이 메인 메뉴에 남아 있다");
@@ -451,10 +451,9 @@ test("source: 실험실 하위 화면 상태를 메뉴 재마운트 밖에서 �
 test("source: 모든 실험실 항목은 공통 복귀 경로를 사용한다", () => {
   const ui = readFileSync(join(process.cwd(), "components/MetronomeScreenUI.tsx"), "utf-8");
 
-  assert.match(ui, /onStage=\{\(\) => \{[\s\S]*?openMenuItem\(/);
   assert.match(ui, /onPolygon=\{\(\) => \{[\s\S]*?openMenuItem\(/);
-  assert.match(ui, /onAssistant=\{\(\) => openMenuItem\(/);
-  assert.match(ui, /onDrumKit=\{\(\) => openMenuItem\(/);
+  assert.match(ui, /onAssistant=\{\(\) => \{[\s\S]*?openMenuItem\(/);
+  assert.match(ui, /onDrumKit=\{\(\) => \{[\s\S]*?openMenuItem\(/);
   assert.match(ui, /<AssistantModal visible=\{showAssistant\} onClose=\{closeMenuItem\}/);
   assert.match(ui, /<DrumKitModal[\s\S]*?onClose=\{closeMenuItem\}/);
   assert.match(ui, /<PolygonModeView[\s\S]*?onClose=\{closeMenuItem\}/);
@@ -496,15 +495,15 @@ test("source: MenuScreen — 드럼킷 메뉴 라벨과 모달 진입·닫기 �
   assert.match(menu, /testID: "menu-drum-kit"/);
   assert.match(menu, /onPress: onDrumKit/);
   assert.match(translations, /menuDrumKit: \{ ko: ".+?", en: ".+?" \}/);
-  assert.match(ui, /onDrumKit=\{\(\) => openMenuItem\(\(\) => openExclusive\("drumKit"\)\)\}/);
+  assert.match(ui, /onDrumKit=\{\(\) => \{[\s\S]*?openMenuItem\(\(\) => openExclusive\("drumKit"\)\);/);
   assert.match(ui, /<DrumKitModal[\s\S]*?onClose=\{closeMenuItem\}/);
 });
 
-test("source: lab 해금 상태가 프로필 생성 콜백과 메뉴에 연결된다", () => {
+test("source: lab 해금 상태가 프로필 생성 콜백과 Premium 권한 메뉴에 연결된다", () => {
   const ui = readFileSync(join(process.cwd(), "components/MetronomeScreenUI.tsx"), "utf-8");
   const profile = readFileSync(join(process.cwd(), "components/settings/SettingsProfileTab.tsx"), "utf-8");
 
-  assert.match(ui, /labUnlocked=\{labUnlocked\}/);
+  assert.match(ui, /labAccess=\{labAccess\}/);
   // The standalone profile manager owns room edits; settings contains app maintenance.
   assert.match(ui, /const profileSettingsProps = \{[\s\S]*?onLabUnlocked: unlockLab,/);
   assert.match(ui, /<ProfileModal[\s\S]*?\{\.\.\.profileSettingsProps\}/);

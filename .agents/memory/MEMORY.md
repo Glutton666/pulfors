@@ -134,3 +134,4 @@
 - [Recorder duration boundary](recorder-duration-boundary.md) — 녹음 종료 지연은 잘라 보존하고 파일 입력 제한과 구분한다; Expo 웹의 중복 종료 타이머를 피한다.
 - [오선노트 길게 누르기](notebook-note-hold-policy.md) — 왼쪽 꾸밈음·오른쪽 트레몰로만 사용한다. 꾸밈음 개수 선택 중 해제는 취소하고, 간격 조정 뒤 해제해야 적용한다.
 - [Recorded click timing evidence](recorded-click-timing-evidence.md) — anchor on the main attack, audit close transients separately, and separate startup offsets from clock drift.
+- [광고·평생 Premium 정책 범위](premium-and-ads-policy.md) — 웹은 유료 기능 숨김·정지 배너만 표시, 앱 평생 Premium은 음성 카운트·바 TTS까지 포함하며 프로필·백업·Lab 입력과 분리한다.

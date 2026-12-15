@@ -34,7 +34,8 @@ interface MenuScreenProps {
   onPolygon: () => void;
   onAssistant: () => void;
   onDrumKit: () => void;
-  labUnlocked?: boolean;
+  labAccess?: "allowed" | "locked" | "hidden";
+  onOpenLabLocked?: () => void;
 }
 
 export function MenuScreen({
@@ -50,7 +51,8 @@ export function MenuScreen({
   onPolygon,
   onAssistant,
   onDrumKit,
-  labUnlocked = false,
+  labAccess = "hidden",
+  onOpenLabLocked,
 }: MenuScreenProps) {
   const { colors: C } = useTheme();
   const { t, language } = useLanguage();
@@ -64,6 +66,7 @@ export function MenuScreen({
     label: string;
     onPress: () => void;
     testID?: string;
+    locked?: boolean;
   }[] = [
     {
       icon: <Ionicons name="settings-outline" size={ICON_SIZE} color={C.textSecondary} />,
@@ -87,11 +90,18 @@ export function MenuScreen({
       onPress: onWorkUp,
       testID: "menu-work-up",
     },
-    ...(labUnlocked ? [{
+    ...(labAccess !== "hidden" ? [{
       icon: <Ionicons name="flask-outline" size={ICON_SIZE} color={C.accent} />,
       label: t("main", "menuLab"),
-      onPress: () => onShowLabChange(true),
+      onPress: () => {
+        if (labAccess === "locked") {
+          onOpenLabLocked?.();
+        } else {
+          onShowLabChange(true);
+        }
+      },
       testID: "menu-lab",
+      locked: labAccess === "locked",
     }] : []),
   ];
 
@@ -100,6 +110,7 @@ export function MenuScreen({
     label: string;
     onPress: () => void;
     testID?: string;
+    locked?: boolean;
   }[] = [
     {
       icon: <Ionicons name="mic-outline" size={ICON_SIZE} color={C.accent} />,
@@ -203,6 +214,27 @@ export function MenuScreen({
               >
                 {item.label}
               </Text>
+              {item.locked && (
+                <View
+                  testID="menu-lab-pro-badge"
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 4,
+                    paddingHorizontal: 8,
+                    paddingVertical: 3,
+                    borderRadius: 999,
+                    backgroundColor: C.accentDim,
+                    borderWidth: 1,
+                    borderColor: C.accent,
+                  }}
+                >
+                  <Ionicons name="lock-closed" size={11} color={C.accent} />
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: C.accent }}>
+                    {t("premium", "badgePro")}
+                  </Text>
+                </View>
+              )}
               <Ionicons
                 name="chevron-forward"
                 size={S.ms(16, 0.3)}
