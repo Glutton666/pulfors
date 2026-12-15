@@ -82,7 +82,7 @@ Preferred communication style: Simple, everyday language.
 
 - **Per-bar BPM override (`PracticeEntry.barRepeats[*].bpm`)**: Only positive numbers are honored. `0`, negative values, and missing fields are treated as "no override" by both `applyEntryToEngine` and `applyEntryToState` (lib/index.helpers.ts). This prevents the engine's 20–300 clamp from silently rewriting `0` into `20`. Pre–Task #37 inline code used a JS truthy check, which had the same effect for falsy values; the helper formalizes that policy.
 ## Current scope notes (2026-12-10 cleanup)
-- **Stage mode** is not part of the normal app: it was removed from the mode dial and is only reachable from the hidden Lab menu. Do not add it back to the dial or main menu without the user asking.
+- **Stage mode** was fully removed (overlay, lab menu entry, hooks, and stage settings UI deleted; legacy `stage_settings_v1` storage/backup types remain only for backward compatibility). Scheduled playback (`ScheduledStartModal`) is now wired into Note mode.
 - **Beat-mode tempo guessing game** (spin the beat indicator → `EasterEggQuiz` / `useEasterEggQuiz`) is an active feature. Keep it.
 - **Central hub video/audio** is not used (hub photo and photo/stats toggle stay). The old hub media components were deleted; the saved `hubMedia` value in `ThemeContext` is kept so existing data is not lost.
 - **Android sparse playback** uses `lib/audio-sparse-event-preparation.ts` only; the older clip-based preparation was deleted.

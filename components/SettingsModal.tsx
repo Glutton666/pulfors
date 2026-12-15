@@ -27,7 +27,7 @@ import { CustomSoundSetEditor } from "@/components/CustomSoundSetEditor";
 import { SettingsKeyboardTab } from "./settings/SettingsKeyboardTab";
 
 type SettingsTab = "theme" | "sound" | "keyboard" | "practice" | "profile";
-export type SettingsScope = "global" | "beat" | "bar" | "note" | "stage";
+export type SettingsScope = "global" | "beat" | "bar" | "note";
 
 interface SettingsModalProps {
   visible: boolean;
@@ -103,9 +103,6 @@ interface SettingsModalProps {
   onEnterNoteMode?: () => void;
   keyBindings?: import("@/lib/keyboard-bindings").KeyBindingsMap;
   onKeyBindingsChange?: (kb: import("@/lib/keyboard-bindings").KeyBindingsMap) => void;
-  stageSettings?: import("@/lib/storage").StageSettings;
-  stagePracticeBook?: import("@/lib/storage").PracticeEntry[];
-  onStageSettingsChange?: (patch: Partial<import("@/lib/storage").StageSettings>) => void;
   practiceCameraSettings?: import("@/lib/practice-camera-types").PracticeCameraSettings;
   onPracticeCameraSettingsChange?: (patch: Partial<import("@/lib/practice-camera-types").PracticeCameraSettings>) => void;
   practiceBookContent?: React.ReactNode;
@@ -176,9 +173,6 @@ export function SettingsModal({
   onShowOnboarding,
   keyBindings: keyBindingsProp,
   onKeyBindingsChange,
-  stageSettings,
-  stagePracticeBook,
-  onStageSettingsChange,
   practiceCameraSettings,
   onPracticeCameraSettingsChange,
   practiceBookContent,
@@ -212,8 +206,7 @@ export function SettingsModal({
     const practiceAvailable = !!practiceBookContent
       && (scope === "beat" || scope === "bar" || scope === "note");
     if (
-      (scope === "stage" && activeTab === "keyboard")
-      || (activeTab === "practice" && !practiceAvailable)
+      (activeTab === "practice" && !practiceAvailable)
       || (activeTab === "profile" && (scope !== "global" || !profileContent))
     ) {
       setActiveTab("theme");
@@ -285,7 +278,7 @@ export function SettingsModal({
     ...(practiceBookContent && (scope === "beat" || scope === "bar" || scope === "note")
       ? [{ key: "practice" as SettingsTab, icon: "book-outline", label: t("settings", "practiceTab") }]
       : []),
-    ...(Platform.OS === "web" && scope !== "stage" ? [{ key: "keyboard" as SettingsTab, icon: "keypad-outline", label: t("keyboard", "tabLabel") }] : []),
+    ...(Platform.OS === "web" ? [{ key: "keyboard" as SettingsTab, icon: "keypad-outline", label: t("keyboard", "tabLabel") }] : []),
   ];
 
   const renderTabContent = () => {
@@ -318,9 +311,6 @@ export function SettingsModal({
             onFlashModeChange={onFlashModeChange}
             hapticMode={hapticMode}
             onHapticModeChange={onHapticModeChange}
-            stageSettings={stageSettings}
-            stagePracticeBook={stagePracticeBook}
-            onStageSettingsChange={onStageSettingsChange}
             practiceCameraSettings={practiceCameraSettings}
             onPracticeCameraSettingsChange={onPracticeCameraSettingsChange}
           />

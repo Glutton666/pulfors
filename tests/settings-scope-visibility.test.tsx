@@ -23,10 +23,6 @@ jest.mock("expo-linear-gradient", () => ({
   LinearGradient: () => null,
 }));
 
-jest.mock("@/components/settings/SettingsStageSection", () => ({
-  SettingsStageSection: () => null,
-}));
-
 jest.mock("@/components/NoteVideoPlayer", () => ({
   NoteVideoPlayer: () => null,
 }));
@@ -107,7 +103,6 @@ const themeProps: Omit<React.ComponentProps<typeof SettingsThemeTab>, "scope"> =
   onFlashModeChange: jest.fn(),
   hapticMode: "off",
   onHapticModeChange: jest.fn(),
-  stagePracticeBook: [],
 };
 
 const soundProps: Omit<React.ComponentProps<typeof SettingsSoundTab>, "scope"> = {

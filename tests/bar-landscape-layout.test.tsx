@@ -67,10 +67,6 @@ jest.mock("@/components/BeatNotebookStaff", () => ({
   BeatNotebookStaff: () => null,
 }));
 
-jest.mock("@/components/settings/SettingsStageSection", () => ({
-  SettingsStageSection: () => null,
-}));
-
 jest.mock("@/components/NoteVideoPlayer", () => ({
   NoteVideoPlayer: () => null,
 }));

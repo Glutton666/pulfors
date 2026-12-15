@@ -148,8 +148,6 @@ const SCOPE_ACTIONS: Record<SettingsScope, readonly KeyAction[]> = {
   beat: MODE_KEY_ACTIONS.beat,
   bar: MODE_KEY_ACTIONS.bar,
   note: MODE_KEY_ACTIONS.note,
-  // Stage owns its working digit-to-setlist mappings in StageModeOverlay.
-  stage: MODE_KEY_ACTIONS.stage,
 };
 
 export function SettingsKeyboardTab({

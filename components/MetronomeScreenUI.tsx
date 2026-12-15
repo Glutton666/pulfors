@@ -28,8 +28,6 @@ import { SignalGeneratorModal, TuningGuideModal } from "@/components/SignalGener
 import { PracticeBookModal } from "@/components/PracticeBookModal";
 import { WorkUpOverviewModal } from "@/components/WorkUpOverviewModal";
 import PracticeStatsGraph from "@/components/PracticeStatsGraph";
-import { StageModeOverlay } from "@/components/StageModeOverlay";
-import { StageEmptyPerformanceDisplay } from "@/components/StageEmptyPerformanceDisplay";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -195,13 +193,12 @@ export function MetronomeScreenUI(props: Props) {
     barStaffNotation, setBarStaffNotation,
     beatStaffNotation, updateBeatStaffNotation,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,
-    stageSettings, updateStageSettings,
     currentBarConfig,
     noteMode, handleEnterNoteMode, handleExitNoteMode,
     noteQueue, noteBarEntries, notePlayMode, noteCurrentIndex, noteIsPlaying, noteMeasureCount,
     setNotePlayMode,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue, handleNoteInsertNext,
-    handleNoteTogglePlay, handleNoteManualNext, handleNoteManualNextImmediate,
+    handleNoteTogglePlay, handleNoteScheduledStart, handleNoteCancelScheduledStart, handleNoteManualNext, handleNoteManualNextImmediate,
     noteNextPending,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange, noteVideoSession, noteUpcomingRandomIndices, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
@@ -213,9 +210,6 @@ export function MetronomeScreenUI(props: Props) {
     scoreMode, setScoreMode, scoreEditorDoc, setScoreEditorDoc, scorePracticeBookRef,
     handleLinkedEntryChange,
     handleLoadPracticeEntry, handleSetPracticeNoteGoal,
-    stageModeActive, enterStageMode, exitStageMode,
-    stagePracticeEntries: allStagePracticeEntries, stagePracticeEntriesReady, setStagePracticeEntries,
-    activeStagePracticeEntryId, setActiveStagePracticeEntryId,
     fadeOutPhase, fadeOutStatusText,
     fadeOutSessionRef, fadeOutMutedRef, fadeOutMeasureCountRef,
     setFadeOutPhase, setFadeOutMeasureInPhase,
@@ -259,7 +253,6 @@ export function MetronomeScreenUI(props: Props) {
     allPlayersRef,
     outputOwner,
   } = props;
-  const stagePracticeEntries = useMemo(() => allStagePracticeEntries.filter((entry) => !entry.scoreId && entry.mode !== "score"), [allStagePracticeEntries]);
   useLayoutEffect(() => {
     if (!notebookOwnsKeyboardRef) return;
     notebookOwnsKeyboardRef.current = labScoreTab === "notebook";
@@ -270,7 +263,6 @@ export function MetronomeScreenUI(props: Props) {
   const notePlaybackActive = noteMode && (noteIsPlaying || noteVideoSession !== null);
   const showMainModeHeader = !notePlaybackActive
     && activeModal === null
-    && !stageModeActive
     && scoreMode === null
     && labScoreTab === null
     && !showLabMenu
@@ -1144,11 +1136,6 @@ export function MetronomeScreenUI(props: Props) {
               });
             }}
             onWorkUp={() => openMenuItem(() => openExclusive("workUp"))}
-            onStage={() => {
-              openMenuItem(() => {
-                void switchToMode("stage", "right");
-              });
-            }}
             onPolygon={() => {
               openMenuItem(() => openExclusive("polygon"));
             }}
@@ -1222,12 +1209,22 @@ export function MetronomeScreenUI(props: Props) {
         <ScheduledStartModal
           visible={showScheduledStart}
           onClose={() => setActiveModal(null)}
-          bpm={bpm}
-          beatsPerMeasure={beatsPerMeasure}
+          bpm={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].bpm : bpm}
+          beatsPerMeasure={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].beatsPerMeasure : beatsPerMeasure}
           onScheduled={({ startAtPerformanceTime }) => {
-            void startScheduledMetronome(startAtPerformanceTime);
+            if (noteMode && noteQueue.length > 0) {
+              handleNoteScheduledStart(startAtPerformanceTime);
+            } else {
+              void startScheduledMetronome(startAtPerformanceTime);
+            }
           }}
-          onCancelScheduled={cancelScheduledMetronome}
+          onCancelScheduled={() => {
+            if (noteMode) {
+              handleNoteCancelScheduledStart();
+            } else {
+              cancelScheduledMetronome();
+            }
+          }}
         />
       )}
 
@@ -1722,9 +1719,6 @@ export function MetronomeScreenUI(props: Props) {
             void saveModeKeyBindings(settingsScope, kb);
           }
         }}
-        stageSettings={stageSettings}
-        stagePracticeBook={stagePracticeEntries}
-        onStageSettingsChange={updateStageSettings}
       />
       )}
 
@@ -1821,6 +1815,7 @@ export function MetronomeScreenUI(props: Props) {
             onOpenNoteCamera={() => void practiceCamera.openNotePreview()}
             onResumeNoteCameraWithCountIn={practiceCamera.resumeNoteRecordingWithCountIn}
             onStopNoteCamera={practiceCamera.stopNoteRecording}
+            onOpenScheduledStart={() => openExclusive("scheduledStart")}
           />
           </View>
         ) : (
@@ -2285,193 +2280,6 @@ export function MetronomeScreenUI(props: Props) {
           bindings={keyBindings}
         />
       )}
-
-      <Animated.View
-        style={[StyleSheet.absoluteFillObject, { zIndex: 99999 }, modeSlideStyle]}
-        pointerEvents="box-none"
-      >
-      <StageModeOverlay
-        visible={stageModeActive}
-        onOpenDial={() => {
-          // Choosing another mode is an explicit navigation action, not an
-          // exit back to the Lab menu.
-          setShowLabMenu(false);
-          clearMenuItemReturn();
-          modeSwitcherDialRef.current?.open();
-        }}
-        bpm={currentBarConfig.bpm}
-        flashOpacity={flashOpacity}
-        beatProgress={beatProgress}
-        currentBeat={currentBeat}
-        beatsPerMeasure={currentBarConfig.beatsPerMeasure}
-        beatDenominator={beatDenominator}
-        subdivisionPattern={currentBarConfig.subdivisionPattern}
-        beatTypes={currentBarConfig.beatTypes}
-        beatSubdivisions={currentBarConfig.beatSubdivisions}
-        activeSubNote={activeSubNote}
-        progressInfo={progressInfo}
-        isPlaying={isPlaying}
-        audioLifecycle={audioLifecycle}
-        onRetryAudioRecovery={() => void retryAudioRecovery()}
-        flashMode={flashMode}
-        hapticMode={hapticMode}
-        onPlayPause={() => void togglePlayPauseRef.current?.()}
-        onExit={() => void exitStageMode()}
-        onBpmChange={barMode ? guardedBarBpmChange : tutorialBpmChange}
-        onTapTempo={tutorialTapTempo}
-        onBeatsPerMeasureChange={guardedTimeSignatureChange}
-        onBeatTypesChange={(types) => {
-          const changedIndex = currentBarConfig.beatTypes.findIndex(
-            (type, index) => type !== types[index],
-          );
-          if (changedIndex >= 0 && types[changedIndex]) {
-            handleBeatTypeChange(changedIndex, types[changedIndex]);
-          }
-        }}
-        onBeatDenominatorCycle={guardedDenominatorCycle}
-        onFlashModeChange={(m) => {
-          setFlashMode(m);
-          persistSettings({ flashMode: m });
-        }}
-        onHapticModeChange={(m) => {
-          setHapticMode(m);
-          engineRef.current?.setHapticMode(m);
-          persistSettings({ hapticMode: m });
-        }}
-        noSetlistContent={barMode ? undefined : (
-          <StageEmptyPerformanceDisplay
-            currentBeat={currentBeat}
-            beatsPerMeasure={currentBarConfig.beatsPerMeasure}
-            beatTypes={currentBarConfig.beatTypes}
-            subdivisionPattern={currentBarConfig.subdivisionPattern}
-            beatSubdivisions={currentBarConfig.beatSubdivisions}
-            activeSubNote={activeSubNote}
-            isPlaying={isPlaying}
-            isPreparing={isPreparing}
-            isDark={stageSettings.theme === "dark"}
-            text={stageSettings.theme === "dark" ? "#FFFFFF" : "#1A1A1A"}
-            faint={stageSettings.theme === "dark" ? "rgba(255,255,255,0.48)" : "rgba(0,0,0,0.46)"}
-            accent={C.accent}
-            onPlayPause={() => void togglePlayPauseRef.current?.()}
-            onPlayLongPress={() => {
-              if (isPlaying) {
-                openExclusive("scheduledStart");
-              } else if (scoreMode === null && !barMode) {
-                handleBeatQuickSaveOpen();
-              }
-            }}
-            onBeatsChange={guardedTimeSignatureChange}
-            onBeatTypeChange={(...args) => {
-              if (!playbackEditsLocked) handleBeatTypeChange(...args);
-            }}
-            onBeatSubdivisionChange={(...args) => {
-              if (!playbackEditsLocked) handleBeatSubdivisionChange(...args);
-            }}
-            onApplyPatternToAll={(pattern) => {
-              if (!playbackEditsLocked) applyToAllBeats(pattern);
-            }}
-            onPatternChange={(...args) => {
-              if (!playbackEditsLocked) handlePatternChange(...args);
-            }}
-            onDragStart={(...args) => {
-              if (!playbackEditsLocked) handleDragStart(...args);
-            }}
-            onDragMove={(...args) => {
-              if (!playbackEditsLocked) handleDragMove(...args);
-            }}
-            onDragCancel={(...args) => {
-              if (!playbackEditsLocked) handleDragCancel(...args);
-            }}
-            onReset={() => {
-              if (!playbackEditsLocked) handleReset();
-            }}
-          />
-        )}
-        practiceBook={stagePracticeEntries}
-        practiceBookReady={stagePracticeEntriesReady}
-        activeEntryId={activeStagePracticeEntryId}
-        noteCurrentIndex={noteCurrentIndex}
-        onOpenScheduledStart={() => openExclusive("scheduledStart")}
-        onOpenModeSettings={() => openScopedSettings("stage")}
-        stageSettings={stageSettings}
-        modeSettingsVisible={showSettings && settingsScope === "stage"}
-        onQueueSeamlessNext={(next) => { seamlessNextEntryRef.current = next; }}
-        onSelectEntry={(entry) => {
-          if (playbackEditsLocked) {
-            setActiveStagePracticeEntryId(entry.id);
-            return;
-          }
-          seamlessNextEntryRef.current = null; // 수동 전환 시 예약된 seamless 취소
-          const engine = engineRef.current;
-          if (!engine) return;
-          const entryIsBar = entry.mode === "bar";
-          if (barMode !== entryIsBar) {
-            handleBarModeChange(entryIsBar);
-          }
-          if (entryIsBar) {
-            barBpmRef.current = entry.bpm;
-            setBarBpm(entry.bpm);
-          } else {
-            updateBpmRef.current(entry.bpm);
-          }
-          setBeatsPerMeasure(entry.beatsPerMeasure);
-          setBeatTypes([...entry.beatTypes]);
-          setBeatSubdivisions({ ...entry.beatSubdivisions });
-          const entrySubdivisionPattern: BeatType[] =
-            entry.subdivisionPattern?.length
-              ? [...entry.subdivisionPattern]
-              : ["accent"];
-          setSubdivisionPattern(entrySubdivisionPattern);
-          // ── ref를 동기적으로 갱신 ─────────────────────────────────────
-          // barConfigRef / dialConfigRef: togglePlayPause 시작 분기가 이 ref들을
-          // 엔진에 덮어쓰므로, React 상태 업데이트(async)를 기다리지 않고 여기서
-          // 즉시 동기화해야 다음 재생 시 올바른 항목 설정이 적용된다.
-          if (entryIsBar) {
-            barConfigRef.current = {
-              ...barConfigRef.current,
-              beatsPerMeasure: entry.beatsPerMeasure,
-              beatTypes: [...entry.beatTypes],
-              beatSubdivisions: { ...entry.beatSubdivisions },
-              subdivisionPattern: entrySubdivisionPattern,
-              barRepeats: { ...(entry.barRepeats || {}) },
-              loopBlocks: [...(entry.loopBlocks || [])],
-              barLoopMode: (entry.barLoopMode || "once") as "loop" | "once",
-              blockPlayMode: (entry.blockPlayMode || "loop") as "sequential" | "loop" | "random",
-              noteSamples: { ...(entry.noteSamples || {}) },
-              noteSampleNames: { ...(entry.noteSampleNames || {}) },
-              noteSampleSources: { ...(entry.noteSampleSources || {}) },
-              noteSampleChannels: { ...(entry.noteSampleChannels || {}) },
-              noteSampleVolumes: { ...(entry.noteSampleVolumes || {}) },
-              noteSampleSpeeds: { ...(entry.noteSampleSpeeds || {}) },
-              hasBeenConfigured: true,
-            };
-          } else {
-            dialConfigRef.current = {
-              ...dialConfigRef.current,
-              beatsPerMeasure: entry.beatsPerMeasure,
-              beatTypes: [...entry.beatTypes],
-              beatSubdivisions: { ...entry.beatSubdivisions },
-              subdivisionPattern: entrySubdivisionPattern,
-              noteSamples: { ...(entry.noteSamples || {}) },
-              noteSampleNames: { ...(entry.noteSampleNames || {}) },
-              noteSampleSources: { ...(entry.noteSampleSources || {}) },
-              noteSampleChannels: { ...(entry.noteSampleChannels || {}) },
-              noteSampleVolumes: { ...(entry.noteSampleVolumes || {}) },
-              noteSampleSpeeds: { ...(entry.noteSampleSpeeds || {}) },
-            };
-          }
-          if (entryIsBar) {
-            barLoopModeRef.current = (entry.barLoopMode || "once") as "loop" | "once";
-            setBarLoopMode(entry.barLoopMode || "once");
-            setBarRepeats({ ...(entry.barRepeats || {}) });
-            setLoopBlocks([...(entry.loopBlocks || [])]);
-          }
-          applyEntryToEngineCore(engine, entry, beatDenominatorRef.current);
-          scheduleReRender();
-          setActiveStagePracticeEntryId(entry.id);
-        }}
-      />
-      </Animated.View>
 
       {/* Beat mode quick-save name input modal */}
       <Modal

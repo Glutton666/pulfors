@@ -31,7 +31,6 @@ interface MenuScreenProps {
   onProfile: () => void;
   onSignalGen: () => void;
   onWorkUp: () => void;
-  onStage: () => void;
   onPolygon: () => void;
   onAssistant: () => void;
   onDrumKit: () => void;
@@ -48,7 +47,6 @@ export function MenuScreen({
   onProfile,
   onSignalGen,
   onWorkUp,
-  onStage,
   onPolygon,
   onAssistant,
   onDrumKit,
@@ -108,12 +106,6 @@ export function MenuScreen({
       label: t("main", "menuAssistant"),
       onPress: onAssistant,
       testID: "menu-assistant",
-    },
-    {
-      icon: <Ionicons name="people-outline" size={ICON_SIZE} color={C.accent} />,
-      label: t("stageMode", "title"),
-      onPress: onStage,
-      testID: "menu-stage",
     },
     {
       icon: <Ionicons name="shapes-outline" size={ICON_SIZE} color={C.accent} />,

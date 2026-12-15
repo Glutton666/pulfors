@@ -21,7 +21,7 @@ import { SettingsGroup } from "@/components/setup/SettingsGroup";
 import { onAccentColor } from "@/lib/color-contrast";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { LANGUAGE_OPTIONS } from "@/lib/i18n";
-import type { FlashMode, HapticMode, PracticeEntry, StageSettings } from "@/lib/storage";
+import type { FlashMode, HapticMode } from "@/lib/storage";
 import {
   DEFAULT_PRACTICE_CAMERA_SETTINGS,
   TIMELAPSE_MAX_INTERVAL_SEC,
@@ -38,7 +38,6 @@ import { getTripleOptions, TripleSelector } from "@/components/SettingsModal.hel
 import { HelpIcon } from "@/components/HelpIcon";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import type { SettingsScope } from "@/components/SettingsModal";
-import { SettingsStageSection } from "@/components/settings/SettingsStageSection";
 import { BeatIndicatorStylePicker } from "@/components/BeatIndicatorStylePicker";
 import { SettingsBarDisplayPicker } from "@/components/settings/SettingsBarDisplayPicker";
 
@@ -68,9 +67,6 @@ interface SettingsThemeTabProps {
   onFlashModeChange: (value: FlashMode) => void;
   hapticMode: HapticMode;
   onHapticModeChange: (value: HapticMode) => void;
-  stageSettings?: StageSettings;
-  stagePracticeBook?: PracticeEntry[];
-  onStageSettingsChange?: (patch: Partial<StageSettings>) => void;
   practiceCameraSettings?: PracticeCameraSettings;
   onPracticeCameraSettingsChange?: (patch: Partial<PracticeCameraSettings>) => void;
 }
@@ -101,9 +97,6 @@ export function SettingsThemeTab({
   onFlashModeChange,
   hapticMode,
   onHapticModeChange,
-  stageSettings,
-  stagePracticeBook = [],
-  onStageSettingsChange,
   practiceCameraSettings = DEFAULT_PRACTICE_CAMERA_SETTINGS,
   onPracticeCameraSettingsChange,
 }: SettingsThemeTabProps) {
@@ -385,15 +378,6 @@ export function SettingsThemeTab({
 
   return (
     <>
-      {scope === "stage" && stageSettings && onStageSettingsChange && (
-        <>
-          <View style={styles.section} testID="stage-settings-inline">
-            <SettingsStageSection settings={stageSettings} practiceBook={stagePracticeBook} onChange={onStageSettingsChange} />
-          </View>
-          <View style={[styles.divider, { backgroundColor: C.border }]} />
-        </>
-      )}
-
       {isGlobal && <SettingsGroup title={language === "ko" ? "테마·언어·색상" : "Theme, language and color"} summary={`${themeMode} · ${language}`} testID="settings-theme-general">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
