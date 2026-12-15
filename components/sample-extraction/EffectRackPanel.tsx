@@ -77,7 +77,7 @@ export function EffectRackPanel({
     setSelectedId(next[Math.max(0, activeIndex - 1)]?.id ?? null);
   };
 
-  const categories: readonly ExtractionEffectCategory[] = ["dynamics", "tone", "space"];
+  const categories: readonly ExtractionEffectCategory[] = ["dynamics", "tone", "space", "modulation", "creative"];
 
   return (
     <View testID="extraction-effect-rack" style={{ gap: 10 }}>
