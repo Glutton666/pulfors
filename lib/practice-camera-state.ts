@@ -51,6 +51,33 @@ export function sanitizePracticeCameraSettings(
     resolution: PRACTICE_CAMERA_RESOLUTIONS.includes(raw.resolution as PracticeCameraResolution)
       ? raw.resolution as PracticeCameraResolution
       : DEFAULT_PRACTICE_CAMERA_SETTINGS.resolution,
+    noteRecordMediaEnabled:
+      typeof raw.noteRecordMediaEnabled === "boolean"
+        ? raw.noteRecordMediaEnabled
+        : DEFAULT_PRACTICE_CAMERA_SETTINGS.noteRecordMediaEnabled,
+    noteRecordMetronomeEnabled:
+      typeof raw.noteRecordMetronomeEnabled === "boolean"
+        ? raw.noteRecordMetronomeEnabled
+        : DEFAULT_PRACTICE_CAMERA_SETTINGS.noteRecordMetronomeEnabled,
+  };
+}
+
+/**
+ * Resolves independent media & metronome playback rights for Note mode.
+ * Outside an active Note ON AIR session, both always remain allowed.
+ * During Note ON AIR recording, each source can be independently enabled or disabled
+ * (both ON, media-only, metronome-only, or both OFF).
+ */
+export function resolveNoteRecordingAudioPolicy(
+  isNoteCameraActive: boolean,
+  settings: Pick<PracticeCameraSettings, "noteRecordMediaEnabled" | "noteRecordMetronomeEnabled">,
+): { allowMedia: boolean; allowMetronome: boolean } {
+  if (!isNoteCameraActive) {
+    return { allowMedia: true, allowMetronome: true };
+  }
+  return {
+    allowMedia: settings.noteRecordMediaEnabled,
+    allowMetronome: settings.noteRecordMetronomeEnabled,
   };
 }
 

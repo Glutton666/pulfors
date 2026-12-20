@@ -66,6 +66,8 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
   const [practiceCameraSettings, setPracticeCameraSettings] = useState<PracticeCameraSettings>(
     () => ({ ...DEFAULT_PRACTICE_CAMERA_SETTINGS }),
   );
+  const practiceCameraSettingsRef = useRef(practiceCameraSettings);
+  practiceCameraSettingsRef.current = practiceCameraSettings;
 
   useEffect(() => {
     let active = true;
@@ -134,8 +136,12 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
       clearPendingQueueStart();
       if (noteIsPlayingRef.current) finishNoteQueuePlayback("manual");
     },
-    scheduleCountInClick: (_beatIndex, isAccent, atPerformanceTime) =>
-      schedulePracticeCameraCountInClick(isAccent, volume, atPerformanceTime),
+    scheduleCountInClick: (_beatIndex, isAccent, atPerformanceTime) => {
+      if (!practiceCameraSettingsRef.current.noteRecordMetronomeEnabled) {
+        return () => {};
+      }
+      return schedulePracticeCameraCountInClick(isAccent, volume, atPerformanceTime);
+    },
     getCurrentNoteCountInSpec: () => {
       const q = noteQueueRef.current;
       if (q.length === 0) return null;

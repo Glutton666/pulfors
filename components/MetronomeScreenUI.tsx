@@ -1901,6 +1901,9 @@ export function MetronomeScreenUI(props: Props) {
             }}
             onResumeNoteCameraWithCountIn={practiceCamera.resumeNoteRecordingWithCountIn}
             onStopNoteCamera={practiceCamera.stopNoteRecording}
+            noteRecordMediaEnabled={practiceCameraSettings.noteRecordMediaEnabled}
+            noteRecordMetronomeEnabled={practiceCameraSettings.noteRecordMetronomeEnabled}
+            onChangeNoteRecordAudio={(patch) => updatePracticeCameraSettings(patch)}
             onOpenScheduledStart={() => openExclusive("scheduledStart")}
             noteCameraAccess={cameraAccess}
             onOpenCameraLocked={() => requirePremium("practiceCamera")}
