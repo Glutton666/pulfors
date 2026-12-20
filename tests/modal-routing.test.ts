@@ -411,7 +411,7 @@ test("source: MenuScreen — 연습장은 메인 메뉴에서 제거되고 해�
   assert.ok(mainStart >= 0 && labStart > mainStart, "메인 메뉴와 실험실 항목 목록을 찾을 수 없다");
   const mainItems = src.slice(mainStart, labStart);
 
-  assert.ok(mainItems.includes('labAccess !== "hidden"'), "실험실 메뉴 접근 조건이 없다");
+  assert.ok(mainItems.includes('disabled: labAccess === "unavailable"'), "실험실 메뉴 웹 비활성 조건이 없다");
   assert.ok(mainItems.includes('label: t("main", "menuLab")'), "해금된 메인 메뉴에 실험실 진입점이 없다");
   assert.ok(mainItems.includes('testID: "menu-lab"'), "실험실 메뉴 항목에 testID가 없다");
   assert.ok(!mainItems.includes("menuPracticeNote"), "연습장이 메인 메뉴에 남아 있다");

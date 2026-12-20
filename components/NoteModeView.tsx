@@ -639,7 +639,7 @@ export function NoteModeView({
         }
         buttons.push({ text: t("main", "cancel"), style: "cancel" });
         const body =
-          staffNotebookAccess === "hidden"
+          staffNotebookAccess === "unavailable"
             ? t("premium", "mixedQueueWebOnlyBody")
             : analysis.allLocked
               ? t("premium", "mixedQueueAllLockedBody")
@@ -1240,11 +1240,15 @@ export function NoteModeView({
       style={[styles.playControls, isLandscape && { marginBottom: S.ms(4, 0.3) }]}
     >
       <View style={styles.playModeRow}>
-        {onOpenNoteCamera && noteCameraAccess !== "hidden" && (
+        {onOpenNoteCamera && (
           <Pressable
             testID="note-on-air-button"
-            disabled={noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"}
+            disabled={
+              noteCameraAccess === "unavailable" ||
+              (noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error")
+            }
             onPress={() => {
+              if (noteCameraAccess === "unavailable") return;
               if (noteCameraAccess === "locked") {
                 onOpenCameraLocked?.();
                 return;
@@ -1252,6 +1256,7 @@ export function NoteModeView({
               setNoteCameraArmed((prev) => !prev);
             }}
             onLongPress={() => {
+              if (noteCameraAccess === "unavailable") return;
               if (noteCameraAccess === "locked") {
                 onOpenCameraLocked?.();
                 return;
@@ -1259,10 +1264,12 @@ export function NoteModeView({
               setOnAirPopupVisible(true);
             }}
             delayLongPress={350}
-            accessibilityRole={noteCameraAccess === "locked" ? "button" : "switch"}
+            accessibilityRole={noteCameraAccess === "allowed" ? "switch" : "button"}
             accessibilityState={{
               checked: noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording"),
-              disabled: noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error",
+              disabled:
+                noteCameraAccess === "unavailable" ||
+                (noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"),
             }}
             accessibilityLabel={t("practiceCamera", "onAir")}
             style={({ pressed }) => [
@@ -1270,33 +1277,43 @@ export function NoteModeView({
               {
                 gap: Spacing.xxs,
                 borderColor:
-                  noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
-                    ? "#E5484D"
-                    : noteCameraAccess === "locked"
-                      ? C.accent
-                      : C.border,
+                  noteCameraAccess === "unavailable"
+                    ? C.border
+                    : noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                      ? "#E5484D"
+                      : noteCameraAccess === "locked"
+                        ? C.accent
+                        : C.border,
                 backgroundColor:
                   noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
                     ? "rgba(229,72,77,0.16)"
                     : C.surface,
                 opacity:
-                  noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"
-                    ? 0.65
-                    : pressed
-                      ? 0.72
-                      : 1,
+                  noteCameraAccess === "unavailable"
+                    ? 0.45
+                    : noteCameraAccess === "allowed" && noteCameraStatus !== "idle" && noteCameraStatus !== "error"
+                      ? 0.65
+                      : pressed
+                        ? 0.72
+                        : 1,
               },
             ]}
           >
             <Ionicons
-              name={noteCameraAccess === "locked" ? "lock-closed" : "radio-button-on"}
-              size={noteCameraAccess === "locked" ? 12 : 14}
+              name={
+                noteCameraAccess === "locked" || noteCameraAccess === "unavailable"
+                  ? "lock-closed"
+                  : "radio-button-on"
+              }
+              size={noteCameraAccess === "locked" || noteCameraAccess === "unavailable" ? 12 : 14}
               color={
-                noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
-                  ? "#E5484D"
-                  : noteCameraAccess === "locked"
-                    ? C.accent
-                    : C.textSecondary
+                noteCameraAccess === "unavailable"
+                  ? C.textTertiary
+                  : noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                    ? "#E5484D"
+                    : noteCameraAccess === "locked"
+                      ? C.accent
+                      : C.textSecondary
               }
             />
             <Text
@@ -1305,11 +1322,13 @@ export function NoteModeView({
                 fontSize: S.ms(8, 0.25),
                 letterSpacing: 0.2,
                 color:
-                  noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
-                    ? "#E5484D"
-                    : noteCameraAccess === "locked"
-                      ? C.accent
-                      : C.textSecondary,
+                  noteCameraAccess === "unavailable"
+                    ? C.textTertiary
+                    : noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording")
+                      ? "#E5484D"
+                      : noteCameraAccess === "locked"
+                        ? C.accent
+                        : C.textSecondary,
               }}
               numberOfLines={1}
             >
@@ -1317,7 +1336,7 @@ export function NoteModeView({
             </Text>
           </Pressable>
         )}
-        {onOpenNoteCamera && noteCameraAccess !== "hidden" && <View style={styles.noteSettingsDivider} />}
+        {onOpenNoteCamera && <View style={styles.noteSettingsDivider} />}
         <View style={styles.noteDocumentActions}>
           <Pressable
             onPress={handleSaveWithFeedback}

@@ -34,7 +34,7 @@ interface MenuScreenProps {
   onPolygon: () => void;
   onAssistant: () => void;
   onDrumKit: () => void;
-  labAccess?: "allowed" | "locked" | "hidden";
+  labAccess?: "allowed" | "locked" | "unavailable";
   onOpenLabLocked?: () => void;
 }
 
@@ -51,7 +51,7 @@ export function MenuScreen({
   onPolygon,
   onAssistant,
   onDrumKit,
-  labAccess = "hidden",
+  labAccess = "unavailable",
   onOpenLabLocked,
 }: MenuScreenProps) {
   const { colors: C } = useTheme();
@@ -67,6 +67,7 @@ export function MenuScreen({
     onPress: () => void;
     testID?: string;
     locked?: boolean;
+    disabled?: boolean;
   }[] = [
     {
       icon: <Ionicons name="settings-outline" size={ICON_SIZE} color={C.textSecondary} />,
@@ -90,10 +91,17 @@ export function MenuScreen({
       onPress: onWorkUp,
       testID: "menu-work-up",
     },
-    ...(labAccess !== "hidden" ? [{
-      icon: <Ionicons name="flask-outline" size={ICON_SIZE} color={C.accent} />,
+    {
+      icon: (
+        <Ionicons
+          name="flask-outline"
+          size={ICON_SIZE}
+          color={labAccess === "unavailable" ? C.textTertiary : C.accent}
+        />
+      ),
       label: t("main", "menuLab"),
       onPress: () => {
+        if (labAccess === "unavailable") return;
         if (labAccess === "locked") {
           onOpenLabLocked?.();
         } else {
@@ -102,7 +110,8 @@ export function MenuScreen({
       },
       testID: "menu-lab",
       locked: labAccess === "locked",
-    }] : []),
+      disabled: labAccess === "unavailable",
+    },
   ];
 
   const labItems: {
@@ -111,6 +120,7 @@ export function MenuScreen({
     onPress: () => void;
     testID?: string;
     locked?: boolean;
+    disabled?: boolean;
   }[] = [
     {
       icon: <Ionicons name="mic-outline" size={ICON_SIZE} color={C.accent} />,
@@ -188,17 +198,20 @@ export function MenuScreen({
         {items.map((item, idx) => (
           <React.Fragment key={idx}>
             <Pressable
+              disabled={item.disabled}
               style={({ pressed }) => ({
                 flexDirection: "row" as const,
                 alignItems: "center" as const,
                 gap: S.ms(16, 0.4),
                 height: ITEM_H,
                 paddingHorizontal: S.ms(20, 0.3),
-                backgroundColor: pressed ? C.surfaceLight : "transparent",
+                backgroundColor: !item.disabled && pressed ? C.surfaceLight : "transparent",
+                opacity: item.disabled ? 0.45 : 1,
               })}
               onPress={item.onPress}
               accessibilityRole="menuitem"
               accessibilityLabel={item.label}
+              accessibilityState={{ disabled: Boolean(item.disabled) }}
               testID={item.testID}
             >
               <View style={{ width: S.ms(28, 0.4), alignItems: "center" as const }}>
@@ -209,11 +222,14 @@ export function MenuScreen({
                   flex: 1,
                   fontFamily: "SpaceGrotesk_500Medium",
                   fontSize: S.ms(16, 0.4),
-                  color: C.text,
+                  color: item.disabled ? C.textTertiary : C.text,
                 }}
               >
                 {item.label}
               </Text>
+              {item.disabled && (
+                <Ionicons name="lock-closed" size={14} color={C.textTertiary} />
+              )}
               {item.locked && (
                 <View
                   testID="menu-lab-pro-badge"

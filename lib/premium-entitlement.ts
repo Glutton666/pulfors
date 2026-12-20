@@ -26,7 +26,7 @@ export type PremiumFeature =
   | "practiceCamera"
   | "lab";
 
-export type FeatureAccess = "allowed" | "locked" | "hidden";
+export type FeatureAccess = "allowed" | "locked" | "unavailable";
 
 export type StoreCheckOutcome =
   | { kind: "active"; verifiedAt: number; localizedPrice?: string }
@@ -136,7 +136,8 @@ export function reduceEntitlementOutcome(
 
 /**
  * Resolves feature visibility & execution rights for the current platform and entitlement.
- * - Web (`web_hide_premium` policy): Premium features are hidden (never shows an unusable paywall).
+ * - Web: Premium features remain visible as grayed-out disabled buttons (`unavailable`)
+ *   and never open an unusable app-store paywall.
  * - App (iOS/Android): Allowed when `hasPremium`; locked when unpurchased/checking/pending/revoked.
  */
 export function getFeatureAccess(
@@ -145,7 +146,7 @@ export function getFeatureAccess(
   hasPremium: boolean,
 ): FeatureAccess {
   if (platformOS === "web") {
-    return "hidden";
+    return "unavailable";
   }
   if (hasPremium) {
     return "allowed";

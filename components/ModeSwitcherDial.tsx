@@ -269,6 +269,7 @@ interface DialIconSlotProps {
   iconSize: number;
   label: string;
   locked?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -290,6 +291,7 @@ function DialIconSlot({
   iconSize,
   label,
   locked = false,
+  disabled = false,
 }: DialIconSlotProps) {
   const isSelected = selectedIndex === index;
   const motionStyle = useAnimatedStyle(() => {
@@ -354,14 +356,14 @@ function DialIconSlot({
         <ModeIcon
           mode={mode}
           size={iconSize}
-          color={isSelected ? onAccentColor(C.accent) : C.textSecondary}
+          color={disabled ? C.textTertiary : isSelected ? onAccentColor(C.accent) : C.textSecondary}
         />
         {isSelected && (
           <Text
             style={{
               fontSize: 9,
               lineHeight: 11,
-              color: onAccentColor(C.accent),
+              color: disabled ? C.textTertiary : onAccentColor(C.accent),
               fontFamily: "SpaceGrotesk_500Medium",
               letterSpacing: 0.3,
             }}
@@ -370,7 +372,7 @@ function DialIconSlot({
             {label}
           </Text>
         )}
-        {locked && (
+        {(locked || disabled) && (
           <View
             testID={`mode-dial-lock-${mode}`}
             style={{
@@ -378,16 +380,17 @@ function DialIconSlot({
               top: -4,
               right: -4,
               backgroundColor: C.surface,
-              borderColor: C.accent,
+              borderColor: disabled ? C.border : C.accent,
               borderWidth: 1,
               borderRadius: 9,
               width: 18,
               height: 18,
               alignItems: "center",
               justifyContent: "center",
+              opacity: disabled ? 0.8 : 1,
             }}
           >
-            <Ionicons name="lock-closed" size={10} color={C.accent} />
+            <Ionicons name="lock-closed" size={10} color={disabled ? C.textTertiary : C.accent} />
           </View>
         )}
       </Animated.View>
@@ -413,6 +416,7 @@ interface ModeSwitcherDialProps {
   onOpenChange?: (isOpen: boolean) => void;
   returnFocusRef?: React.RefObject<View | null>;
   lockedModes?: readonly ModeSlot[];
+  disabledModes?: readonly ModeSlot[];
   hiddenModes?: readonly ModeSlot[];
 }
 
@@ -427,6 +431,7 @@ function ModeSwitcherDial({
   onOpenChange,
   returnFocusRef,
   lockedModes,
+  disabledModes,
   hiddenModes,
 }: ModeSwitcherDialProps, ref: React.ForwardedRef<ModeSwitcherDialHandle>) {
   const { colors: C } = useTheme();
@@ -1170,6 +1175,7 @@ function ModeSwitcherDial({
                 iconSize={S.ms(25, 0.3)}
                 label={t("switcher", mode)}
                 locked={Boolean(lockedModes?.includes(mode))}
+                disabled={Boolean(disabledModes?.includes(mode))}
               />
             ))}
           </Animated.View>
