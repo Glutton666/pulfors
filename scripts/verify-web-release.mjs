@@ -125,7 +125,19 @@ async function verifyBuiltAppInBrowser(browserName) {
     else process.env.LD_LIBRARY_PATH = originalLibraryPath;
   }
   console.log(`Browser verification: ${browserName} ${browser.version()}`);
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // Pin the locale: the app follows the browser language and the checks match English text.
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: "en-US" });
+  // App data lives under `local_profile:<id>:<key>` since local profiles landed.
+  // `__pk(key)` resolves the stored key for the active profile (or the bare legacy key).
+  await page.addInitScript(() => {
+    window.__pk = (name) => {
+      let registry = null;
+      try { registry = JSON.parse(localStorage.getItem("local_profiles_v1") ?? "null"); } catch {}
+      const active = registry?.profiles?.find((p) => p.id === registry.activeId);
+      if (!active || active.storage === "legacy") return name;
+      return `local_profile:${active.id}:${name}`;
+    };
+  });
   const consoleErrors = [];
   const loadedScripts = [];
   if (process.argv.includes("--web-parity")) {
@@ -176,10 +188,12 @@ async function verifyBuiltAppInBrowser(browserName) {
     });
   }
 
+  const backupWarnings = [];
   page.on("console", (message) => {
     if (message.type() === "error") {
       consoleErrors.push(message.text());
     }
+    if (message.text().includes("[Backup]")) backupWarnings.push(message.text().slice(0, 400));
   });
   page.on("pageerror", (error) => consoleErrors.push(error.message));
   page.on("response", (response) => {
@@ -198,13 +212,17 @@ async function verifyBuiltAppInBrowser(browserName) {
     if (!loadedScripts.some((script) => script.status >= 200 && script.status < 300)) {
       throw new Error("The built web app did not load an Expo JavaScript bundle.");
     }
-    await page.locator('[data-testid="mode-cycle-label"]').waitFor({ timeout: 20_000 });
+    // The first-run onboarding hides the mode button, so wait for whichever
+    // appears first, dismiss onboarding, and only then require the mode button.
+    const modeLabel = page.locator('[data-testid="mode-cycle-label"]');
+    const skip = page.getByText(/건너뛰기|Skip/i);
+    await modeLabel.or(skip.first()).first().waitFor({ timeout: 20_000 });
     for (let i = 0; i < 8; i += 1) {
-      const skip = page.getByText(/건너뛰기|Skip/i);
       if ((await skip.count()) === 0) break;
       await skip.first().click();
       await page.waitForTimeout(300);
     }
+    await modeLabel.waitFor({ timeout: 20_000 });
     if (process.argv.includes("--screenshot")) {
       await page.screenshot({ path: path.join(tmpdir(), `pulfors-built-web-${browserName}.jpg`) });
     }
@@ -239,15 +257,20 @@ async function verifyBuiltAppInBrowser(browserName) {
     await page.waitForTimeout(300);
     await page.mouse.click(page.viewportSize().width / 2, page.viewportSize().height * 0.75);
     await page.locator('[data-testid="menu-profile"]').click();
-    const username = page.locator('[data-testid="settings-username"]');
-    await username.fill("web-release-backup-check");
-    await page.waitForFunction(() => localStorage.getItem("metronome_settings")?.includes("web-release-backup-check"));
+    await page.locator('[data-testid="profile-add"]').waitFor();
+    // Profile manager (since 2026-11-17): rename via Edit, back up per profile,
+    // and import a backup as a NEW profile instead of overwriting the current one.
+    const registry = () => page.evaluate(() => JSON.parse(localStorage.getItem("local_profiles_v1")));
+    const originalId = (await registry()).activeId;
+    await page.locator(`[data-testid="profile-edit-${originalId}"]`).click();
+    await page.locator('[data-testid="profile-name"]').fill("web-release-backup-check");
+    await page.locator('[data-testid="profile-save"]').click();
+    await page.locator(`[data-testid="profile-row-${originalId}"]`)
+      .filter({ hasText: "web-release-backup-check" }).waitFor();
     page.on("dialog", (dialog) => dialog.accept());
     const downloadPromise = page.waitForEvent("download");
-    await page.locator('[data-testid="settings-backup-export"]').click();
+    await page.locator(`[data-testid="profile-export-${originalId}"]`).click();
     const download = await downloadPromise;
-    await page.locator('[data-testid="web-alert-action-0"]').click();
-    await page.locator('[data-testid="web-alert"]').waitFor({ state: "hidden" });
     const backupJson = await readFile(await download.path(), "utf8");
     const backup = JSON.parse(backupJson);
     if (process.argv.includes("--web-parity") && Object.keys(backup.audioFiles ?? {}).length !== 2) {
@@ -259,15 +282,12 @@ async function verifyBuiltAppInBrowser(browserName) {
         throw new Error("Blob/data audio bytes changed during backup.");
       }
     }
-    if (!backup.data?.metronome_settings?.includes("web-release-backup-check")) {
+    if (!backup.data?.metronome_settings || !backupJson.includes("web-release-backup-check")) {
       throw new Error("Backup download did not include the locally saved profile.");
     }
-    await username.fill("changed-after-export");
-    await page.waitForFunction(() => localStorage.getItem("metronome_settings")?.includes("changed-after-export"));
     const pickerPromise = page.waitForEvent("filechooser");
     pickerPromise.catch(() => {});
-    await page.locator('[data-testid="settings-backup-import"]').click();
-    await page.locator('[data-testid="web-alert-action-1"]').click();
+    await page.locator('[data-testid="profile-import"]').click();
     const picker = await pickerPromise;
     if (process.argv.includes("--web-parity")) {
       const gestures = await page.evaluate(() => window.__filePickerGestures);
@@ -276,18 +296,28 @@ async function verifyBuiltAppInBrowser(browserName) {
       }
       console.log("Backup file picker opened from a user gesture:", gestures);
     }
-    const reloadPromise = page.waitForEvent("framenavigated", {
-      predicate: (frame) => frame === page.mainFrame(),
-    });
     await picker.setFiles({
       name: "release-check.metronome.json",
       mimeType: "application/json",
       buffer: Buffer.from(backupJson),
     });
-    await page.locator('[data-testid="web-alert-action-0"]').click();
+    await page.waitForFunction(() =>
+      JSON.parse(localStorage.getItem("local_profiles_v1")).profiles.length === 2, undefined, { timeout: 20_000 })
+      .catch(async (error) => {
+        const shown = await page.locator('[data-testid="profile-error"]').allInnerTexts();
+        throw new Error(`Backup import did not add a profile. ${shown.join(" ")}\n${backupWarnings.join("\n")}\n${error.message}`);
+      });
+    const afterImport = await registry();
+    if (afterImport.activeId !== originalId) throw new Error("Importing a backup switched the active profile.");
+    const restoredId = afterImport.profiles.find((p) => p.id !== originalId).id;
+    // Switching profiles reloads the runtime; the restored data must survive that reload.
+    const reloadPromise = page.waitForEvent("framenavigated", {
+      predicate: (frame) => frame === page.mainFrame(),
+    });
+    await page.locator(`[data-testid="profile-select-${restoredId}"]`).click();
     await reloadPromise;
-    await page.waitForFunction(() => localStorage.getItem("metronome_settings")?.includes("web-release-backup-check"));
     await page.locator('[data-testid="mode-cycle-label"]').waitFor({ timeout: 20_000 });
+    if ((await registry()).activeId !== restoredId) throw new Error("Restored profile could not be selected.");
     if (process.argv.includes("--web-parity")) {
       const { verifyRestoredAudio } = await import("./web-parity-browser.mjs");
       await verifyRestoredAudio(page);

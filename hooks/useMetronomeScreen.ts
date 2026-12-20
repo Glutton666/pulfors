@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLandscapePanel } from "@/hooks/useLandscapePanel";
 import { useMetronomePracticeCamera } from "@/hooks/useMetronomePracticeCamera";
+import { resolveNoteRecordingAudioPolicy } from "@/lib/practice-camera-state";
+import { DEFAULT_PRACTICE_CAMERA_SETTINGS, type PracticeCameraSettings } from "@/lib/practice-camera-types";
 import { upsertPracticeNoteGoal } from "@/lib/practice-note-goal";
 import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { useNotificationBridge } from "@/hooks/useNotificationBridge";
@@ -252,6 +254,7 @@ export function useMetronomeScreen() {
   const setNoteMode = useCallback((v: boolean) => setCoreModeAndRef(v ? "note" : "beat"), [setCoreModeAndRef]);
   const landscapePanel = useLandscapePanel({ isLandscape, isPlaying, eligible: coreMode === "beat", t });
   const camRef = useRef<ReturnType<typeof useMetronomePracticeCamera>["practiceCamera"] | null>(null);
+  const practiceCameraSettingsRef = useRef<PracticeCameraSettings>(DEFAULT_PRACTICE_CAMERA_SETTINGS);
   const {
     cancelLandscapeMedia, landscapeImageModalVisible,
     showLandscapeImage, setShowLandscapeImage,
@@ -403,8 +406,8 @@ export function useMetronomeScreen() {
   const [loggingEnabled, setLoggingEnabled] = useState(false);
   const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
   const { getAccess: getPremiumAccess } = usePremium();
-  const premiumVoiceCountRef = useRef(false);
-  premiumVoiceCountRef.current = getPremiumAccess("voiceCount") === "allowed";
+  // Voice count is free on every platform (not a Premium feature).
+  const voiceCountEnabledRef = useRef(true);
   const premiumStaffNotebookRef = useRef(false);
   premiumStaffNotebookRef.current = getPremiumAccess("staffNotebook") === "allowed";
   const noteSkipLockedOnlyRef = useRef(false);
@@ -700,7 +703,7 @@ export function useMetronomeScreen() {
     layerSoundSetsRef, noteSamplesRef, noteSampleChannelsRef, noteSampleVolumesRef, noteSampleSpeedsRef, barModeRef,
     barMetronomeChannelRef, noteSampleMetroChannelsRef, volumeRef, sampleVolumeRef,
     webClickReadyRef, noteSampleSoundsRef, tonePositionRef, tonePositionsRef,
-    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef: premiumVoiceCountRef,
+    soundSetOverlaysRef, voiceCountLanguageRef, labUnlockedRef: voiceCountEnabledRef,
     voiceCountOutputRef, voiceCountSpeakerRef,
     isPlayingRef, isPreparingRef, bpmRef, t, showRecoveryToast, persistAudioSettingsCallbackRef,
     fatalRenderFailureRef,
@@ -1543,7 +1546,7 @@ export function useMetronomeScreen() {
     engine.setOnScheduleRebuild(() => {
       if (isSparsePlaybackActive() || polygonOnBeatRef.current) return;
       stopRenderedAudio();
-      if (Platform.OS === "web" || (premiumVoiceCountRef.current && voiceCountLanguageRef.current !== "off")
+      if (Platform.OS === "web" || (voiceCountEnabledRef.current && voiceCountLanguageRef.current !== "off")
         || Object.keys(soundSetOverlaysRef.current).length > 0) {
         // A random pass or failed/replaced schedule must not leave the previous
         // PCM loop owning output. Hand audio to the look-ahead fallback now;
@@ -1986,7 +1989,7 @@ export function useMetronomeScreen() {
     clearAudioWatchdogRef,
     armAudioWatchdogRef,
     soundSetRef,
-    labUnlockedRef: premiumVoiceCountRef,
+    labUnlockedRef: voiceCountEnabledRef,
     captureAudioToneSnapshot,
     setActiveAudioToneSnapshot,
     customSoundSetsRef,
@@ -3191,8 +3194,19 @@ export function useMetronomeScreen() {
     }
 
     const ownsEntry = () => transitionEpoch === noteEntryTransitionEpochRef.current;
-    if (video) return startNoteVideoOutput({
-      begin: beginNoteVideo, releaseOutput: releaseNoteVideoOutput, engine, entry, video, repeat: repeatEntry,
+    const isNoteCameraActive =
+      camRef.current?.owner === "note_normal" &&
+      (camRef.current.status === "recording" ||
+        camRef.current.status === "count_in" ||
+        camRef.current.status === "preview");
+    const { allowMedia, allowMetronome } = resolveNoteRecordingAudioPolicy(
+      isNoteCameraActive,
+      practiceCameraSettingsRef.current,
+    );
+    const effectiveVideo = allowMedia ? video : null;
+
+    if (effectiveVideo) return startNoteVideoOutput({
+      begin: beginNoteVideo, releaseOutput: releaseNoteVideoOutput, engine, entry, video: effectiveVideo, repeat: repeatEntry,
       denominator: beatDenominatorRef.current, soundSet: soundSetRef.current,
       isCurrent: () => ownsEntry() && noteModeRef.current,
       onReady: () => {
@@ -3203,13 +3217,22 @@ export function useMetronomeScreen() {
         finishNoteQueuePlaybackRef.current("manual");
         showRecoveryToast(languageRef.current === "ko" ? "영상용 클릭 소리를 불러오지 못했어요." : "Could not load the video click sounds.");
       },
-      dispatch: dispatchNoteVideoClick,
+      dispatch: allowMetronome ? dispatchNoteVideoClick : () => {},
       observe: ({ beat, subBeat }) => { setCurrentBeat(beat); setActiveSubNote(subBeat); },
       silence: () => {
         invalidateAudioStartupProbe(); pauseNoteVideoPlayers(); clearRealtimeWebAudio(); clearSamplePlayStates(); resetPlaybackVisuals();
       },
       done: () => noteAdvanceQueueRef.current(),
     });
+
+    if (!allowMetronome) {
+      isPreparingRef.current = false;
+      setIsPreparing(false);
+      markAudioStopped();
+      noteIsPlayingRef.current = true;
+      setNoteIsPlaying(true);
+      return;
+    }
 
     // The engine can emit beat 0 synchronously inside the shared startup path.
     // The Note-specific ref was set before sample preparation so its measure
@@ -3810,6 +3833,7 @@ export function useMetronomeScreen() {
     noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback,
   });
   camRef.current = cam.practiceCamera;
+  practiceCameraSettingsRef.current = cam.practiceCameraSettings;
 
   const tempoLabel = getTempoLabelI18n(bpm, language);
 

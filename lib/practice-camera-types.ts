@@ -13,6 +13,10 @@ export interface PracticeCameraSettings {
   replayClickOverlayDefault: boolean;
   /** Camera and timelapse frame resolution. Higher uses more memory and heat. */
   resolution: PracticeCameraResolution;
+  /** Play attached media (video/audio) during Note mode ON AIR recording. Default ON. */
+  noteRecordMediaEnabled: boolean;
+  /** Play metronome clicks during Note mode ON AIR recording. Default ON. */
+  noteRecordMetronomeEnabled: boolean;
 }
 
 export type PracticeCameraResolution = "480p" | "720p" | "1080p";
@@ -41,6 +45,8 @@ export const DEFAULT_PRACTICE_CAMERA_SETTINGS: PracticeCameraSettings = {
   timelapseIntervalSec: 2,
   replayClickOverlayDefault: false,
   resolution: "720p",
+  noteRecordMediaEnabled: true,
+  noteRecordMetronomeEnabled: true,
 };
 
 export const TIMELAPSE_OUTPUT_FPS = 30 as const;

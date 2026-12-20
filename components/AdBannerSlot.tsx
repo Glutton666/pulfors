@@ -25,6 +25,7 @@ function getAdSenseConfig(placement: "top" | "left" | "right"): { client: string
 }
 
 let registeredNativeAdMob: { BannerAd: any; BannerAdSize: any } | null = null;
+const nativeAdMobListeners = new Set<() => void>();
 
 /**
  * Registers the native `react-native-google-mobile-ads` module in native builds
@@ -36,6 +37,17 @@ export function registerNativeAdMobModule(mod: { BannerAd?: any; BannerAdSize?: 
   } else {
     registeredNativeAdMob = null;
   }
+  for (const listener of nativeAdMobListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore listener errors
+    }
+  }
+}
+
+export function getRegisteredNativeAdMobModule(): { BannerAd: any; BannerAdSize: any } | null {
+  return registeredNativeAdMob;
 }
 
 /**
@@ -46,7 +58,16 @@ export function registerNativeAdMobModule(mod: { BannerAd?: any; BannerAdSize?: 
 export function AdBannerSlot({ placement, visible, testID }: AdBannerSlotProps) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [, setAdMobTick] = useState(0);
   const pushedRef = useRef(false);
+
+  useEffect(() => {
+    const listener = () => setAdMobTick((n) => n + 1);
+    nativeAdMobListeners.add(listener);
+    return () => {
+      nativeAdMobListeners.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     if (!visible) {

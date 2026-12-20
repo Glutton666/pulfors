@@ -4,9 +4,11 @@ import {
   createInitialPremiumState,
   createNativeStoreAdapter,
   getFeatureAccess,
+  isRevenueCatKeyConfigured,
   loadPersistedEntitlement,
   reduceEntitlementOutcome,
   savePersistedEntitlement,
+  subscribeNativePurchasesRegistration,
   webNoopStoreAdapter,
   type FeatureAccess,
   type PremiumFeature,
@@ -18,6 +20,8 @@ export interface PremiumContextValue {
   state: PremiumState;
   hasPremium: boolean;
   isWeb: boolean;
+  /** True when the native store billing key (or injected adapter) is ready. */
+  storeConfigured: boolean;
   modalVisible: boolean;
   openPremiumModal: () => void;
   closePremiumModal: () => void;
@@ -33,6 +37,7 @@ const defaultValue: PremiumContextValue = {
   state: createInitialPremiumState(Platform.OS === "web"),
   hasPremium: false,
   isWeb: Platform.OS === "web",
+  storeConfigured: false,
   modalVisible: false,
   openPremiumModal: () => {},
   closePremiumModal: () => {},
@@ -49,13 +54,18 @@ export function PremiumProvider({
   children,
   adapter: adapterProp,
   platformOverride,
+  storeConfiguredOverride,
 }: {
   children: React.ReactNode;
   adapter?: StoreBillingAdapter;
   platformOverride?: string;
+  storeConfiguredOverride?: boolean;
 }) {
   const platformOS = platformOverride ?? Platform.OS;
   const isWeb = platformOS === "web";
+  const storeConfigured =
+    !isWeb &&
+    (storeConfiguredOverride ?? (adapterProp ? true : isRevenueCatKeyConfigured(platformOS)));
   const adapter = useMemo<StoreBillingAdapter>(
     () => adapterProp ?? (isWeb ? webNoopStoreAdapter : createNativeStoreAdapter(platformOS)),
     [adapterProp, isWeb, platformOS],
@@ -140,8 +150,14 @@ export function PremiumProvider({
       }
       await refreshEntitlement();
     })();
+    const unsubscribe = subscribeNativePurchasesRegistration(() => {
+      if (active && mountedRef.current) {
+        void refreshEntitlement();
+      }
+    });
     return () => {
       active = false;
+      unsubscribe();
     };
   }, [isWeb, commitState, refreshEntitlement]);
 
@@ -202,6 +218,7 @@ export function PremiumProvider({
       state,
       hasPremium: !isWeb && state.hasPremium,
       isWeb,
+      storeConfigured,
       modalVisible: !isWeb && modalVisible,
       openPremiumModal,
       closePremiumModal,
@@ -214,6 +231,7 @@ export function PremiumProvider({
     [
       state,
       isWeb,
+      storeConfigured,
       modalVisible,
       openPremiumModal,
       closePremiumModal,

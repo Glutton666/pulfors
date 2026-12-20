@@ -20,6 +20,7 @@ import { PremiumModal } from "@/components/PremiumModal";
 import { DeepLinkProvider } from "@/contexts/DeepLinkContext";
 import { VoiceAssistantProvider } from "@/contexts/VoiceAssistantContext";
 import { initErrorTracking } from "@/lib/error-tracking";
+import { bootstrapNativeMonetization } from "@/lib/native-monetization-bootstrap";
 import { StorageErrorAlert } from "@/components/StorageErrorAlert";
 import { WebAlertHost } from "@/components/WebAlertHost";
 import { rollbackPendingRestoreIfAny } from "@/lib/backup/full";
@@ -103,10 +104,10 @@ export default function RootLayout() {
   }, []);
 
   // 앱 시작 시 에러 트래킹 초기화 (DSN이 없으면 console-only 모드로 동작)
+  // 네이티브 결제(RevenueCat)·광고(AdMob+UMP) 등록은 오디오 시작을 막지 않도록 비차단으로 실행한다.
   useEffect(() => {
     initErrorTracking();
-    // 이전 백업 복원이 강제 종료/오류로 끊긴 경우 자동 롤백.
-    // 폰트 로딩과 병렬로 돌아 사용자에게 보이지 않게 동작한다.
+    void bootstrapNativeMonetization();
   }, []);
 
   // ── Android: expo-av 프로브 기반 오디오 포커스 모니터 ────────────────────────

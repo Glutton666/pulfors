@@ -120,6 +120,8 @@ describe("Practice camera settings, ownership, and lifecycle", () => {
       timelapseIntervalSec: 2,
       replayClickOverlayDefault: false,
       resolution: "720p",
+      noteRecordMediaEnabled: true,
+      noteRecordMetronomeEnabled: true,
     });
     expect(
       sanitizePracticeCameraSettings({
@@ -134,6 +136,8 @@ describe("Practice camera settings, ownership, and lifecycle", () => {
       timelapseIntervalSec: 10,
       replayClickOverlayDefault: true,
       resolution: "720p",
+      noteRecordMediaEnabled: true,
+      noteRecordMetronomeEnabled: true,
     });
     expect(clampTimelapseInterval(0)).toBe(1);
   });

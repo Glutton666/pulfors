@@ -43,7 +43,7 @@ export async function seedBackupAudio(page) {
     window.__expectedBackupAudio = [
       btoa(String.fromCharCode(...new Uint8Array(first))), base64,
     ];
-    localStorage.setItem("@note_samples", JSON.stringify({
+    localStorage.setItem(window.__pk("@note_samples"), JSON.stringify({
       "0": `${URL.createObjectURL(new Blob([first], { type: "audio/wav" }))}#s=0.01&e=0.09`,
       "1": `data:audio/wav;base64,${base64}`,
     }));
@@ -64,7 +64,7 @@ export async function verifyPracticeAndActivity(page, baseUrl) {
   const entry = { label: "browser-parity-practice", bpm: 137, mode: "beat",
     beatsPerMeasure: 4, beatTypes: ["strong", "normal", "normal", "normal"] };
   const link = `${baseUrl}/practice?d=${encodeURIComponent(Buffer.from(JSON.stringify(entry)).toString("base64"))}`;
-  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem("practice_book") ?? "[]"));
+  const book = () => page.evaluate(() => JSON.parse(localStorage.getItem(window.__pk("practice_book")) ?? "[]"));
   const originalBook = await book();
   await page.goto(link);
   const alert = page.locator('[data-testid="web-alert"]');
@@ -82,7 +82,7 @@ export async function verifyPracticeAndActivity(page, baseUrl) {
   if (JSON.stringify(await book()) !== JSON.stringify(originalBook)) throw new Error("Apply-only saved a practice.");
   await page.goto(link);
   await page.locator('[data-testid="web-alert-action-2"]').click();
-  await page.waitForFunction(() => JSON.parse(localStorage.getItem("practice_book") ?? "[]")
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem(window.__pk("practice_book")) ?? "[]")
     .some((entry) => entry.label === "browser-parity-practice"));
   await page.locator('[data-testid="web-alert-action-0"]').click();
   await alert.waitFor({ state: "hidden" });
@@ -132,18 +132,18 @@ export async function verifyPracticeAndActivity(page, baseUrl) {
   await longPress();
   await page.locator('[data-testid="web-alert-action-2"]').click();
   await page.locator('[data-testid="web-alert-action-1"]').click();
-  await page.waitForFunction((id) => !JSON.parse(localStorage.getItem("practice_book") ?? "[]")
+  await page.waitForFunction((id) => !JSON.parse(localStorage.getItem(window.__pk("practice_book")) ?? "[]")
     .some((item) => item.id === id), saved.id);
   await page.keyboard.press("Escape");
 
   // Fixtures establish existing records; deletion itself goes through the UI.
   await page.evaluate(() => {
-    localStorage.setItem("metronome_activity_settings", JSON.stringify({ loggingEnabled: true }));
-    localStorage.setItem("metronome_activity_log", JSON.stringify([{
+    localStorage.setItem(window.__pk("metronome_activity_settings"), JSON.stringify({ loggingEnabled: true }));
+    localStorage.setItem(window.__pk("metronome_activity_log"), JSON.stringify([{
       id: "browser-parity-log", type: "practice_session", timestamp: Date.now(),
       data: { bpm: 137, mode: "dial", duration: 60 },
     }]));
-    localStorage.setItem("metronome_goals", JSON.stringify([{
+    localStorage.setItem(window.__pk("metronome_goals"), JSON.stringify([{
       id: "browser-parity-goal", type: "total_play_time", target: 10, label: "Parity goal",
     }]));
   });
@@ -155,13 +155,13 @@ export async function verifyPracticeAndActivity(page, baseUrl) {
   await clear.click();
   await page.locator('[data-testid="web-alert-action-0"]').click();
   const retained = await page.evaluate(() =>
-    localStorage.getItem("metronome_activity_log")?.includes("browser-parity-log") &&
-    localStorage.getItem("metronome_goals")?.includes("browser-parity-goal"));
+    localStorage.getItem(window.__pk("metronome_activity_log"))?.includes("browser-parity-log") &&
+    localStorage.getItem(window.__pk("metronome_goals"))?.includes("browser-parity-goal"));
   if (!retained) throw new Error("Activity deletion cancel removed records.");
   await clear.click();
   await page.locator('[data-testid="web-alert-action-1"]').click();
   await page.waitForFunction(() => ["metronome_activity_log", "metronome_goals", "metronome_activity_settings"]
-    .every((key) => localStorage.getItem(key) === null));
+    .every((key) => localStorage.getItem(window.__pk(key)) === null));
   await page.keyboard.press("Escape");
   await page.goto(baseUrl);
   await page.locator('[data-testid="mode-cycle-label"]').waitFor();
@@ -170,7 +170,7 @@ export async function verifyPracticeAndActivity(page, baseUrl) {
 
 export async function verifyRestoredAudio(page) {
   const result = await page.evaluate(async () => {
-    const samples = JSON.parse(localStorage.getItem("@note_samples") ?? "{}");
+    const samples = JSON.parse(localStorage.getItem(window.__pk("@note_samples")) ?? "{}");
     const uris = Object.values(samples);
     if (uris.length !== 2 || uris.some((uri) => !uri.startsWith("data:audio/wav;base64,"))) {
       throw new Error("Audio was not restored to persistent web data URLs.");

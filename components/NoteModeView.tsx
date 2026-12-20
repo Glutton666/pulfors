@@ -6,6 +6,7 @@ import {
   Pressable,
   FlatList,
   Image,
+  Modal,
   useWindowDimensions,
   type LayoutChangeEvent,
   type StyleProp,
@@ -92,6 +93,12 @@ interface NoteModeViewProps {
   onOpenNoteCamera?: () => void;
   onResumeNoteCameraWithCountIn?: () => void;
   onStopNoteCamera?: () => void;
+  noteRecordMediaEnabled?: boolean;
+  noteRecordMetronomeEnabled?: boolean;
+  onChangeNoteRecordAudio?: (patch: {
+    noteRecordMediaEnabled?: boolean;
+    noteRecordMetronomeEnabled?: boolean;
+  }) => void;
   onOpenScheduledStart?: () => void;
   noteCameraAccess?: FeatureAccess;
   onOpenCameraLocked?: () => void;
@@ -533,6 +540,9 @@ export function NoteModeView({
   onOpenNoteCamera,
   onResumeNoteCameraWithCountIn,
   onStopNoteCamera,
+  noteRecordMediaEnabled = true,
+  noteRecordMetronomeEnabled = true,
+  onChangeNoteRecordAudio,
   onOpenScheduledStart,
   noteCameraAccess = "allowed",
   onOpenCameraLocked,
@@ -545,6 +555,7 @@ export function NoteModeView({
   const [notebookEditor, setNotebookEditor] = useState<number | "add" | null>(null);
   const [attachmentOpen, setAttachmentOpen] = useState(false);
   const [noteCameraArmed, setNoteCameraArmed] = useState(false);
+  const [onAirPopupVisible, setOnAirPopupVisible] = useState(false);
   const playbackVisual = usePlaybackVisual(isPlaying);
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
@@ -1240,6 +1251,14 @@ export function NoteModeView({
               }
               setNoteCameraArmed((prev) => !prev);
             }}
+            onLongPress={() => {
+              if (noteCameraAccess === "locked") {
+                onOpenCameraLocked?.();
+                return;
+              }
+              setOnAirPopupVisible(true);
+            }}
+            delayLongPress={350}
             accessibilityRole={noteCameraAccess === "locked" ? "button" : "switch"}
             accessibilityState={{
               checked: noteCameraAccess === "allowed" && (noteCameraArmed || noteCameraStatus === "recording"),
@@ -1515,11 +1534,170 @@ export function NoteModeView({
     );
   };
 
+  const onAirAudioPopup = (
+    <Modal
+      visible={onAirPopupVisible}
+      transparent
+      animationType="fade"
+      onRequestClose={() => setOnAirPopupVisible(false)}
+    >
+      <Pressable
+        testID="note-on-air-audio-backdrop"
+        onPress={() => setOnAirPopupVisible(false)}
+        style={{
+          flex: 1,
+          backgroundColor: "rgba(5,7,10,0.68)",
+          justifyContent: "center",
+          alignItems: "center",
+          padding: 20,
+        }}
+      >
+        <Pressable
+          testID="note-on-air-audio-popup"
+          onPress={(e) => e.stopPropagation?.()}
+          style={{
+            width: "100%",
+            maxWidth: 320,
+            borderRadius: 16,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: C.border,
+            backgroundColor: C.surface,
+            padding: 16,
+            gap: 12,
+          }}
+        >
+          <View style={{ gap: 4 }}>
+            <Text style={{ fontSize: 15, fontWeight: "700", color: C.text }}>
+              {t("practiceCamera", "noteOnAirPopupTitle")}
+            </Text>
+            <Text style={{ fontSize: 12.5, lineHeight: 18, color: C.textSecondary }}>
+              {t("practiceCamera", "noteOnAirPopupDesc")}
+            </Text>
+          </View>
+
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            <Pressable
+              testID="note-on-air-media-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: noteRecordMediaEnabled }}
+              onPress={() =>
+                onChangeNoteRecordAudio?.({ noteRecordMediaEnabled: !noteRecordMediaEnabled })
+              }
+              style={({ pressed }) => ({
+                flex: 1,
+                borderRadius: 12,
+                borderWidth: 1.5,
+                borderColor: noteRecordMediaEnabled ? C.accent : C.border,
+                backgroundColor: noteRecordMediaEnabled ? C.accentDim : C.background,
+                paddingVertical: 14,
+                paddingHorizontal: 10,
+                alignItems: "center",
+                gap: 6,
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <Ionicons
+                name={noteRecordMediaEnabled ? "musical-notes" : "volume-mute-outline"}
+                size={20}
+                color={noteRecordMediaEnabled ? C.accent : C.textSecondary}
+              />
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: "700",
+                  color: noteRecordMediaEnabled ? C.text : C.textSecondary,
+                }}
+              >
+                {t("practiceCamera", "noteOnAirMediaLabel")}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  color: noteRecordMediaEnabled ? C.accent : C.textTertiary,
+                }}
+              >
+                {noteRecordMediaEnabled ? "ON" : "OFF"}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              testID="note-on-air-metronome-toggle"
+              accessibilityRole="switch"
+              accessibilityState={{ checked: noteRecordMetronomeEnabled }}
+              onPress={() =>
+                onChangeNoteRecordAudio?.({
+                  noteRecordMetronomeEnabled: !noteRecordMetronomeEnabled,
+                })
+              }
+              style={({ pressed }) => ({
+                flex: 1,
+                borderRadius: 12,
+                borderWidth: 1.5,
+                borderColor: noteRecordMetronomeEnabled ? C.accent : C.border,
+                backgroundColor: noteRecordMetronomeEnabled ? C.accentDim : C.background,
+                paddingVertical: 14,
+                paddingHorizontal: 10,
+                alignItems: "center",
+                gap: 6,
+                opacity: pressed ? 0.78 : 1,
+              })}
+            >
+              <Ionicons
+                name={noteRecordMetronomeEnabled ? "pulse" : "volume-mute-outline"}
+                size={20}
+                color={noteRecordMetronomeEnabled ? C.accent : C.textSecondary}
+              />
+              <Text
+                style={{
+                  fontSize: 13.5,
+                  fontWeight: "700",
+                  color: noteRecordMetronomeEnabled ? C.text : C.textSecondary,
+                }}
+              >
+                {t("practiceCamera", "noteOnAirMetronomeLabel")}
+              </Text>
+              <Text
+                style={{
+                  fontSize: 11,
+                  fontWeight: "700",
+                  color: noteRecordMetronomeEnabled ? C.accent : C.textTertiary,
+                }}
+              >
+                {noteRecordMetronomeEnabled ? "ON" : "OFF"}
+              </Text>
+            </Pressable>
+          </View>
+
+          <Pressable
+            testID="note-on-air-popup-close"
+            accessibilityRole="button"
+            onPress={() => setOnAirPopupVisible(false)}
+            style={({ pressed }) => ({
+              minHeight: 40,
+              borderRadius: 10,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: C.border,
+              alignItems: "center",
+              justifyContent: "center",
+              opacity: pressed ? 0.72 : 1,
+            })}
+          >
+            <Text style={{ fontSize: 13, fontWeight: "600", color: C.textSecondary }}>
+              {t("practiceCamera", "noteOnAirClose")}
+            </Text>
+          </Pressable>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+
   if (isLandscape) {
     return wrapWithPreloadPool(
       <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
         {videoEditorModal}
         {notebookModal}
+        {onAirAudioPopup}
         <View
           testID="note-queue-workspace"
           style={[styles.noteQueueWorkspace, { flex: 2, marginTop: 0 }]}
@@ -1539,6 +1717,7 @@ export function NoteModeView({
     <View style={[styles.container, S.isTablet && { maxWidth: 720, alignSelf: "center" as const, width: "100%" as const }]}>
       {videoEditorModal}
       {notebookModal}
+      {onAirAudioPopup}
       {renderNoteCameraBar()}
       {renderSourceSection()}
       <View testID="note-queue-workspace" style={styles.noteQueueWorkspace}>

@@ -38,6 +38,7 @@ export function PremiumModal({
   const {
     state,
     isWeb,
+    storeConfigured,
     modalVisible,
     closePremiumModal,
     purchasePremium,
@@ -182,27 +183,27 @@ export function PremiumModal({
               )}
             </View>
 
-            {state.status === "pending" && (
+            {storeConfigured && state.status === "pending" && (
               <Text testID="premium-status-pending" style={[styles.statusText, { color: C.accent }]}>
                 {copy("statusPending")}
               </Text>
             )}
-            {state.status === "checking" && (
+            {storeConfigured && state.status === "checking" && (
               <Text testID="premium-status-checking" style={[styles.statusText, { color: C.textSecondary }]}>
                 {copy("statusChecking")}
               </Text>
             )}
-            {state.status === "revoked" && (
+            {storeConfigured && state.status === "revoked" && (
               <Text testID="premium-status-revoked" style={[styles.statusText, { color: C.textSecondary }]}>
                 {copy("statusRevoked")}
               </Text>
             )}
-            {!!state.lastError && (
+            {storeConfigured && !!state.lastError && (
               <Text testID="premium-status-error" accessibilityRole="alert" style={[styles.statusText, { color: C.danger ?? C.accent }]}>
                 {copy("statusError")}
               </Text>
             )}
-            {!!statusNotice && !state.lastError && (
+            {storeConfigured && !!statusNotice && !state.lastError && (
               <Text testID="premium-status-notice" style={[styles.statusText, { color: C.textSecondary }]}>
                 {statusNotice}
               </Text>
@@ -210,60 +211,90 @@ export function PremiumModal({
           </ScrollView>
 
           <View style={styles.actions}>
-            <Pressable
-              testID="premium-purchase-btn"
-              accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void handlePurchase()}
-              style={({ pressed }) => [
-                styles.primaryBtn,
-                {
-                  backgroundColor: C.accent,
-                  opacity: busy ? 0.6 : pressed ? 0.82 : 1,
-                },
-              ]}
-            >
-              {state.status === "purchasing" ? (
-                <ActivityIndicator size="small" color={onAccent} />
-              ) : (
-                <>
-                  {ctaIcon ?? <PremiumCtaIconSlot color={onAccent} />}
-                  <Text style={[styles.primaryBtnText, { color: onAccent }]}>
-                    {ctaText}
-                  </Text>
-                </>
-              )}
-            </Pressable>
+            {storeConfigured ? (
+              <>
+                <Pressable
+                  testID="premium-purchase-btn"
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() => void handlePurchase()}
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    {
+                      backgroundColor: C.accent,
+                      opacity: busy ? 0.6 : pressed ? 0.82 : 1,
+                    },
+                  ]}
+                >
+                  {state.status === "purchasing" ? (
+                    <ActivityIndicator size="small" color={onAccent} />
+                  ) : (
+                    <>
+                      {ctaIcon ?? <PremiumCtaIconSlot color={onAccent} />}
+                      <Text style={[styles.primaryBtnText, { color: onAccent }]}>
+                        {ctaText}
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
 
-            <View style={styles.secondaryRow}>
-              <Pressable
-                testID="premium-restore-btn"
-                accessibilityRole="button"
-                disabled={busy}
-                onPress={() => void handleRestore()}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  { borderColor: C.border, opacity: busy ? 0.55 : pressed ? 0.72 : 1 },
-                ]}
-              >
-                <Text style={[styles.secondaryBtnText, { color: C.text }]}>
-                  {state.status === "restoring" ? copy("statusRestoring") : copy("restore")}
-                </Text>
-              </Pressable>
-              <Pressable
-                testID="premium-close-btn"
-                accessibilityRole="button"
-                onPress={closePremiumModal}
-                style={({ pressed }) => [
-                  styles.secondaryBtn,
-                  { borderColor: C.border, opacity: pressed ? 0.72 : 1 },
-                ]}
-              >
-                <Text style={[styles.secondaryBtnText, { color: C.textSecondary }]}>
-                  {copy("close")}
-                </Text>
-              </Pressable>
-            </View>
+                <View style={styles.secondaryRow}>
+                  <Pressable
+                    testID="premium-restore-btn"
+                    accessibilityRole="button"
+                    disabled={busy}
+                    onPress={() => void handleRestore()}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { borderColor: C.border, opacity: busy ? 0.55 : pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: C.text }]}>
+                      {state.status === "restoring" ? copy("statusRestoring") : copy("restore")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    testID="premium-close-btn"
+                    accessibilityRole="button"
+                    onPress={closePremiumModal}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      { borderColor: C.border, opacity: pressed ? 0.72 : 1 },
+                    ]}
+                  >
+                    <Text style={[styles.secondaryBtnText, { color: C.textSecondary }]}>
+                      {copy("close")}
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+                <View
+                  testID="premium-store-preparing"
+                  style={[styles.preparingBox, { backgroundColor: C.background, borderColor: C.border }]}
+                >
+                  <Ionicons name="time-outline" size={16} color={C.textSecondary} />
+                  <Text style={[styles.preparingText, { color: C.textSecondary }]}>
+                    {copy("storePreparing")}
+                  </Text>
+                </View>
+                <Pressable
+                  testID="premium-close-btn"
+                  accessibilityRole="button"
+                  onPress={closePremiumModal}
+                  style={({ pressed }) => [
+                    styles.secondaryBtn,
+                    styles.fullWidthBtn,
+                    { borderColor: C.border, opacity: pressed ? 0.72 : 1 },
+                  ]}
+                >
+                  <Text style={[styles.secondaryBtnText, { color: C.textSecondary }]}>
+                    {copy("close")}
+                  </Text>
+                </Pressable>
+              </>
+            )}
           </View>
         </View>
       </View>
@@ -371,4 +402,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   secondaryBtnText: { fontSize: 13, fontWeight: "600" },
+  fullWidthBtn: { flex: 0, width: "100%" },
+  preparingBox: {
+    minHeight: 48,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  preparingText: { fontSize: 13.5, fontWeight: "600" },
 });

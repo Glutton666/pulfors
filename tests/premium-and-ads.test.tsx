@@ -113,27 +113,21 @@ describe("Premium entitlement state machine & policy", () => {
     expect(pending.hasPremium).toBe(false);
   });
 
-  it("enforces platform feature access matrix (web hidden, free app locked/sub-hidden, premium allowed)", () => {
-    // Web hides all 5 Premium features (never exposes an unpayable IAP flow).
+  it("enforces platform feature access matrix (web hidden, free app locked, premium allowed)", () => {
+    // Web hides all 3 Premium features (never exposes an unpayable IAP flow).
     expect(getFeatureAccess("staffNotebook", "web", false)).toBe("hidden");
     expect(getFeatureAccess("lab", "web", false)).toBe("hidden");
     expect(getFeatureAccess("practiceCamera", "web", false)).toBe("hidden");
-    expect(getFeatureAccess("voiceCount", "web", false)).toBe("hidden");
-    expect(getFeatureAccess("barTts", "web", false)).toBe("hidden");
 
-    // Free App shows 3 representative entry points as locked and hides sub-features.
+    // Free App shows the 3 entry points as locked.
     expect(getFeatureAccess("staffNotebook", "ios", false)).toBe("locked");
     expect(getFeatureAccess("lab", "android", false)).toBe("locked");
     expect(getFeatureAccess("practiceCamera", "ios", false)).toBe("locked");
-    expect(getFeatureAccess("voiceCount", "ios", false)).toBe("hidden");
-    expect(getFeatureAccess("barTts", "android", false)).toBe("hidden");
 
     // Premium App unlocks everything without requiring Lab discovery.
     expect(getFeatureAccess("staffNotebook", "ios", true)).toBe("allowed");
     expect(getFeatureAccess("lab", "android", true)).toBe("allowed");
     expect(getFeatureAccess("practiceCamera", "ios", true)).toBe("allowed");
-    expect(getFeatureAccess("voiceCount", "ios", true)).toBe("allowed");
-    expect(getFeatureAccess("barTts", "android", true)).toBe("allowed");
   });
 
   it("analyzes mixed Note mode queues without mutating or deleting locked Staff Notebook entries", () => {
