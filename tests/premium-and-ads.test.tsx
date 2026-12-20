@@ -113,11 +113,11 @@ describe("Premium entitlement state machine & policy", () => {
     expect(pending.hasPremium).toBe(false);
   });
 
-  it("enforces platform feature access matrix (web hidden, free app locked, premium allowed)", () => {
-    // Web hides all 3 Premium features (never exposes an unpayable IAP flow).
-    expect(getFeatureAccess("staffNotebook", "web", false)).toBe("hidden");
-    expect(getFeatureAccess("lab", "web", false)).toBe("hidden");
-    expect(getFeatureAccess("practiceCamera", "web", false)).toBe("hidden");
+  it("enforces platform feature access matrix (web unavailable, free app locked, premium allowed)", () => {
+    // Web shows the 3 Premium features as grayed-out unavailable buttons (never exposes an unpayable IAP flow).
+    expect(getFeatureAccess("staffNotebook", "web", false)).toBe("unavailable");
+    expect(getFeatureAccess("lab", "web", false)).toBe("unavailable");
+    expect(getFeatureAccess("practiceCamera", "web", false)).toBe("unavailable");
 
     // Free App shows the 3 entry points as locked.
     expect(getFeatureAccess("staffNotebook", "ios", false)).toBe("locked");

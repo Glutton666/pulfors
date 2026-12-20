@@ -567,7 +567,7 @@ export function MetronomeScreenUI(props: Props) {
       onOpenChange={setIsModeDialOpen}
       returnFocusRef={modeDialTriggerRef}
       lockedModes={notebookAccess === "locked" ? ["notebook"] : undefined}
-      hiddenModes={notebookAccess === "hidden" ? ["notebook"] : undefined}
+      disabledModes={notebookAccess === "unavailable" ? ["notebook"] : undefined}
     />
   ) : null;
 
@@ -585,10 +585,11 @@ export function MetronomeScreenUI(props: Props) {
       >
         {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
         <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
-          {cameraAccess !== "hidden" && (
           <Pressable
             testID="beat-on-air-button"
+            disabled={cameraAccess === "unavailable"}
             onPress={() => {
+              if (cameraAccess === "unavailable") return;
               if (!requirePremium("practiceCamera")) return;
               if (
                 practiceCamera.owner === "beat_timelapse" &&
@@ -602,6 +603,7 @@ export function MetronomeScreenUI(props: Props) {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("practiceCamera", "onAir")}
+            accessibilityState={{ disabled: cameraAccess === "unavailable" }}
             style={{
               flexDirection: "row" as const,
               alignItems: "center" as const,
@@ -610,26 +612,45 @@ export function MetronomeScreenUI(props: Props) {
               paddingVertical: 4,
               borderRadius: 999,
               backgroundColor:
-                cameraAccess === "allowed" &&
-                practiceCamera.owner === "beat_timelapse" &&
-                practiceCamera.status !== "idle" &&
-                practiceCamera.status !== "error"
-                  ? "#E5484D"
-                  : "rgba(0,0,0,0.55)",
-              borderWidth: cameraAccess === "locked" ? 1 : 0,
-              borderColor: cameraAccess === "locked" ? C.accent : "transparent",
+                cameraAccess === "unavailable"
+                  ? C.surface
+                  : cameraAccess === "allowed" &&
+                      practiceCamera.owner === "beat_timelapse" &&
+                      practiceCamera.status !== "idle" &&
+                      practiceCamera.status !== "error"
+                    ? "#E5484D"
+                    : "rgba(0,0,0,0.55)",
+              borderWidth: cameraAccess === "locked" || cameraAccess === "unavailable" ? 1 : 0,
+              borderColor:
+                cameraAccess === "unavailable"
+                  ? C.border
+                  : cameraAccess === "locked"
+                    ? C.accent
+                    : "transparent",
+              opacity: cameraAccess === "unavailable" ? 0.45 : 1,
             }}
           >
             <Ionicons
-              name={cameraAccess === "locked" ? "lock-closed" : "radio-button-on"}
+              name={cameraAccess === "locked" || cameraAccess === "unavailable" ? "lock-closed" : "radio-button-on"}
               size={S.ms(12, 0.3)}
-              color={cameraAccess === "locked" ? C.accent : "#FFFFFF"}
+              color={
+                cameraAccess === "unavailable"
+                  ? C.textTertiary
+                  : cameraAccess === "locked"
+                    ? C.accent
+                    : "#FFFFFF"
+              }
             />
-            <Text style={{ color: "#FFFFFF", fontSize: S.ms(10, 0.3), fontWeight: "800" }}>
+            <Text
+              style={{
+                color: cameraAccess === "unavailable" ? C.textTertiary : "#FFFFFF",
+                fontSize: S.ms(10, 0.3),
+                fontWeight: "800",
+              }}
+            >
               {t("practiceCamera", "onAir")}
             </Text>
           </Pressable>
-          )}
           {practiceCamera.owner === "beat_timelapse" &&
             practiceCamera.status !== "idle" &&
             practiceCamera.status !== "error" &&
@@ -1545,7 +1566,7 @@ export function MetronomeScreenUI(props: Props) {
             requirePremium("staffNotebook");
             return;
           }
-          if (notebookAccess === "hidden") {
+          if (notebookAccess === "unavailable") {
             Alert.alert(t("premium", "appOnlyNoticeTitle"), t("premium", "appOnlyNoticeBody"));
             return;
           }
