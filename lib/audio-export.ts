@@ -17,6 +17,7 @@ import { applyEntryToEngine } from "@/lib/index.helpers";
 import type { PracticeEntry } from "./storage";
 import { logger } from "./logger";
 import { retainNoteTtsFile } from "./note-tts";
+import { getClickPCM, getDecodedPCM } from "./pcm-cache";
 import { prepareNotebookPatternOutput } from "./notebook-pattern-output";
 import { usesNotebookAudio } from "./note-queue-notebook";
 import {
@@ -87,19 +88,36 @@ async function checkpoint(signal?: AbortSignal): Promise<void> {
   throwIfAborted(signal);
 }
 
+const SAMPLE_DECODE_CONCURRENCY = 4;
+
 async function loadClickPCMsForSoundSet(
   setName: string,
   signal?: AbortSignal,
 ): Promise<ClickPCMs> {
   throwIfAborted(signal);
-  const set = (soundSets as Record<string, typeof soundSets.classic>)[setName] ?? soundSets.classic;
-  const [strong, high, low] = await Promise.all([
-    loadAssetPCM(set.strong),
-    loadAssetPCM(set.high),
-    loadAssetPCM(set.low),
-  ]);
-  throwIfAborted(signal);
-  return { strong, high, low };
+  const resolvedName = (soundSets as Record<string, typeof soundSets.classic>)[setName]
+    ? setName
+    : "classic";
+  const set = (soundSets as Record<string, typeof soundSets.classic>)[resolvedName] ?? soundSets.classic;
+  try {
+    const pcms = await getClickPCM(
+      `export:click:${resolvedName}`,
+      async (loadSignal) => {
+        const [strong, high, low] = await Promise.all([
+          loadAssetPCM(set.strong, loadSignal),
+          loadAssetPCM(set.high, loadSignal),
+          loadAssetPCM(set.low, loadSignal),
+        ]);
+        return { strong, high, low };
+      },
+      signal,
+    );
+    throwIfAborted(signal);
+    return pcms;
+  } catch (e) {
+    if (signal?.aborted) throw new Error(EXPORT_ABORTED);
+    throw e;
+  }
 }
 
 async function loadDefaultClickPCMs(signal?: AbortSignal): Promise<ClickPCMs> {
@@ -144,6 +162,25 @@ async function loadLayerClickPCMsForSchedule(
   return map;
 }
 
+async function decodeSampleCached(
+  rawUri: string,
+  signal?: AbortSignal,
+): Promise<Float32Array | null> {
+  throwIfAborted(signal);
+  try {
+    const pcm = await getDecodedPCM(
+      `raw:sample:${rawUri}`,
+      async (loadSignal) => (await decodeSampleFile(rawUri, loadSignal)) ?? new Float32Array(0),
+      signal,
+    );
+    throwIfAborted(signal);
+    return pcm.length > 0 ? pcm : null;
+  } catch (e) {
+    if (signal?.aborted) throw new Error(EXPORT_ABORTED);
+    throw e;
+  }
+}
+
 async function loadEntrySamplePCMs(
   entry: PracticeEntry,
   signal?: AbortSignal,
@@ -151,19 +188,58 @@ async function loadEntrySamplePCMs(
 ): Promise<Map<string, SamplePCMEntry>> {
   const out = new Map<string, SamplePCMEntry>();
   const samples = entry.noteSamples || {};
+  const validEntries: [string, string, string][] = [];
+  const distinctRawUris: string[] = [];
+  const seenRawUris = new Set<string>();
+
   for (const [key, uri] of Object.entries(samples)) {
     throwIfAborted(signal);
     if (!uri || typeof uri !== "string") continue;
-    try {
-      const pcm = await decodeSampleFile(uri);
-      throwIfAborted(signal);
-      if (!pcm) { if (strict) throw new Error(`Could not decode pattern sample: ${key}`); continue; }
-      const { trimStartMs, trimDurationMs } = parseTrimInfo(uri);
-      out.set(key, { pcm, trimStartMs, trimDurationMs });
-    } catch (e) {
-      if (strict || signal?.aborted) throw e;
-      logger.warn("[AudioExport] sample decode failed:", key, e);
+    const rawUri = uri.split("#")[0];
+    validEntries.push([key, uri, rawUri]);
+    if (!seenRawUris.has(rawUri)) {
+      seenRawUris.add(rawUri);
+      distinctRawUris.push(rawUri);
     }
+  }
+  if (distinctRawUris.length === 0) return out;
+
+  const decodedByRawUri = new Map<string, Float32Array | null>();
+  const errorByRawUri = new Map<string, unknown>();
+  let nextIndex = 0;
+  const workerCount = Math.min(SAMPLE_DECODE_CONCURRENCY, distinctRawUris.length);
+
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < distinctRawUris.length) {
+        throwIfAborted(signal);
+        const rawUri = distinctRawUris[nextIndex++];
+        try {
+          const pcm = await decodeSampleCached(rawUri, signal);
+          decodedByRawUri.set(rawUri, pcm);
+        } catch (e) {
+          if (signal?.aborted) throw new Error(EXPORT_ABORTED);
+          errorByRawUri.set(rawUri, e);
+        }
+      }
+    }),
+  );
+
+  throwIfAborted(signal);
+  for (const [key, uri, rawUri] of validEntries) {
+    if (errorByRawUri.has(rawUri)) {
+      const err = errorByRawUri.get(rawUri);
+      if (strict) throw err;
+      logger.warn("[AudioExport] sample decode failed:", key, err);
+      continue;
+    }
+    const pcm = decodedByRawUri.get(rawUri);
+    if (!pcm) {
+      if (strict) throw new Error(`Could not decode pattern sample: ${key}`);
+      continue;
+    }
+    const { trimStartMs, trimDurationMs } = parseTrimInfo(uri);
+    out.set(key, { pcm, trimStartMs, trimDurationMs });
   }
   return out;
 }

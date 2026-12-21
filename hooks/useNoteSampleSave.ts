@@ -76,20 +76,29 @@ export function useNoteSampleSave({
     setSamplesAll(updated);
 
     const updatedNames = { ...namesRef.current, [key]: name };
-    await saveNoteSampleNames(updatedNames);
-    setNamesAll(updatedNames);
     const updatedSources = { ...sourcesRef.current, [key]: source };
-    await saveNoteSampleSources(updatedSources);
-    setSourcesAll(updatedSources);
     const updatedChannels = { ...channelsRef.current };
     if (channel === "both") delete updatedChannels[key]; else updatedChannels[key] = channel;
-    await saveNoteSampleChannels(updatedChannels);
-    setChannelsAll(updatedChannels);
     const updatedVolumes = { ...volumesRef.current, [key]: Math.max(0, Math.min(1, sampleGain)) };
-    await saveNoteSampleVolumes(updatedVolumes);
-    setVolumesAll(updatedVolumes);
     const updatedSpeeds = { ...speedsRef.current, [key]: Math.max(0.5, Math.min(2, sampleSpeed)) };
-    await saveNoteSampleSpeeds(updatedSpeeds);
+
+    const [, , , , , updatedMetroChannels] = await Promise.all([
+      saveNoteSampleNames(updatedNames),
+      saveNoteSampleSources(updatedSources),
+      saveNoteSampleChannels(updatedChannels),
+      saveNoteSampleVolumes(updatedVolumes),
+      saveNoteSampleSpeeds(updatedSpeeds),
+      setNoteSampleMetroChannel(
+        recorderTarget.beat,
+        metronomeChannel,
+        noteSampleMetroChannelsRef.current,
+      ),
+    ]);
+
+    setNamesAll(updatedNames);
+    setSourcesAll(updatedSources);
+    setChannelsAll(updatedChannels);
+    setVolumesAll(updatedVolumes);
     setSpeedsAll(updatedSpeeds);
 
     Object.assign(targetConfig, {
@@ -100,11 +109,6 @@ export function useNoteSampleSave({
       noteSampleVolumes: { ...updatedVolumes },
       noteSampleSpeeds: { ...updatedSpeeds },
     });
-    const updatedMetroChannels = await setNoteSampleMetroChannel(
-      recorderTarget.beat,
-      metronomeChannel,
-      noteSampleMetroChannelsRef.current,
-    );
     setNoteSampleMetroChannels(updatedMetroChannels);
     noteSampleMetroChannelsRef.current = updatedMetroChannels;
     if (barModeRef.current) barConfigRef.current.noteSampleMetroChannels = { ...updatedMetroChannels };

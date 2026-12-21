@@ -113,15 +113,23 @@ export async function getPCM<T extends PCMValue>(
     inflight.set(key, created);
     return created;
   })();
-  request.waiters += 1;
-  try {
-    return await waitFor(request.promise as Promise<T>, signal);
-  } finally {
+  let detached = false;
+  const detach = () => {
+    if (detached) return;
+    detached = true;
     request.waiters -= 1;
     if (request.waiters === 0 && !request.settled) {
       request.controller.abort();
       if (inflight.get(key) === request) inflight.delete(key);
     }
+  };
+  request.waiters += 1;
+  signal?.addEventListener("abort", detach, { once: true });
+  try {
+    return await waitFor(request.promise as Promise<T>, signal);
+  } finally {
+    signal?.removeEventListener("abort", detach);
+    detach();
   }
 }
 
