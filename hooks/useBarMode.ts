@@ -57,6 +57,7 @@ import type {
 import { releaseAll as releaseAllStereoArtifacts } from "@/lib/sample-cache";
 import { applyDialConfigToEngine } from "@/lib/dial-engine-boundary";
 import { captureBreadcrumb } from "@/lib/error-tracking";
+import { trackEvent } from "@/lib/analytics";
 import type { TranslationFn } from "@/lib/i18n";
 import type { AudioPlayer as ExpoAudioPlayer } from "expo-audio";
 
@@ -656,6 +657,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
       const entry = createPracticeEntry(label, config, p.username);
       const existing = await loadPracticeBook();
       await savePracticeBook([entry, ...existing]);
+      trackEvent("practice_entry_saved", { mode: "bar", bpm: barBpm });
       if (Platform.OS !== "web")
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;

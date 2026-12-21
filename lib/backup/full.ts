@@ -4,6 +4,7 @@ import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { Platform } from "react-native";
 import { logger } from "../logger";
+import { trackEvent } from "../analytics";
 import { captureBreadcrumb, reportOperationalFailure } from "../error-tracking";
 import {
   ALL_KEYS,
@@ -99,6 +100,7 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
       if (profileId === getActiveProfileId()) {
         await recordLastBackupTimestamp(backup._meta.createdAt);
       }
+      trackEvent("backup_exported", { success: true });
       return true;
     }
 
@@ -123,6 +125,7 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
     if (profileId === getActiveProfileId()) {
       await recordLastBackupTimestamp(backup._meta.createdAt);
     }
+    trackEvent("backup_exported", { success: true });
     return true;
   } catch (e) {
     logger.warn("[Backup] Export error:", e);
@@ -300,6 +303,7 @@ async function restoreFromJsonInternal(
       name: typeof settings.username === "string" ? settings.username : "",
       photoUri: typeof settings.profilePhoto === "string" ? settings.profilePhoto : undefined,
     });
+    trackEvent("backup_imported", { success: true });
     return { success: true, keyCount: pairs.length, profileId: profile.id };
   } catch (e) {
     logger.warn("[Backup] Restore error:", e);

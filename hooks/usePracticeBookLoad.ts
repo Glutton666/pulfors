@@ -10,6 +10,7 @@ import { loadPracticeBook } from "@/lib/storage";
 import type { PracticeEntry } from "@/lib/storage";
 import type { BeatType, MetronomeEngine } from "@/lib/metronome-engine";
 import { toEngineBpm } from "@/lib/metronome-engine";
+import { trackEvent } from "@/lib/analytics";
 import type { BarRepeat, LoopBlock } from "@/components/BeatIndicator";
 import {
   saveNoteSamples,
@@ -319,6 +320,10 @@ export function usePracticeBookLoad({
     }
 
     const entryMode = entry.mode || "bar";
+    trackEvent("practice_entry_loaded", {
+      mode: entryMode,
+      bpm: entry.bpm,
+    });
     const isBeatEntry = entryMode === "beat";
     const isNoteEntry = entryMode === "note";
 
