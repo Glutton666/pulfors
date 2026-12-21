@@ -40,6 +40,7 @@ import { ScoreListScreen } from "@/components/ScoreListScreen";
 import { ScoreEditorScreen } from "@/components/ScoreEditorScreen";
 import { LabScoreWorkspace, type LabScoreTab } from "@/components/lab-score/LabScoreWorkspace";
 import { Alert } from "@/lib/alert";
+import { trackEvent } from "@/lib/analytics";
 import type { RhythmDocument } from "@/lib/rhythm-lab/types";
 import { rhythmDocumentFromPracticeEntry } from "@/lib/rhythm-lab/storage";
 import { ModeSwitcherDial } from "@/components/ModeSwitcherDial";
@@ -1215,15 +1216,23 @@ export function MetronomeScreenUI(props: Props) {
               clearMenuItemReturn();
               setActiveModal(null);
             }}
-            onSettings={openMenuSettings}
-            onProfile={() => openMenuItem(() => openExclusive("profile"))}
-            onSignalGen={() => {
-              openMenuItem(() => {
-                if (loggingEnabled) featureStartRef.current = { name: "signal_generator", start: Date.now() };
-                openExclusive("signalGen");
-              });
+            onSettings={() => {
+              trackEvent("tool_opened", { tool: "settings" });
+              openMenuSettings();
             }}
-            onWorkUp={() => openMenuItem(() => openExclusive("workUp"))}
+            onProfile={() => openMenuItem(() => {
+              trackEvent("tool_opened", { tool: "profile" });
+              openExclusive("profile");
+            })}
+            onSignalGen={() => openMenuItem(() => {
+              trackEvent("tool_opened", { tool: "signal_generator" });
+              if (loggingEnabled) featureStartRef.current = { name: "signal_generator", start: Date.now() };
+              openExclusive("signalGen");
+            })}
+            onWorkUp={() => openMenuItem(() => {
+              trackEvent("tool_opened", { tool: "work_up" });
+              openExclusive("workUp");
+            })}
             onPolygon={() => {
               if (!requirePremium("lab")) return;
               openMenuItem(() => openExclusive("polygon"));

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { captureBreadcrumb } from "@/lib/error-tracking";
+import { trackEvent } from "@/lib/analytics";
 import {
   loadPracticeBook,
   savePracticeBook,
@@ -78,6 +79,7 @@ export function useBeatQuickSave(params: UseBeatQuickSaveParams): UseBeatQuickSa
       const entry = createPracticeEntry(label, config, username);
       const existing = await loadPracticeBook();
       await savePracticeBook([entry, ...existing]);
+      trackEvent("practice_entry_saved", { mode: "beat", bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showBeatQuickSaveToast(t("main", "quickSavedMsg"));
     } catch (e) {

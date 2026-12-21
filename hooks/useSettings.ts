@@ -38,6 +38,7 @@ import type { BarRandomStrategy } from "@/lib/bar-random-session";
 import { NEUTRAL, sanitizeTonePosition, type TonePosition } from "@/lib/metronome-tone-dsp";
 import { sanitizeVoiceCountLanguage, sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "@/lib/voice-count";
 import { sanitizeSoundSetOverlays, type SoundSetOverlays } from "@/lib/sound-overlays";
+import { trackEvent } from "@/lib/analytics";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -713,6 +714,11 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       tonePositionRef.current = sanitizeTonePosition(soundSetTonePositions[value]);
       persistSettings({ soundSet: value });
       scheduleReRenderCallbackRef.current();
+      const isCustom = value.startsWith("custom_");
+      trackEvent("sound_set_selected", {
+        sound_set: isCustom ? "custom" : value,
+        is_custom: isCustom,
+      });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [persistSettings, soundSetTonePositions, tonePositionRef],

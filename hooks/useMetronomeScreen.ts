@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLandscapePanel } from "@/hooks/useLandscapePanel";
 import { useMetronomePracticeCamera } from "@/hooks/useMetronomePracticeCamera";
+import { trackEvent } from "@/lib/analytics";
 import { resolveNoteRecordingAudioPolicy } from "@/lib/practice-camera-state";
 import { DEFAULT_PRACTICE_CAMERA_SETTINGS, type PracticeCameraSettings } from "@/lib/practice-camera-types";
 import { upsertPracticeNoteGoal } from "@/lib/practice-note-goal";
@@ -240,10 +241,14 @@ export function useMetronomeScreen() {
       } else {
         modeTransitionCoordinatorRef.current.expectModeCommit(mode, token);
       }
+      const prevMode = activeModeRef.current;
       activeModeRef.current = mode;
       playbackModeRef.current = mode;
       setSettingsMode(mode === "bar" ? "bar" : mode === "note" || mode === "score" ? "note" : "beat");
       setCoreMode(mode);
+      if (prevMode !== mode) {
+        trackEvent("mode_switched", { mode });
+      }
     },
     [], // setCoreMode & activeModeRef are both stable
   );
@@ -1597,6 +1602,11 @@ export function useMetronomeScreen() {
     engineRef.current?.setHapticMode(result.hapticMode);
     setLoggingEnabled(result.loggingEnabled);
     saveLoggingEnabled(result.loggingEnabled);
+    trackEvent("onboarding_completed", {
+      logging_enabled: result.loggingEnabled,
+      flash_mode: result.flashMode,
+      haptic_mode: result.hapticMode,
+    });
 
     if (result.username) {
       setUsername(result.username);
@@ -2669,6 +2679,10 @@ export function useMetronomeScreen() {
       } else {
         updateBpm(detectedBpm);
       }
+      trackEvent("tap_tempo_used", {
+        bpm: detectedBpm,
+        mode: barModeRef.current ? "bar" : "beat",
+      });
     }
 
     tapTimesRef.current = taps;
@@ -3553,6 +3567,10 @@ export function useMetronomeScreen() {
         q, premiumStaffNotebookRef.current, notePlayModeRef.current, createShuffledIndices,
       );
       if (res.startIndex < 0) return;
+      trackEvent("note_queue_started", {
+        queue_length: q.length,
+        play_mode: notePlayModeRef.current,
+      });
       noteSkipLockedOnlyRef.current = !premiumStaffNotebookRef.current;
       if (res.shuffled) { noteShuffledIndicesRef.current = res.shuffled; noteShuffledPosRef.current = 0; }
       void noteStartPlayingEntry(res.startIndex);
@@ -3691,6 +3709,7 @@ export function useMetronomeScreen() {
       }, username);
       const existing = await loadPracticeBook();
       await savePracticeBook([noteEntry, ...existing], { throwOnError: true });
+      trackEvent("practice_entry_saved", { mode: "note", bpm: firstEntry.bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
     } catch (e) {

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
+import { trackEvent } from "@/lib/analytics";
 import { soundSets } from "@/lib/metronome-engine";
 import {
   ensureWebClickBuffers,
@@ -1252,12 +1253,26 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       pausePracticeSession(interrupted);
       p.onPlaybackStopped?.();
       releaseBackgroundLease();
+      trackEvent("metronome_play_stopped", {
+        mode: playback.mode,
+        bpm: playback.bpm,
+      });
       return;
     }
 
     const androidProbeReady = p.notifyUserToggle();
     const startBeat = p.barModeRef.current ? p.barStartBeatRef.current : undefined;
-    return startPreparedPlayback(engine, startBeat ?? undefined, androidProbeReady);
+    const started = await startPreparedPlayback(engine, startBeat ?? undefined, androidProbeReady);
+    if (started) {
+      const playback = p.getPlaybackContext();
+      trackEvent("metronome_play_started", {
+        mode: playback.mode,
+        bpm: playback.bpm,
+        beats_per_measure: p.beatsPerMeasure,
+        sound_set: p.soundSetRef.current.startsWith("custom_") ? "custom" : p.soundSetRef.current,
+      });
+    }
+    return started;
   }, [cancelPlaybackAttempt, p, pausePracticeSession, releaseBackgroundLease, seamlessRef, startPreparedPlayback, stopSparsePlayback]);
 
   useEffect(() => { togglePlayPauseRef.current = togglePlayPause; }, [togglePlayPause]);
