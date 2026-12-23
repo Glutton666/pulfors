@@ -45,6 +45,8 @@ interface SettingsThemeTabProps {
   scope: SettingsScope;
   loggingEnabled: boolean;
   onLoggingEnabledChange: (val: boolean) => void;
+  noteNextSwapped?: boolean;
+  onNoteNextSwappedChange?: (val: boolean) => void;
   landscapeReversed: boolean;
   onLandscapeReversedChange: (val: boolean) => void;
   barLandscapeReversed?: boolean;
@@ -75,6 +77,8 @@ export function SettingsThemeTab({
   scope,
   loggingEnabled,
   onLoggingEnabledChange,
+  noteNextSwapped = false,
+  onNoteNextSwappedChange,
   landscapeReversed,
   onLandscapeReversedChange,
   barLandscapeReversed = false,
@@ -378,6 +382,37 @@ export function SettingsThemeTab({
 
   return (
     <>
+      {scope === "note" && onNoteNextSwappedChange && <View style={styles.section}>
+        <View style={styles.sectionHeader}>
+          <Ionicons name="play-skip-forward" size={S.ms(18, 0.4)} color={C.accent} />
+          <Text style={[styles.sectionLabel, { color: C.text }]}>{t("noteMode", "nextButtonSetting")}</Text>
+        </View>
+        <View style={styles.tripleRow}>
+          {[false, true].map((swapped) => {
+            const active = noteNextSwapped === swapped;
+            return (
+              <Pressable
+                key={String(swapped)}
+                testID={swapped ? "note-next-tap-immediate" : "note-next-tap-scheduled"}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: active }}
+                aria-checked={active}
+                style={[styles.tripleBtn, active && [styles.tripleBtnActive, { borderColor: C.accent, backgroundColor: C.accentDim }]]}
+                onPress={() => {
+                  onNoteNextSwappedChange(swapped);
+                  if (Platform.OS !== "web") Haptics.selectionAsync();
+                }}
+              >
+                <Text style={[styles.tripleBtnText, { textAlign: "center" }, active && [styles.tripleBtnTextActive, { color: C.accent }]]}>
+                  {t("noteMode", swapped ? "nextTapImmediate" : "nextTapScheduled")}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3) }}>{t("noteMode", "nextButtonKeyHint")}</Text>
+      </View>}
+      {scope === "note" && onNoteNextSwappedChange && <View style={[styles.divider, { backgroundColor: C.border }]} />}
       {isGlobal && <SettingsGroup title={language === "ko" ? "테마·언어·색상" : "Theme, language and color"} summary={`${themeMode} · ${language}`} testID="settings-theme-general">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>

@@ -359,6 +359,8 @@ export interface MetronomeSettings {
   layerSoundSets?: Record<number, SoundSet>;
   barMetronomeChannel?: SampleChannel;
   autoResumeAfterInterruption?: boolean;
+  /** Note queue next button: true makes a short press skip now and a long press wait. */
+  noteNextSwapped?: boolean;
   barCellOpacity?: number;
   barRowHeight?: number;
   barStaffNotation?: boolean;
@@ -774,6 +776,8 @@ export interface PracticeEntry {
   subdivisionPattern: BeatType[];
   barClockMode?: "stopwatch" | "timer";
   barTimerDuration?: number;
+  /** Present when the entry was saved while shown as staff notation. */
+  staffNotation?: { denominator: 2 | 4 | 8 };
   noteSamples?: Record<string, string>;
   noteSampleNames?: Record<string, string>;
   noteSampleSources?: Record<string, "recording" | "import">;

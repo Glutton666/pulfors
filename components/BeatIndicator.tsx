@@ -279,7 +279,7 @@ export function BeatIndicator({
   currentBeat = playbackVisual?.beat ?? currentBeat;
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
   const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource, hubSizeRatio } = useTheme();
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const S = useScale();
   const styles = useMemo(() => make_styles(C, S), [C, S]);
   const beatDotLayout = useMemo(
@@ -1380,6 +1380,7 @@ export function BeatIndicator({
   if (beatStaffNotation) {
     return (
       <BeatStaffMode
+        language={language}
         beatsPerMeasure={beatsPerMeasure}
         beatDenominator={beatDenominator}
         beatTypes={beatTypes}

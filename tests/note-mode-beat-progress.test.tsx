@@ -59,6 +59,10 @@ jest.mock("expo-linear-gradient", () => {
   };
 });
 
+jest.mock("@/components/BeatNotebookStaff", () => ({
+  BeatNotebookStaff: () => null,
+}));
+
 jest.mock("@/components/ScoreRenderer", () => ({
   ScoreRenderer: () => null,
 }));
@@ -183,6 +187,15 @@ describe("Note mode beat progress", () => {
     expect(getByTestId("note-current-beat").textContent).toBe("—");
     expect(getByTestId("note-beat-progress").textContent).toContain("/ 5");
     expect(queryByTestId("note-subdivision-0")).toBeNull();
+  });
+
+  it("shows staff notation only for entries saved that way", () => {
+    const { getByTestId, queryByTestId } = render(
+      <NoteModeView {...handlers} queue={[{ ...entry, staffNotation: { denominator: 8 } }]} barEntries={[]}
+        playMode="once" currentIndex={0} isPlaying currentBeat={1} activeSubNote={0} />,
+    );
+    expect(getByTestId("note-staff-progress")).toBeTruthy();
+    expect(queryByTestId("note-current-beat")).toBeNull();
   });
 
   it("keeps the compact progress visible over a photo in landscape", () => {

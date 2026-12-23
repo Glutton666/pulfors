@@ -56,6 +56,7 @@ import { ScheduledStartModal } from "@/components/ScheduledStartModal";
 import { FadeOutModal } from "@/components/FadeOutModal";
 import { GoalCompletePopup } from "@/components/GoalCompletePopup";
 import { NoteRecorderModal } from "@/components/NoteRecorderModal";
+import { NoteNextHoldGauge } from "@/components/NoteNextHoldGauge";
 import { NoteModeView } from "@/components/NoteModeView";
 import { ModeTutorialModal } from "@/components/ModeTutorialModal";
 import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal";
@@ -203,7 +204,7 @@ export function MetronomeScreenUI(props: Props) {
     noteQueue, noteBarEntries, notePlayMode, noteCurrentIndex, noteIsPlaying, noteMeasureCount,
     setNotePlayMode,
     handleNoteAddToQueue, handleNoteRemoveFromQueue, handleNoteReorderQueue, handleNoteInsertNext,
-    handleNoteTogglePlay, handleNotePlayFreeOnly, handleNoteScheduledStart, handleNoteCancelScheduledStart, handleNoteManualNext, handleNoteManualNextImmediate,
+    handleNoteTogglePlay, handleNotePlayFreeOnly, handleNoteScheduledStart, handleNoteCancelScheduledStart, noteNextButtonProps, noteNextHoldId, noteNextSwapped, updateNoteNextSwapped,
     noteNextPending,
     handleNoteSave, handleNoteReset, handleNoteQueueItemImageChange,
     handleNoteQueueItemVideoChange, noteVideoSession, noteUpcomingRandomIndices, seekNoteVideo, onNoteVideoDriver, onNoteVideoReading, handleCloseNoteVideo,
@@ -1774,6 +1775,8 @@ export function MetronomeScreenUI(props: Props) {
           setCustomSoundSets(configs);
           invalidatePCMCachePrefix("click:");
         }}
+        noteNextSwapped={noteNextSwapped}
+        onNoteNextSwappedChange={updateNoteNextSwapped}
         landscapeReversed={landscapeReversed}
         onLandscapeReversedChange={(val) => {
           setLandscapeReversed(val);
@@ -1884,6 +1887,8 @@ export function MetronomeScreenUI(props: Props) {
             style={{ color: C.accent, textAlign: "center", paddingVertical: 6 }}>
             {language === "ko" ? "마디 끝에 이동" : "Next at measure end"}
           </Text>}
+          {noteNextHoldId !== null && <NoteNextHoldGauge key={noteNextHoldId}
+            label={t("noteMode", noteNextSwapped ? "holdForScheduled" : "holdForImmediate")} />}
           <NoteModeView
             previewSoundSet={soundSet} previewMasterVolume={volume} previewDenominator={beatDenominator}
             queue={noteQueue}
@@ -1903,8 +1908,8 @@ export function MetronomeScreenUI(props: Props) {
               handleNoteAddToQueue(entry);
               recordTutorialAction("note_queue");
             }}
-            onManualNext={handleNoteManualNext}
-            onManualNextImmediate={handleNoteManualNextImmediate}
+            nextButtonProps={{ ...noteNextButtonProps,
+              accessibilityHint: t("noteMode", noteNextSwapped ? "nextBeatHintSwapped" : "nextBeatHint") }}
             onSave={handleNoteSave}
             onReset={handleNoteReset}
             onExitNoteMode={handleExitNoteMode}

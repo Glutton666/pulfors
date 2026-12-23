@@ -79,6 +79,8 @@ interface SettingsModalProps {
   onResetApp?: () => void;
   customSoundSets: Record<string, CustomSoundSetConfig>;
   onCustomSoundSetsChange: (configs: Record<string, CustomSoundSetConfig>) => void;
+  noteNextSwapped?: boolean;
+  onNoteNextSwappedChange?: (val: boolean) => void;
   landscapeReversed: boolean;
   onLandscapeReversedChange: (val: boolean) => void;
   barLandscapeReversed?: boolean;
@@ -152,6 +154,8 @@ export function SettingsModal({
   onResetApp,
   customSoundSets,
   onCustomSoundSetsChange,
+  noteNextSwapped,
+  onNoteNextSwappedChange,
   landscapeReversed,
   onLandscapeReversedChange,
   barLandscapeReversed = false,
@@ -289,6 +293,8 @@ export function SettingsModal({
             scope={scope}
             loggingEnabled={loggingEnabled}
             onLoggingEnabledChange={onLoggingEnabledChange}
+            noteNextSwapped={noteNextSwapped}
+            onNoteNextSwappedChange={onNoteNextSwappedChange}
             landscapeReversed={landscapeReversed}
             onLandscapeReversedChange={onLandscapeReversedChange}
             barLandscapeReversed={barLandscapeReversed}

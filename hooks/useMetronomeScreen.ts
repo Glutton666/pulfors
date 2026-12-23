@@ -88,7 +88,8 @@ import { defaultBeatTypes, hydrateDialConfigFromSettings, createShuffledIndices 
 import { buildNotePracticeBookEntry, noteQueueEntryRepeats, parseSampleTimingFragment, resolveNextNoteQueueIndex, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
 import { resumeNoteVideoAudio, startNoteVideoOutput, useNoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { useNoteQueueNotebookPlayback } from "@/hooks/useNoteQueueNotebookPlayback";
-import { createNoteNextShortcut } from "@/lib/note-next-shortcut";
+import { staffNotationFields, useSavableConfig } from "@/lib/practice-staff";
+import { noteNextAction, useNoteNextPress, type NoteNextKeyPhase } from "@/hooks/useNoteNextPress";
 import { readNoteVideo } from "@/lib/note-video";
 import {
   type ActiveModal,
@@ -324,7 +325,6 @@ export function useMetronomeScreen() {
   const noteStartPlayingEntryRef = useRef<(index: number, shouldPlay?: boolean) => Promise<void>>(async () => {});
   const finishNoteQueuePlaybackRef = useRef<(reason?: "manual" | "measure_complete") => void>(() => {});
   const [noteNextPendingEpoch, setNoteNextPendingEpoch] = useState<number | null>(null);
-  const noteNextShortcut = useRef(createNoteNextShortcut());
   const {
     noteQueue, setNoteQueue, noteQueueRef,
     notePlayMode, setNotePlayMode, notePlayModeRef, handleNotePlayModeChange,
@@ -580,6 +580,7 @@ export function useMetronomeScreen() {
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
+    noteNextSwapped, setNoteNextSwapped, updateNoteNextSwapped,
     beatDirection, setBeatDirection,
      username, setUsername, primaryInstrumentId,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,
@@ -682,7 +683,8 @@ export function useMetronomeScreen() {
     beatQuickSaveName, setBeatQuickSaveName,
     beatQuickSaveToast,
     handleBeatQuickSaveOpen, handleBeatQuickSaveCancel, handleBeatQuickSaveConfirm,
-  } = useBeatQuickSave({ bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, t });
+  } = useBeatQuickSave({ bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, t,
+    ...staffNotationFields(beatStaffNotation, beatDenominator) });
 
   // Audio pipeline: output, PCM cache, session settings.
   const {
@@ -781,6 +783,7 @@ export function useMetronomeScreen() {
     copyBarToClipboard,
     pasteBarFromClipboard,
   } = useBarMode({
+    ...staffNotationFields(barStaffNotation, beatDenominator),
     engineRef,
     barModeRef,
     setBarMode,
@@ -838,6 +841,7 @@ export function useMetronomeScreen() {
     advanceRandomBarChunk,
     previewNextRandomBarChunk,
   } = useRandomBarSession({
+    ...staffNotationFields(barStaffNotation, beatDenominator),
     strategy: barRandomStrategy,
     setStrategy: setBarRandomStrategy,
     persistSettings,
@@ -1708,6 +1712,7 @@ export function useMetronomeScreen() {
       setAudioOffsetMs(0);
       setTimerStopMode("end-of-cycle");
       setLandscapeReversed(false);
+      setNoteNextSwapped(false);
       setBeatDirection("cw");
       setUsername("");
       setLoggingEnabled(false);
@@ -2216,7 +2221,7 @@ export function useMetronomeScreen() {
   const applyCurrentBeatSubdivisionRef = useRef<() => boolean>(() => false);
   const appendBarSubdivisionRef = useRef<(type: BeatType) => boolean>(() => false);
   const removeBarSubdivisionRef = useRef<() => boolean>(() => false);
-  const noteNextRef = useRef<() => void>(() => {});
+  const noteNextRef = useRef<(phase: NoteNextKeyPhase) => void>(() => {});
   const recorderKeyboardActionsRef = useRef<RecorderKeyboardActions | null>(null);
   const barKeyboardActionsRef = useRef<BarKeyboardActions>(EMPTY_BAR_KEYBOARD_ACTIONS);
   const { getRepeat: getKeyboardTargetRepeat, setRepeat: setKeyboardTargetRepeat, setSelected: setKeyboardSelectedBar, structureActions } =
@@ -3597,55 +3602,34 @@ export function useMetronomeScreen() {
 
   useEffect(() => { handleNoteTogglePlayRef.current = handleNoteTogglePlay; }, [handleNoteTogglePlay]);
 
-  const handleNoteManualNext = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine || !noteIsPlayingRef.current) return;
-    if (noteVideoSession) {
-      if (!requestNoteVideoNext()) noteAdvanceQueueRef.current();
-      return;
-    }
-    if (usesNotebookAudio(noteQueueRef.current[noteCurrentIndexRef.current])) {
-      noteAdvanceQueueRef.current();
-      return;
-    }
-    engine.requestStopAfterMeasure();
-  }, [noteVideoSession, requestNoteVideoNext]);
-
-  const handleNoteManualNextImmediate = useCallback(() => {
-    const engine = engineRef.current;
-    if (!engine || !noteIsPlayingRef.current) return;
-    stopPlaybackAudio();
-    noteAdvanceQueueRef.current();
-  }, []);
-
-  const handleNoteKeyboardNext = useCallback(() => {
+  const runNoteNext = useCallback((long: boolean) => {
     const q = noteQueueRef.current;
-    if (q.length === 0) return;
-    const epoch = noteEntryTransitionEpochRef.current;
-    const action = noteNextShortcut.current({ epoch, playing: noteIsPlayingRef.current }, performance.now());
-    if (action === "ignore") return;
-    if (action === "schedule") {
+    if (!noteModeRef.current || q.length === 0) return;
+
+    if (noteIsPlayingRef.current) {
+      const engine = engineRef.current;
+      if (!engine) return;
+      if (noteNextAction(long, noteNextSwapped) === "immediate") {
+        setNoteNextPendingEpoch(null);
+        stopPlaybackAudio();
+        noteAdvanceQueueRef.current();
+        return;
+      }
       let scheduled = false;
       if (usesNotebookAudio(q[noteCurrentIndexRef.current])) {
         scheduled = requestQueueNotebookNext();
       } else if (noteVideoSession) {
         scheduled = requestNoteVideoNext();
-      } else if (engineRef.current?.getIsRunning()) {
-        engineRef.current.requestStopAfterMeasure();
+        if (!scheduled) noteAdvanceQueueRef.current();
+      } else if (engine.getIsRunning()) {
+        engine.requestStopAfterMeasure();
         scheduled = true;
       }
-      if (scheduled) setNoteNextPendingEpoch(epoch);
-      return;
-    }
-    setNoteNextPendingEpoch(null);
-    if (action === "immediate") {
-      const engine = engineRef.current;
-      if (!engine) return;
-      stopPlaybackAudio();
-      noteAdvanceQueueRef.current();
+      if (scheduled) setNoteNextPendingEpoch(noteEntryTransitionEpochRef.current);
       return;
     }
 
+    // Stopped (keyboard only): either press selects the following entry.
     const next = resolveNextNoteQueueIndex(
       notePlayModeRef.current,
       noteCurrentIndexRef.current,
@@ -3659,11 +3643,13 @@ export function useMetronomeScreen() {
     if (next.nextIndex >= 0) {
       void noteStartPlayingEntry(next.nextIndex, false);
     }
-  }, [createShuffledIndices, noteStartPlayingEntry, noteVideoSession, requestNoteVideoNext, requestQueueNotebookNext]);
+  }, [noteNextSwapped, createShuffledIndices, noteStartPlayingEntry, noteVideoSession, requestNoteVideoNext, requestQueueNotebookNext]);
+
+  const noteNextPress = useNoteNextPress(noteEntryTransitionEpochRef, runNoteNext);
 
   useEffect(() => {
-    noteNextRef.current = handleNoteKeyboardNext;
-  }, [handleNoteKeyboardNext]);
+    noteNextRef.current = noteNextPress.onKey;
+  }, [noteNextPress.onKey]);
 
   const handleNoteSave = useCallback(async (): Promise<boolean> => {
     const q = noteQueueRef.current;
@@ -3713,6 +3699,7 @@ export function useMetronomeScreen() {
     barClockMode: barConfigRef.current.barClockMode,
     barTimerDuration: barConfigRef.current.barTimerDuration,
   }), [barMode, barBpm, bpm, beatsPerMeasure, beatTypes, beatSubdivisions, barRepeats, loopBlocks, barLoopMode, blockPlayMode, subdivisionPattern, noteSamples, noteSampleNames, noteSampleSources, noteSampleChannels, noteSampleVolumes, noteSampleSpeeds]);
+  const savableBarConfig = useSavableConfig(currentBarConfig, barMode ? barStaffNotation : beatStaffNotation, beatDenominator);
 
   // handleLoadPracticeEntry → usePracticeBookLoad
 
@@ -4065,7 +4052,7 @@ export function useMetronomeScreen() {
     barMetronomeChannelRef,
     stageSettings,
     updateStageSettings,
-    currentBarConfig,
+    currentBarConfig: savableBarConfig,
     // Note mode
     noteMode,
     handleEnterNoteMode,
@@ -4085,8 +4072,9 @@ export function useMetronomeScreen() {
     handleNotePlayFreeOnly,
     handleNoteScheduledStart,
     handleNoteCancelScheduledStart,
-    handleNoteManualNext,
-    handleNoteManualNextImmediate,
+    noteNextButtonProps: noteNextPress.buttonProps,
+    noteNextHoldId: noteMode && noteIsPlaying ? noteNextPress.holdId : null,
+    noteNextSwapped, updateNoteNextSwapped,
     noteNextPending: noteMode && noteIsPlaying && noteNextPendingEpoch === noteEntryTransitionEpochRef.current,
     handleNoteSave,
     handleNoteReset: resetNoteQueue,

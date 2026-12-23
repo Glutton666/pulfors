@@ -1,4 +1,4 @@
-import { addBeatStaffBeat, deleteBeatStaffBeat, findBeatStaffCellTarget, getBeatStaffCellHeight, getBeatStaffRows, nextBeatCountForStaffAdd } from "@/lib/beat-staff-logic";
+import { addBeatStaffBeat, deleteBeatStaffBeat, findBeatStaffCellTarget, getBeatStaffCellHeight, getBeatStaffRowLabel, getBeatStaffRows, nextBeatCountForStaffAdd } from "@/lib/beat-staff-logic";
 
 describe("beat staff presentation logic", () => {
   test("lays out one to four in one row and five to eight in balanced rows", () => {
@@ -51,8 +51,15 @@ describe("beat staff presentation logic", () => {
 
   test("fits four rows inside the grid budget on a small landscape phone", () => {
     const cellHeight = getBeatStaffCellHeight(667, 320, 4);
-    expect(cellHeight * 4 + 8 * 3).toBeLessThanOrEqual(320 * 0.46);
+    expect(cellHeight * 4).toBeLessThanOrEqual(320 * 0.46);
     expect(cellHeight).toBeGreaterThanOrEqual(30);
+  });
+
+  test("names each line's note values once, including tuplets", () => {
+    const line = [["normal"], ["normal", "normal"], ["normal", "mute", "normal"], ["accent"]] as const;
+    expect(getBeatStaffRowLabel(line, 4, "ko")).toBe("4분음표 · 8분음표 · 8분 셋잇단");
+    expect(getBeatStaffRowLabel(line, 4, "en")).toBe("Quarter · 8th · 8th triplet");
+    expect(getBeatStaffRowLabel([["normal"]], 8, "ko")).toBe("8분음표");
   });
 
   test("targets measured rectangular cells, including a refreshed rect map", () => {

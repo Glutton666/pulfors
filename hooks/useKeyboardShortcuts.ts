@@ -81,7 +81,7 @@ interface UseKeyboardShortcutsParams {
   appendBarSubdivisionRef: React.MutableRefObject<(type: BeatType) => boolean>;
   removeBarSubdivisionRef: React.MutableRefObject<() => boolean>;
   barKeyboardActionsRef: React.MutableRefObject<BarKeyboardActions>;
-  noteNextRef: React.MutableRefObject<() => void>;
+  noteNextRef: React.MutableRefObject<(phase: "down" | "up" | "cancel") => void>;
   recorderKeyboardActionsRef: React.MutableRefObject<RecorderKeyboardActions | null>;
   // Stable setters from useState (identity stable across renders)
   setNoteMode: (v: boolean) => void;
@@ -136,6 +136,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
     const clearRepeat = () => {
       resetShortcut.clear();
+      if (noteNextHeldCode) noteNextRef.current("cancel");
       noteNextHeldCode = "";
       if (repeatTimerRef.current) { clearInterval(repeatTimerRef.current); repeatTimerRef.current = null; }
       heldKeyRef.current = "";
@@ -260,7 +261,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
           e.preventDefault();
           if (e.repeat || noteNextHeldCode === e.code) return;
           noteNextHeldCode = e.code;
-          noteNextRef.current();
+          noteNextRef.current("down");
         }
         return;
       }
@@ -729,18 +730,25 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
 
     const handleKeyUp = (e: NormalizedKeyEvent) => {
       if (["ControlLeft", "ControlRight", "MetaLeft", "MetaRight"].includes(e.code)) resetShortcut.clear();
-      if (e.code === noteNextHeldCode) noteNextHeldCode = "";
+      if (e.code === noteNextHeldCode) {
+        noteNextHeldCode = "";
+        noteNextRef.current("up");
+      }
       if (e.code === heldKeyRef.current) clearRepeat();
     };
 
     if (Platform.OS === "web") {
       // RN Web Pressable consumes Enter on a focused row before a bubbling
       // listener sees it. Own this one editing key before it toggles selection.
+      // A focused note-next button would otherwise also press itself on Enter.
       const selectedRowEnter = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || !barModeRef.current || anyModalOpenRef.current ||
-            isEditableTarget(e) || !matchesBinding(e, kb().barConfirm)) return;
+        if (e.defaultPrevented || anyModalOpenRef.current || isEditableTarget(e)) return;
         const target = e.target as HTMLElement | null;
-        if (!target?.closest?.('[data-testid^="bar-row-"]')) return;
+        const barRow = barModeRef.current && matchesBinding(e, kb().barConfirm) &&
+          target?.closest?.('[data-testid^="bar-row-"]');
+        const noteNext = noteModeRef.current && matchesBinding(e, kb().noteNext) &&
+          target?.closest?.('[data-testid="note-next-entry"]');
+        if (!barRow && !noteNext) return;
         handleKeyDown(e);
         if (e.defaultPrevented) e.stopImmediatePropagation();
       };

@@ -260,6 +260,7 @@ export interface UseBarModeParams {
 
   // ── Settings ──────────────────────────────────────────────────────────────
   username: string;
+  staffNotation?: import("@/lib/storage").PracticeEntry["staffNotation"];
   persistSettings: (s: Partial<MetronomeSettings>) => void;
 
   // ── Audio pipeline ────────────────────────────────────────────────────────
@@ -645,6 +646,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
         subdivisionPattern: [...p.subdivisionPattern],
         barClockMode: barConfigRef.current.barClockMode,
         barTimerDuration: barConfigRef.current.barTimerDuration,
+        ...(p.staffNotation ? { staffNotation: p.staffNotation } : {}),
         noteSamples: { ...p.noteSamples },
         noteSampleNames: { ...p.noteSampleNames },
         noteSampleSources: { ...p.noteSampleSources },
@@ -677,6 +679,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
     p.beatSubdivisions,
     p.subdivisionPattern,
     p.username,
+    p.staffNotation?.denominator,
     p.noteSamples,
     p.noteSampleNames,
     p.noteSampleSources,

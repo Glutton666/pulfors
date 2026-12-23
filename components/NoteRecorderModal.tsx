@@ -41,11 +41,12 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import type { SampleSource } from "@/lib/note-samples";
 import type { SampleChannel, MetroChannel } from "@/lib/stereo-channel";
 import { buildPreviewUri } from "@/lib/note-preview";
+import { ChannelBoard, MiniKnob } from "@/components/SampleMixControls";
 import { soundSets } from "@/lib/metronome-engine";
 import type { BuiltinSoundSet } from "@/lib/storage";
 import { safePlay } from "@/lib/audio-utils";
 import { captureBreadcrumb } from "@/lib/error-tracking";
-import { decodeSampleFile } from "@/lib/audio-renderer";
+import { decodeSampleFile, resolveWebAssetUrl } from "@/lib/audio-renderer";
 import { calculateWaveformPeaks } from "@/lib/audio-analysis-pure";
 import { motionDuration, useReducedMotion } from "@/hooks/useReducedMotion";
 import type { RecorderKeyboardActions } from "@/lib/keyboard-bindings";
@@ -235,7 +236,7 @@ export function NoteRecorderModal({
         setPhase("trimming");
       }
       setSampleName(value.name);
-      setWizardStep(value.audioRef ? value.step ?? 0 : 0);
+      setWizardStep(value.audioRef ? Math.min(2, value.step ?? 0) : 0);
       sourceTypeRef.current = value.source;
       setIsTtsDraft(value.isTts);
       setChannel(value.channel);
@@ -328,6 +329,9 @@ export function NoteRecorderModal({
   const clickPlayer = useAudioPlayer(clickSource);
   const clickPlayerRef = useRef(clickPlayer);
   useEffect(() => { clickPlayerRef.current = clickPlayer; }, [clickPlayer]);
+  // Separate from the count-in click so a panned preview never changes recording.
+  const previewClickPlayer = useAudioPlayer(clickSource);
+  const previewClickPanRef = useRef<{ player: unknown; key: string }>({ player: null, key: "both" });
   const previewPlayer = useAudioPlayer(null);
   const previewPlayerRef = useRef(previewPlayer);
   useEffect(() => { previewPlayerRef.current = previewPlayer; }, [previewPlayer]);
@@ -416,7 +420,49 @@ export function NoteRecorderModal({
       metronomeTimerRef.current = null;
     }
     try { clickPlayer.pause(); } catch {}
-  }, [clickPlayer]);
+    try { previewClickPlayer.pause(); } catch {}
+  }, [clickPlayer, previewClickPlayer]);
+
+  const playPreviewClick = useCallback(async () => {
+    const token = clickTokenRef.current;
+    try {
+      await previewClickPlayer.seekTo(0);
+      if (token === clickTokenRef.current) safePlay(previewClickPlayer, "noteRecorder.previewClick");
+    } catch (e) {
+      captureBreadcrumb({ category: "noteRecorder", message: "Preview click failed", level: "warning", data: { error: String(e) } });
+    }
+  }, [previewClickPlayer]);
+
+  /** Returns null when the preview click is already on the requested side. */
+  const panPreviewClick = useCallback((side: MetroChannel, isStale: () => boolean) => {
+    if (side === "off") return null;
+    const key = side === "both" ? "both" : `${side}:${soundSet}`;
+    const applied = previewClickPanRef.current;
+    if (applied.player === previewClickPlayer ? applied.key === key : side === "both") return null;
+    return (async () => { try {
+      let source: Parameters<typeof previewClickPlayer.replace>[0] = clickSource;
+      if (side !== "both") {
+        let uri = "";
+        // The web decoder only reads local URLs, so wrap the bundled click in a blob.
+        if (Platform.OS === "web") uri = URL.createObjectURL(await (await fetch(resolveWebAssetUrl(clickSource))).blob());
+        else {
+          const { Asset } = await import("expo-asset");
+          const asset = Asset.fromModule(clickSource as number);
+          await asset.downloadAsync();
+          uri = asset.localUri ?? "";
+        }
+        const panned = uri ? await buildPreviewUri(uri, side) : uri;
+        if (Platform.OS === "web") URL.revokeObjectURL(uri);
+        if (!panned || panned === uri) return;
+        source = panned;
+      }
+      if (isStale()) return;
+      previewClickPlayer.replace(source);
+      previewClickPanRef.current = { player: previewClickPlayer, key };
+    } catch (e) {
+      captureBreadcrumb({ category: "noteRecorder", message: "Preview click pan failed", level: "warning", data: { error: String(e) } });
+    } })();
+  }, [previewClickPlayer, clickSource, soundSet]);
 
   const resetTempoTaps = useCallback(() => {
     tempoTapTimesRef.current = [];
@@ -761,6 +807,11 @@ export function NoteRecorderModal({
       }
 
       if (token !== previewTokenRef.current) return;
+      const panning = panPreviewClick(metronomeChannel, () => token !== previewTokenRef.current);
+      if (panning) {
+        await panning;
+        if (token !== previewTokenRef.current) return;
+      }
       const player = previewPlayerRef.current;
 
       const startSec = trimStart * audioDuration;
@@ -776,10 +827,10 @@ export function NoteRecorderModal({
 
       // 1/1 클릭: 미리듣기 시작과 동시에 한 마디 간격으로 클릭 (메트로놈 채널이 off가 아닐 때만)
       if (metronomeChannel !== "off") {
-        playClick();
+        playPreviewClick();
         const measureMs = Math.round((60000 / localBpm) * beatsPerMeasure);
         metronomeTimerRef.current = setInterval(() => {
-          playClick();
+          playPreviewClick();
         }, measureMs);
       }
 
@@ -803,7 +854,7 @@ export function NoteRecorderModal({
       const code = e instanceof Error ? e.message : "";
       setPreviewError(code === "previewSeek" ? ttsCopy.previewSeek : code === "previewPlay" ? ttsCopy.previewPlay : ttsCopy.previewLoad);
     }
-  }, [recordedUri, trimStart, trimEnd, audioDuration, channel, metronomeChannel, localBpm, beatsPerMeasure, sampleGain, sampleSpeed, playClick, stopMetronomeClicks, stopPreview, ttsCopy]);
+  }, [recordedUri, trimStart, trimEnd, audioDuration, channel, metronomeChannel, localBpm, beatsPerMeasure, sampleGain, sampleSpeed, playPreviewClick, panPreviewClick, stopMetronomeClicks, stopPreview, ttsCopy]);
 
   const playPreviewRef = useRef(playPreview);
   useEffect(() => { playPreviewRef.current = playPreview; }, [playPreview]);
@@ -1172,6 +1223,7 @@ export function NoteRecorderModal({
     return () => { cancelled = true; };
   }, [phase, recordedUri]);
 
+  const channelName = (value: MetroChannel) => t("noteRecorder", `channel_${value}`);
   const trimStartDisplay = (trimStart * audioDuration).toFixed(2);
   const trimEndDisplay = (trimEnd * audioDuration).toFixed(2);
   const trimDuration = ((trimEnd - trimStart) * audioDuration).toFixed(2);
@@ -1212,10 +1264,22 @@ export function NoteRecorderModal({
               completeLabel={t("noteRecorder", "save")}
               steps={[
                 { id: "source", title: language === "ko" ? "슬롯과 소리" : "Slot & sound", summary: sampleName || (recordedUri ? (language === "ko" ? "소리 준비됨" : "Audio ready") : (language === "ko" ? "녹음·파일·음성 중 선택" : "Record, import, or use voice")), valid: !!recordedUri, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "샘플 슬롯을 고르고 녹음, 파일 또는 기존 음성 도구를 선택하세요." : "Choose a sample slot, then record, import audio, or use the voice tool."}</Text> },
-                { id: "trim", title: language === "ko" ? "트림" : "Trim", summary: recordedUri ? `${trimStartDisplay}s – ${trimEndDisplay}s` : undefined, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "파형 핸들을 움직여 사용할 구간을 정하세요." : "Drag the waveform handles to choose the usable section."}</Text> },
-                { id: "preview", title: language === "ko" ? "미리듣기와 저장" : "Preview & save", summary: `${localBpm} BPM · ${channel} · ${sampleName || (language === "ko" ? "이름 없음" : "Untitled")}`, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "채널, 메트로놈, BPM과 탭 템포를 확인하고 이름을 붙이세요." : "Check channel, metronome, BPM and tap tempo, then name the sample."}</Text> },
-                { id: "name", title: language === "ko" ? "이름과 저장" : "Name & save", summary: sampleName || (language === "ko" ? "이름 없음" : "Untitled"), valid: !!recordedUri && trimEnd > trimStart, content: null },
+                { id: "edit", title: language === "ko" ? "다듬기와 미리듣기" : "Trim & preview", summary: recordedUri ? `${trimStartDisplay}s – ${trimEndDisplay}s · ${language === "ko" ? "샘플" : "Sample"} ${channelName(channel)} · ${language === "ko" ? "메트로놈" : "Metronome"} ${channelName(metronomeChannel)} · ${localBpm} BPM` : undefined, valid: !!recordedUri && trimEnd > trimStart, content: <Text style={{ color: C.textSecondary }}>{language === "ko" ? "사용할 구간과 소리를 정하고 미리 들어 보세요." : "Choose the section and sound, then preview it."}</Text> },
               ]}
+              finalTitle={language === "ko" ? "이름과 저장" : "Name & save"}
+              finalContent={<View style={styles.nameInputRow}>
+                <Ionicons name="pricetag-outline" size={14} color={C.textSecondary} />
+                <TextInput
+                  testID="note-recorder-name"
+                  style={[styles.nameInput, { borderColor: C.accent + "40" }]}
+                  value={sampleName}
+                  onChangeText={setSampleName}
+                  placeholder={t("noteRecorder", "sampleName")}
+                  placeholderTextColor={C.textTertiary}
+                  returnKeyType="done"
+                  maxLength={30}
+                />
+              </View>}
               review={<Text style={{ color: C.textSecondary }}>{language === "ko" ? "저장 전 기존 샘플은 변경되지 않아요." : "Your existing sample stays untouched until you finish saving."}</Text>}
             >
               <>
@@ -1469,82 +1533,6 @@ export function NoteRecorderModal({
                 </View>
               </View>
 
-              <View style={{ marginTop: Spacing.md }}>
-                <Text style={{ color: C.textSecondary, fontSize: FontSize.small, marginBottom: Spacing.xs, textAlign: "center" }}>
-                  {`Audio volume · ${Math.round(sampleGain * 100)}%`}
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}>
-                  <Pressable
-                    onPress={() => setSampleGain((value) => Math.max(0, Math.round((value - 0.1) * 10) / 10))}
-                    style={[styles.volumeStepButton, { backgroundColor: C.surfaceLight }]}
-                    accessibilityLabel="Decrease audio volume"
-                  >
-                    <Ionicons name="remove" size={18} color={C.text} />
-                  </Pressable>
-                  <View style={{ flex: 1, height: Spacing.sm, borderRadius: Radius.xs, overflow: "hidden", backgroundColor: C.overlay10 }}>
-                    <View style={{ width: `${sampleGain * 100}%`, height: "100%", backgroundColor: C.accent }} />
-                  </View>
-                  <Pressable
-                    onPress={() => setSampleGain((value) => Math.min(1, Math.round((value + 0.1) * 10) / 10))}
-                    style={[styles.volumeStepButton, { backgroundColor: C.surfaceLight }]}
-                    accessibilityLabel="Increase audio volume"
-                  >
-                    <Ionicons name="add" size={18} color={C.text} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={{ marginTop: Spacing.md }}>
-                <Text style={{ color: C.textSecondary, fontSize: FontSize.small, marginBottom: Spacing.xs, textAlign: "center" }}>
-                  {`Sample speed · ${Math.round(sampleSpeed * 100)}%`}
-                </Text>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}>
-                  <Pressable
-                    onPress={() => updateSampleSpeed(sampleSpeed - 0.05)}
-                    style={[styles.volumeStepButton, { backgroundColor: C.surfaceLight }]}
-                    accessibilityLabel="Decrease sample speed"
-                  >
-                    <Ionicons name="remove" size={18} color={C.text} />
-                  </Pressable>
-                  <View style={{ flex: 1, height: Spacing.sm, borderRadius: Radius.xs, overflow: "hidden", backgroundColor: C.overlay10 }}>
-                    <View style={{ width: `${((sampleSpeed - 0.5) / 1.5) * 100}%`, height: "100%", backgroundColor: C.accent }} />
-                  </View>
-                  <Pressable
-                    onPress={() => updateSampleSpeed(sampleSpeed + 0.05)}
-                    style={[styles.volumeStepButton, { backgroundColor: C.surfaceLight }]}
-                    accessibilityLabel="Increase sample speed"
-                  >
-                    <Ionicons name="add" size={18} color={C.text} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={{ flexDirection: "row", justifyContent: "center", gap: Spacing.xs, marginTop: Spacing.sm, alignSelf: "stretch" }}>
-                {(["both", "left", "right"] as const).map((opt) => {
-                  const active = channel === opt;
-                  const label = opt === "left" ? t("noteRecorder", "channel_left") : opt === "right" ? t("noteRecorder", "channel_right") : t("noteRecorder", "channel_both");
-                  return (
-                    <Pressable
-                      key={opt}
-                      onPress={() => setChannel(opt)}
-                      style={{
-                        flex: 1,
-                        paddingVertical: Spacing.sm,
-                        borderRadius: Radius.md,
-                        borderWidth: 1,
-                        borderColor: active ? C.accent : C.border,
-                        backgroundColor: active ? C.accentDim : C.surface,
-                        alignItems: "center",
-                      }}
-                    >
-                      <Text style={{ color: active ? C.accent : C.textSecondary, fontSize: FontSize.small }}>{label}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-              </>}
-
-              {wizardStep === 2 && <>
               {previewError ? <Text testID="note-recorder-preview-error" accessibilityRole="alert" style={{ color: C.text }}>{previewError}</Text> : null}
               <View style={styles.trimActions}>
                 <Pressable
@@ -1587,38 +1575,21 @@ export function NoteRecorderModal({
                 </Text>
               )}
 
-              <View style={{ marginTop: Spacing.sm }}>
-                <Text style={{ color: C.textSecondary, fontSize: FontSize.small, marginBottom: Spacing.xs, textAlign: "center" }}>
-                  {t("noteRecorder", "metronomeChannel")}
-                </Text>
-                <View style={{ flexDirection: "row", justifyContent: "center", gap: Spacing.xs, alignSelf: "stretch" }}>
-                  {(["both", "left", "right"] as const).map((opt) => {
-                    const active = metronomeChannel === opt;
-                    const label = opt === "left" ? t("noteRecorder", "channel_left") : opt === "right" ? t("noteRecorder", "channel_right") : t("noteRecorder", "channel_both");
-                    return (
-                      <Pressable
-                        key={opt}
-                        onPress={() => setMetronomeChannel((prev) => (prev === opt ? "off" : opt))}
-                        style={{
-                          flex: 1,
-                          paddingVertical: Spacing.sm,
-                          borderRadius: Radius.md,
-                          borderWidth: 1,
-                          borderColor: active ? C.accent : C.border,
-                          backgroundColor: active ? C.accentDim : C.surface,
-                          alignItems: "center",
-                        }}
-                      >
-                        <Text style={{ color: active ? C.accent : C.textSecondary, fontSize: FontSize.small }}>{label}</Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                {metronomeChannel === "off" && (
-                  <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: Spacing.xs }}>
-                    {t("noteRecorder", "channel_off")}
-                  </Text>
-                )}
+              <View style={{ flexDirection: "row", alignSelf: "stretch", marginTop: Spacing.sm }}>
+                <MiniKnob testID="note-volume-knob" label={language === "ko" ? "볼륨" : "Volume"} accessibilityName="audio volume"
+                  value={sampleGain} min={0} max={1} step={0.1} onChange={setSampleGain} />
+                <MiniKnob testID="note-speed-knob" label={language === "ko" ? "스피드" : "Speed"} accessibilityName="sample speed"
+                  value={sampleSpeed} min={0.5} max={2} step={0.05} onChange={updateSampleSpeed} />
+              </View>
+
+              <View style={{ alignSelf: "stretch", marginTop: Spacing.sm }}>
+                <ChannelBoard
+                  sample={channel} metronome={metronomeChannel} onSample={setChannel} onMetronome={setMetronomeChannel}
+                  columnLabels={{ left: channelName("left"), both: channelName("both"), right: channelName("right") }}
+                  sampleLabel={language === "ko" ? "샘플" : "Sample"}
+                  metronomeLabel={language === "ko" ? "메트로놈" : "Metronome"}
+                  offLabel={t("noteRecorder", "channel_off")}
+                />
               </View>
 
               {metronomeChannel !== "off" && (
@@ -1683,19 +1654,6 @@ export function NoteRecorderModal({
               </View>
 
               </>}
-              {wizardStep === 3 && <View style={styles.nameInputRow}>
-                <Ionicons name="pricetag-outline" size={14} color={C.textSecondary} />
-                <TextInput
-                  testID="note-recorder-name"
-                  style={[styles.nameInput, { borderColor: C.accent + "40" }]}
-                  value={sampleName}
-                  onChangeText={setSampleName}
-                  placeholder={t("noteRecorder", "sampleName")}
-                  placeholderTextColor={C.textTertiary}
-                  returnKeyType="done"
-                  maxLength={30}
-                />
-              </View>}
             </View>
           )}
             </View>

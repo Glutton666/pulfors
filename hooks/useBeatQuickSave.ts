@@ -19,6 +19,7 @@ export interface UseBeatQuickSaveParams {
   beatSubdivisions: Record<string, BeatType[]>;
   subdivisionPattern: BeatType[];
   username: string;
+  staffNotation?: PracticeEntry["staffNotation"];
   t: TranslationFn;
 }
 
@@ -40,7 +41,7 @@ export interface UseBeatQuickSaveResult {
  * - BPM·박자 상태는 파라미터로 주입해 useMetronomeScreen에서 분리한다.
  */
 export function useBeatQuickSave(params: UseBeatQuickSaveParams): UseBeatQuickSaveResult {
-  const { bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, t } = params;
+  const { bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, staffNotation, t } = params;
 
   const [beatQuickSaveModalVisible, setBeatQuickSaveModalVisible] = useState(false);
   const [beatQuickSaveName, setBeatQuickSaveName] = useState("");
@@ -75,6 +76,7 @@ export function useBeatQuickSave(params: UseBeatQuickSaveParams): UseBeatQuickSa
         barRepeats: {} as Record<number, BarRepeatEntry>,
         barLoopMode: "loop" as const,
         subdivisionPattern: [...subdivisionPattern],
+        ...(staffNotation ? { staffNotation } : {}),
       };
       const entry = createPracticeEntry(label, config, username);
       const existing = await loadPracticeBook();
@@ -90,7 +92,7 @@ export function useBeatQuickSave(params: UseBeatQuickSaveParams): UseBeatQuickSa
         data: { error: String(e) },
       });
     }
-  }, [bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, t, showBeatQuickSaveToast]);
+  }, [bpm, beatsPerMeasure, beatTypes, beatSubdivisions, subdivisionPattern, username, staffNotation?.denominator, t, showBeatQuickSaveToast]);
 
   // 타이머 정리
   useEffect(() => {
