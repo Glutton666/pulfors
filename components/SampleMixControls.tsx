@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { MetroChannel, SampleChannel } from "@/lib/stereo-channel";
 
-const KNOB = 60;
+const KNOB = 52;
 const DRAG_RANGE = 140;
 
 /** Small rotary knob: drag up/right to raise, down/left to lower, or use − and +. */
@@ -35,14 +35,12 @@ export function MiniKnob({ label, accessibilityName, value, min, max, step, onCh
     <Pressable onPress={() => set(value + direction * step)} hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={`${direction < 0 ? "Decrease" : "Increase"} ${accessibilityName}`}
-      style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceLight }}>
+      style={{ width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: C.surfaceLight }}>
       <Ionicons name={direction < 0 ? "remove" : "add"} size={16} color={C.text} />
     </Pressable>
   );
   return (
     <View style={{ flex: 1, alignItems: "center", gap: 4 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        {button(-1)}
         <View {...pan.panHandlers} testID={testID} accessible accessibilityRole="adjustable"
           accessibilityLabel={label} accessibilityValue={{ text: percent }}
           style={[{ width: KNOB, height: KNOB, borderRadius: KNOB / 2, borderWidth: 2, borderColor: C.border,
@@ -52,9 +50,11 @@ export function MiniKnob({ label, accessibilityName, value, min, max, step, onCh
             left: KNOB / 2 - 6 + Math.sin(angle) * (KNOB / 2 - 9), top: KNOB / 2 - 6 - Math.cos(angle) * (KNOB / 2 - 9) }} />
           <Text style={{ color: C.text, fontSize: 12, fontWeight: "700" }}>{percent}</Text>
         </View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+        {button(-1)}
+        <Text style={{ color: C.textSecondary, fontSize: 12 }}>{label}</Text>
         {button(1)}
       </View>
-      <Text style={{ color: C.textSecondary, fontSize: 12 }}>{label}</Text>
     </View>
   );
 }
@@ -80,7 +80,7 @@ export function ChannelBoard({ sample, metronome, onSample, onMetronome, columnL
           <Pressable key={column} testID={`note-channel-${id}-${column}`} onPress={() => press(column)}
             accessibilityRole="button" accessibilityState={{ selected: active }} aria-pressed={active}
             accessibilityLabel={`${title} ${columnLabels[column]}`}
-            style={{ flex: 1, minHeight: 40, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center",
+            style={{ flex: 1, minHeight: 34, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center",
               borderColor: active ? C.accent : C.border, backgroundColor: active ? C.accentDim : C.surface }}>
             {active && <Ionicons name={icon} size={18} color={C.accent} />}
           </Pressable>
