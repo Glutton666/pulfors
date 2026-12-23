@@ -1399,7 +1399,6 @@ export function BeatIndicator({
         settingsText={t("settings", "title")}
         playText={t("main", "play")}
         stopText={t("main", "stop")}
-        addText={t("main", "beatStaffAdd")}
         beatTypeLabels={{
           strong: t("beatTypes", "strong"),
           accent: t("beatTypes", "accent"),
