@@ -8,6 +8,8 @@ import { captureBreadcrumb } from "@/lib/error-tracking";
 import type { MetronomeEngine } from "@/lib/metronome-engine";
 import type { PlaybackContext } from "@/lib/playback-context";
 
+const DOUBLE_TAP_MS = 300;
+
 interface UseNotificationBridgeParams {
   engineRef: React.MutableRefObject<MetronomeEngine | null>;
   languageRef: React.MutableRefObject<"ko" | "en" | string>;
@@ -32,9 +34,7 @@ export function useNotificationBridge(params: UseNotificationBridgeParams): void
     stopRenderedAudio, togglePlaybackRef, isPlayingRef, isPreparingRef,
   } = params;
 
-  // Double-tap accumulator for BPM_UP / BPM_DOWN: single tap → ±1, double → ±5.
-  const bpmTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const bpmTapCountRef = useRef<{ direction: string; count: number }>({ direction: "", count: 0 });
+  const lastBpmTapRef = useRef<{ direction: string; at: number; bpm: number } | null>(null);
 
   useEffect(() => {
     const sub = addNotificationActionListener((actionId) => {
@@ -48,53 +48,36 @@ export function useNotificationBridge(params: UseNotificationBridgeParams): void
 
         if (actionId === "BPM_DOWN" || actionId === "BPM_UP") {
           if (isPlayingRef.current || isPreparingRef.current || isSparsePlaybackActive()) {
-            if (bpmTapTimerRef.current) clearTimeout(bpmTapTimerRef.current);
-            bpmTapTimerRef.current = null;
-            bpmTapCountRef.current = { direction: "", count: 0 };
+            lastBpmTapRef.current = null;
             return;
           }
-          const dir = actionId;
-          const applyBpmDelta = (delta: number) => {
-            if (isPlayingRef.current || isPreparingRef.current || isSparsePlaybackActive()) return;
-            const playback = getPlaybackContextRef.current();
-            const newBpm = Math.max(20, Math.min(300, playback.bpm + delta));
-            setPlaybackBpmRef.current(newBpm, playback);
-            const isPlaying = engineRef.current?.getIsRunning() ?? false;
-            if (isPlaying) stopRenderedAudio();
-            updateNotificationBpm(
-              newBpm,
-              playback.modeLabel,
-              isPlaying,
-              languageRef.current as "ko" | "en" | undefined,
-            );
-          };
-
-          if (bpmTapCountRef.current.direction === dir && bpmTapTimerRef.current) {
-            clearTimeout(bpmTapTimerRef.current);
-            bpmTapTimerRef.current = null;
-            bpmTapCountRef.current = { direction: "", count: 0 };
-
-            applyBpmDelta(dir === "BPM_DOWN" ? -5 : 5);
-          } else {
-            if (bpmTapTimerRef.current) {
-              clearTimeout(bpmTapTimerRef.current);
-            }
-            bpmTapCountRef.current = { direction: dir, count: 1 };
-
-            bpmTapTimerRef.current = setTimeout(() => {
-              bpmTapTimerRef.current = null;
-              bpmTapCountRef.current = { direction: "", count: 0 };
-
-              applyBpmDelta(dir === "BPM_DOWN" ? -1 : 1);
-            }, 300);
-          }
+          // No timers here: they are paused while the app is backgrounded.
+          // Each tap applies at once; a quick second tap tops it up to ±5.
+          const sign = actionId === "BPM_DOWN" ? -1 : 1;
+          const previous = lastBpmTapRef.current;
+          const isDoubleTap = previous?.direction === actionId &&
+            Date.now() - previous.at <= DOUBLE_TAP_MS;
+          const playback = getPlaybackContextRef.current();
+          const requested = isDoubleTap ? previous.bpm + sign * 4 : playback.bpm + sign;
+          const newBpm = Math.max(20, Math.min(300, requested));
+          lastBpmTapRef.current = isDoubleTap
+            ? null
+            : { direction: actionId, at: Date.now(), bpm: newBpm };
+          setPlaybackBpmRef.current(newBpm, playback);
+          const isPlaying = engineRef.current?.getIsRunning() ?? false;
+          if (isPlaying) stopRenderedAudio();
+          updateNotificationBpm(
+            newBpm,
+            playback.modeLabel,
+            isPlaying,
+            languageRef.current as "ko" | "en" | undefined,
+          );
         }
       };
       handleAsync().catch((e) => captureBreadcrumb({ category: "notification", message: "알림 버튼 핸들러 에러", level: "warning", data: { error: String(e) } }));
     });
     return () => {
       sub.remove();
-      if (bpmTapTimerRef.current) clearTimeout(bpmTapTimerRef.current);
     };
   }, []);
 }

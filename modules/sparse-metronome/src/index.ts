@@ -59,6 +59,7 @@ export type SparseMetronomeTimingOverrunEvent = {
 type NativeSparseMetronome = {
   acquireBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
   releaseBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
+  setNotificationTimersEnabled?(enabled: boolean): Promise<void>;
   prepare(
     sessionId: string,
     clipDescriptors: SparseClipDescriptor[],
@@ -105,6 +106,11 @@ export const BackgroundPlaybackService = {
     await nativeModule.releaseBackgroundPlayback(owner);
   },
 };
+
+/** Keeps JS timers running in the background. A no-op on builds without it. */
+export async function setNotificationTimersEnabled(enabled: boolean): Promise<void> {
+  await nativeModule?.setNotificationTimersEnabled?.(enabled);
+}
 
 const unsupported = async (): Promise<never> => {
   throw new Error(

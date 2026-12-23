@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import com.facebook.react.bridge.Arguments
+import com.facebook.react.bridge.ReactContext
+import com.facebook.react.jstasks.HeadlessJsTaskConfig
+import com.facebook.react.jstasks.HeadlessJsTaskContext
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -19,6 +23,26 @@ class SparseMetronomeModule : Module() {
   private var receiver: BroadcastReceiver? = null
   private var replyAction: String? = null
   private val backgroundOwners = mutableSetOf<String>()
+  private var timerTaskId: Int? = null
+
+  /**
+   * React Native pauses JS timers while the activity is in the background.
+   * An active headless task keeps them running so that notification actions
+   * (which restart playback from JS) can complete. Main queue only.
+   */
+  private fun setNotificationTimers(enabled: Boolean) {
+    val reactContext = appContext.reactContext as? ReactContext ?: return
+    val tasks = HeadlessJsTaskContext.getInstance(reactContext)
+    val running = timerTaskId?.takeIf { tasks.isTaskRunning(it) }
+    if (enabled && running == null) {
+      timerTaskId = tasks.startTask(
+        HeadlessJsTaskConfig("PulforsNotificationTimers", Arguments.createMap(), 0, true)
+      )
+    } else if (!enabled) {
+      running?.let { tasks.finishTask(it) }
+      timerTaskId = null
+    }
+  }
 
   override fun definition() = ModuleDefinition {
     Name("SparseMetronome")
@@ -186,6 +210,10 @@ class SparseMetronomeModule : Module() {
       }
     }
 
+    AsyncFunction("setNotificationTimersEnabled") { enabled: Boolean ->
+      setNotificationTimers(enabled)
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("acquireBackgroundPlayback") { owner: String, promise: Promise ->
       val context = appContext.reactContext?.applicationContext
       if (context == null || owner.isBlank()) {
@@ -215,6 +243,7 @@ class SparseMetronomeModule : Module() {
       // Module reloads must not leave a foreground service owned by dead JS.
       val ownersToRelease = backgroundOwners.toList()
       android.os.Handler(android.os.Looper.getMainLooper()).post {
+        runCatching { setNotificationTimers(false) }
         ownersToRelease.forEach { BackgroundPlaybackService.unregisterOwner(it) }
         if (context != null && ownersToRelease.isNotEmpty()) {
           try {
