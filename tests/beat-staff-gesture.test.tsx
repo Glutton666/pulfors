@@ -63,7 +63,6 @@ describe("BeatStaffMode native gestures", () => {
         settingsText="settings"
         playText="play"
         stopText="stop"
-        addText="add"
         beatTypeLabels={{ strong: "strong", accent: "accent", normal: "normal", mute: "mute" }}
         {...overrides}
       />,
@@ -99,31 +98,32 @@ describe("BeatStaffMode native gestures", () => {
   });
 
   it("keeps the play/stop control available while edit controls are locked", () => {
-    const { getByTestId, onTogglePlay, onBeatsChange } = renderStaff({ isPlaying: true });
+    const { getByTestId, queryByTestId, onTogglePlay, onBeatsChange } = renderStaff({ isPlaying: true });
 
     fireEvent.click(getByTestId("beat-staff-play-toggle"));
-    fireEvent.click(getByTestId("beat-staff-add"));
+    expect(queryByTestId("beat-staff-add")).toBeNull();
 
     expect(onTogglePlay).toHaveBeenCalledTimes(1);
     expect(onBeatsChange).not.toHaveBeenCalled();
   });
 
-  it("adds by right swipe and button through sixteen beats, then enforces the cap", () => {
-    const first = renderStaff({ beatsPerMeasure: 15, beatTypes: Array(15).fill("normal") });
-    let pan = getLastPanResponderConfig();
-    pan.onPanResponderGrant({ nativeEvent: { pageX: 30, pageY: 40 } }, { x0: 30, y0: 40 });
-    pan.onPanResponderRelease({}, { dx: 50, dy: 2 });
-    fireEvent.click(first.getByTestId("beat-staff-add"));
-    expect(first.onBeatsChange).toHaveBeenNthCalledWith(1, 16);
-    expect(first.onBeatsChange).toHaveBeenNthCalledWith(2, 16);
-    first.unmount();
+  it("adds and removes one beat per swipe on the play row, within one to sixteen", () => {
+    const swipe = (beatsPerMeasure: number, dx: number, isPlaying = false) => {
+      const create = jest.spyOn(ReactNative.PanResponder, "create");
+      const view = renderStaff({ beatsPerMeasure, beatTypes: Array(beatsPerMeasure).fill("normal"), isPlaying });
+      // The play row's responder is the first one the component creates.
+      create.mock.calls[0][0].onPanResponderRelease!({} as any, { dx, dy: 2 } as any);
+      create.mockRestore();
+      view.unmount();
+      return view;
+    };
 
-    const capped = renderStaff({ beatsPerMeasure: 16, beatTypes: Array(16).fill("normal") });
-    pan = getLastPanResponderConfig();
-    pan.onPanResponderGrant({ nativeEvent: { pageX: 30, pageY: 40 } }, { x0: 30, y0: 40 });
-    pan.onPanResponderRelease({}, { dx: 50, dy: 2 });
-    fireEvent.click(capped.getByTestId("beat-staff-add"));
-    expect(capped.onBeatsChange).not.toHaveBeenCalled();
+    expect(swipe(15, 50).onBeatsChange).toHaveBeenCalledWith(16);
+    expect(swipe(16, 50).onBeatsChange).not.toHaveBeenCalled();
+    expect(swipe(4, -50).onDeleteBeat).toHaveBeenCalledWith(3);
+    expect(swipe(1, -50).onDeleteBeat).not.toHaveBeenCalled();
+    expect(swipe(4, -50, true).onDeleteBeat).not.toHaveBeenCalled();
+    expect(swipe(4, 10).onBeatsChange).not.toHaveBeenCalled();
   });
 
   it("supports cell press and accessibility deletion while stopped", () => {
