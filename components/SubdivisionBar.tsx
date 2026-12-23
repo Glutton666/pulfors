@@ -504,6 +504,7 @@ export function SubdivisionBar({
                 activeSubNote={activeSubNote}
                 highlightBeatBackground={false}
                 compact
+                mergeRests
               />
             </View>
             <View style={styles.staffPatternCells}>

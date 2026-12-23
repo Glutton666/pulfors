@@ -1,8 +1,8 @@
 import React from "react";
-import Svg, { G, Line, Path, Rect, Text } from "react-native-svg";
+import Svg, { Circle, G, Line, Path, Rect, Text } from "react-native-svg";
 import { NotebookNoteGlyph, notebookNoteTop, type NotebookNoteDuration } from "@/components/lab-score/notebook/NotebookNoteGlyph";
 import { StaffRestGlyph } from "@/components/staff/StaffGlyphs";
-import { getStaffRhythmNotation } from "@/lib/staff-rhythm-notation";
+import { getStaffRestGroups, getStaffRhythmNotation } from "@/lib/staff-rhythm-notation";
 import { notebookRestEngraving } from "@/lib/notebook-rest-engraving";
 import type { BeatType } from "@/lib/metronome-engine";
 
@@ -16,7 +16,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   activeBeat = -1, activeSubNote = -1, dropBeat = null, lastRow = true, compact = false,
   testID = `beat-notebook-staff-${start}`, highlightBeatBackground = true,
   lineColor = "#50483b", inkColor = INK, activeColor = "#815000", activeBackgroundColor = "#f2dfaf",
-  testIDPrefix, beamAllNotes = false,
+  testIDPrefix, beamAllNotes = false, mergeRests = false,
 }: {
   width: number; height: number; start?: number; groups: readonly (readonly BeatType[])[];
   denominator: 2 | 4 | 8; numerator?: number; activeBeat?: number; activeSubNote?: number;
@@ -25,6 +25,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   lineColor?: string; inkColor?: string; activeColor?: string; activeBackgroundColor?: string;
   testIDPrefix?: string;
   beamAllNotes?: boolean;
+  mergeRests?: boolean;
 }) {
   // Coordinates are measured in screen units and stay identical on every tick.
   const gap = Math.max(4, Math.min(compact ? 6 : 12, height * 0.116, width / 29));
@@ -66,30 +67,39 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
       const first = beamAllNotes ? 0 : voiced[0] ?? 0;
       const last = beamAllNotes ? notes.length - 1 : voiced[voiced.length - 1] ?? notes.length - 1;
       const beatActive = beat === activeBeat;
+      const restGroups = mergeRests ? getStaffRestGroups(denominator, notes.map((type) => type === "mute")) : undefined;
+      const wholeBeatRest = restGroups?.get(0)?.span === notes.length;
       return <G key={beat}>
         {hasBeam && Array.from({ length: notation.beamCount }, (_, b) => <Line key={b}
           testID={testIDPrefix ? `${testIDPrefix}-rhythm-beam-${b}` : undefined}
           x1={x(first) + 4.8 * scale} x2={x(last) + 4.8 * scale} y1={stemY + b * gap * 0.23} y2={stemY + b * gap * 0.23}
           stroke={inkColor} strokeWidth={gap * 0.16} />)}
-        {notation.isTuplet && <G testID={testIDPrefix ? `${testIDPrefix}-tuplet-${notes.length}` : undefined}>
+        {notation.isTuplet && !wholeBeatRest && <G testID={testIDPrefix ? `${testIDPrefix}-tuplet-${notes.length}` : undefined}>
           {!hasBeam && <Path d={`M${x(0) - step * 0.28} ${stemY + 4} v-4 H${x(notes.length - 1) + step * 0.28} v4`}
             stroke={inkColor} strokeWidth={0.8} fill="none" />}
           <Text testID={testIDPrefix ? `${testIDPrefix}-tuplet-number-${notes.length}` : undefined}
             x={x((notes.length - 1) / 2)} y={stemY - 2} textAnchor="middle" fontSize={Math.max(6, gap * 0.86)} fill={inkColor}>{notes.length}</Text>
         </G>}
         {notes.map((type, j) => {
-          const active = beatActive && (notes.length === 1 || j === activeSubNote);
+          const restGroup = type === "mute" ? restGroups?.get(j) : undefined;
+          // Cells covered by an earlier merged rest draw nothing of their own.
+          if (type === "mute" && restGroups && !restGroup) return null;
+          const span = restGroup?.span ?? 1;
+          const active = beatActive && (notes.length === 1 || (activeSubNote >= j && activeSubNote < j + span));
           const color = active ? activeColor : inkColor;
-          const cx = x(j);
+          const cx = x(j + (span - 1) / 2);
           const beam = hasBeam ? { direction: "up" as const, stemY } : undefined;
-          const restY = nominal === 2 ? top + 2 * gap : noteY;
-          const rest = type === "mute" ? notebookRestEngraving({ glyph: `rest-${duration}`, x: cx, y: restY, size, dotted: false }, false) : undefined;
-          const restKind = nominal <= 1 ? "whole" : nominal <= 2 ? "half" : nominal <= 4 ? "quarter" : nominal <= 8 ? "eighth" : "short";
+          const restValue = restGroup?.noteValueDenominator ?? nominal;
+          const restY = restValue === 2 ? top + 2 * gap : noteY;
+          const rest = type === "mute" ? notebookRestEngraving({ glyph: `rest-${DURATION[restValue] ?? "thirty_second"}`, x: cx, y: restY, size, dotted: false }, false) : undefined;
+          const restKind = restValue <= 1 ? "whole" : restValue <= 2 ? "half" : restValue <= 4 ? "quarter" : restValue <= 8 ? "eighth" : "short";
           return <G key={j} testID={testIDPrefix ? `${testIDPrefix}-note-${type}-${j}` : `beat-staff-symbol-${beat}-${j}`}>
-            {type === "mute" ? nominal <= 32 && rest ? <Path testID={testIDPrefix ? `${testIDPrefix}-rest-${restKind}-${j}` : undefined} d={rest.path} fill={color}
+            {restGroup?.dotted && rest && <Circle testID={`beat-staff-rest-dot-${beat}-${j}`}
+              cx={2 * cx - rest.left + gap * 0.35} cy={restY - gap / 2} r={Math.max(1, gap * 0.18)} fill={color} />}
+            {type === "mute" ? restValue <= 32 && rest ? <Path testID={testIDPrefix ? `${testIDPrefix}-rest-${restKind}-${j}` : undefined} d={rest.path} fill={color}
               transform={`translate(${rest.left} ${rest.originY}) scale(${rest.scale} ${-rest.scale})`} />
               : <G transform={`translate(${cx} ${restY}) scale(${scale})`}>
-                <StaffRestGlyph x={0} index={j} noteValueDenominator={nominal} beamCount={notation.beamCount}
+                <StaffRestGlyph x={0} index={j} noteValueDenominator={restValue} beamCount={notation.beamCount}
                   grouped={false} color={color} noteY={0} stemTop={-14} beamGap={2.45} />
               </G>
             : <>
