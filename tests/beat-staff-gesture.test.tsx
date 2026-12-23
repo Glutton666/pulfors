@@ -107,13 +107,13 @@ describe("BeatStaffMode native gestures", () => {
     expect(onBeatsChange).not.toHaveBeenCalled();
   });
 
-  it("adds and removes one beat per swipe on the play row, within one to sixteen", () => {
+  it("adds and removes one beat per swipe around the play button, within one to sixteen", () => {
     const swipe = (beatsPerMeasure: number, dx: number, isPlaying = false) => {
-      const create = jest.spyOn(ReactNative.PanResponder, "create");
       const view = renderStaff({ beatsPerMeasure, beatTypes: Array(beatsPerMeasure).fill("normal"), isPlaying });
-      // The play row's responder is the first one the component creates.
-      create.mock.calls[0][0].onPanResponderRelease!({} as any, { dx, dy: 2 } as any);
-      create.mockRestore();
+      const pan = getLastPanResponderConfig();
+      // Starts below the paper, where the play button sits.
+      pan.onPanResponderGrant({ nativeEvent: {} }, { x0: 190, y0: 300 });
+      pan.onPanResponderRelease({}, { dx, dy: 2 });
       view.unmount();
       return view;
     };
