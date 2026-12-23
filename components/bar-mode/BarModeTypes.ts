@@ -7,6 +7,7 @@ import type React from "react";
 import type { Ionicons } from "@expo/vector-icons";
 import type { BarRepeat } from "@/components/beat-indicator.types";
 import type { BarModeViewKey } from "@/lib/i18n";
+import { durationRepeatCount } from "@/lib/metronome-engine-pure";
 import type { SampleSource } from "@/lib/note-samples";
 
 // ─── Icon type helper ────────────────────────────────────────────────────────
@@ -142,7 +143,7 @@ export function formatBarCenterInfo(
     const totalSs = Math.round(totalSec % 60).toString().padStart(2, "0");
     return `${bpmStr} / ×${repeat.value}(${totalMm}:${totalSs})`;
   } else {
-    const count = barSec > 0 ? Math.round(repeat.value / barSec) : 0;
+    const count = durationRepeatCount(repeat.value, barSec * 1000);
     const totalMm = Math.floor(repeat.value / 60).toString().padStart(2, "0");
     const totalSs = Math.round(repeat.value % 60).toString().padStart(2, "0");
     return `${bpmStr} / ×${count}(${totalMm}:${totalSs})`;
@@ -246,10 +247,7 @@ function getBarTiming(
       Number.isFinite(repeat.value) ? repeat.value : 1,
     ));
   } else if (repeat?.type === "duration" && isFinitePositive(repeat.value)) {
-    totalDurationMs = baseDurationMs * Math.max(
-      1,
-      Math.round((repeat.value * 1_000) / baseDurationMs),
-    );
+    totalDurationMs = baseDurationMs * durationRepeatCount(repeat.value, baseDurationMs);
   }
 
   return { cellCount, baseDurationMs, totalDurationMs };
