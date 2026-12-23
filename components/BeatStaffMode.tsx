@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
-import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, getBeatStaffRowLabel, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
+import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 import { onAccentColor } from "@/lib/color-contrast";
 
@@ -32,14 +32,13 @@ interface Props {
   addText: string;
   beatTypeLabels: Record<BeatType, string>;
   onOpenSettings?: () => void;
-  language?: "ko" | "en";
 }
 
 export function BeatStaffMode({
   beatsPerMeasure, beatDenominator, beatTypes, beatSubdivisions,
   currentBeat, activeSubNote, isPlaying, isPreparing, onTogglePlay, onPlayLongPress, playLongPressHint, onBeatsChange, onBeatTypeChange,
   onDeleteBeat, cellRectsRef, dropTargetBeat, hintText, settingsText,
-  playText, stopText, addText, beatTypeLabels, onOpenSettings, language = "ko",
+  playText, stopText, addText, beatTypeLabels, onOpenSettings,
 }: Props) {
   const { colors: C } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -111,9 +110,6 @@ export function BeatStaffMode({
               denominator={beatDenominator} numerator={beatsPerMeasure} lastRow={ri === rows.length - 1}
               dropBeat={dropTargetBeat} mergeRests />
           </View>}
-          <Text pointerEvents="none" numberOfLines={1} testID={`beat-staff-row-label-${ri}`} style={styles.rowLabel}>
-            {getBeatStaffRowLabel(row.map((beat) => beatSubdivisions[String(beat)] ?? [beatTypes[beat] ?? "normal"]), beatDenominator, language)}
-          </Text>
           {row.map((beat) => {
             return (
               <Pressable
@@ -188,7 +184,6 @@ const styles = StyleSheet.create({
   paper: { width: "100%", backgroundColor: "#fffcf5", borderRadius: 8, overflow: "hidden" },
   row: { width: "100%", flexDirection: "row" },
   cell: { flex: 1 },
-  rowLabel: { position: "absolute", left: 6, right: 6, bottom: 0, fontSize: 9, lineHeight: 11, color: "#6b6254" },
   settings: { minHeight: 30, justifyContent: "center", paddingHorizontal: 8 },
   controls: { flexDirection: "row", alignItems: "center", gap: 8 },
   controlButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
