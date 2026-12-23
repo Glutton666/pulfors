@@ -598,10 +598,30 @@ export function renderMeasure(params: RenderMeasureParams): Float32Array | { lef
   return limitLinkedPCM({ left: finalize(leftBuf), right: finalize(rightBuf) }) as { left: Float32Array; right: Float32Array };
 }
 
+const RENDER_YIELD_SAMPLE_BUDGET = 65536;
+const RENDER_YIELD_TIME_BUDGET_MS = 8;
+
 async function renderYield(signal?: AbortSignal): Promise<void> {
   if (signal?.aborted) throw new Error("EXPORT_ABORTED");
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   if (signal?.aborted) throw new Error("EXPORT_ABORTED");
+}
+
+function createRenderYielder(signal?: AbortSignal) {
+  let samplesSinceYield = 0;
+  let lastYieldAt = Date.now();
+  return async (workSamples: number): Promise<void> => {
+    if (signal?.aborted) throw new Error("EXPORT_ABORTED");
+    samplesSinceYield += workSamples;
+    if (
+      samplesSinceYield >= RENDER_YIELD_SAMPLE_BUDGET
+      || Date.now() - lastYieldAt >= RENDER_YIELD_TIME_BUDGET_MS
+    ) {
+      samplesSinceYield = 0;
+      await renderYield(signal);
+      lastYieldAt = Date.now();
+    }
+  };
 }
 
 async function mixIntoAbortable(
@@ -609,24 +629,24 @@ async function mixIntoAbortable(
   src: Float32Array,
   offset: number,
   vol: number,
-  signal?: AbortSignal,
+  maybeYield: (workSamples: number) => Promise<void>,
 ): Promise<void> {
   const start = offset < 0 ? -offset : 0;
   const end = Math.min(src.length, dest.length - offset);
-  const chunkSize = 4096;
+  const chunkSize = 16384;
   for (let chunkStart = start; chunkStart < end; chunkStart += chunkSize) {
     const chunkEnd = Math.min(chunkStart + chunkSize, end);
     for (let i = chunkStart; i < chunkEnd; i++) {
       dest[offset + i] += src[i] * vol;
     }
-    await renderYield(signal);
+    await maybeYield(chunkEnd - chunkStart);
   }
 }
 
 /**
  * Cooperative export renderer. The interactive renderer stays synchronous for
- * normal playback; this variant yields between bounded audio chunks so export
- * cancellation can be observed while a large sample is being mixed.
+ * normal playback; this variant yields on a bounded time/sample budget so
+ * cancellation stays responsive without scheduling a timer on every tick.
  */
 export async function renderMeasureAbortable(
   params: RenderMeasureParams,
@@ -649,6 +669,7 @@ export async function renderMeasureAbortable(
     voiceCountOutput = "mixed",
   } = params;
   await renderYield(signal);
+  const maybeYield = createRenderYielder(signal);
   const stereoMode =
     metronomeChannel !== "both" ||
     Object.values(sampleChannels).some((c) => c !== "both") ||
@@ -683,12 +704,12 @@ export async function renderMeasureAbortable(
     channel: SampleChannel,
   ) => {
     if (channel === "both") {
-      await mixIntoAbortable(left, src, offset, volume, signal);
-      await mixIntoAbortable(right, src, offset, volume, signal);
+      await mixIntoAbortable(left, src, offset, volume, maybeYield);
+      await mixIntoAbortable(right, src, offset, volume, maybeYield);
     } else if (channel === "left") {
-      await mixIntoAbortable(left, src, offset, volume, signal);
+      await mixIntoAbortable(left, src, offset, volume, maybeYield);
     } else {
-      await mixIntoAbortable(right, src, offset, volume, signal);
+      await mixIntoAbortable(right, src, offset, volume, maybeYield);
     }
   };
 
@@ -696,7 +717,7 @@ export async function renderMeasureAbortable(
     for (let copy = 0; copy < COPIES; copy++) {
       const copyOffset = copy * measureSamples;
       for (const tick of schedule) {
-        await renderYield(signal);
+        await maybeYield(64);
         if (tick.type === "mute") continue;
         const offsetSamples = copyOffset + Math.round((tick.time / 1000) * RENDER_SR);
         const cellKey = `${tick.beat}-${tick.subBeat}`;
@@ -719,7 +740,7 @@ export async function renderMeasureAbortable(
           if (right) {
             await mixToChannel(left, right, clickPCM, offsetSamples, clickVolume, effectiveMetroChannel as SampleChannel);
           } else {
-            await mixIntoAbortable(left, clickPCM, offsetSamples, clickVolume, signal);
+            await mixIntoAbortable(left, clickPCM, offsetSamples, clickVolume, maybeYield);
           }
           }
           const event = voiceCountEvent(tick, voiceCountLanguage, voiceCountOutput);
@@ -728,7 +749,7 @@ export async function renderMeasureAbortable(
             if (!roles) throw new Error(`Voice count PCM unavailable: ${voiceCountLanguage}/${event.clip}`);
             const speech = roles[event.role];
             if (right) await mixToChannel(left, right, speech, offsetSamples, clickVolume, effectiveMetroChannel as SampleChannel);
-            else await mixIntoAbortable(left, speech, offsetSamples, clickVolume, signal);
+            else await mixIntoAbortable(left, speech, offsetSamples, clickVolume, maybeYield);
           }
         }
         if (tick.repeatIteration === 0 && tick.barRepeatIteration === 0) {
@@ -744,7 +765,7 @@ export async function renderMeasureAbortable(
             if (right) {
               await mixToChannel(left, right, speedAdjusted, offsetSamples, sampleVolume * (sampleVolumes[key] ?? 1), sampleChannels[key] ?? "both");
             } else {
-              await mixIntoAbortable(left, speedAdjusted, offsetSamples, sampleVolume * (sampleVolumes[key] ?? 1), signal);
+              await mixIntoAbortable(left, speedAdjusted, offsetSamples, sampleVolume * (sampleVolumes[key] ?? 1), maybeYield);
             }
           }
         }
@@ -753,11 +774,11 @@ export async function renderMeasureAbortable(
   };
 
   const finalize = async (buffer: Float32Array): Promise<Float32Array> => {
-    const chunkSize = 8192;
+    const chunkSize = 16384;
     for (let start = loopSamples; start < totalSamples; start += chunkSize) {
       const end = Math.min(start + chunkSize, totalSamples);
       for (let i = start; i < end; i++) buffer[(i - loopSamples) % loopSamples] += buffer[i];
-      await renderYield(signal);
+      await maybeYield(end - start);
     }
     const out = buffer.subarray(0, loopSamples);
     return out;

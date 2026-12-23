@@ -1585,11 +1585,11 @@ export function NoteModeView({
             gap: 12,
           }}
         >
-          <View style={{ gap: 4 }}>
+          <View style={{ gap: Spacing.xs }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: C.text }}>
               {t("practiceCamera", "noteOnAirPopupTitle")}
             </Text>
-            <Text style={{ fontSize: 12.5, lineHeight: 18, color: C.textSecondary }}>
+            <Text style={{ fontSize: FontSize.small, lineHeight: 18, color: C.textSecondary }}>
               {t("practiceCamera", "noteOnAirPopupDesc")}
             </Text>
           </View>
@@ -1631,7 +1631,7 @@ export function NoteModeView({
               </Text>
               <Text
                 style={{
-                  fontSize: 11,
+                  fontSize: FontSize.caption,
                   fontWeight: "700",
                   color: noteRecordMediaEnabled ? C.accent : C.textTertiary,
                 }}
@@ -1678,7 +1678,7 @@ export function NoteModeView({
               </Text>
               <Text
                 style={{
-                  fontSize: 11,
+                  fontSize: FontSize.caption,
                   fontWeight: "700",
                   color: noteRecordMetronomeEnabled ? C.accent : C.textTertiary,
                 }}

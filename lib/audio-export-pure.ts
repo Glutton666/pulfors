@@ -354,19 +354,25 @@ export async function encodeWavMonoChunkedAbortable(
 
   const fadeSamples = Math.min(totalSamples, Math.floor(clampFadeOutSec(fadeOutSec) * sampleRate));
   const fadeStart = totalSamples - fadeSamples;
+  const YIELD_SAMPLE_BUDGET = 65536;
+  const YIELD_TIME_BUDGET_MS = 8;
+  await yieldToEventLoop();
+  throwIfAborted(signal);
   let g = 0;
   let samplesSinceYield = 0;
+  let lastYieldAt = Date.now();
   for (let rep = 0; rep < r; rep++) {
     for (let i = 0; i < n; i++, g++) {
-      throwIfAborted(signal);
+      if ((i & 4095) === 0) throwIfAborted(signal);
       const gain = fadeGain(g, fadeStart, fadeSamples);
       const s = Math.max(-1, Math.min(1, loop[i] * gain));
       v.setInt16(44 + g * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
       samplesSinceYield++;
-      if (samplesSinceYield >= 8192) {
+      if (samplesSinceYield >= YIELD_SAMPLE_BUDGET || ((samplesSinceYield & 4095) === 0 && Date.now() - lastYieldAt >= YIELD_TIME_BUDGET_MS)) {
         samplesSinceYield = 0;
         await yieldToEventLoop();
         throwIfAborted(signal);
+        lastYieldAt = Date.now();
       }
     }
   }
@@ -388,14 +394,25 @@ export async function concatFloat32Abortable(
   throwIfAborted(signal);
   const out = new Float32Array(total);
   let offset = 0;
-  const chunkSize = 8192;
+  const chunkSize = 65536;
+  const YIELD_SAMPLE_BUDGET = 65536;
+  const YIELD_TIME_BUDGET_MS = 8;
+  let samplesSinceYield = 0;
+  let lastYieldAt = Date.now();
   for (const pass of passes) {
     for (let start = 0; start < pass.length; start += chunkSize) {
       throwIfAborted(signal);
       const end = Math.min(start + chunkSize, pass.length);
       out.set(pass.subarray(start, end), offset);
-      offset += end - start;
-      await yieldToEventLoop();
+      const copied = end - start;
+      offset += copied;
+      samplesSinceYield += copied;
+      if (samplesSinceYield >= YIELD_SAMPLE_BUDGET || Date.now() - lastYieldAt >= YIELD_TIME_BUDGET_MS) {
+        samplesSinceYield = 0;
+        await yieldToEventLoop();
+        throwIfAborted(signal);
+        lastYieldAt = Date.now();
+      }
     }
   }
   throwIfAborted(signal);
@@ -426,13 +443,24 @@ async function concatU8Abortable(
   const out = new Uint8Array(total);
   let offset = 0;
   const copyChunkSize = 64 * 1024;
+  const YIELD_BYTE_BUDGET = 256 * 1024;
+  const YIELD_TIME_BUDGET_MS = 8;
+  let bytesSinceYield = 0;
+  let lastYieldAt = Date.now();
   for (const chunk of chunks) {
     for (let start = 0; start < chunk.length; start += copyChunkSize) {
       throwIfAborted(signal);
       const end = Math.min(start + copyChunkSize, chunk.length);
       out.set(chunk.subarray(start, end), offset);
-      offset += end - start;
-      await yieldToEventLoop();
+      const copied = end - start;
+      offset += copied;
+      bytesSinceYield += copied;
+      if (bytesSinceYield >= YIELD_BYTE_BUDGET || Date.now() - lastYieldAt >= YIELD_TIME_BUDGET_MS) {
+        bytesSinceYield = 0;
+        await yieldToEventLoop();
+        throwIfAborted(signal);
+        lastYieldAt = Date.now();
+      }
     }
   }
   throwIfAborted(signal);

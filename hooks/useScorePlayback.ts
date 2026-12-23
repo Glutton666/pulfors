@@ -159,18 +159,21 @@ export function useScorePlayback(doc: ScoreDocument): ScorePlaybackState {
     setPrepareProgress({ done: 0, total });
     prepareParamsRef.current = { noteInstrumentPairs, drumTypes };
 
+    const isCancelled = () => prepareSessionRef.current !== sessionId;
+    const batchSize = getPrepareBatchSize();
     Promise.all([
       prepareScoreAudio(
         [],
         (done, tot) => {
-          if (prepareSessionRef.current !== sessionId) return;
+          if (isCancelled()) return;
           setPrepareProgress({ done, total: tot });
         },
-        getPrepareBatchSize(),
+        batchSize,
         undefined,
         noteInstrumentPairs,
+        isCancelled,
       ),
-      prepareDrumAudio(drumTypes),
+      prepareDrumAudio(drumTypes, isCancelled, batchSize),
     ])
       .then(() => {
         if (prepareSessionRef.current !== sessionId) return;

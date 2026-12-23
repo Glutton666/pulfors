@@ -6,6 +6,12 @@ import { isNoteTtsFileRetained, subscribeNoteTtsFileRelease } from "./note-tts";
 let storageLock: Promise<unknown> = Promise.resolve();
 const pendingReferences = new Map<string, number>();
 
+// Coalesce concurrent cleanup requests: callers arriving before a queued sweep
+// starts its snapshot share that sweep; callers arriving while a sweep is
+// already running share at most one follow-up sweep.
+let activeSweep: { promise: Promise<void>; started: boolean } | null = null;
+let followUpSweep: { promise: Promise<void>; resolve: () => void } | null = null;
+
 /**
  * Serializes file-reference writes with garbage collection. A stale storage
  * snapshot must never race a write that is about to add the same URI back.
@@ -48,14 +54,12 @@ export function retainPendingNoteTtsReferences(value: unknown): () => void {
   };
 }
 
-/**
- * Removes only native-generated files absent from every persisted value.
- * Any storage read or native listing failure aborts the entire sweep.
- */
-export async function collectUnusedNoteTtsFiles(): Promise<void> {
-  const native = noteTtsNative;
-  if (!native) return;
+async function runNoteTtsSweep(
+  native: NonNullable<typeof noteTtsNative>,
+  sweepState: { started: boolean },
+): Promise<void> {
   await withNoteTtsStorageLock(async () => {
+    sweepState.started = true;
     let keys: readonly string[];
     let stored: readonly (readonly [string, string | null])[];
     let files: string[];
@@ -93,6 +97,52 @@ export async function collectUnusedNoteTtsFiles(): Promise<void> {
       }
     }
   });
+}
+
+function startCoalescedSweep(native: NonNullable<typeof noteTtsNative>): Promise<void> {
+  const sweepState = { promise: Promise.resolve(), started: false };
+  const promise = runNoteTtsSweep(native, sweepState).finally(() => {
+    if (activeSweep !== sweepState) return;
+    const next = followUpSweep;
+    if (next) {
+      followUpSweep = null;
+      const latestNative = noteTtsNative;
+      if (latestNative) {
+        startCoalescedSweep(latestNative).finally(next.resolve);
+      } else {
+        activeSweep = null;
+        next.resolve();
+      }
+    } else {
+      activeSweep = null;
+    }
+  });
+  sweepState.promise = promise;
+  activeSweep = sweepState;
+  return promise;
+}
+
+/**
+ * Removes only native-generated files absent from every persisted value.
+ * Any storage read or native listing failure aborts the entire sweep.
+ * Concurrent requests coalesce into a single pending sweep (plus at most one
+ * follow-up sweep if new releases arrive after the active snapshot begins).
+ */
+export function collectUnusedNoteTtsFiles(): Promise<void> {
+  const native = noteTtsNative;
+  if (!native) return Promise.resolve();
+  if (!activeSweep) {
+    return startCoalescedSweep(native);
+  }
+  if (!activeSweep.started) {
+    return activeSweep.promise;
+  }
+  if (!followUpSweep) {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => { resolve = r; });
+    followUpSweep = { promise, resolve };
+  }
+  return followUpSweep.promise;
 }
 
 // A sweep that skipped an actively used file must get another chance as soon

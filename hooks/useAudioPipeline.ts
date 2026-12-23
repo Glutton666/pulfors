@@ -25,7 +25,8 @@ import {
 import {
   syncStereoArtifact,
   releaseStereoArtifact,
-  releaseStereoArtifactIfCurrent,
+  releaseStereoArtifacts,
+  releaseStereoArtifactsIfCurrent,
 } from "@/lib/sample-cache";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import { safePlay } from "@/lib/audio-utils";
@@ -1101,29 +1102,33 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
       }
     };
     const releaseOwnedArtifacts = () => {
+      const ownedEntries: [string, string][] = [];
       for (const [key, uri] of ownedArtifactUris) {
         // A newer preload for this key owns the replacement. Its completion
         // (or unmount cleanup) is responsible for that artifact instead.
         if (samplePreloadOwnerRef.current.get(key) === preloadGeneration) {
-          void releaseStereoArtifactIfCurrent(key, uri);
+          ownedEntries.push([key, uri]);
         }
+      }
+      if (ownedEntries.length > 0) {
+        void releaseStereoArtifactsIfCurrent(ownedEntries);
       }
     };
     const isCurrent = () =>
       mountedRef.current && preloadGeneration === samplePreloadGenerationRef.current;
 
-    for (const [key, uri] of Object.entries(samples)) {
-      if (!isCurrent()) {
-        releaseNewPlayers();
-        releasePendingTtsLeases();
-        return;
-      }
+    const sampleEntries = Object.entries(samples);
+    const PRELOAD_CONCURRENCY = 4;
+    let nextSampleIndex = 0;
+
+    const prepareSampleEntry = async (key: string, uri: string) => {
+      if (!isCurrent()) return;
       samplePreloadKeysRef.current.add(key);
       samplePreloadOwnerRef.current.set(key, preloadGeneration);
       if (!isSafeNoteSampleUri(uri)) {
         captureBreadcrumb({ category: "sample.preload", message: "Unsafe URI blocked", level: "warning", data: { key, uriPrefix: uri.slice(0, 80) } });
         samplePreloadKeysRef.current.delete(key);
-        continue;
+        return;
       }
       pendingTtsLeases.set(key, retainNoteTtsFile(uri));
       const channel = noteSampleChannelsRef.current[key] ?? "both";
@@ -1134,14 +1139,11 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
         samplePreloadKeysRef.current.delete(key);
         pendingTtsLeases.get(key)?.();
         pendingTtsLeases.delete(key);
-        continue;
+        return;
       }
       ownedArtifactUris.set(key, result.uri);
       if (!isCurrent()) {
         samplePreloadKeysRef.current.delete(key);
-        releaseNewPlayers();
-        releasePendingTtsLeases();
-        releaseOwnedArtifacts();
         return;
       }
       if (keepExisting && existing[key] && !result.changed) {
@@ -1177,18 +1179,34 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
         }
       }
       samplePreloadKeysRef.current.delete(key);
-    }
+    };
+
+    const workerCount = Math.min(PRELOAD_CONCURRENCY, sampleEntries.length);
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (nextSampleIndex < sampleEntries.length) {
+          if (!isCurrent()) return;
+          const [key, uri] = sampleEntries[nextSampleIndex++];
+          await prepareSampleEntry(key, uri);
+        }
+      }),
+    );
+
     if (!isCurrent()) {
       releaseNewPlayers();
       releasePendingTtsLeases();
       releaseOwnedArtifacts();
       return;
     }
+    const keysToRelease: string[] = [];
     for (const [key, s] of Object.entries(existing)) {
       if (!keysToKeep.has(key)) {
         releaseAudioPlayer(s);
-        if (!samples[key]) { await releaseStereoArtifact(key); }
+        if (!samples[key]) keysToRelease.push(key);
       }
+    }
+    if (keysToRelease.length > 0) {
+      await releaseStereoArtifacts(keysToRelease);
     }
     if (!isCurrent()) {
       releaseNewPlayers();
@@ -1294,9 +1312,9 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
       ...Object.keys(noteSamplesRef.current),
       ...samplePreloadKeysRef.current,
     ]);
-    // releaseStereoArtifact is idempotent at the cache boundary. Do not await
+    // releaseStereoArtifacts is idempotent at the cache boundary. Do not await
     // here: React effect cleanup must synchronously invalidate producers first.
-    for (const key of artifactKeys) void releaseStereoArtifact(key);
+    if (artifactKeys.size > 0) void releaseStereoArtifacts(artifactKeys);
   }, [clearSamplePlayStates, noteSampleSoundsRef, noteSamplesRef, releaseAudioPlayer]);
 
   const releaseNoteSampleResources = useCallback((playbackAlreadyStopped = false) => {

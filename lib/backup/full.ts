@@ -76,8 +76,11 @@ export async function exportBackup(profileId = getActiveProfileId()): Promise<bo
     const data = Object.fromEntries(Object.entries(await readProfileData(profileId)).filter(([key]) => isProfileBackupKey(key)));
 
     const allUris = collectAllAudioUris(data);
-    const audioFiles = await readAllAudioFiles(allUris, true);
-    const imageFiles = await readAllImageFiles(collectAllImageUris(data), true);
+    const allImageUris = collectAllImageUris(data);
+    const [audioFiles, imageFiles] = await Promise.all([
+      readAllAudioFiles(allUris, true),
+      readAllImageFiles(allImageUris, true),
+    ]);
 
     const backup: BackupFile = {
       _meta: {
@@ -277,15 +280,17 @@ async function restoreFromJsonInternal(
     catch (error) {
       return { success: false, keyCount: 0, errorCode: "invalid", validationDetail: String(error) };
     }
-    if (backup.audioFiles && Object.keys(backup.audioFiles).length > 0) {
-      const uriMapping = await restoreAudioFiles(backup.audioFiles, true);
-      if (uriMapping.size > 0) {
-        data = remapDataUris(data, uriMapping);
-      }
+    const hasAudioFiles = Boolean(backup.audioFiles && Object.keys(backup.audioFiles).length > 0);
+    const hasImageFiles = Boolean(backup.imageFiles && Object.keys(backup.imageFiles).length > 0);
+    const [uriMapping, imageMapping] = await Promise.all([
+      hasAudioFiles ? restoreAudioFiles(backup.audioFiles!, true) : Promise.resolve<Map<string, string> | null>(null),
+      hasImageFiles ? restoreImageFiles(backup.imageFiles!, true) : Promise.resolve<Map<string, string> | null>(null),
+    ]);
+    if (uriMapping && uriMapping.size > 0) {
+      data = remapDataUris(data, uriMapping);
     }
-    if (backup.imageFiles && Object.keys(backup.imageFiles).length > 0) {
-      const imageMapping = await restoreImageFiles(backup.imageFiles, true);
-      if (imageMapping.size > 0) data = remapDataImageUris(data, imageMapping);
+    if (imageMapping && imageMapping.size > 0) {
+      data = remapDataImageUris(data, imageMapping);
     }
 
     data = sanitizeBackupData(data);

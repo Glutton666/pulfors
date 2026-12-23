@@ -105,7 +105,7 @@ export function BeatStaffMode({
               groups={row.map((beat) => beatSubdivisions[String(beat)] ?? [beatTypes[beat] ?? "normal"])}
               activeBeat={isPlaying ? currentBeat : -1} activeSubNote={activeSubNote}
               denominator={beatDenominator} numerator={beatsPerMeasure} lastRow={ri === rows.length - 1}
-              dropBeat={dropTargetBeat} />
+              dropBeat={dropTargetBeat} mergeRests />
           </View>}
           {row.map((beat) => {
             return (

@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import * as renderer from "../lib/audio-renderer";
 import * as audioExport from "../lib/audio-export";
+import { resetPCMCacheForTests } from "../lib/pcm-cache";
 import { useNotebookPlayback } from "../hooks/useNotebookPlayback";
 import { DEFAULT_NOTEBOOK_SETTINGS, type StaffNotebook } from "../lib/staff-notebook";
 import { materializeRows, ROW_HEIGHT } from "../lib/staff-notebook-layout";
@@ -147,6 +148,7 @@ function expectPlaybackMatches(note: StaffNotebook, rows: ReturnType<typeof useN
 }
 
 beforeEach(() => {
+  resetPCMCacheForTests();
   // The production mixer yields through setTimeout. Only the presentation
   // interval is virtual, so preparation still executes its real async path.
   jest.useFakeTimers({ doNotFake: ["setTimeout", "performance"] });
@@ -706,7 +708,8 @@ describe.each([
       expect(render.mock.calls[1][0]).toBe(latest.settings?.source);
       const latestSignal = render.mock.calls[1][1] as AbortSignal;
       expect(latestSignal.aborted).toBe(false);
-      expect(renderer.loadAssetPCM).toHaveBeenCalledTimes(6);
+      // Start 2 reuses the 3 click assets already decoded and cached by start 1.
+      expect(renderer.loadAssetPCM).toHaveBeenCalledTimes(3);
       const expected = expectPlaybackMatches(latest, hook.result.current.rows, order, perRow, 2, 2);
       expect(hook.result.current).toMatchObject({ running: true, preparing: false, error: "" });
       expect(interval).toHaveBeenCalledTimes(1);

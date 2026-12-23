@@ -677,9 +677,33 @@ export function sanitizeBackupData(
   return result;
 }
 
-export async function writeAudioFromBase64(filename: string, base64: string): Promise<string> {
+const BACKUP_IO_CONCURRENCY = 5;
+
+async function runWithConcurrency<T>(
+  items: readonly T[],
+  limit: number,
+  worker: (item: T, index: number) => Promise<void>,
+): Promise<void> {
+  if (items.length === 0) return;
+  let nextIndex = 0;
+  const workerCount = Math.min(Math.max(1, limit), items.length);
+  await Promise.all(
+    Array.from({ length: workerCount }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex++;
+        await worker(items[index], index);
+      }
+    }),
+  );
+}
+
+export async function writeAudioFromBase64(
+  filename: string,
+  base64: string,
+  preEnsuredDir?: string,
+): Promise<string> {
   if (Platform.OS === "web") return audioDataUri(base64);
-  const dir = await ensureSamplesDir();
+  const dir = preEnsuredDir ?? (await ensureSamplesDir());
   let safe = sanitizeAudioFilename(filename);
   // Web assets have generic *.audio names. Trust the verified RIFF/WAVE
   // signature, not the original filename, before choosing a WAV extension.
@@ -691,45 +715,58 @@ export async function writeAudioFromBase64(filename: string, base64: string): Pr
   return fileUri;
 }
 
-function decodeImageBase64(base64: string): Uint8Array | null {
+function detectImageExtension(base64: string): string | null {
   if (base64.length === 0 || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) return null;
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  const byteLength = (base64.length / 4) * 3 - padding;
+  if (byteLength < 12) return null;
+
+  let head: string;
+  let tail: string;
   try {
-    const decoded = atob(base64);
-    return Uint8Array.from(decoded, (char) => char.charCodeAt(0));
+    // 24 base64 chars = 18 decoded bytes (aligned on 4-char boundary), enough
+    // for all 16-byte header checks and PNG's 12-byte IEND trailer.
+    head = atob(base64.slice(0, 24));
+    const tailStart = Math.max(0, base64.length - 24);
+    tail = tailStart === 0 ? head : atob(base64.slice(tailStart));
   } catch {
     return null;
   }
-}
 
-function detectImageExtension(base64: string): string | null {
-  const b = decodeImageBase64(base64);
-  if (!b || b.length < 12) return null;
   if (
-    b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff &&
-    b[b.length - 2] === 0xff && b[b.length - 1] === 0xd9
+    head.charCodeAt(0) === 0xff && head.charCodeAt(1) === 0xd8 && head.charCodeAt(2) === 0xff &&
+    tail.charCodeAt(tail.length - 2) === 0xff && tail.charCodeAt(tail.length - 1) === 0xd9
   ) return "jpg";
   const pngHeader = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
   const pngEnd = [0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82];
   if (
-    b.length >= 24 &&
-    pngHeader.every((v, i) => b[i] === v) &&
-    pngEnd.every((v, i) => b[b.length - pngEnd.length + i] === v)
+    byteLength >= 24 &&
+    head.length >= pngHeader.length &&
+    tail.length >= pngEnd.length &&
+    pngHeader.every((v, i) => head.charCodeAt(i) === v) &&
+    pngEnd.every((v, i) => tail.charCodeAt(tail.length - pngEnd.length + i) === v)
   ) return "png";
-  const gifHeader = String.fromCharCode(...b.slice(0, 6));
-  if ((gifHeader === "GIF87a" || gifHeader === "GIF89a") && b[b.length - 1] === 0x3b) return "gif";
-  if (
-    String.fromCharCode(...b.slice(0, 4)) === "RIFF" &&
-    String.fromCharCode(...b.slice(8, 12)) === "WEBP"
-  ) {
-    const declaredSize = b[4] | (b[5] << 8) | (b[6] << 16) | (b[7] << 24);
-    if (declaredSize + 8 === b.length) return "webp";
+  const gifHeader = head.slice(0, 6);
+  if ((gifHeader === "GIF87a" || gifHeader === "GIF89a") && tail.charCodeAt(tail.length - 1) === 0x3b) return "gif";
+  if (head.slice(0, 4) === "RIFF" && head.slice(8, 12) === "WEBP") {
+    const declaredSize = (
+      head.charCodeAt(4)
+      | (head.charCodeAt(5) << 8)
+      | (head.charCodeAt(6) << 16)
+      | (head.charCodeAt(7) << 24)
+    ) >>> 0;
+    if (declaredSize + 8 === byteLength) return "webp";
   }
-  if (b.length >= 16 && String.fromCharCode(...b.slice(4, 8)) === "ftyp") return "heic";
+  if (byteLength >= 16 && head.slice(4, 8) === "ftyp") return "heic";
   return null;
 }
 
-export async function writeImageFromBase64(filename: string, base64: string): Promise<string> {
-  const dir = await ensureImagesDir();
+export async function writeImageFromBase64(
+  filename: string,
+  base64: string,
+  preEnsuredDir?: string,
+): Promise<string> {
+  const dir = preEnsuredDir ?? (await ensureImagesDir());
   const safe = sanitizeAudioFilename(filename);
   const fileUri = dir + safe;
   await FileSystem.writeAsStringAsync(fileUri, base64, { encoding: FileSystem.EncodingType.Base64 });
@@ -859,33 +896,49 @@ export async function readAllAudioFiles(
   strict = false,
 ): Promise<Record<string, string>> {
   if (uris.size > MAX_AUDIO_FILE_COUNT) throw new Error("Too many audio files in backup");
-  const audioFiles: Record<string, string> = {};
-  for (const [fname, baseUri] of uris) {
+  const entries = Array.from(uris.entries());
+  const results = new Array<string | null>(entries.length).fill(null);
+  await runWithConcurrency(entries, BACKUP_IO_CONCURRENCY, async ([, baseUri], index) => {
     const base64 = await readAudioAsBase64(baseUri);
     if (base64) {
-      audioFiles[fname] = base64;
-    } else if (strict) throw new Error("Could not read audio file for backup");
+      results[index] = base64;
+    } else if (strict) {
+      throw new Error("Could not read audio file for backup");
+    }
+  });
+  const audioFiles: Record<string, string> = {};
+  for (let i = 0; i < entries.length; i++) {
+    const base64 = results[i];
+    if (base64) audioFiles[entries[i][0]] = base64;
   }
   return audioFiles;
 }
 
 export async function readAllImageFiles(uris: Map<string, string>, strict = false): Promise<Record<string, string>> {
+  const entries = Array.from(uris.entries());
+  const candidates = strict ? entries : entries.slice(0, MAX_IMAGE_FILE_COUNT);
+  const readResults = new Array<string | null>(candidates.length).fill(null);
+  await runWithConcurrency(candidates, BACKUP_IO_CONCURRENCY, async ([, baseUri], index) => {
+    readResults[index] = await readImageAsBase64(baseUri);
+  });
   const imageFiles: Record<string, string> = {};
   let total = 0;
-  for (const [fname, baseUri] of uris) {
-    if (Object.keys(imageFiles).length >= MAX_IMAGE_FILE_COUNT) break;
-    const base64 = await readImageAsBase64(baseUri);
+  let count = 0;
+  for (let i = 0; i < candidates.length; i++) {
+    if (count >= MAX_IMAGE_FILE_COUNT) break;
+    const base64 = readResults[i];
     if (
       base64 &&
       base64.length <= MAX_IMAGE_FILE_B64_CHARS &&
       total + base64.length <= MAX_IMAGE_FILES_TOTAL_B64_CHARS &&
       detectImageExtension(base64) !== null
     ) {
-      imageFiles[fname] = base64;
+      imageFiles[candidates[i][0]] = base64;
       total += base64.length;
+      count++;
     }
   }
-  if (strict && Object.keys(imageFiles).length !== uris.size) throw new Error("Could not read image file for backup");
+  if (strict && count !== uris.size) throw new Error("Could not read image file for backup");
   return imageFiles;
 }
 
@@ -941,20 +994,35 @@ export async function restoreAudioFiles(
     logger.warn("[Backup] Audio file count exceeds limit:", entries.length);
     return uriMapping;
   }
+  const validEntries: [string, string][] = [];
   for (const [fname, base64] of entries) {
     if (typeof base64 !== "string" || base64.length > MAX_AUDIO_FILE_B64_CHARS) {
       if (strict || Platform.OS === "web") throw new Error("Invalid or oversized audio in backup");
       logger.warn("[Backup] Audio file too large, skipping:", fname, base64?.length);
       continue;
     }
+    validEntries.push([fname, base64]);
+  }
+  if (validEntries.length === 0) return uriMapping;
+
+  const samplesDir = Platform.OS === "web" ? undefined : await ensureSamplesDir();
+  const restored = new Array<[string, string] | null>(validEntries.length).fill(null);
+  await runWithConcurrency(validEntries, BACKUP_IO_CONCURRENCY, async ([fname, base64], index) => {
     try {
       if (strict) audioDataUri(base64);
-      const newUri = await writeAudioFromBase64(strict ? `${Crypto.randomUUID()}_${fname}` : fname, base64);
-      uriMapping.set(fname, newUri);
+      const newUri = await writeAudioFromBase64(
+        strict ? `${Crypto.randomUUID()}_${fname}` : fname,
+        base64,
+        samplesDir,
+      );
+      restored[index] = [fname, newUri];
     } catch (e) {
       if (strict || Platform.OS === "web") throw e;
       logger.warn("[Backup] Failed to restore audio file:", fname, e);
     }
+  });
+  for (const pair of restored) {
+    if (pair) uriMapping.set(pair[0], pair[1]);
   }
   return uriMapping;
 }
@@ -971,29 +1039,41 @@ export async function restoreImageFiles(
     return uriMapping;
   }
   let total = 0;
+  const validEntries: { fname: string; base64: string; ext: string }[] = [];
   for (const [fname, base64] of entries) {
-    if (
-      typeof base64 !== "string" ||
-      base64.length > MAX_IMAGE_FILE_B64_CHARS ||
-      total + base64.length > MAX_IMAGE_FILES_TOTAL_B64_CHARS ||
-      !detectImageExtension(base64)
-    ) {
+    const ext = typeof base64 === "string" && base64.length <= MAX_IMAGE_FILE_B64_CHARS && total + base64.length <= MAX_IMAGE_FILES_TOTAL_B64_CHARS
+      ? detectImageExtension(base64)
+      : null;
+    if (!ext) {
       logger.warn("[Backup] Invalid or oversized image, skipping:", fname);
       if (strict) throw new Error("Invalid image in backup");
       continue;
     }
+    total += base64.length;
+    validEntries.push({ fname, base64, ext });
+  }
+  if (validEntries.length === 0) return uriMapping;
+
+  const imagesDir = Platform.OS === "web" ? undefined : await ensureImagesDir();
+  const restored = new Array<[string, string] | null>(validEntries.length).fill(null);
+  await runWithConcurrency(validEntries, BACKUP_IO_CONCURRENCY, async ({ fname, base64, ext }, index) => {
     try {
-      const ext = detectImageExtension(base64)!;
       const mime = ext === "jpg" ? "image/jpeg" : `image/${ext}`;
       const newUri = Platform.OS === "web"
         ? `data:${mime};base64,${base64}`
-        : await writeImageFromBase64(`${strict ? Crypto.randomUUID() + "_" : ""}${fname.replace(/\.[^.]+$/, "")}.${ext}`, base64);
-      uriMapping.set(fname, newUri);
-      total += base64.length;
+        : await writeImageFromBase64(
+          `${strict ? Crypto.randomUUID() + "_" : ""}${fname.replace(/\.[^.]+$/, "")}.${ext}`,
+          base64,
+          imagesDir,
+        );
+      restored[index] = [fname, newUri];
     } catch (e) {
       if (strict) throw e;
       logger.warn("[Backup] Failed to restore image file:", fname, e);
     }
+  });
+  for (const pair of restored) {
+    if (pair) uriMapping.set(pair[0], pair[1]);
   }
   return uriMapping;
 }

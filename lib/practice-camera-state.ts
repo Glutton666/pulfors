@@ -81,6 +81,16 @@ export function resolveNoteRecordingAudioPolicy(
   };
 }
 
+export function resolveNoteCameraAudioPolicy(
+  camera: { owner?: PracticeCameraMode | null; status?: PracticeCameraStatus } | null | undefined,
+  settings: Pick<PracticeCameraSettings, "noteRecordMediaEnabled" | "noteRecordMetronomeEnabled">,
+): { allowMedia: boolean; allowMetronome: boolean } {
+  const active =
+    camera?.owner === "note_normal" &&
+    (camera.status === "recording" || camera.status === "count_in" || camera.status === "preview");
+  return resolveNoteRecordingAudioPolicy(active, settings);
+}
+
 /** Estimated stored timelapse frame data, in MB, for a session of `minutes`. */
 export function estimateTimelapseMemoryMB(
   resolution: PracticeCameraResolution,

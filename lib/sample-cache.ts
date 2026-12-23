@@ -59,38 +59,67 @@ export async function _defaultDeleteArtifactForTests(path: string): Promise<void
   return defaultDeleteArtifact(path);
 }
 
-async function defaultDeleteArtifact(path: string): Promise<void> {
-  if (!path) return;
+async function defaultDeleteArtifacts(paths: string[]): Promise<void> {
+  const uniquePaths = Array.from(new Set(paths.filter(Boolean)));
+  if (uniquePaths.length === 0) return;
   // Cache output may have been saved by another profile. On uncertainty retain.
+  let pairs: readonly (readonly [string, string | null])[];
   try {
-    const pairs = await RawStorage.multiGet(await RawStorage.getAllKeys());
-    const base = path.split("#")[0];
-    if (pairs.some(([, raw]) => raw?.includes(base))) return;
+    pairs = await RawStorage.multiGet(await RawStorage.getAllKeys());
   } catch { return; }
+
+  const toDelete = uniquePaths.filter((path) => {
+    const base = path.split("#")[0];
+    return !pairs.some(([, raw]) => raw?.includes(base));
+  });
+  if (toDelete.length === 0) return;
+
   if (Platform.OS === "web") {
-    if (path.startsWith("blob:")) {
-      try { URL.revokeObjectURL(path); } catch {}
+    for (const path of toDelete) {
+      if (path.startsWith("blob:")) {
+        try { URL.revokeObjectURL(path); } catch {}
+      }
     }
     return;
   }
+
   try {
     // Use require() for lazy loading — works identically on Hermes/native and in
     // Jest's CJS environment (dynamic import() is not transformed by babel-jest).
 
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- Load the native filesystem only on the non-web deletion path.
     const m = require("expo-file-system") as unknown as FileSystemModule;
-    const fileUri = path.split("#")[0];
-    if (m.File) {
-      try {
-        const f = new m.File(fileUri);
-        f.delete();
-        return;
-      } catch {}
-    }
-    if (typeof m.deleteAsync === "function") {
-      try { await m.deleteAsync(fileUri, { idempotent: true }); } catch {}
+    for (const path of toDelete) {
+      const fileUri = path.split("#")[0];
+      if (m.File) {
+        try {
+          const f = new m.File(fileUri);
+          f.delete();
+          continue;
+        } catch {}
+      }
+      if (typeof m.deleteAsync === "function") {
+        try { await m.deleteAsync(fileUri, { idempotent: true }); } catch {}
+      }
     }
   } catch {}
+}
+
+async function defaultDeleteArtifact(path: string): Promise<void> {
+  if (!path) return;
+  await defaultDeleteArtifacts([path]);
+}
+
+async function deleteArtifactPaths(paths: string[], deps: SyncDeps): Promise<void> {
+  const nonEmpty = paths.filter(Boolean);
+  if (nonEmpty.length === 0) return;
+  if (deps.deleteArtifact) {
+    for (const path of nonEmpty) {
+      await deps.deleteArtifact(path);
+    }
+    return;
+  }
+  await defaultDeleteArtifacts(nonEmpty);
 }
 
 function bump(key: string, entry: CacheEntry) {
@@ -99,14 +128,18 @@ function bump(key: string, entry: CacheEntry) {
 }
 
 async function evictIfNeeded(deps: SyncDeps): Promise<void> {
+  const evictedPaths: string[] = [];
   while (cache.size > MAX_ENTRIES) {
     const oldestKey = cache.keys().next().value as string | undefined;
     if (oldestKey === undefined) break;
     const e = cache.get(oldestKey);
     cache.delete(oldestKey);
     if (e?.artifactPath) {
-      await (deps.deleteArtifact ?? defaultDeleteArtifact)(e.artifactPath);
+      evictedPaths.push(e.artifactPath);
     }
+  }
+  if (evictedPaths.length > 0) {
+    await deleteArtifactPaths(evictedPaths, deps);
   }
 }
 
@@ -194,16 +227,25 @@ async function syncStereoArtifactInner(
   }
 }
 
+export async function releaseStereoArtifacts(
+  keys: Iterable<string>,
+  deps: SyncDeps = {},
+): Promise<void> {
+  const paths: string[] = [];
+  for (const key of keys) {
+    const e = cache.get(key);
+    if (!e) continue;
+    cache.delete(key);
+    if (e.artifactPath) paths.push(e.artifactPath);
+  }
+  await deleteArtifactPaths(paths, deps);
+}
+
 export async function releaseStereoArtifact(
   key: string,
   deps: SyncDeps = {},
 ): Promise<void> {
-  const e = cache.get(key);
-  if (!e) return;
-  cache.delete(key);
-  if (e.artifactPath) {
-    await (deps.deleteArtifact ?? defaultDeleteArtifact)(e.artifactPath);
-  }
+  await releaseStereoArtifacts([key], deps);
 }
 
 /**
@@ -221,14 +263,27 @@ export async function releaseStereoArtifactIfCurrent(
   await releaseStereoArtifact(key, deps);
 }
 
+export async function releaseStereoArtifactsIfCurrent(
+  entries: Iterable<[string, string]>,
+  deps: SyncDeps = {},
+): Promise<void> {
+  const keysToRelease: string[] = [];
+  for (const [key, expectedUri] of entries) {
+    const entry = cache.get(key);
+    if (entry && entry.effectiveUri === expectedUri) {
+      keysToRelease.push(key);
+    }
+  }
+  await releaseStereoArtifacts(keysToRelease, deps);
+}
+
 export async function releaseAll(deps: SyncDeps = {}): Promise<void> {
   const entries = Array.from(cache.values());
   cache.clear();
-  for (const e of entries) {
-    if (e.artifactPath) {
-      await (deps.deleteArtifact ?? defaultDeleteArtifact)(e.artifactPath);
-    }
-  }
+  const paths = entries
+    .map((e) => e.artifactPath)
+    .filter((p): p is string => Boolean(p));
+  await deleteArtifactPaths(paths, deps);
 }
 
 export function _getCacheSize(): number {

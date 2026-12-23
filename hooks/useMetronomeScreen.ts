@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, useCallback, useMemo } from "react"
 import { useLandscapePanel } from "@/hooks/useLandscapePanel";
 import { useMetronomePracticeCamera } from "@/hooks/useMetronomePracticeCamera";
 import { trackEvent } from "@/lib/analytics";
-import { resolveNoteRecordingAudioPolicy } from "@/lib/practice-camera-state";
+import { resolveNoteCameraAudioPolicy } from "@/lib/practice-camera-state";
 import { DEFAULT_PRACTICE_CAMERA_SETTINGS, type PracticeCameraSettings } from "@/lib/practice-camera-types";
 import { upsertPracticeNoteGoal } from "@/lib/practice-note-goal";
 import { usesNotebookAudio } from "@/lib/note-queue-notebook";
@@ -84,7 +84,7 @@ import { useDeepLink } from "@/contexts/DeepLinkContext";
 import { useVoiceAssistant } from "@/contexts/VoiceAssistantContext";
 import { make_styles } from "@/lib/index.styles";
 import { defaultBeatTypes, hydrateDialConfigFromSettings, createShuffledIndices as createShuffledIndicesPure, beatSubdivisionCounts as beatSubdivisionCountsPure, selectCurrentBarConfig, applyEntryToEngine as applyEntryToEngineCore, migrateLayerBlocks } from "@/lib/index.helpers";
-import { noteQueueEntryRepeats, serializeNoteQueueEntries, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
+import { buildNotePracticeBookEntry, noteQueueEntryRepeats, parseSampleTimingFragment, resolveNextNoteQueueIndex, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
 import { resumeNoteVideoAudio, startNoteVideoOutput, useNoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { useNoteQueueNotebookPlayback } from "@/hooks/useNoteQueueNotebookPlayback";
 import { createNoteNextShortcut } from "@/lib/note-next-shortcut";
@@ -1258,16 +1258,7 @@ export function useMetronomeScreen() {
       const sampleUri = noteSamplesRef.current[key] || "";
       const cached = sampleTimingCacheRef.current.get(key);
       if (cached?.uri === sampleUri) return cached;
-      const hashParts = sampleUri.split("#t=")[1];
-      let startMs = 0;
-      let endMs = 0;
-      if (hashParts) {
-        const parts = hashParts.split(",").map(Number);
-        if (!isNaN(parts[0])) startMs = parts[0];
-        if (parts.length > 1 && !isNaN(parts[1])) endMs = parts[1];
-      }
-      const durationMs = endMs > startMs ? endMs - startMs : 0;
-      const result = { uri: sampleUri, startMs, durationMs };
+      const result = parseSampleTimingFragment(sampleUri);
       sampleTimingCacheRef.current.set(key, result);
       return result;
     };
@@ -3208,13 +3199,8 @@ export function useMetronomeScreen() {
     }
 
     const ownsEntry = () => transitionEpoch === noteEntryTransitionEpochRef.current;
-    const isNoteCameraActive =
-      camRef.current?.owner === "note_normal" &&
-      (camRef.current.status === "recording" ||
-        camRef.current.status === "count_in" ||
-        camRef.current.status === "preview");
-    const { allowMedia, allowMetronome } = resolveNoteRecordingAudioPolicy(
-      isNoteCameraActive,
+    const { allowMedia, allowMetronome } = resolveNoteCameraAudioPolicy(
+      camRef.current,
       practiceCameraSettingsRef.current,
     );
     const effectiveVideo = allowMedia ? video : null;
@@ -3660,26 +3646,18 @@ export function useMetronomeScreen() {
       return;
     }
 
-    const current = noteCurrentIndexRef.current;
-    const mode = notePlayModeRef.current;
-    let nextIndex = -1;
-    if (mode === "once") {
-      nextIndex = current < 0 ? 0 : (current + 1 < q.length ? current + 1 : -1);
-    } else if (mode === "loop") {
-      nextIndex = current < 0 ? 0 : (current + 1) % q.length;
-    } else {
-      let indices = noteShuffledIndicesRef.current;
-      let position = noteShuffledPosRef.current + 1;
-      if (current < 0 || indices.length !== q.length || position >= indices.length) {
-        indices = createShuffledIndices(q.length);
-        noteShuffledIndicesRef.current = indices;
-        position = 0;
-      }
-      noteShuffledPosRef.current = position;
-      nextIndex = indices[position] ?? -1;
-    }
-    if (nextIndex >= 0) {
-      void noteStartPlayingEntry(nextIndex, false);
+    const next = resolveNextNoteQueueIndex(
+      notePlayModeRef.current,
+      noteCurrentIndexRef.current,
+      q.length,
+      noteShuffledIndicesRef.current,
+      noteShuffledPosRef.current,
+      createShuffledIndices,
+    );
+    noteShuffledIndicesRef.current = next.shuffledIndices;
+    noteShuffledPosRef.current = next.shuffledPos;
+    if (next.nextIndex >= 0) {
+      void noteStartPlayingEntry(next.nextIndex, false);
     }
   }, [createShuffledIndices, noteStartPlayingEntry, noteVideoSession, requestNoteVideoNext, requestQueueNotebookNext]);
 
@@ -3691,25 +3669,10 @@ export function useMetronomeScreen() {
     const q = noteQueueRef.current;
     if (q.length === 0) return false;
     try {
-      const firstEntry = q[0];
-      const now = new Date();
-      const label = `Note ${q.length} items ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
-      const noteEntry = createPracticeEntry(label, {
-        mode: "note" as const,
-        bpm: firstEntry.bpm,
-        beatsPerMeasure: firstEntry.beatsPerMeasure,
-        beatTypes: [...firstEntry.beatTypes],
-        beatSubdivisions: {},
-        barRepeats: {},
-        barLoopMode: "once",
-        subdivisionPattern: firstEntry.subdivisionPattern || ["accent"],
-        noteQueueEntryIds: q.map(e => e.id),
-        notePlayMode: notePlayModeRef.current,
-        noteQueueEntries: serializeNoteQueueEntries(q),
-      }, username);
+      const noteEntry = buildNotePracticeBookEntry(q, notePlayModeRef.current, username);
       const existing = await loadPracticeBook();
       await savePracticeBook([noteEntry, ...existing], { throwOnError: true });
-      trackEvent("practice_entry_saved", { mode: "note", bpm: firstEntry.bpm });
+      trackEvent("practice_entry_saved", { mode: "note", bpm: q[0].bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
     } catch (e) {

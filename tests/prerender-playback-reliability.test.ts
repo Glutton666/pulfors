@@ -198,11 +198,21 @@ jest.mock("@/lib/dial-engine-boundary", () => ({
   applyDialConfigToEngine: (...args: unknown[]) => mockApplyDialConfigToEngine(...args),
 }));
 
-jest.mock("@/lib/sample-cache", () => ({
-  syncStereoArtifact: jest.fn(),
-  releaseStereoArtifact: jest.fn(),
-  releaseStereoArtifactIfCurrent: jest.fn(),
-}));
+jest.mock("@/lib/sample-cache", () => {
+  const releaseStereoArtifact = jest.fn();
+  const releaseStereoArtifactIfCurrent = jest.fn();
+  return {
+    syncStereoArtifact: jest.fn(),
+    releaseStereoArtifact,
+    releaseStereoArtifacts: jest.fn(async (keys: Iterable<string>) => {
+      for (const key of keys) await releaseStereoArtifact(key);
+    }),
+    releaseStereoArtifactIfCurrent,
+    releaseStereoArtifactsIfCurrent: jest.fn(async (entries: Iterable<[string, string]>) => {
+      for (const [key, uri] of entries) await releaseStereoArtifactIfCurrent(key, uri);
+    }),
+  };
+});
 
 jest.mock("@/lib/audio-session", () => ({
   setAutoResumeAfterInterruption: jest.fn(),

@@ -152,17 +152,25 @@ function _generateDrumPCM(drumType: DrumType, sr: number): Float32Array {
   return pcm;
 }
 
+function hasExistingCacheFile(file: { exists?: boolean; size?: number }): boolean {
+  return file.exists === true && (typeof file.size !== "number" || file.size > 0);
+}
+
 /** 네이티브: 특정 드럼 종류의 WAV 파일 생성 및 캐시 */
 async function _ensureDrumFile(drumType: DrumType): Promise<void> {
   const cacheKey = `drum_${drumType}`;
   if (_fileCache.has(cacheKey)) return;
 
-  const { encodeWav } = require("./audio-renderer") as typeof import("./audio-renderer");
-
   const { File, Paths } = require("expo-file-system") as typeof import("expo-file-system");
+  const file = new File(Paths.cache, `score_drum_${drumType}.wav`);
+  if (hasExistingCacheFile(file)) {
+    _fileCache.set(cacheKey, file.uri);
+    return;
+  }
+
+  const { encodeWav } = require("./audio-renderer") as typeof import("./audio-renderer");
   const pcm = _generateDrumPCM(drumType, NOTE_SR);
   const wav = encodeWav(pcm, NOTE_SR);
-  const file = new File(Paths.cache, `score_drum_${drumType}.wav`);
   file.write(new Uint8Array(wav));
   _fileCache.set(cacheKey, file.uri);
 }
@@ -174,12 +182,16 @@ async function _ensureNoteFile(midi: number, waveform: WaveformType): Promise<vo
   // Use require() for lazy loading — works identically on Hermes/native and in
   // Jest's CJS environment (dynamic import() is not transformed by babel-jest).
 
-  const { encodeWav } = require("./audio-renderer") as typeof import("./audio-renderer");
-
   const { File, Paths } = require("expo-file-system") as typeof import("expo-file-system");
+  const file = new File(Paths.cache, `score_note_${midi}_${waveform}.wav`);
+  if (hasExistingCacheFile(file)) {
+    _fileCache.set(cacheKey, file.uri);
+    return;
+  }
+
+  const { encodeWav } = require("./audio-renderer") as typeof import("./audio-renderer");
   const pcm = _generatePCM(midi, NOTE_FILE_DUR_S, NOTE_SR, waveform);
   const wav = encodeWav(pcm, NOTE_SR);
-  const file = new File(Paths.cache, `score_note_${midi}_${waveform}.wav`);
   file.write(new Uint8Array(wav));
   _fileCache.set(cacheKey, file.uri);
 }
@@ -447,6 +459,7 @@ export async function prepareScoreAudio(
   batchSize = 4,
   instrumentId?: string,
   noteInstrumentPairs?: { midi: number; instrumentId: string }[],
+  shouldCancel?: () => boolean,
 ): Promise<void> {
   if (Platform.OS === "web") return;
 
@@ -482,16 +495,22 @@ export async function prepareScoreAudio(
   }
 
   const total = pairs.length;
+  const effectiveBatchSize = Math.max(1, batchSize);
   let done = 0;
-  for (let i = 0; i < pairs.length; i += batchSize) {
-    const batch = pairs.slice(i, i + batchSize);
+  for (let i = 0; i < pairs.length; i += effectiveBatchSize) {
+    if (shouldCancel?.()) return;
+    const batch = pairs.slice(i, i + effectiveBatchSize);
     await Promise.all(
       batch.map(async ({ midi, waveform }) => {
+        if (shouldCancel?.()) return;
         await _ensureNoteFile(midi, waveform);
         done += 1;
         onProgress?.(done, total);
       }),
     );
+    if (i + effectiveBatchSize < pairs.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
   }
 }
 
@@ -499,10 +518,27 @@ export async function prepareScoreAudio(
  * 악보 재생 전 필요한 드럼 WAV 파일을 미리 준비합니다 (네이티브 전용).
  * 웹: no-op (AudioContext 노이즈 버퍼는 지연 생성)
  */
-export async function prepareDrumAudio(drumTypes: DrumType[]): Promise<void> {
+export async function prepareDrumAudio(
+  drumTypes: DrumType[],
+  shouldCancel?: () => boolean,
+  batchSize = 4,
+): Promise<void> {
   if (Platform.OS === "web") return;
   const unique = [...new Set(drumTypes)];
-  await Promise.all(unique.map((dt) => _ensureDrumFile(dt)));
+  const effectiveBatchSize = Math.max(1, batchSize);
+  for (let i = 0; i < unique.length; i += effectiveBatchSize) {
+    if (shouldCancel?.()) return;
+    const batch = unique.slice(i, i + effectiveBatchSize);
+    await Promise.all(
+      batch.map(async (dt) => {
+        if (shouldCancel?.()) return;
+        await _ensureDrumFile(dt);
+      }),
+    );
+    if (i + effectiveBatchSize < unique.length) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    }
+  }
 }
 
 /** Calibration must not stamp beats while an AudioContext is still resuming. */
