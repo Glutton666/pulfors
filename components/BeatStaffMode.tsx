@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from "react-native-reanimated";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
@@ -72,6 +73,15 @@ export function BeatStaffMode({
     const timer = setTimeout(measureCells, 0);
     return () => clearTimeout(timer);
   }, [beatsPerMeasure, cellHeight, measureCells]);
+  // The play button hops toward the swipe and springs back.
+  const bounceX = useSharedValue(0);
+  const bounceStyle = useAnimatedStyle(() => ({ transform: [{ translateX: bounceX.value }] }));
+  const bounce = (direction: 1 | -1) => {
+    bounceX.value = withSequence(
+      withTiming(direction * 18, { duration: 80 }),
+      withSpring(0, { damping: 9, stiffness: 320, mass: 0.6 }),
+    );
+  };
   // Only the play button's row swipes: right adds a beat, left removes the last one.
   const isRowSwipe = (g: { dx: number; dy: number }) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy);
   const pan = useRef(PanResponder.create({
@@ -83,8 +93,11 @@ export function BeatStaffMode({
       if (current.isPlaying || Math.abs(g.dx) <= 20 || Math.abs(g.dx) <= Math.abs(g.dy)) return;
       if (g.dx > 0) {
         const nextCount = nextBeatCountForStaffAdd(current.beatsPerMeasure);
-        if (nextCount !== null) current.onBeatsChange(nextCount);
+        if (nextCount === null) return;
+        bounce(1);
+        current.onBeatsChange(nextCount);
       } else if (current.beatsPerMeasure > MIN_BEATS) {
+        bounce(-1);
         current.onDeleteBeat(current.beatsPerMeasure - 1);
       }
     },
@@ -138,6 +151,7 @@ export function BeatStaffMode({
       </View>
       <View {...pan.panHandlers} style={[styles.controls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
         {/* Index -1 is the "apply to every beat" drop target, as on the dial hub. */}
+        <Animated.View style={bounceStyle}>
         <View
           ref={(node) => { cellRefs.current[-1] = node; }}
           onLayout={measureCells}
@@ -164,6 +178,7 @@ export function BeatStaffMode({
             : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
         </View>
+        </Animated.View>
         <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>
       </View>
     </View>
