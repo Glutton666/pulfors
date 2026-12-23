@@ -68,6 +68,7 @@ import { useScale } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
 import { MetronomeEngine, soundSets, toEngineBpm } from "@/lib/metronome-engine";
 import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
+import { useDurationEndMode } from "@/hooks/useDurationEndMode";
 import {
   appendBarRandomPlaybackChunk,
   type BarRandomSession,
@@ -2623,8 +2624,7 @@ export function useMetronomeScreen() {
     });
   }, []);
 
-  const timerStopModeRef = useRef(timerStopMode);
-  useEffect(() => { timerStopModeRef.current = timerStopMode; }, [timerStopMode]);
+  const timerStopModeRef = useDurationEndMode(engineRef, timerStopMode, isPlaying);
 
   const handleTimerExpired = useCallback(() => {
     const engine = engineRef.current;

@@ -508,8 +508,8 @@ export const translations = {
     timerStop: { ko: "타이머 정지", en: "Timer Stop" },
     timerStopEndCycle: { ko: "사이클 끝", en: "End of Cycle" },
     timerStopImmediate: { ko: "즉시", en: "Immediate" },
-    timerStopHintEndCycle: { ko: "현재 마디가 끝나면 정지해요", en: "Stops at the end of the current measure" },
-    timerStopHintImmediate: { ko: "타이머가 끝나면 즉시 정지해요", en: "Stops immediately when the timer ends" },
+    timerStopHintEndCycle: { ko: "타이머는 현재 마디를, 바 모드의 시간 반복은 치던 박이나 블록을 마저 치고 끝나요", en: "The timer finishes the current measure; timed repeats in bar mode finish the current beat or block" },
+    timerStopHintImmediate: { ko: "타이머와 바 모드의 시간 반복이 정한 시간에 바로 끝나요", en: "The timer and timed repeats in bar mode end exactly on time" },
     backgroundPlay: { ko: "백그라운드 재생", en: "Background Play" },
     playbackNotifications: { ko: "재생·정지 팝업", en: "Play/Pause Popup" },
     webNativeOnly: {
