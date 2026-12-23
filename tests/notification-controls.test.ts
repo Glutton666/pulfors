@@ -45,7 +45,7 @@ jest.mock("expo-notifications", () => ({
   dismissNotificationAsync: mockDismissNotificationAsync,
   getLastNotificationResponseAsync: mockGetLastNotificationResponseAsync,
   addNotificationResponseReceivedListener: mockAddNotificationResponseReceivedListener,
-  AndroidImportance: { MAX: "max" },
+  AndroidImportance: { LOW: "low" },
   AndroidNotificationVisibility: { PUBLIC: "public" },
 }));
 
@@ -166,7 +166,7 @@ test("cold-start notification responses dispatch after the app mount delay", asy
   assert.deepEqual(callback.mock.calls.map(([action]) => action), ["BPM_DOWN"]);
 });
 
-test("sparse pauses keep the user notification without activating the legacy silence lease", async () => {
+test("sparse pauses hold the app so the Play button can restart it", async () => {
   await setupNotificationControls("en");
   setPlaybackNotificationsEnabled(true);
   setSparseNotificationMode(true);
@@ -176,7 +176,7 @@ test("sparse pauses keep the user notification without activating the legacy sil
 
   await showPausedNotification(120, "Beat", "en");
 
-  assert.equal(holdForeground.mock.calls.length, 0);
+  assert.equal(holdForeground.mock.calls.length, 1);
   assert.equal(mockScheduleNotificationAsync.mock.calls.length, 1);
 });
 
@@ -188,30 +188,6 @@ test("entering sparse mode releases a paused hold even when notifications are di
   setSparseNotificationMode(true);
 
   expect(releaseHold).toHaveBeenCalledTimes(1);
-});
-
-test("late sparse entry releases a legacy hold after its pending acquire settles", async () => {
-  await setupNotificationControls("en");
-  setPlaybackNotificationsEnabled(true);
-  setSparseNotificationMode(false);
-  let finishHold!: () => void;
-  jest.spyOn(androidForegroundService, "holdForegroundForPausedNotification").mockImplementation(
-    () => new Promise<void>((resolve) => { finishHold = resolve; }),
-  );
-  const releaseHold = jest.spyOn(androidForegroundService, "releasePausedNotificationHold");
-  releaseHold.mockClear();
-
-  const showing = showPausedNotification(120, "Beat", "en");
-  await Promise.resolve();
-  await Promise.resolve();
-  setSparseNotificationMode(true);
-  const releasesAtSparseEntry = releaseHold.mock.calls.length;
-  finishHold();
-  await showing;
-
-  assert.ok(releasesAtSparseEntry >= 1);
-  assert.ok(releaseHold.mock.calls.length > releasesAtSparseEntry);
-  assert.equal(mockScheduleNotificationAsync.mock.calls.length, 1);
 });
 
 test("sparse output ownership is shared with the audio pipeline", () => {

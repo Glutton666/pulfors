@@ -1,4 +1,5 @@
-import { Platform } from "react-native";
+import { AppRegistry, Platform } from "react-native";
+import { setNotificationTimersEnabled } from "@/modules/sparse-metronome/src";
 import Constants from "expo-constants";
 import { createT, type Language } from "@/lib/i18n";
 import { logger } from "./logger";
@@ -14,16 +15,36 @@ import {
 
 const CATEGORY_ID = "metronome_controls";
 const NOTIFICATION_ID = "metronome_playback";
+// Android never lowers the importance of an existing channel, so the quiet
+// channel needs its own id; "metronome" was the earlier pop-up channel.
+const CHANNEL_ID = "metronome_controls";
+
+if (Platform.OS === "android") {
+  // Stays pending on purpose: the native side ends the task.
+  AppRegistry?.registerHeadlessTask?.("PulforsNotificationTimers", () => () => new Promise<void>(() => {}));
+}
+
+async function keepTimersRunning(enabled: boolean): Promise<void> {
+  if (Platform.OS !== "android") return;
+  try {
+    await setNotificationTimersEnabled?.(enabled);
+  } catch (e) {
+    logger.warn("Notification timer hold error:", e);
+  }
+}
+
+/** Android reads the channel from the trigger; without it a pop-up fallback channel is used. */
+function buildTrigger() {
+  return Platform.OS === "android" ? { channelId: CHANNEL_ID } : null;
+}
 
 let isSetup = false;
-let sparseNotificationMode = false;
 let sparsePlaybackActive = false;
 let sparsePlaybackStopper: (() => void) | null = null;
 let pausedNotificationRequestGeneration = 0;
 
-/** Sparse Beat/Bar output uses its own non-MediaSession foreground service. */
+/** Sparse Beat/Bar output has its own foreground service, so drop the paused hold on entry. */
 export function setSparseNotificationMode(enabled: boolean): void {
-  sparseNotificationMode = enabled;
   if (enabled) releasePausedNotificationHold();
 }
 
@@ -80,7 +101,7 @@ async function initHandler() {
         shouldShowAlert: false,
         shouldPlaySound: false,
         shouldSetBadge: false,
-        shouldShowBanner: true,
+        shouldShowBanner: false,
         shouldShowList: true,
       }),
     });
@@ -130,12 +151,7 @@ function buildContent(
     categoryIdentifier: CATEGORY_ID,
     sticky: true,
     autoDismiss: false,
-    ...(Platform.OS === "android"
-      ? {
-          channelId: "metronome",
-          priority: "max" as const,
-        }
-      : {}),
+    ...(Platform.OS === "android" ? { priority: "low" as const } : {}),
   };
 }
 
@@ -153,13 +169,11 @@ export async function setupNotificationControls(lang: Language = "ko") {
 
     const t = createT(lang);
     if (Platform.OS === "android") {
-      // Delete and recreate channel so importance change takes effect.
-      // MAX importance is required for the notification to be treated as
-      // a foreground-service notification on Android 8+ (API 26+).
+      // LOW keeps the status-bar icon and buttons without popping up on each update.
       try { await N.deleteNotificationChannelAsync("metronome"); } catch {}
-      await N.setNotificationChannelAsync("metronome", {
+      await N.setNotificationChannelAsync(CHANNEL_ID, {
         name: t("notification", "channelName"),
-        importance: N.AndroidImportance.MAX,
+        importance: N.AndroidImportance.LOW,
         sound: undefined,
         vibrationPattern: [],
         enableVibrate: false,
@@ -207,10 +221,11 @@ export async function showPlayingNotification(
       getPlaybackNotificationsRevision() !== preferenceRevision
     ) return;
 
+    await keepTimersRunning(true);
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, true, lang),
-      trigger: null,
+      trigger: buildTrigger(),
     });
   } catch (e) {
     logger.warn("Show notification error:", e);
@@ -238,7 +253,7 @@ export async function updateNotificationBpm(
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, isPlaying, lang),
-      trigger: null,
+      trigger: buildTrigger(),
     });
   } catch (e) {
     logger.warn("Update notification BPM error:", e);
@@ -265,52 +280,40 @@ export async function showPausedNotification(
     !arePlaybackNotificationsEnabled() ||
     getPlaybackNotificationsRevision() !== preferenceRevision
   ) {
-    if (requestGeneration === pausedNotificationRequestGeneration && !sparseNotificationMode) {
-      releasePausedNotificationHold();
-    }
+    if (requestGeneration === pausedNotificationRequestGeneration) releasePausedNotificationHold();
     return;
   }
 
   try {
-    // Sparse Beat/Bar deliberately avoids the legacy silent-player MediaSession.
-    if (!sparseNotificationMode) await holdForegroundForPausedNotification();
+    // Without this hold Android may freeze the app and ignore the Play button.
+    await holdForegroundForPausedNotification();
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
     ) {
-      if (requestGeneration === pausedNotificationRequestGeneration && !sparseNotificationMode) {
-        releasePausedNotificationHold();
-      }
+      if (requestGeneration === pausedNotificationRequestGeneration) releasePausedNotificationHold();
       return;
     }
-    // Sparse mode may have been entered while the legacy acquire was pending.
-    // Its setter releases synchronously; repeat here to cover late completion.
-    if (sparseNotificationMode) releasePausedNotificationHold();
     await N.setNotificationCategoryAsync(
       CATEGORY_ID,
       buildNotificationActions(false, lang)
     );
-    if (sparseNotificationMode) releasePausedNotificationHold();
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
     ) {
-      if (requestGeneration === pausedNotificationRequestGeneration && !sparseNotificationMode) {
-        releasePausedNotificationHold();
-      }
+      if (requestGeneration === pausedNotificationRequestGeneration) releasePausedNotificationHold();
       return;
     }
 
+    await keepTimersRunning(true);
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, false, lang),
-      trigger: null,
+      trigger: buildTrigger(),
     });
   } catch (e) {
-    if (
-      requestGeneration === pausedNotificationRequestGeneration &&
-      !sparseNotificationMode
-    ) releasePausedNotificationHold();
+    if (requestGeneration === pausedNotificationRequestGeneration) releasePausedNotificationHold();
     logger.warn("Show paused notification error:", e);
   }
 }
@@ -319,6 +322,7 @@ export async function dismissNotification() {
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
   releasePausedNotificationHold();
+  await keepTimersRunning(false);
 
   const N = await getNotifications();
   if (!N) return;
