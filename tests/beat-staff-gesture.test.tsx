@@ -8,6 +8,16 @@ import { useBeatStaffControls } from "@/hooks/useBeatStaffControls";
 import { findBeatStaffCellTarget, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
+const mockWithTiming = jest.fn((value: number) => value);
+jest.mock("react-native-reanimated", () => ({
+  __esModule: true,
+  default: { View: ({ children }: { children: React.ReactNode }) => children },
+  useSharedValue: (value: number) => ({ value }),
+  useAnimatedStyle: () => ({}),
+  withSequence: (...values: number[]) => values[values.length - 1],
+  withSpring: (value: number) => value,
+  withTiming: (value: number) => mockWithTiming(value),
+}));
 
 const getLastPanResponderConfig = (
   ReactNative as unknown as { __getLastPanResponderConfig: () => any }
@@ -100,6 +110,14 @@ describe("BeatStaffMode native gestures", () => {
     expect(swipe(1, -50).onDeleteBeat).not.toHaveBeenCalled();
     expect(swipe(4, -50, true).onDeleteBeat).not.toHaveBeenCalled();
     expect(swipe(4, 10).onBeatsChange).not.toHaveBeenCalled();
+
+    // The bounce leans the way the finger moved, and only when the count changes.
+    mockWithTiming.mockClear();
+    swipe(4, 50);
+    swipe(4, -50);
+    swipe(16, 50);
+    swipe(1, -50);
+    expect(mockWithTiming.mock.calls.map(([value]) => Math.sign(value))).toEqual([1, -1]);
   });
 
   it("supports cell press and accessibility deletion while stopped", () => {
