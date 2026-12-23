@@ -16,7 +16,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   activeBeat = -1, activeSubNote = -1, dropBeat = null, lastRow = true, compact = false,
   testID = `beat-notebook-staff-${start}`, highlightBeatBackground = true,
   lineColor = "#50483b", inkColor = INK, activeColor = "#815000", activeBackgroundColor = "#f2dfaf",
-  testIDPrefix, beamAllNotes = false, mergeRests = false,
+  testIDPrefix, beamAllNotes = false, mergeRests = false, repeatSignature = false,
 }: {
   width: number; height: number; start?: number; groups: readonly (readonly BeatType[])[];
   denominator: 2 | 4 | 8; numerator?: number; activeBeat?: number; activeSubNote?: number;
@@ -26,6 +26,8 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   testIDPrefix?: string;
   beamAllNotes?: boolean;
   mergeRests?: boolean;
+  /** Draw the meter at the start of every line, not only the first. */
+  repeatSignature?: boolean;
 }) {
   // Coordinates are measured in screen units and stay identical on every tick.
   const gap = Math.max(4, Math.min(compact ? 6 : 12, height * 0.116, width / 29));
@@ -33,6 +35,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   const bottom = top + 4 * gap;
   const noteY = top + 3 * gap;
   const cellWidth = width / Math.max(1, groups.length);
+  const showSignature = numerator != null && !compact && (start === 0 || repeatSignature);
   return <Svg testID={testID} width={width} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="xMidYMid meet">
     {groups.map((_, i) => {
       const beat = start + i;
@@ -44,7 +47,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
     {Array.from({ length: 5 }, (_, i) => <Line key={i} testID={testIDPrefix ? `${testIDPrefix}-staff-line-${i}` : `beat-staff-line-${start}-${i}`}
       x1={L_MARGIN} x2={width - L_MARGIN} y1={top + gap * i} y2={top + gap * i}
       stroke={lineColor} strokeWidth={compact ? 0.7 : 0.95} />)}
-    {start === 0 && numerator != null && !compact && <G pointerEvents="none">
+    {showSignature && <G testID={`beat-staff-signature-${start}`} pointerEvents="none">
       <Path d={`M10 ${top + gap} v${gap * 2} M15 ${top + gap} v${gap * 2}`} stroke={inkColor} strokeWidth={2.3} />
       <Text x={24} y={top + 1.8 * gap} fontFamily="serif" fontWeight="bold" fontSize={gap * 1.45} fill={inkColor}>{numerator}</Text>
       <Text x={24} y={top + 3.8 * gap} fontFamily="serif" fontWeight="bold" fontSize={gap * 1.45} fill={inkColor}>{denominator}</Text>
@@ -53,7 +56,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
     {groups.map((stored, i) => {
       const notes = stored.length ? stored : NORMAL;
       const beat = start + i;
-      const left = i * cellWidth + (beat === 0 && numerator != null && !compact ? Math.min(42, cellWidth * 0.55) : 5);
+      const left = i * cellWidth + (i === 0 && showSignature ? Math.min(42, cellWidth * 0.55) : 5);
       const step = Math.max(1, (cellWidth * (i + 1) - left - 5) / notes.length);
       const x = (index: number) => left + (index + 0.5) * step;
       const notation = getStaffRhythmNotation(denominator, notes.length);
