@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
-import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
+import { getBeatStaffCellHeight, getBeatStaffRows, nextBeatCountForStaffAdd, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 import { onAccentColor } from "@/lib/color-contrast";
 
@@ -47,7 +47,6 @@ export function BeatStaffMode({
     () => getBeatStaffCellHeight(windowWidth, windowHeight, rows.length),
     [rows.length, windowHeight, windowWidth],
   );
-  const startRef = useRef({ x: 0, y: 0, cell: -1 });
   const cellRefs = useRef<Record<number, View | null>>({});
   const latest = useRef({ isPlaying, beatsPerMeasure, onBeatsChange, onDeleteBeat });
   latest.current = { isPlaying, beatsPerMeasure, onBeatsChange, onDeleteBeat };
@@ -73,35 +72,26 @@ export function BeatStaffMode({
     const timer = setTimeout(measureCells, 0);
     return () => clearTimeout(timer);
   }, [beatsPerMeasure, cellHeight, measureCells]);
+  // Only the play button's row swipes: right adds a beat, left removes the last one.
+  const isRowSwipe = (g: { dx: number; dy: number }) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy);
   const pan = useRef(PanResponder.create({
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy),
-    onPanResponderGrant: (e, g) => {
-      const x = Number.isFinite(g.x0) ? g.x0 : e.nativeEvent.pageX;
-      const y = Number.isFinite(g.y0) ? g.y0 : e.nativeEvent.pageY;
-      startRef.current = { x, y, cell: findBeatStaffCellTarget(x, y, cellRectsRef.current) ?? -1 };
-    },
-    onPanResponderRelease: (e, g) => {
+    onMoveShouldSetPanResponderCapture: (_, g) => isRowSwipe(g),
+    onMoveShouldSetPanResponder: (_, g) => isRowSwipe(g),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => {
       const current = latest.current;
-      if (current.isPlaying) return;
-      if (Math.abs(g.dx) <= Math.abs(g.dy)) return;
-      // Right adds a beat anywhere. Left removes the swiped beat, or the last
-      // one when the swipe starts off the paper (play button and its surroundings).
-      if (g.dx < -20) {
-        const { cell } = startRef.current;
-        if (current.beatsPerMeasure > MIN_BEATS) current.onDeleteBeat(cell >= 0 ? cell : current.beatsPerMeasure - 1);
-      } else if (g.dx > 20) {
+      if (current.isPlaying || Math.abs(g.dx) <= 20 || Math.abs(g.dx) <= Math.abs(g.dy)) return;
+      if (g.dx > 0) {
         const nextCount = nextBeatCountForStaffAdd(current.beatsPerMeasure);
         if (nextCount !== null) current.onBeatsChange(nextCount);
+      } else if (current.beatsPerMeasure > MIN_BEATS) {
+        current.onDeleteBeat(current.beatsPerMeasure - 1);
       }
-    },
-    onPanResponderTerminate: () => {
-      startRef.current = { x: 0, y: 0, cell: -1 };
     },
   })).current;
 
   return (
-    <View {...pan.panHandlers} style={[styles.root, Platform.OS === "web" && ({ touchAction: "pan-y", userSelect: "none" } as object)]} testID="beat-staff-area">
+    <View style={styles.root} testID="beat-staff-area">
       {onOpenSettings && <View style={styles.header}>
           <Pressable onPress={onOpenSettings} style={styles.settings} testID="open-beat-settings">
             <Text style={{ color: C.textSecondary }}>{settingsText}</Text>
@@ -146,7 +136,7 @@ export function BeatStaffMode({
         </View>
         ))}
       </View>
-      <View style={styles.controls}>
+      <View {...pan.panHandlers} style={[styles.controls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
         {/* Index -1 is the "apply to every beat" drop target, as on the dial hub. */}
         <View
           ref={(node) => { cellRefs.current[-1] = node; }}
@@ -174,20 +164,21 @@ export function BeatStaffMode({
             : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
         </View>
+        <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>
       </View>
-      <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { width: "100%", maxWidth: 860, alignItems: "center", gap: 6, paddingHorizontal: 12 },
+  root: { width: "100%", maxWidth: 860, alignItems: "center", paddingHorizontal: 12 },
   header: { width: "100%", flexDirection: "row", justifyContent: "flex-end" },
   paper: { width: "100%", backgroundColor: "#fffcf5", borderRadius: 8, overflow: "hidden" },
   row: { width: "100%", flexDirection: "row" },
   cell: { flex: 1 },
   settings: { minHeight: 30, justifyContent: "center", paddingHorizontal: 8 },
-  controls: { alignSelf: "stretch", alignItems: "center" },
+  // Padding keeps the swipe under the finger when a new staff line moves the button.
+  controls: { alignSelf: "stretch", alignItems: "center", gap: 6, paddingTop: 16 },
   playTarget: { padding: 6, borderRadius: 36, borderWidth: 2 },
   controlButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   hint: { fontSize: 11, textAlign: "center" },
