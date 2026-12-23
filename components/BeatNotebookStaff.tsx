@@ -16,7 +16,7 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   activeBeat = -1, activeSubNote = -1, dropBeat = null, lastRow = true, compact = false,
   testID = `beat-notebook-staff-${start}`, highlightBeatBackground = true,
   lineColor = "#50483b", inkColor = INK, activeColor = "#815000", activeBackgroundColor = "#f2dfaf",
-  testIDPrefix, beamAllNotes = false, mergeRests = false, repeatSignature = false,
+  testIDPrefix, beamAllNotes = false, mergeRests = false, repeatSignature = false, maxGap,
 }: {
   width: number; height: number; start?: number; groups: readonly (readonly BeatType[])[];
   denominator: 2 | 4 | 8; numerator?: number; activeBeat?: number; activeSubNote?: number;
@@ -28,9 +28,11 @@ export function BeatNotebookStaff({ width, height, start = 0, groups, denominato
   mergeRests?: boolean;
   /** Draw the meter at the start of every line, not only the first. */
   repeatSignature?: boolean;
+  /** Largest space between staff lines; raise it to draw bigger notes. */
+  maxGap?: number;
 }) {
   // Coordinates are measured in screen units and stay identical on every tick.
-  const gap = Math.max(4, Math.min(compact ? 6 : 12, height * 0.116, width / 29));
+  const gap = Math.max(4, Math.min(maxGap ?? (compact ? 6 : 12), height * 0.116, width / 29));
   const top = height / 2 - 2 * gap;
   const bottom = top + 4 * gap;
   const noteY = top + 3 * gap;

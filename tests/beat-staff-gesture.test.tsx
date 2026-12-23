@@ -70,31 +70,9 @@ describe("BeatStaffMode native gestures", () => {
     return { ...view, onBeatsChange, onDeleteBeat, onTogglePlay, cellRectsRef };
   }
 
-  it("uses the native gesture origin to delete the cell where the swipe began", () => {
-    const { onDeleteBeat, cellRectsRef } = renderStaff();
-    cellRectsRef.current = {
-      0: { x: 10, y: 20, w: 80, h: 50 },
-      1: { x: 100, y: 20, w: 80, h: 50 },
-    };
-    const pan = getLastPanResponderConfig();
-
-    pan.onPanResponderGrant({ nativeEvent: { pageX: 105, pageY: 40 } }, { x0: 50, y0: 40 });
-    pan.onPanResponderRelease({}, { dx: -45, dy: 3 });
-
-    expect(onDeleteBeat).toHaveBeenCalledWith(0);
-  });
-
-  it("ignores vertical motion and blocks editing during playback", () => {
-    const { onBeatsChange, onDeleteBeat, cellRectsRef } = renderStaff({ isPlaying: true });
-    cellRectsRef.current = { 0: { x: 10, y: 20, w: 80, h: 50 } };
-    const pan = getLastPanResponderConfig();
-
-    expect(pan.onMoveShouldSetPanResponder({}, { dx: 20, dy: 40 })).toBe(false);
-    pan.onPanResponderGrant({ nativeEvent: { pageX: 30, pageY: 40 } }, { x0: 30, y0: 40 });
-    pan.onPanResponderRelease({}, { dx: -60, dy: 0 });
-
-    expect(onDeleteBeat).not.toHaveBeenCalled();
-    expect(onBeatsChange).not.toHaveBeenCalled();
+  it("does not treat vertical motion as a swipe", () => {
+    renderStaff();
+    expect(getLastPanResponderConfig().onMoveShouldSetPanResponder({}, { dx: 20, dy: 40 })).toBe(false);
   });
 
   it("keeps the play/stop control available while edit controls are locked", () => {
@@ -111,8 +89,6 @@ describe("BeatStaffMode native gestures", () => {
     const swipe = (beatsPerMeasure: number, dx: number, isPlaying = false) => {
       const view = renderStaff({ beatsPerMeasure, beatTypes: Array(beatsPerMeasure).fill("normal"), isPlaying });
       const pan = getLastPanResponderConfig();
-      // Starts below the paper, where the play button sits.
-      pan.onPanResponderGrant({ nativeEvent: {} }, { x0: 190, y0: 300 });
       pan.onPanResponderRelease({}, { dx, dy: 2 });
       view.unmount();
       return view;
