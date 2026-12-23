@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, PanResponder, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, PanResponder, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
 import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
@@ -17,6 +18,8 @@ interface Props {
   isPlaying: boolean;
   isPreparing: boolean;
   onTogglePlay: () => void;
+  onPlayLongPress?: () => void;
+  playLongPressHint?: string;
   onBeatsChange: (count: number) => void;
   onBeatTypeChange: (index: number, type: BeatType) => void;
   onDeleteBeat: (index: number) => void;
@@ -33,7 +36,7 @@ interface Props {
 
 export function BeatStaffMode({
   beatsPerMeasure, beatDenominator, beatTypes, beatSubdivisions,
-  currentBeat, activeSubNote, isPlaying, isPreparing, onTogglePlay, onBeatsChange, onBeatTypeChange,
+  currentBeat, activeSubNote, isPlaying, isPreparing, onTogglePlay, onPlayLongPress, playLongPressHint, onBeatsChange, onBeatTypeChange,
   onDeleteBeat, cellRectsRef, dropTargetBeat, hintText, settingsText,
   playText, stopText, addText, beatTypeLabels, onOpenSettings,
 }: Props) {
@@ -143,6 +146,13 @@ export function BeatStaffMode({
           accessibilityLabel={isPlaying ? stopText : playText}
           disabled={isPreparing}
           onPress={onTogglePlay}
+          // Same quick save as the dial's play button; a long press does not also toggle playback.
+          onLongPress={onPlayLongPress ? () => {
+            if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+            onPlayLongPress();
+          } : undefined}
+          delayLongPress={450}
+          accessibilityHint={onPlayLongPress ? playLongPressHint : undefined}
           style={[styles.controlButton, { backgroundColor: C.accent, opacity: isPreparing ? 0.55 : 1 }]}
         >
           {isPreparing

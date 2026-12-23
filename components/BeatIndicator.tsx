@@ -1389,6 +1389,8 @@ export function BeatIndicator({
         isPlaying={isPlaying}
         isPreparing={isPreparing}
         onTogglePlay={onTogglePlay}
+        onPlayLongPress={onPlayLongPress}
+        playLongPressHint={t("main", "beatQuickSaveTitle")}
         onBeatsChange={onBeatsChange}
         onBeatTypeChange={onBeatTypeChange}
         cellRectsRef={beatStaffCellRectsRef ?? { current: {} }}
