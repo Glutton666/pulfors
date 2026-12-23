@@ -1429,52 +1429,42 @@ export function NoteRecorderModal({
           )}
 
           {phase === "trimming" && recordedUri && (
-            <View style={styles.content}>
+            <View style={[styles.content, { gap: Spacing.sm }]}>
               {wizardStep === 1 && <>
-              {isTtsDraft && (
-                <Pressable testID="note-tts-edit" accessibilityRole="button" onPress={openTts}
-                  style={[styles.sourceButton, { borderColor: C.border, borderWidth: 1 }]}>
-                  <Ionicons name="text-outline" size={18} color={C.text} />
-                  <Text style={[styles.sourceButtonText, { color: C.text }]}>{ttsCopy.regenerate}</Text>
-                </Pressable>
-              )}
-              <Text style={styles.sectionLabel}>{t("noteRecorder", "trimAudio")}</Text>
-              <Text style={styles.trimInfo}>
-                {t("noteRecorder", "duration").replace("{0}", trimDuration)}
-              </Text>
-
               <View style={styles.trimTimeInputRow}>
-                <View style={styles.trimTimeInputGroup}>
-                  <Text style={styles.trimTimeLabel}>{t("noteRecorder", "trimStart")}</Text>
-                  <TextInput
-                    style={[styles.trimTimeInput, { borderColor: C.accent + "60" }]}
-                    value={startTimeText}
-                    onChangeText={setStartTimeText}
-                    onFocus={() => setEditingStart(true)}
-                    onBlur={applyStartTime}
-                    onSubmitEditing={applyStartTime}
-                    keyboardType="decimal-pad"
-                    placeholder="0:00.00"
-                    placeholderTextColor={C.textTertiary}
-                    returnKeyType="done"
-                  />
-                </View>
-                <Text style={styles.trimTimeSeparator}>—</Text>
-                <View style={styles.trimTimeInputGroup}>
-                  <Text style={styles.trimTimeLabel}>{t("noteRecorder", "trimEnd")}</Text>
-                  <TextInput
-                    style={[styles.trimTimeInput, { borderColor: C.accent + "60" }]}
-                    value={endTimeText}
-                    onChangeText={setEndTimeText}
-                    onFocus={() => setEditingEnd(true)}
-                    onBlur={applyEndTime}
-                    onSubmitEditing={applyEndTime}
-                    keyboardType="decimal-pad"
-                    placeholder="0:00.00"
-                    placeholderTextColor={C.textTertiary}
-                    returnKeyType="done"
-                  />
-                </View>
+                <TextInput
+                  style={[styles.trimTimeInput, { borderColor: C.accent + "60" }]}
+                  accessibilityLabel={t("noteRecorder", "trimStart")}
+                  value={startTimeText}
+                  onChangeText={setStartTimeText}
+                  onFocus={() => setEditingStart(true)}
+                  onBlur={applyStartTime}
+                  onSubmitEditing={applyStartTime}
+                  keyboardType="decimal-pad"
+                  placeholder="0:00.00"
+                  placeholderTextColor={C.textTertiary}
+                  returnKeyType="done"
+                />
+                <Text style={styles.trimInfo}>{`${trimDuration}s`}</Text>
+                <TextInput
+                  style={[styles.trimTimeInput, { borderColor: C.accent + "60" }]}
+                  accessibilityLabel={t("noteRecorder", "trimEnd")}
+                  value={endTimeText}
+                  onChangeText={setEndTimeText}
+                  onFocus={() => setEditingEnd(true)}
+                  onBlur={applyEndTime}
+                  onSubmitEditing={applyEndTime}
+                  keyboardType="decimal-pad"
+                  placeholder="0:00.00"
+                  placeholderTextColor={C.textTertiary}
+                  returnKeyType="done"
+                />
+                {isTtsDraft && (
+                  <Pressable testID="note-tts-edit" accessibilityRole="button" onPress={openTts}
+                    accessibilityLabel={ttsCopy.regenerate} style={[styles.ttsEditButton, { borderColor: C.border }]}>
+                    <Ionicons name="text-outline" size={18} color={C.text} />
+                  </Pressable>
+                )}
               </View>
 
               <View style={styles.trimContainer}>
@@ -1534,11 +1524,15 @@ export function NoteRecorderModal({
               </View>
 
               {previewError ? <Text testID="note-recorder-preview-error" accessibilityRole="alert" style={{ color: C.text }}>{previewError}</Text> : null}
-              <View style={styles.trimActions}>
+              <View style={{ flexDirection: "row", alignItems: "flex-start", alignSelf: "stretch" }}>
+                <MiniKnob testID="note-volume-knob" label={language === "ko" ? "볼륨" : "Volume"} accessibilityName="audio volume"
+                  value={sampleGain} min={0} max={1} step={0.1} onChange={setSampleGain} />
                 <Pressable
                   style={[styles.previewBtn, { borderColor: autoPreview ? C.accent : C.textSecondary }]}
                   onPress={togglePreview}
                   testID="note-recorder-preview"
+                  accessibilityRole="button"
+                  accessibilityLabel={isPlayingPreview ? t("noteRecorder", "playing") : t("noteRecorder", "previewBtn")}
                   onLongPress={() => {
                     setAutoPreview((prev) => {
                       const next = !prev;
@@ -1555,34 +1549,16 @@ export function NoteRecorderModal({
                 >
                   <Ionicons
                     name={isPlayingPreview ? "pause" : "play"}
-                    size={18}
+                    size={22}
                     color={autoPreview ? C.accent : C.textSecondary}
                   />
-                  <Text style={[styles.previewBtnText, { color: autoPreview ? C.accent : C.textSecondary }]}>
-                    {isPlayingPreview ? t("noteRecorder", "playing") : t("noteRecorder", "previewBtn")}
-                  </Text>
                 </Pressable>
-              </View>
-
-              {pressToast && (
-                <View style={{ alignItems: "center", marginTop: Spacing.xxs }}>
-                  <Text style={{ color: C.accent, fontSize: FontSize.caption }}>{pressToast}</Text>
-                </View>
-              )}
-              {!pressToast && (
-                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: Spacing.xxs }}>
-                  {t("noteRecorder", "autoPreviewLongPressHint")}
-                </Text>
-              )}
-
-              <View style={{ flexDirection: "row", alignSelf: "stretch", marginTop: Spacing.sm }}>
-                <MiniKnob testID="note-volume-knob" label={language === "ko" ? "볼륨" : "Volume"} accessibilityName="audio volume"
-                  value={sampleGain} min={0} max={1} step={0.1} onChange={setSampleGain} />
                 <MiniKnob testID="note-speed-knob" label={language === "ko" ? "스피드" : "Speed"} accessibilityName="sample speed"
                   value={sampleSpeed} min={0.5} max={2} step={0.05} onChange={updateSampleSpeed} />
               </View>
+              {pressToast && <Text style={{ color: C.accent, fontSize: FontSize.caption }}>{pressToast}</Text>}
 
-              <View style={{ alignSelf: "stretch", marginTop: Spacing.sm }}>
+              <View style={{ alignSelf: "stretch", }}>
                 <ChannelBoard
                   sample={channel} metronome={metronomeChannel} onSample={setChannel} onMetronome={setMetronomeChannel}
                   columnLabels={{ left: channelName("left"), both: channelName("both"), right: channelName("right") }}
@@ -1593,65 +1569,42 @@ export function NoteRecorderModal({
               </View>
 
               {metronomeChannel !== "off" && (
-                <>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "center", gap: Spacing.sm, marginTop: Spacing.sm }}>
-                    <Text style={{ color: C.textSecondary, fontSize: FontSize.small }}>{t("noteRecorder", "previewBpm")}</Text>
-                    <Pressable
-                      onPress={() => setLocalBpm((v) => Math.max(30, v - 1))}
-                      onLongPress={() => setLocalBpm((v) => Math.max(30, v - 5))}
-                      hitSlop={8}
-                      style={{ width: 28, height: 28, borderRadius: Radius.sm, backgroundColor: C.surfaceLight, alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Ionicons name="remove" size={16} color={C.text} />
-                    </Pressable>
-                    <Text style={{ color: C.text, fontSize: FontSize.body, fontWeight: "600" as const, minWidth: 36, textAlign: "center" }}>{localBpm}</Text>
-                    <Pressable
-                      onPress={() => setLocalBpm((v) => Math.min(300, v + 1))}
-                      onLongPress={() => setLocalBpm((v) => Math.min(300, v + 5))}
-                      hitSlop={8}
-                      style={{ width: 28, height: 28, borderRadius: Radius.sm, backgroundColor: C.surfaceLight, alignItems: "center", justifyContent: "center" }}
-                    >
-                      <Ionicons name="add" size={16} color={C.text} />
-                    </Pressable>
-                    <Pressable
-                      onPress={handleSampleTempoTap}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("noteRecorder", "tapTempoAccessibility")}
-                      accessibilityHint={t("noteRecorder", "tapTempoHint")}
-                      style={{
-                        flexDirection: "row",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        gap: 6,
-                        minHeight: 36,
-                        paddingHorizontal: Spacing.md,
-                        paddingVertical: Spacing.xs,
-                        borderRadius: Radius.md,
-                        backgroundColor: C.accentDim,
-                        borderWidth: 1,
-                        borderColor: C.accent,
-                      }}
-                      hitSlop={6}
-                    >
-                      <Ionicons name="finger-print-outline" size={17} color={C.accent} />
-                      <Text style={{ color: C.accent, fontSize: FontSize.small, fontWeight: "600" as const }}>
-                        {t("noteRecorder", "tapTempo")}
-                      </Text>
-                    </Pressable>
-                  </View>
-                  <Text style={{ color: C.textTertiary, fontSize: FontSize.caption, textAlign: "center", marginTop: Spacing.xs, paddingHorizontal: Spacing.sm }}>
-                    {t("noteRecorder", "tapTempoHint")}
-                  </Text>
-
-                </>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}>
+                  <Text style={{ color: C.textSecondary, fontSize: FontSize.small }}>BPM</Text>
+                  <Pressable
+                    onPress={() => setLocalBpm((v) => Math.max(30, v - 1))}
+                    onLongPress={() => setLocalBpm((v) => Math.max(30, v - 5))}
+                    hitSlop={8}
+                    accessibilityLabel={`${t("noteRecorder", "previewBpm")} −1`}
+                    style={[styles.bpmStepButton, { backgroundColor: C.surfaceLight }]}
+                  >
+                    <Ionicons name="remove" size={16} color={C.text} />
+                  </Pressable>
+                  <Text style={{ color: C.text, fontSize: FontSize.body, fontWeight: "600" as const, minWidth: 36, textAlign: "center" }}>{localBpm}</Text>
+                  <Pressable
+                    onPress={() => setLocalBpm((v) => Math.min(300, v + 1))}
+                    onLongPress={() => setLocalBpm((v) => Math.min(300, v + 5))}
+                    hitSlop={8}
+                    accessibilityLabel={`${t("noteRecorder", "previewBpm")} +1`}
+                    style={[styles.bpmStepButton, { backgroundColor: C.surfaceLight }]}
+                  >
+                    <Ionicons name="add" size={16} color={C.text} />
+                  </Pressable>
+                  <Pressable
+                    onPress={handleSampleTempoTap}
+                    accessibilityRole="button"
+                    accessibilityLabel={t("noteRecorder", "tapTempoAccessibility")}
+                    accessibilityHint={t("noteRecorder", "tapTempoHint")}
+                    style={[styles.tapButton, { backgroundColor: C.accentDim, borderColor: C.accent }]}
+                    hitSlop={6}
+                  >
+                    <Ionicons name="finger-print-outline" size={17} color={C.accent} />
+                    <Text style={{ color: C.accent, fontSize: FontSize.small, fontWeight: "600" as const }}>
+                      {t("noteRecorder", "tapTempo")}
+                    </Text>
+                  </Pressable>
+                </View>
               )}
-
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, marginTop: Spacing.sm }}>
-                <Ionicons name="headset-outline" size={14} color={C.textTertiary} />
-                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption }}>
-                  {t("noteRecorder", "headphonesHint")}
-                </Text>
-              </View>
 
               </>}
             </View>
@@ -1864,17 +1817,10 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 24,
   },
-  sectionLabel: {
-    color: C.text,
-    fontSize: 14,
-    fontWeight: "600",
-    alignSelf: "flex-start",
-  },
   trimInfo: {
     color: C.textSecondary,
     fontSize: FontSize.small,
     fontVariant: ["tabular-nums"],
-    alignSelf: "flex-start",
   },
   trimTimeInputRow: {
     flexDirection: "row",
@@ -1882,34 +1828,22 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
     gap: Spacing.sm,
     width: "100%",
   },
-  trimTimeInputGroup: {
-    flex: 1,
-    gap: Spacing.xs,
-  },
-  trimTimeLabel: {
-    color: C.textSecondary,
-    fontSize: FontSize.caption,
-    fontWeight: "600",
-  },
   trimTimeInput: {
+    flex: 1,
+    minWidth: 0,
     backgroundColor: C.surfaceLight,
     color: C.text,
     fontSize: 14,
     fontVariant: ["tabular-nums"],
     borderWidth: 1,
     borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 6,
     textAlign: "center",
-  },
-  trimTimeSeparator: {
-    color: C.textSecondary,
-    fontSize: 16,
-    marginTop: 18,
   },
   trimContainer: {
     width: "100%",
-    height: 60,
+    height: 48,
     justifyContent: "center",
   },
   waveformBar: {
@@ -1959,24 +1893,18 @@ const make_styles = (C: typeof Colors) => StyleSheet.create({
     backgroundColor: C.textSecondary,
     borderRadius: 1,
   },
-  trimActions: {
-    flexDirection: "row",
-    gap: 12,
-  },
   previewBtn: {
-    flexDirection: "row",
+    width: 44,
+    height: 44,
+    marginTop: Spacing.xs,
     alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
+    justifyContent: "center",
+    borderRadius: 22,
     borderWidth: 1,
   },
-  previewBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: C.text,
-  },
+  ttsEditButton: { width: 36, height: 36, borderRadius: Radius.md, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  bpmStepButton: { width: 30, height: 30, borderRadius: Radius.sm, alignItems: "center", justifyContent: "center" },
+  tapButton: { flexDirection: "row", alignItems: "center", gap: 6, minHeight: 34, paddingHorizontal: 12, borderRadius: Radius.md, borderWidth: 1 },
   nameInputRow: {
     flexDirection: "row",
     alignItems: "center",

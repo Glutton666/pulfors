@@ -97,7 +97,7 @@ test("failed preview displays retry guidance and does not start clicks or show p
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-preview")); });
   await ui.findByTestId("note-recorder-preview");
   expect(ui.getByTestId("note-recorder-preview-error").textContent).toMatch(/구간/);
-  expect(ui.queryByText("noteRecorder.playing")).toBeNull();
+  expect(ui.queryByLabelText("noteRecorder.playing")).toBeNull();
   expect(require("expo-audio").__click.play).not.toHaveBeenCalled();
   await act(async () => { fireEvent.click(ui.getByTestId("note-recorder-preview")); });
   expect(ui.queryByTestId("note-recorder-preview-error")).toBeNull();
