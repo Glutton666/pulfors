@@ -4,7 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { BeatType } from "@/lib/metronome-engine";
-import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MAX_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
+import { getBeatStaffCellHeight, getBeatStaffRows, findBeatStaffCellTarget, nextBeatCountForStaffAdd, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 import { onAccentColor } from "@/lib/color-contrast";
 
@@ -29,7 +29,6 @@ interface Props {
   settingsText: string;
   playText: string;
   stopText: string;
-  addText: string;
   beatTypeLabels: Record<BeatType, string>;
   onOpenSettings?: () => void;
 }
@@ -38,7 +37,7 @@ export function BeatStaffMode({
   beatsPerMeasure, beatDenominator, beatTypes, beatSubdivisions,
   currentBeat, activeSubNote, isPlaying, isPreparing, onTogglePlay, onPlayLongPress, playLongPressHint, onBeatsChange, onBeatTypeChange,
   onDeleteBeat, cellRectsRef, dropTargetBeat, hintText, settingsText,
-  playText, stopText, addText, beatTypeLabels, onOpenSettings,
+  playText, stopText, beatTypeLabels, onOpenSettings,
 }: Props) {
   const { colors: C } = useTheme();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
@@ -69,6 +68,31 @@ export function BeatStaffMode({
     const timer = setTimeout(measureCells, 0);
     return () => clearTimeout(timer);
   }, [cellRectsRef, measureCells, windowHeight, windowWidth]);
+  // Adding or removing a line moves the other cells without resizing them.
+  useEffect(() => {
+    const timer = setTimeout(measureCells, 0);
+    return () => clearTimeout(timer);
+  }, [beatsPerMeasure, cellHeight, measureCells]);
+  // Swiping on the play row: right adds a beat, left removes the last one.
+  const isRowSwipe = (g: { dx: number; dy: number }) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy);
+  const playRowPan = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_, g) => isRowSwipe(g),
+    onMoveShouldSetPanResponder: (_, g) => isRowSwipe(g),
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderRelease: (_, g) => {
+      const current = latest.current;
+      if (current.isPlaying || Math.abs(g.dx) < 20 || Math.abs(g.dx) <= Math.abs(g.dy)) return;
+      if (g.dx > 0) {
+        const nextCount = nextBeatCountForStaffAdd(current.beatsPerMeasure);
+        if (nextCount === null) return;
+        current.onBeatsChange(nextCount);
+      } else {
+        if (current.beatsPerMeasure <= MIN_BEATS) return;
+        current.onDeleteBeat(current.beatsPerMeasure - 1);
+      }
+      if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    },
+  })).current;
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy),
@@ -139,7 +163,14 @@ export function BeatStaffMode({
         </View>
         ))}
       </View>
-      <View style={styles.controls}>
+      <View {...playRowPan.panHandlers} style={[styles.controls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
+        {/* Index -1 is the "apply to every beat" drop target, as on the dial hub. */}
+        <View
+          ref={(node) => { cellRefs.current[-1] = node; }}
+          onLayout={measureCells}
+          testID="beat-staff-apply-all"
+          style={[styles.playTarget, { borderColor: dropTargetBeat === -1 ? C.accent : "transparent" }]}
+        >
         <Pressable
           testID="beat-staff-play-toggle"
           accessibilityRole="button"
@@ -159,19 +190,7 @@ export function BeatStaffMode({
             ? <ActivityIndicator size="small" color={onAccentColor(C.accent)} />
             : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
-        <Pressable
-          testID="beat-staff-add"
-          accessibilityRole="button"
-          accessibilityLabel={addText}
-          disabled={beatsPerMeasure >= MAX_BEATS || isPlaying}
-          onPress={() => {
-            const nextCount = nextBeatCountForStaffAdd(beatsPerMeasure);
-            if (nextCount !== null) onBeatsChange(nextCount);
-          }}
-          style={[styles.addButton, { borderColor: C.border, opacity: beatsPerMeasure >= MAX_BEATS || isPlaying ? 0.45 : 1 }]}
-        >
-          <Text style={[styles.controlText, { color: C.textSecondary }]}>＋</Text>
-        </Pressable>
+        </View>
       </View>
       <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>
     </View>
@@ -185,9 +204,8 @@ const styles = StyleSheet.create({
   row: { width: "100%", flexDirection: "row" },
   cell: { flex: 1 },
   settings: { minHeight: 30, justifyContent: "center", paddingHorizontal: 8 },
-  controls: { flexDirection: "row", alignItems: "center", gap: 8 },
+  controls: { alignSelf: "stretch", alignItems: "center" },
+  playTarget: { padding: 6, borderRadius: 36, borderWidth: 2 },
   controlButton: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  addButton: { width: 40, height: 40, borderWidth: 1, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  controlText: { fontSize: 14, fontWeight: "700" },
-  hint: { fontSize: 11 },
+  hint: { fontSize: 11, textAlign: "center" },
 });

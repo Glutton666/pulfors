@@ -56,7 +56,12 @@ test("beat count can reach sixteen in staff and circular displays", async ({ pag
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("beat-staff-area")).toBeVisible({ timeout: 40_000 });
-  await page.getByTestId("beat-staff-add").click();
+  const play = await page.getByTestId("beat-staff-play-toggle").boundingBox();
+  if (!play) throw new Error("Play button is missing");
+  await page.mouse.move(play.x + play.width / 2, play.y + play.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(play.x + play.width / 2 + 80, play.y + play.height / 2, { steps: 8 });
+  await page.mouse.up();
   await expect(page.getByTestId("beat-staff-cell-15")).toBeVisible();
 
   await page.getByTestId("open-beat-settings").click();
