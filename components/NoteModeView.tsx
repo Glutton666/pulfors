@@ -1,3 +1,5 @@
+import { NoteStaffProgress } from "@/components/NoteStaffProgress";
+import type { NoteNextButtonProps } from "@/hooks/useNoteNextPress";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   View,
@@ -65,8 +67,7 @@ interface NoteModeViewProps {
   onInsertNext: (entry: PracticeEntry) => void;
   onPlayModeChange: (mode: "once" | "loop" | "random") => void;
   onTogglePlay: () => void;
-  onManualNext?: () => void;
-  onManualNextImmediate?: () => void;
+  nextButtonProps?: NoteNextButtonProps & { accessibilityHint: string };
   onSave: () => Promise<boolean>;
   onReset: () => void;
   onExitNoteMode: () => void;
@@ -521,8 +522,7 @@ export function NoteModeView({
   onInsertNext,
   onPlayModeChange,
   onTogglePlay,
-  onManualNext,
-  onManualNextImmediate,
+  nextButtonProps,
   onSave,
   onReset,
   onExitNoteMode,
@@ -690,7 +690,10 @@ export function NoteModeView({
       : [currentEntry?.beatTypes?.[visibleBeat] ?? "normal"]
     : [];
 
-  const renderBeatProgress = (compact = false, onPhoto = false) => (
+  const renderBeatProgress = (compact = false, onPhoto = false) => currentEntry?.staffNotation ? (
+    <NoteStaffProgress entry={currentEntry} currentBeat={visibleBeat} activeSubNote={activeSubNote} compact={compact || isLandscape}
+      label={`${t("noteMode", "beatUnit")} ${visibleBeat >= 0 ? visibleBeat + 1 : "-"} / ${totalBeats}`} />
+  ) : (
     <View
       testID="note-beat-progress"
       style={[
@@ -837,8 +840,7 @@ export function NoteModeView({
         </View>
         <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={t("barModeView", "stopLabel")}
           onPress={onTogglePlay} style={{ padding: 10 }}><Ionicons name="stop" size={23} color={C.accent} /></Pressable>
-        {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button" accessibilityLabel={t("noteMode", "nextBeat")}
-          onPress={onManualNext} style={{ padding: 10 }}><Ionicons name="play-skip-forward" size={23} color={C.accent} /></Pressable>}
+        {queue.length > 1 && <Pressable testID="note-next-entry" {...nextButtonProps} accessibilityRole="button" accessibilityLabel={t("noteMode", "nextBeat")} style={{ padding: 10 }}><Ionicons name="play-skip-forward" size={23} color={C.accent} /></Pressable>}
       </View>
     </View>);
   }
@@ -865,8 +867,8 @@ export function NoteModeView({
               style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
               <Ionicons name={preparing ? "stop" : paused ? "play" : "pause"} size={23} color={C.background} />
             </Pressable>
-            {queue.length > 1 && <Pressable testID="note-next-entry" accessibilityRole="button"
-              accessibilityLabel={t("noteMode", "nextBeat")} onPress={onManualNext} onLongPress={onManualNextImmediate} style={{ padding: 9 }}>
+            {queue.length > 1 && <Pressable testID="note-next-entry" {...nextButtonProps} accessibilityRole="button"
+              accessibilityLabel={t("noteMode", "nextBeat")} style={{ padding: 9 }}>
               <Ionicons name="play-skip-forward" size={22} color={C.accent} />
             </Pressable>}
             <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={audioOnly
@@ -925,15 +927,11 @@ export function NoteModeView({
               </Pressable>
               {queue.length > 1 && (
                 <Pressable
-                  testID="note-next-entry"
+                  testID="note-next-entry" {...nextButtonProps}
                   style={[styles.nextButton, { width: S.ms(44, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(8, 0.3) }]}
-                  onPress={onManualNext}
-                  onLongPress={onManualNextImmediate}
-                  delayLongPress={500}
                   hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
                   accessibilityRole="button"
                   accessibilityLabel={t("noteMode", "nextBeat")}
-                  accessibilityHint={t("noteMode", "nextBeatHint")}
                 >
                   <Ionicons name="play-skip-forward" size={S.ms(14, 0.3)} color={C.accent} />
                   <Text style={[styles.nextButtonText, { color: C.accent, fontSize: S.ms(9, 0.3) }]}>
@@ -1018,14 +1016,10 @@ export function NoteModeView({
             </Pressable>
             {queue.length > 1 && (
               <Pressable
-                testID="note-next-entry"
+                testID="note-next-entry" {...nextButtonProps}
                 style={styles.nextButton}
-                onPress={onManualNext}
-                onLongPress={onManualNextImmediate}
-                delayLongPress={500}
                 accessibilityRole="button"
                 accessibilityLabel={t("noteMode", "nextBeat")}
-                accessibilityHint={t("noteMode", "nextBeatHint")}
               >
                 <Ionicons name="play-skip-forward" size={S.ms(18, 0.4)} color={C.accent} />
                 <Text style={[styles.nextButtonText, { color: C.accent }]}>
@@ -1423,18 +1417,14 @@ export function NoteModeView({
         />
         {isPlaying && queue.length > 1 && (
           <Pressable
-            testID="note-next-entry"
+            testID="note-next-entry" {...nextButtonProps}
             style={[
               styles.nextButton,
               isLandscape && { width: S.ms(52, 0.4), height: S.ms(30, 0.4), borderRadius: S.ms(8, 0.3) },
             ]}
-            onPress={onManualNext}
-            onLongPress={onManualNextImmediate}
-            delayLongPress={500}
             hitSlop={isLandscape ? { top: 8, bottom: 8, left: 4, right: 4 } : undefined}
             accessibilityRole="button"
             accessibilityLabel={t("noteMode", "nextBeat")}
-            accessibilityHint={t("noteMode", "nextBeatHint")}
           >
             <Ionicons name="play-skip-forward" size={isLandscape ? 16 : 18} color={C.accent} />
             <Text style={[styles.nextButtonText, { color: C.accent }, isLandscape && { fontSize: S.ms(9, 0.3) }]}>

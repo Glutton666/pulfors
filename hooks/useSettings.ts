@@ -151,6 +151,9 @@ export interface UseSettingsResult {
   setTimerStopMode: React.Dispatch<React.SetStateAction<"immediate" | "end-of-cycle">>;
   landscapeReversed: boolean;
   barLandscapeReversed: boolean;
+  noteNextSwapped: boolean;
+  setNoteNextSwapped: React.Dispatch<React.SetStateAction<boolean>>;
+  updateNoteNextSwapped: (value: boolean) => void;
   setBarLandscapeReversed: React.Dispatch<React.SetStateAction<boolean>>;
   setLandscapeReversed: React.Dispatch<React.SetStateAction<boolean>>;
   beatDirection: "cw" | "ccw";
@@ -283,6 +286,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
   const [timerStopMode, setTimerStopMode] = useState<"immediate" | "end-of-cycle">("end-of-cycle");
   const [landscapeReversed, setLandscapeReversed] = useState(false);
   const [barLandscapeReversed, setBarLandscapeReversed] = useState(false);
+  const [noteNextSwapped, setNoteNextSwapped] = useState(false);
   const [beatDirection, setBeatDirection] = useState<"cw" | "ccw">("cw");
   const [username, setUsername] = useState("");
   const identityRevisionRef = useRef<string | undefined>(undefined);
@@ -341,7 +345,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       },
     },
     ...externalSnapshotRef.current,
-    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays,
+    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped,
   });
   // Inline update — runs on every render of useMetronomeScreen.
   const modeChangedThisRender = snapshotModeRef.current !== mode;
@@ -374,7 +378,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
         } satisfies ModeSettings,
       },
     ...externalSnapshotRef.current,
-    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays,
+    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped,
   };
   snapshotModeRef.current = mode;
   if (loadedSettingsRef.current) {
@@ -405,6 +409,12 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     persistSnapshotRef.current = { ...persistSnapshotRef.current, beatStaffNotation: value, modeSettings };
     if (loadedSettingsRef.current) loadedSettingsRef.current = { ...loadedSettingsRef.current, beatStaffNotation: value, modeSettings };
     persistSettings({ beatStaffNotation: value, modeSettings });
+    persistSettings.flush();
+  }, [persistSettings]);
+  const updateNoteNextSwapped = useCallback((value: boolean) => {
+    setNoteNextSwapped(value);
+    persistSnapshotRef.current = { ...persistSnapshotRef.current, noteNextSwapped: value };
+    persistSettings({ noteNextSwapped: value });
     persistSettings.flush();
   }, [persistSettings]);
   const resetTempoTrainerConfig = useCallback(() => {
@@ -574,6 +584,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       if (settings.timerStopMode) {
         setTimerStopMode(settings.timerStopMode);
       }
+      setNoteNextSwapped(settings.noteNextSwapped === true);
       if (settings.landscapeReversed !== undefined) {
         setLandscapeReversed(settings.landscapeReversed);
       }
@@ -898,6 +909,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
+    noteNextSwapped, setNoteNextSwapped, updateNoteNextSwapped,
     beatDirection, setBeatDirection,
     username, setUsername, primaryInstrumentId,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,

@@ -1,4 +1,5 @@
 import type { BeatType } from "@/lib/metronome-engine";
+import { getStaffRhythmNotation } from "@/lib/staff-rhythm-notation";
 
 export type BeatStaffLayout = number[][];
 export type BeatStaffCellRects = Record<number, { x: number; y: number; w: number; h: number }>;
@@ -28,12 +29,30 @@ export function getBeatStaffCellHeight(
   rowCount: number,
 ): number {
   const landscape = windowWidth > windowHeight;
-  const gridBudget = windowHeight * (landscape ? 0.46 : 0.5);
-  const minimum = landscape && rowCount >= 3 ? 30 : 42;
-  return Math.max(
-    minimum,
-    Math.min(106, (gridBudget - Math.max(0, rowCount - 1) * 8) / rowCount),
-  );
+  // Keep rows tight so the top mode dial and the ad banner have their own space.
+  const gridBudget = windowHeight * (landscape ? 0.44 : 0.28);
+  const minimum = landscape && rowCount >= 3 ? 30 : 44;
+  return Math.max(minimum, Math.min(68, gridBudget / Math.max(1, rowCount)));
+}
+
+const ENGLISH_VALUES: Record<number, string> = { 1: "Whole", 2: "Half", 4: "Quarter", 8: "8th", 16: "16th", 32: "32nd", 64: "64th" };
+
+/** Names the note values written on one staff line, e.g. "4분음표 · 8분 셋잇단". */
+export function getBeatStaffRowLabel(
+  groups: readonly (readonly BeatType[])[],
+  denominator: 2 | 4 | 8,
+  language: "ko" | "en",
+): string {
+  const names = groups.map((cells) => {
+    const count = Math.max(1, cells.length);
+    const { noteValueDenominator: value, isTuplet } = getStaffRhythmNotation(denominator, count);
+    if (language === "ko") {
+      return isTuplet ? `${value}분 ${count === 3 ? "셋" : count}잇단` : `${value}분음표`;
+    }
+    const name = ENGLISH_VALUES[value] ?? `1/${value}`;
+    return isTuplet ? `${name} ${count === 3 ? "triplet" : `×${count}`}` : name;
+  });
+  return Array.from(new Set(names)).join(" · ");
 }
 
 export function nextBeatCountForStaffAdd(count: number): number | null {
