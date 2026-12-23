@@ -73,26 +73,6 @@ export function BeatStaffMode({
     const timer = setTimeout(measureCells, 0);
     return () => clearTimeout(timer);
   }, [beatsPerMeasure, cellHeight, measureCells]);
-  // Swiping on the play row: right adds a beat, left removes the last one.
-  const isRowSwipe = (g: { dx: number; dy: number }) => Math.abs(g.dx) > 14 && Math.abs(g.dx) > Math.abs(g.dy);
-  const playRowPan = useRef(PanResponder.create({
-    onMoveShouldSetPanResponderCapture: (_, g) => isRowSwipe(g),
-    onMoveShouldSetPanResponder: (_, g) => isRowSwipe(g),
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderRelease: (_, g) => {
-      const current = latest.current;
-      if (current.isPlaying || Math.abs(g.dx) < 20 || Math.abs(g.dx) <= Math.abs(g.dy)) return;
-      if (g.dx > 0) {
-        const nextCount = nextBeatCountForStaffAdd(current.beatsPerMeasure);
-        if (nextCount === null) return;
-        current.onBeatsChange(nextCount);
-      } else {
-        if (current.beatsPerMeasure <= MIN_BEATS) return;
-        current.onDeleteBeat(current.beatsPerMeasure - 1);
-      }
-      if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    },
-  })).current;
   const pan = useRef(PanResponder.create({
     onStartShouldSetPanResponder: () => false,
     onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 18 && Math.abs(g.dx) > Math.abs(g.dy),
@@ -105,9 +85,12 @@ export function BeatStaffMode({
       const current = latest.current;
       if (current.isPlaying) return;
       if (Math.abs(g.dx) <= Math.abs(g.dy)) return;
-      if (startRef.current.cell >= 0 && g.dx < -36) {
-        current.onDeleteBeat(startRef.current.cell);
-      } else if (g.dx > 44) {
+      // Right adds a beat anywhere. Left removes the swiped beat, or the last
+      // one when the swipe starts off the paper (play button and its surroundings).
+      if (g.dx < -20) {
+        const { cell } = startRef.current;
+        if (current.beatsPerMeasure > MIN_BEATS) current.onDeleteBeat(cell >= 0 ? cell : current.beatsPerMeasure - 1);
+      } else if (g.dx > 20) {
         const nextCount = nextBeatCountForStaffAdd(current.beatsPerMeasure);
         if (nextCount !== null) current.onBeatsChange(nextCount);
       }
@@ -118,7 +101,7 @@ export function BeatStaffMode({
   })).current;
 
   return (
-    <View {...pan.panHandlers} style={styles.root} testID="beat-staff-area">
+    <View {...pan.panHandlers} style={[styles.root, Platform.OS === "web" && ({ touchAction: "pan-y", userSelect: "none" } as object)]} testID="beat-staff-area">
       {onOpenSettings && <View style={styles.header}>
           <Pressable onPress={onOpenSettings} style={styles.settings} testID="open-beat-settings">
             <Text style={{ color: C.textSecondary }}>{settingsText}</Text>
@@ -163,7 +146,7 @@ export function BeatStaffMode({
         </View>
         ))}
       </View>
-      <View {...playRowPan.panHandlers} style={[styles.controls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
+      <View style={styles.controls}>
         {/* Index -1 is the "apply to every beat" drop target, as on the dial hub. */}
         <View
           ref={(node) => { cellRefs.current[-1] = node; }}
