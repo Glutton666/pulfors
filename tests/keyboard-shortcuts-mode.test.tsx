@@ -295,12 +295,13 @@ describe("mode-specific keyboard shortcuts", () => {
     press("Enter");
     press("Enter");
     press("Enter", { repeat: true });
-    expect(state.noteNext).toHaveBeenCalledTimes(1);
+    expect(state.noteNext.mock.calls).toEqual([["down"]]);
     act(() => window.dispatchEvent(new KeyboardEvent("keyup", { code: "Enter" })));
     press("Enter", { repeat: true });
-    expect(state.noteNext).toHaveBeenCalledTimes(1);
+    expect(state.noteNext.mock.calls).toEqual([["down"], ["up"]]);
     press("Enter");
-    expect(state.noteNext).toHaveBeenCalledTimes(2);
+    act(() => window.dispatchEvent(new Event("blur")));
+    expect(state.noteNext.mock.calls).toEqual([["down"], ["up"], ["down"], ["cancel"]]);
     unmount();
   });
   it("adds subdivision cells in bar mode and ignores the removed Shift variants", () => {

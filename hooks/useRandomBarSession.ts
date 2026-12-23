@@ -32,6 +32,7 @@ export interface UseRandomBarSessionParams {
   barLoopModeRef: MutableRefObject<"loop" | "once">;
   barBpmRef: MutableRefObject<number>;
   username: string;
+  staffNotation?: import("@/lib/storage").PracticeEntry["staffNotation"];
   noteSamplesRef: MutableRefObject<any>;
   noteSampleNamesRef: MutableRefObject<any>;
   noteSampleSourcesRef: MutableRefObject<any>;
@@ -242,6 +243,7 @@ export function useRandomBarSession(
       const source = p.barConfigRef.current;
       const now = new Date();
       const entry = createPracticeEntry(`Random ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`, {
+        ...(p.staffNotation ? { staffNotation: p.staffNotation } : {}),
         mode: "bar", bpm: p.barBpmRef.current, beatsPerMeasure: source.beatsPerMeasure,
         beatTypes: [...source.beatTypes], beatSubdivisions: { ...source.beatSubdivisions },
         barRepeats: { ...source.barRepeats }, loopBlocks: session.loopBlocks ? session.loopBlocks.map((block: any) => ({ ...block })) : [...source.loopBlocks],
@@ -258,7 +260,7 @@ export function useRandomBarSession(
       captureBreadcrumb({ category: "practice-book", message: "Random bar session save error", level: "warning", data: { error: String(error) } });
       return false;
     }
-  }, [p.barBpmRef, p.barConfigRef, p.username]);
+  }, [p.barBpmRef, p.barConfigRef, p.username, p.staffNotation?.denominator]);
 
   const materializeRandomBarOrder = useCallback((requestedOrder: number[]) => {
     const source = p.barConfigRef.current;

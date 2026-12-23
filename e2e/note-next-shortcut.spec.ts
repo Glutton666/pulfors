@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("Enter reserves a measure end, double Enter skips exactly one queue entry", async ({ page }) => {
+test("Next button and Enter share press and hold behaviour", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
@@ -28,16 +28,26 @@ test("Enter reserves a measure end, double Enter skips exactly one queue entry",
   await page.getByTestId("note-play-button").click();
   await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut one");
   await page.getByTestId("note-play-button").evaluate((element) => (element as HTMLElement).blur());
-  await page.keyboard.press("Enter");
-  await page.keyboard.press("Enter");
+  // Holding Enter skips now, like holding the button, and shows the hold gauge.
+  await page.keyboard.down("Enter");
+  await expect(page.getByTestId("note-next-hold-gauge")).toBeVisible();
+  await page.screenshot({ path: "generated-artifacts/note-next-hold.png" });
   await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut two");
+  await page.keyboard.up("Enter");
+  await expect(page.getByTestId("note-next-hold-gauge")).toHaveCount(0);
   await expect(page.getByTestId("note-next-pending")).toHaveCount(0);
-  await page.waitForTimeout(350);
-  await page.keyboard.press("Enter");
+  // A tap on the button reserves the end of the pass and shows the same notice.
+  await page.getByTestId("note-next-entry").click();
   await expect(page.getByTestId("note-next-pending")).toHaveText("Next at measure end");
   await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut two");
   await page.screenshot({ path: "generated-artifacts/note-next-pending.png" });
   await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut three", { timeout: 7000 });
   await expect(page.getByTestId("note-next-pending")).toHaveCount(0);
+  // Enter on the focused button must count once.
+  await page.getByTestId("note-next-entry").focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("note-next-pending")).toHaveText("Next at measure end");
+  await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut three");
+  await expect(page.getByTestId("note-playing-title")).toHaveText("Shortcut four", { timeout: 7000 });
   await page.getByTestId("note-play-button").click();
 });

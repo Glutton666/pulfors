@@ -8,11 +8,13 @@ export type SetupStep = {
 };
 export function SetupWizard({
   steps, step, onStepChange, onComplete, onDiscard, busy = false, error, review,
-  completeLabel, testID = "setup-wizard", children, draftLoadFailed = false,
+  completeLabel, finalTitle, finalContent, testID = "setup-wizard", children, draftLoadFailed = false,
 }: {
   steps: SetupStep[]; step: number; onStepChange: (step: number) => void;
   onComplete: () => void; onDiscard?: () => void; busy?: boolean; error?: string;
   review?: React.ReactNode; completeLabel?: string; testID?: string;
+  /** Title and top content of the last page, above the step summaries. */
+  finalTitle?: string; finalContent?: React.ReactNode;
   children?: React.ReactNode;
   /** Allows explicit recovery from an unreadable draft, never from an in-flight save. */
   draftLoadFailed?: boolean;
@@ -34,7 +36,7 @@ export function SetupWizard({
   return <View testID={testID} style={{ flex: 1, minHeight: 0, gap: 10 }}>
     <View style={{ gap: 6 }}>
       <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={{ color: C.accent, fontWeight: "700" }}>
-        {index + 1}/{steps.length + 1} · {final ? (ko ? "확인" : "Review") : steps[index]?.title}
+        {index + 1}/{steps.length + 1} · {final ? finalTitle ?? (ko ? "확인" : "Review") : steps[index]?.title}
       </Text>
       <View accessibilityRole="progressbar" accessibilityLabel={ko ? "설정 진행" : "Setup progress"}
         accessibilityValue={{ min: 1, max: steps.length + 1, now: index + 1 }} style={{ flexDirection: "row", gap: 4 }}>
@@ -45,6 +47,7 @@ export function SetupWizard({
     <ScrollView ref={scroll} testID={`${testID}-scroll`} keyboardShouldPersistTaps="handled"
       style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 12, paddingBottom: 12 }}>
       {final ? <>
+        {finalContent}
         <Text style={{ color: C.textSecondary }}>{ko ? "항목을 누르면 해당 단계로 돌아가요." : "Select an item to return to that step."}</Text>
         {steps.map((item, i) => <Pressable key={item.id} testID={`${testID}-review-${item.id}`}
           accessibilityRole="button" disabled={busy} onPress={() => onStepChange(i)}
