@@ -231,10 +231,8 @@ async function verifyBuiltAppInBrowser(browserName) {
     }
     if (process.argv.includes("--audio-sync")) {
       await page.locator('[data-testid="play-button"]').click();
-      // The rendered loop is one source that repeats by itself. Separate clicks
-      // are only scheduled until it is ready, so how many start is a race.
       await page.waitForFunction(() =>
-        window.__audioSyncProbe.starts >= 1 &&
+        window.__audioSyncProbe.starts >= 4 &&
         (window.__audioSyncProbe.timestampSupported
           ? window.__audioSyncProbe.presentationReads >= 10
           : window.__audioSyncProbe.fallbackReads >= 10),
