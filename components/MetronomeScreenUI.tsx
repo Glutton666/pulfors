@@ -358,7 +358,6 @@ export function MetronomeScreenUI(props: Props) {
   const adSuppressed = isAdSuppressed({
     hasPremium,
     isPlaying,
-    isPreparing,
     noteIsPlaying,
     isAudioRecovering: audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing",
     hasActiveVideoSession: noteVideoSession !== null,

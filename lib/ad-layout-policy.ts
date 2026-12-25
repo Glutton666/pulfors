@@ -2,12 +2,12 @@
  * Pure ad visibility and responsive layout policy.
  *
  * Rules:
- * - App (iOS/Android): 1 top banner when idle & not Premium.
+ * - Ads show only while the metronome (or the note queue) is playing & not Premium.
+ * - App (iOS/Android): 1 top banner.
  * - Wide PC Web (width >= 1180 && height >= 600): 2 side banners (left & right rails).
  * - Narrow PC Web / Mobile Web: 1 top banner.
- * - Suppressed on ALL platforms during any active playback, preparation, queue
- *   boundary, audio recovery, video playback/seeking, camera session, audio preview,
- *   keyboard open, or blocking modal.
+ * - Suppressed on ALL platforms while stopped, and during audio recovery, video
+ *   playback/seeking, camera session, audio preview, keyboard open, or blocking modal.
  * - Collapses to zero dimensions when suppressed, blocked, unconsented, or failed
  *   so no blank gap or touch-blocking box ever remains.
  */
@@ -15,7 +15,6 @@
 export interface AdActivitySignals {
   hasPremium: boolean;
   isPlaying: boolean;
-  isPreparing: boolean;
   noteIsPlaying: boolean;
   isAudioRecovering: boolean;
   hasActiveVideoSession: boolean;
@@ -57,9 +56,7 @@ export function getAdMobBannerUnitId(platformOS: string): string | null {
 export function isAdSuppressed(signals: AdActivitySignals): boolean {
   return (
     signals.hasPremium ||
-    signals.isPlaying ||
-    signals.isPreparing ||
-    signals.noteIsPlaying ||
+    !(signals.isPlaying || signals.noteIsPlaying) ||
     signals.isAudioRecovering ||
     signals.hasActiveVideoSession ||
     signals.hasActiveCameraSession ||

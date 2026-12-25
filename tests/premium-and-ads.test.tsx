@@ -164,10 +164,9 @@ describe("Premium entitlement state machine & policy", () => {
 });
 
 describe("Ad suppression & responsive placement policy", () => {
-  const idleSignals = {
+  const playing = {
     hasPremium: false,
-    isPlaying: false,
-    isPreparing: false,
+    isPlaying: true,
     noteIsPlaying: false,
     isAudioRecovering: false,
     hasActiveVideoSession: false,
@@ -177,18 +176,17 @@ describe("Ad suppression & responsive placement policy", () => {
     hasBlockingModal: false,
   };
 
-  it("suppresses ads during playback, video, camera, preview audio, keyboard, modal, or Premium", () => {
-    expect(isAdSuppressed(idleSignals)).toBe(false);
-    expect(isAdSuppressed({ ...idleSignals, hasPremium: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPlaying: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPreparing: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, noteIsPlaying: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isAudioRecovering: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasActiveVideoSession: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasActiveCameraSession: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPreviewAudioActive: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isKeyboardVisible: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasBlockingModal: true })).toBe(true);
+  it("shows ads only while the metronome or the note queue is playing", () => {
+    expect(isAdSuppressed(playing)).toBe(false);
+    expect(isAdSuppressed({ ...playing, isPlaying: false, noteIsPlaying: true })).toBe(false);
+    expect(isAdSuppressed({ ...playing, isPlaying: false })).toBe(true);
+  });
+
+  it.each([
+    "hasPremium", "isAudioRecovering", "hasActiveVideoSession", "hasActiveCameraSession",
+    "isPreviewAudioActive", "isKeyboardVisible", "hasBlockingModal",
+  ] as const)("suppresses ads during playback when %s", (signal) => {
+    expect(isAdSuppressed({ ...playing, [signal]: true })).toBe(true);
   });
 
   it("places 1 top banner on App/Narrow Web/Mobile Web and 2 side banners on Wide PC Web", () => {
@@ -263,7 +261,7 @@ describe("Unified PremiumModal copy & interaction", () => {
 
       expect(ui.getByText("PulFors의 다음 단계를 응원해 주세요")).toBeTruthy();
       expect(ui.getByText("지금 바로 열려요 · 1회 결제, 계속 사용")).toBeTruthy();
-      expect(ui.getByText("광고 제거: 정지 화면의 배너 광고가 사라져요.")).toBeTruthy();
+      expect(ui.getByText("광고 제거: 재생 중에 나오는 배너 광고가 사라져요.")).toBeTruthy();
       expect(ui.getByText("오선 노트 (얼리 액세스): 악보를 쓰고 고치고 재생해요.")).toBeTruthy();
       expect(ui.getByText("연습 촬영 (얼리 액세스): 타임랩스, 60초 다시보기, 연주 영상 촬영")).toBeTruthy();
       expect(

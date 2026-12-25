@@ -51,7 +51,7 @@ export function getRegisteredNativeAdMobModule(): { BannerAd: any; BannerAdSize:
 }
 
 /**
- * Renders a single ad slot when idle & eligible, and collapses completely
+ * Renders a single ad slot while playing & eligible, and collapses completely
  * (zero dimensions, zero blank space) when suppressed, blocked, unconfigured,
  * or failed to load.
  */
