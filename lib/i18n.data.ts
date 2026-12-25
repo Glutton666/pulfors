@@ -508,7 +508,7 @@ export const translations = {
     timerStopHintEndCycle: { ko: "타이머는 현재 마디를, 바 모드의 시간 반복은 치던 박이나 블록을 마저 치고 끝나요", en: "The timer finishes the current measure; timed repeats in bar mode finish the current beat or block" },
     timerStopHintImmediate: { ko: "타이머와 바 모드의 시간 반복이 정한 시간에 바로 끝나요", en: "The timer and timed repeats in bar mode end exactly on time" },
     backgroundPlay: { ko: "백그라운드 재생", en: "Background Play" },
-    playbackNotifications: { ko: "재생·정지 팝업", en: "Play/Pause Popup" },
+    playbackNotifications: { ko: "알림창 재생 컨트롤", en: "Notification Controls" },
     webNativeOnly: {
       ko: "앱 전용 기능이에요. 웹에서는 적용되지 않아요.",
       en: "App-only feature. This setting does not apply on the web.",
@@ -518,8 +518,8 @@ export const translations = {
       en: "The app's background keep-alive setting does not apply on the web. Playback may stop when the screen turns off or you switch tabs, depending on the browser.",
     },
     playbackNotificationsHint: {
-      ko: "재생 및 정지 상태 알림을 화면에 표시해요.",
-      en: "Shows playback status notifications when starting or stopping.",
+      ko: "알림창과 잠금화면에서 재생·정지와 BPM을 조작해요.",
+      en: "Control playback and BPM from the notification panel and lock screen.",
     },
     autoResumeAfterInterruption: { ko: "통화 후 자동 재개", en: "Auto-resume After Call" },
     autoResumeAfterInterruptionHint: {
@@ -1157,6 +1157,8 @@ export const translations = {
     channelName: { ko: "메트로놈 컨트롤", en: "Metronome Controls" },
     pause: { ko: "일시정지", en: "Pause" },
     play: { ko: "재생", en: "Play" },
+    slower: { ko: "BPM 내리기", en: "Lower BPM" },
+    faster: { ko: "BPM 올리기", en: "Raise BPM" },
   },
   main: {
     importSettings: { ko: "설정 가져오기", en: "Import Settings" },

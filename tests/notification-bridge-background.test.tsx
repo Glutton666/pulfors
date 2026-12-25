@@ -32,6 +32,8 @@ test("BPM buttons apply without waiting for a timer; a quick second tap makes ±
     togglePlaybackRef: { current: null },
     noteModeRef: { current: false },
     handleNoteTogglePlayRef: { current: null },
+    barStartBeatRef: { current: null },
+    randomBarPreviousModeRef: { current: null },
   }));
 
   await act(async () => press("BPM_UP"));
@@ -60,6 +62,8 @@ function renderToggleBridge(options: { noteMode?: boolean; preparing?: boolean }
     togglePlaybackRef: { current: toggleMetronome },
     noteModeRef: { current: options.noteMode ?? false },
     handleNoteTogglePlayRef: { current: toggleNoteQueue },
+    barStartBeatRef: { current: null },
+    randomBarPreviousModeRef: { current: null },
   }));
   return { toggleMetronome, toggleNoteQueue, isPreparingRef };
 }
