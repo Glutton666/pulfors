@@ -1,0 +1,5 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": { "modules": ["AudioInterruptionsModule"] },
+  "android": { "modules": ["expo.modules.audiointerruptions.AudioInterruptionsModule"] }
+}

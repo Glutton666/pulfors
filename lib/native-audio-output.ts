@@ -1,3 +1,4 @@
+import { muteAtPassEnd } from "@/lib/native-loop-end";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer , AudioSource } from "expo-audio";
 import { safePlayAndConfirm, safePlayWithVolume } from "./audio-utils";
@@ -22,6 +23,7 @@ export interface NativeOutputResource {
   setVolume: (volume: number) => void;
   isRunning: () => boolean;
   getPositionSeconds: () => number;
+  endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
 
@@ -50,9 +52,11 @@ export function createNativeAudioOutput() {
     let stopped = false;
     let releasedResource = false;
     let playbackStarted = false;
+    let cancelLoopEnd: (() => void) | null = null;
     const stop = () => {
       if (stopped) return;
       stopped = true;
+      cancelLoopEnd?.();
       try { player.pause(); } catch {}
     };
     return {
@@ -83,6 +87,16 @@ export function createNativeAudioOutput() {
         } catch {
           return NaN;
         }
+      },
+      endAtLoopBoundary: (remainingSeconds, passSeconds) => {
+        if (stopped) return;
+        cancelLoopEnd?.();
+        cancelLoopEnd = muteAtPassEnd({
+          readPosition: () => player.currentTime,
+          remainingSeconds,
+          passSeconds,
+          mute: () => { if (!stopped) player.volume = 0; },
+        });
       },
       playAndConfirm: (label = "native.output") => safePlayAndConfirm(player, label),
     };

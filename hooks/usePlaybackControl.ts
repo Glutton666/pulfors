@@ -17,7 +17,7 @@ import {
   NATIVE_PREROLL_TARGET_MS,
   prepareNativeScheduledPrerollOutput,
 } from "@/lib/native-scheduled-preroll";
-import { prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
+import { prepareVoiceCount } from "@/lib/voice-count-assets";
 import { resolveLabGatedVoiceCountLanguage } from "@/lib/voice-count";
 import type { BeatType, MetronomeEngine } from "@/lib/metronome-engine";
 import type { BarConfig, DialConfig } from "@/lib/index.helpers";
@@ -266,6 +266,38 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     if (pending && pending.id !== active?.id) disposeSparseSession(pending, true);
   }, [disposeSparseSession]);
 
+  /** The native loop repeats by itself: hand it a silent pass for the boundary. */
+  const silenceSparseNextLoop = useCallback(async () => {
+    const active = sparseSessionRef.current;
+    if (!active) return;
+    const generation = sparseGenerationRef.current;
+    const pending = sparsePendingRef.current;
+    const silent = {
+      id: `${active.id}-end`,
+      prepared: { dispose: () => {} } as PreparedSparseEvents,
+      maxDurationMs: 0,
+      periodFrames: active.periodFrames,
+    };
+    const stale = () => generation !== sparseGenerationRef.current;
+    try {
+      if (pending) {
+        sparsePendingRef.current = null;
+        await SparseMetronome.stop(pending.id).finally(() => pending.prepared.dispose());
+        if (stale()) return;
+      }
+      await SparseMetronome.prepare(silent.id, [], silent.periodFrames);
+      if (stale()) {
+        void SparseMetronome.stop(silent.id).catch(() => {});
+        return;
+      }
+      sparsePendingRef.current = silent;
+      await SparseMetronome.replace({ sessionId: silent.id });
+    } catch (error) {
+      // The engine still stops playback at the boundary, one click late at worst.
+      capturePlaybackErrorRef.current("Could not silence the last sparse pass.", error, "warning");
+    }
+  }, []);
+
   const prepareSparseSchedule = useCallback(async (
     plan: MetronomePlaybackPlan,
     scheduleInfo: { ticks: TickInfo[]; durationMs: number },
@@ -282,7 +314,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     sparseAbortRef.current = controller;
     const shouldAbort = () => generation !== sparseGenerationRef.current ||
       p.preparingCancelledRef.current;
-    const [clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs] = await Promise.all([
+    const [clickPCMs, layerClickPCMs, samplePCMs, voiceCount] = await Promise.all([
       p.getClickPCMs(
         plan.audio.soundSet,
         controller.signal,
@@ -296,7 +328,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
         customSoundSets: plan.audio.customSoundSets,
       }),
       p.getSamplePCMs(plan.audio.noteSamples, controller.signal),
-      prepareVoiceCountPCMs(scheduleInfo.ticks, voiceCountLanguage, controller.signal, plan.audio.tone.voiceCountSpeaker),
+      prepareVoiceCount(scheduleInfo.ticks, voiceCountLanguage, controller.signal, plan.audio.tone.voiceCountSpeaker),
     ]);
     if (shouldAbort()) throw new Error("Sparse audio preparation was cancelled.");
     const prepared = await prepareSparseEvents({
@@ -304,8 +336,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       measureDurationMs: scheduleInfo.durationMs,
       clickPCMs,
       layerClickPCMs,
-      voiceCountPCMs,
-      voiceCountLanguage,
+      ...voiceCount,
       voiceCountOutput: plan.audio.tone.voiceCountOutput,
       samplePCMs,
       clickVolume: plan.audio.tone.renderGain,
@@ -432,11 +463,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     p.practiceStartRef.current = now;
   }, [p]);
 
-  const pausePracticeSession = useCallback((interrupted: boolean) => {
-    const session = p.practiceSessionRef.current;
-    if (!session) return;
-    if (interrupted) session.interrupt();
-    else session.pause();
+  const interruptPracticeSession = useCallback(() => {
+    p.practiceSessionRef.current?.interrupt();
   }, [p]);
 
   const completePracticeSession = useCallback((
@@ -492,7 +520,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
         plan.audio.tone.voiceCountLanguage ?? "off",
       );
       readAudioToneSnapshot(plan.audio.tone, plan.audio.soundSet);
-      const [clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs] = await Promise.all([
+      const [clickPCMs, layerClickPCMs, samplePCMs, voiceCount] = await Promise.all([
         p.getClickPCMs(
           plan.audio.soundSet,
           signal,
@@ -507,7 +535,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           customSoundSets: plan.audio.customSoundSets,
         }),
         p.getSamplePCMs(plan.audio.noteSamples, signal),
-        prepareVoiceCountPCMs(ticks, voiceCountLanguage, signal, plan.audio.tone.voiceCountSpeaker),
+        prepareVoiceCount(ticks, voiceCountLanguage, signal, plan.audio.tone.voiceCountSpeaker),
       ]);
       if (
         !session.isCurrent() ||
@@ -529,7 +557,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
         metronomeChannel: plan.audio.metronomeChannel,
         metroChannelsByBeat: plan.mode === "bar" ? plan.audio.noteSampleMetroChannels : undefined,
         layerClickPCMs,
-        voiceCountPCMs, voiceCountLanguage,
+        ...voiceCount,
         voiceCountOutput: plan.audio.tone.voiceCountOutput,
       }, signal);
       const preparedPcm = session.complete(pcm, () => {});
@@ -559,6 +587,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           publishAudioOutput(p.outputOwner, next, { replaceAtAudioTime: boundary });
           p.outputOwner.transition("prerender");
           p.engineRef.current?.setPreRenderedAudio(true);
+          p.engineRef.current?.endLoopedOutputAtStop();
           });
         });
         return { status: "completed" };
@@ -640,6 +669,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     options: {
       configureEngine?: boolean;
       stopAfterMeasure?: boolean;
+      /** One continuous rendered loop whose volume the caller switches. */
+      volumeSwitched?: boolean;
     } = {},
   ): Promise<boolean> => {
     const playbackAtStart = p.getPlaybackContext({ activeBarIndex: startBeat ?? 0 });
@@ -705,10 +736,11 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       Platform.OS === "android" &&
       !(plan.mode === "beat" && p.forceRenderedBeatPlayback) &&
       !polygonPlayback &&
+      !options.volumeSwitched &&
       (plan.mode === "beat" || plan.mode === "bar") &&
       !Object.values(plan.audio.tone.overlays ?? {}).some(Boolean) &&
       process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO === "1";
-    const useTrainer = plan.mode === "beat" && !polygonPlayback && !!p.trainer?.config.enabled;
+    const useTrainer = plan.mode === "beat" && !polygonPlayback && !options.volumeSwitched && !!p.trainer?.config.enabled;
     // Select notification ownership before any preparation/start await.
     // Failed starts must never leave the legacy MediaSession selected.
     setSparseNotificationMode(useSparseAndroid);
@@ -806,22 +838,23 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       // subdivisions those seeks can resolve out of order across normal/accent
       // pools, so native playback always attempts one deterministic rendered loop
       // first. A render failure still falls back to the realtime callbacks below.
-      const useRenderedLoop = !polygonPlayback && plan.output.strategy === "prerender";
+      const useRenderedLoop = !polygonPlayback &&
+        (plan.output.strategy === "prerender" || !!options.volumeSwitched);
 
       if (useTrainer) {
         const session = p.audioRenderLifecycle.start();
         const signal = session.signal;
         const ticks = engine.getScheduleInfo().ticks as TickInfo[];
         const voiceCountLanguage = resolveLabGatedVoiceCountLanguage(p.labUnlockedRef?.current !== false, plan.audio.tone.voiceCountLanguage ?? "off");
-        const [clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs] = await awaitWithin(Promise.all([
+        const [clickPCMs, layerClickPCMs, samplePCMs, voiceCount] = await awaitWithin(Promise.all([
           p.getClickPCMs(plan.audio.soundSet, signal, plan.audio.tone, plan.audio.customSoundSets[plan.audio.soundSet] ?? null, plan.audio.customSoundSets),
           p.getLayerClickPCMsForSchedule(ticks, signal, { defaultSoundSet: plan.audio.soundSet, layerSoundSets: plan.audio.layerSoundSets, tone: plan.audio.tone, customSoundSets: plan.audio.customSoundSets }),
           p.getSamplePCMs(plan.audio.noteSamples, signal),
-          prepareVoiceCountPCMs(ticks, voiceCountLanguage, signal, plan.audio.tone.voiceCountSpeaker),
+          prepareVoiceCount(ticks, voiceCountLanguage, signal, plan.audio.tone.voiceCountSpeaker),
         ]), "Trainer audio preparation");
         const templates = await awaitWithin(prepareTrainerTemplates({
           schedule: ticks, measureDurationMs: engine.getScheduleInfo().durationMs,
-          clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs, voiceCountLanguage,
+          clickPCMs, layerClickPCMs, samplePCMs, ...voiceCount,
           voiceCountOutput: plan.audio.tone.voiceCountOutput,
           clickVolume: plan.audio.tone.renderGain * plan.audio.tone.outputGain,
           sampleVolume: plan.audio.sampleVolume * plan.audio.tone.outputGain,
@@ -1201,11 +1234,17 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       if (!useSparseAndroid) p.armAudioWatchdogRef.current();
       p.showPlayingNotification(plan.bpm, playbackAtStart.modeLabel, p.languageRef.current);
       startOrResumePracticeSession();
+      engine.setOnStopScheduled((remainingMs, passMs) => {
+        if (sparseSessionRef.current) void silenceSparseNextLoop();
+        else p.outputOwner.active()?.endAtLoopBoundary?.(remainingMs / 1000, passMs / 1000);
+      });
       if (
         plan.mode === "note" ? plan.unit.stopAfterMeasure :
         (!polygonPlayback && p.barModeRef.current && p.barLoopModeRef.current === "once")
       ) {
         engine.requestStopAfterMeasure();
+      } else {
+        engine.endLoopedOutputAtStop();
       }
       return true;
     } catch (error) {
@@ -1214,7 +1253,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       cancelPlaybackAttempt(true, false, error instanceof Error ? error.message : String(error));
       return false;
     }
-  }, [cancelPlaybackAttempt, disposeSparseSession, p, prepareSparseSchedule, renderWebLoop, startOrResumePracticeSession, stopSparsePlayback, releaseBackgroundLease]);
+  }, [cancelPlaybackAttempt, disposeSparseSession, p, prepareSparseSchedule, renderWebLoop, startOrResumePracticeSession, silenceSparseNextLoop, stopSparsePlayback, releaseBackgroundLease]);
 
   const togglePlayPause = useCallback(async () => {
     const engine = p.engineRef.current;
@@ -1253,7 +1292,10 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       if (!interrupted || Platform.OS === "android") {
         p.showPausedNotification(playback.bpm, playback.modeLabel, p.languageRef.current, !interrupted);
       }
-      pausePracticeSession(interrupted);
+      // Stopping ends the practice: a session kept waiting for a resume was
+      // lost whenever the app closed first. An OS interruption does resume.
+      if (interrupted) interruptPracticeSession();
+      else completePracticeSession();
       p.onPlaybackStopped?.();
       releaseBackgroundLease();
       trackEvent("metronome_play_stopped", {
@@ -1276,7 +1318,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       });
     }
     return started;
-  }, [cancelPlaybackAttempt, p, pausePracticeSession, releaseBackgroundLease, seamlessRef, startPreparedPlayback, stopSparsePlayback]);
+  }, [cancelPlaybackAttempt, completePracticeSession, interruptPracticeSession, p, releaseBackgroundLease, seamlessRef, startPreparedPlayback, stopSparsePlayback]);
 
   useEffect(() => { togglePlayPauseRef.current = togglePlayPause; }, [togglePlayPause]);
 
@@ -1285,6 +1327,14 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     if (!engine || p.isPlayingRef.current || p.isPreparingRef.current) return;
     await startPreparedPlayback(engine, undefined);
   }, [p, startPreparedPlayback]);
+
+  /** "구간 음소거": native sparse events cannot be muted, so they stay off here. */
+  const startFadeOutPlayback = useCallback(async () => {
+    const engine = p.engineRef.current;
+    if (!engine) return false;
+    stopMetronome();
+    return startPreparedPlayback(engine, undefined, undefined, undefined, { volumeSwitched: true });
+  }, [p.engineRef, startPreparedPlayback, stopMetronome]);
 
   /**
    * Starts an engine schedule that the caller already configured. Note queue
@@ -1320,7 +1370,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       p.resetPlaybackVisuals();
       markAudioStopped();
       p.showPausedNotification(playback.bpm, playback.modeLabel, p.languageRef.current);
-      pausePracticeSession(false);
+      completePracticeSession();
       p.onPlaybackStopped?.();
       releaseBackgroundLease();
     } else if (p.isPreparingRef.current) {
@@ -1342,7 +1392,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
         scheduledStartTokenRef.current = null;
       }
     }
-  }, [cancelPlaybackAttempt, p, pausePracticeSession, releaseBackgroundLease, startPreparedPlayback, stopSparsePlayback]);
+  }, [cancelPlaybackAttempt, completePracticeSession, p, releaseBackgroundLease, startPreparedPlayback, stopSparsePlayback]);
 
   const cancelScheduledMetronome = useCallback(() => {
     if (!scheduledStartTokenRef.current) return;
@@ -1367,6 +1417,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
+    startFadeOutPlayback,
     startConfiguredPlayback,
     startScheduledMetronome,
     cancelScheduledMetronome,

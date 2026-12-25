@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import type { AudioPlayer, AudioStatus } from "expo-audio";
 import { logger } from "@/lib/logger";
 import { applyAudioModeIfChanged } from "@/lib/audio-mode-cache";
+import { watchAudioInterruptions } from "@/lib/audio-interruptions";
 import { disposeAudioPlayer } from "@/lib/dispose-audio-player";
 
 /**
@@ -33,10 +34,9 @@ import { disposeAudioPlayer } from "@/lib/dispose-audio-player";
  *   절대 정지/시작하지 않는다. 이 원칙을 지켜야 auto-resume 이 동작한다.
  *
  * 우선순위:
- * 1. expo-audio 가 나중에 인터럽션 콜백을 노출하면 그 API를 우선 사용.
- *    (2026-05-09 조사, 56.0.3 재확인: expo-audio 1.1.1 ~ 56.0.3 모두 미노출
- *     → 가드 조건이 false 로 평가됨)
- * 2. 현재는 expo-av 폴백으로 동작한다.
+ * 1. modules/audio-interruptions 가 전화·알람을 직접 감지한다. 오디오 포커스를
+ *    잡지 않으므로 다른 음악과 함께 들리는 동작은 그대로다.
+ * 2. 그 모듈이 없는 예전 빌드에서는 아래 expo-audio 프로브로 동작한다.
  */
 
 /**
@@ -74,15 +74,8 @@ let probeGeneration = 0;
 let _onFocusLoss: FocusCallback | null = null;
 let _onFocusGain: FocusCallback | null = null;
 
-// expo-audio 네이티브 구독 — stopAndroidFocusProbe 시 반드시 해제해야 한다.
-let expoAudioSub: { remove: () => void } | null = null;
-
-// expo-audio 네이티브 API 가용 여부 캐시.
-// null = 아직 확인 안 함, true/false = 확인 완료.
-// 매 startAndroidFocusProbe 호출마다 동적 import 와 경고 로그가 반복되지
-// 않도록 한 번만 체크하고 결과를 재사용한다.
-let expoAudioCapabilityChecked: boolean | null = null;
-let expoAudioNativeAvailable = false;
+// 네이티브 인터럽션 구독 — stopAndroidFocusProbe 시 반드시 해제해야 한다.
+let interruptionWatch: (() => void) | null = null;
 
 function handlePlaybackStatus(status: AudioStatus): void {
   if (!probe) return;
@@ -147,70 +140,30 @@ export function initAndroidFocusCallbacks(
  */
 export async function startAndroidFocusProbe(): Promise<void> {
   if (Platform.OS !== "android") return;
-  if (probe || expoAudioSub) return; // 이미 실행 중
+  if (probe || interruptionWatch) return; // 이미 실행 중
   const generation = ++probeGeneration;
 
-  // ── 우선순위 1: expo-audio 네이티브 인터럽션 콜백 (현재 미노출) ──────────
-  // expo-audio 가 향후 addInterruptionListener 등을 노출하면 여기서 사용한다.
-  // 가용성 확인은 최초 1회만 수행하고 결과를 캐시해 반복 경고 로그를 방지한다.
-  if (expoAudioCapabilityChecked === null) {
+  // ── 우선순위 1: 전화·알람을 직접 알려 주는 네이티브 모듈 ─────────────────
+  // 아래 무음 프로브는 mixWithOthers 라서 전화가 와도 멈추지 않는다. 모듈이
+  // 없는 예전 빌드에서만 프로브로 넘어간다.
+  const unsubscribe = watchAudioInterruptions(
+    () => _onFocusLoss?.(),
+    () => _onFocusGain?.(),
+  );
+  if (unsubscribe) {
+    interruptionWatch = unsubscribe;
+    logger.info("[androidFocus] watching calls and alarms natively");
     try {
-      // require() 는 의도적이다: await import() 는 Node.js 22 에서 ESM 경로로
-      // 처리되어 테스트용 Module._resolveFilename 훅을 우회한다. require() 를
-      // 사용하면 tests/_stubs/setup.cjs 의 STUB_MAP 이 작동해 노이즈 없는
-      // 스텁 교체가 가능하다. 런타임(Metro)에서는 정적 require 로 번들링되어
-      // 동작에 차이가 없다.
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const expoAudioMod = require("expo-audio") as typeof import("expo-audio");
-      const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
-        | {
-            addInterruptionListener?: (
-              event: string,
-              cb: (e: { type: string }) => void,
-            ) => { remove: () => void };
-          }
-        | undefined;
-      expoAudioNativeAvailable =
-        audioModule != null &&
-        typeof audioModule.addInterruptionListener === "function";
+      await applyAudioModeIfChanged({
+        interruptionMode: "mixWithOthers",
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        allowsRecording: false,
+      });
     } catch (err) {
-      logger.warn("[androidFocus] expo-audio import check failed:", err);
-      expoAudioNativeAvailable = false;
+      logger.warn("[androidFocus] audio mode update failed:", err);
     }
-    expoAudioCapabilityChecked = expoAudioNativeAvailable;
-    if (expoAudioNativeAvailable) {
-      logger.info("[androidFocus] expo-audio native interruption API detected");
-    }
-  }
-
-  if (expoAudioNativeAvailable) {
-    try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const expoAudioMod = require("expo-audio") as typeof import("expo-audio");
-      const audioModule = (expoAudioMod as Record<string, unknown>).AudioModule as
-        | {
-            addInterruptionListener?: (
-              event: string,
-              cb: (e: { type: string }) => void,
-            ) => { remove: () => void };
-          }
-        | undefined;
-      if (audioModule?.addInterruptionListener) {
-        const sub = audioModule.addInterruptionListener("interruption", (event) => {
-          if (event.type === "began") {
-            logger.info("[androidFocus] expo-audio: interruption began");
-            _onFocusLoss?.();
-          } else if (event.type === "ended") {
-            logger.info("[androidFocus] expo-audio: interruption ended");
-            _onFocusGain?.();
-          }
-        });
-        expoAudioSub = sub;
-        return;
-      }
-    } catch (err) {
-      logger.warn("[androidFocus] expo-audio listener registration failed:", err);
-    }
+    return;
   }
 
   // ── 우선순위 2: expo-audio AudioPlayer 프로브 ────────────────────────────
@@ -281,16 +234,9 @@ export async function startAndroidFocusProbe(): Promise<void> {
  */
 export async function stopAndroidFocusProbe(): Promise<void> {
   probeGeneration += 1;
-  // expo-audio 구독이 있으면 먼저 해제한다.
-  if (expoAudioSub) {
-    const sub = expoAudioSub;
-    expoAudioSub = null;
-    try {
-      sub.remove();
-      logger.info("[androidFocus] expo-audio subscription removed");
-    } catch (err) {
-      logger.warn("[androidFocus] expo-audio subscription removal failed:", err);
-    }
+  if (interruptionWatch) {
+    interruptionWatch();
+    interruptionWatch = null;
   }
 
   if (!probe) return;
@@ -308,9 +254,7 @@ export async function stopAndroidFocusProbe(): Promise<void> {
 /** 테스트 전용: 모듈 수준 상태를 초기화한다. */
 export function _resetAndroidFocusForTests(): void {
   probe = null;
-  expoAudioSub = null;
+  interruptionWatch = null;
   _onFocusLoss = null;
   _onFocusGain = null;
-  expoAudioCapabilityChecked = null;
-  expoAudioNativeAvailable = false;
 }

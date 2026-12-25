@@ -289,6 +289,8 @@ function makeEngine() {
     setVisualTimingProvider: jest.fn(),
     setPendingMeasureStartAction: jest.fn(),
     requestStopAfterMeasure: jest.fn(),
+    setOnStopScheduled: jest.fn(),
+    endLoopedOutputAtStop: jest.fn(),
     setRepeatUntilSkipped: jest.fn(),
   };
 }
@@ -1789,15 +1791,16 @@ describe("pre-rendered playback reliability", () => {
     expect(session.complete.mock.calls[0][1]).toBe("measure_complete");
   });
 
-  it("pauses the active practice session when configured Note playback is paused", async () => {
+  it("saves the practice session when configured Note playback is stopped", async () => {
     const engine = makeEngine();
     const player = { ...mockPlayer };
     const session = {
       resume: jest.fn(),
       updateBpm: jest.fn(),
-      pause: jest.fn(),
+      complete: jest.fn(() => ({ duration: 0 })),
     };
     const params = makePlaybackParams(engine, player);
+    params.loggingEnabled = true;
     (params.practiceSessionRef as any).current = session;
     const { result } = renderHook(() => usePlaybackControl(params as any));
 
@@ -1806,7 +1809,8 @@ describe("pre-rendered playback reliability", () => {
       await result.current.togglePlayPause();
     });
 
-    expect(session.pause).toHaveBeenCalledTimes(1);
+    expect(session.complete).toHaveBeenCalledTimes(1);
+    expect(params.practiceSessionRef.current).toBeNull();
     expect(params.notifyVoicePlayState).toHaveBeenLastCalledWith(false);
     expect(params.clearAudioWatchdogRef.current).toHaveBeenCalled();
     expect(params.isPlayingRef.current).toBe(false);

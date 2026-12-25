@@ -44,17 +44,17 @@ class NoteTtsModule : Module() {
     }
     AsyncFunction("getOfflineKoreanCountVoices") { promise: Promise ->
       main.post { withEngine(promise) { tts ->
-        promise.resolve(voices(tts).mapNotNull { voice ->
+        promise.resolve(voices(tts).map { voice ->
           val id = voice.name.lowercase()
-          // Android's TTS API has no gender field. Recognize only explicit
-          // engine-provided male/female voice IDs; never guess by pitch/name.
+          // Android's TTS API has no gender field and most engines leave it out
+          // of the voice ID too, so an unlabelled voice is still offered.
           val gender = when {
             Regex("(?:^|[#_.-])female(?:[#_.-]|$)").containsMatchIn(id) -> "female"
             Regex("(?:^|[#_.-])male(?:[#_.-]|$)").containsMatchIn(id) -> "male"
-            else -> null
+            else -> "unknown"
           }
-          gender?.let { mapOf("id" to voice.name, "name" to voice.name,
-            "language" to voice.locale.toLanguageTag(), "gender" to it) }
+          mapOf("id" to voice.name, "name" to voice.name,
+            "language" to voice.locale.toLanguageTag(), "gender" to gender)
         })
       } }
     }

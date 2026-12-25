@@ -13,6 +13,8 @@ export type AudioOutputResource = {
   getPresentedPositionSeconds?: () => number;
   getNextBoundaryTime?: () => number;
   getDurationSeconds?: () => number;
+  /** Play the current loop pass to its end, then fall silent. */
+  endAtLoopBoundary?: (remainingSeconds: number, passSeconds: number) => void;
   playAndConfirm?: (label?: string) => Promise<boolean>;
   uri?: string;
   onEnded?: (listener: () => void) => void;

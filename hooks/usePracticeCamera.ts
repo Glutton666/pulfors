@@ -13,6 +13,7 @@ import {
   type PrePauseSnapshot,
   type PreReplaySnapshot,
   PRACTICE_CAMERA_MAX_WIDTH,
+  TIMELAPSE_OUTPUT_FPS,
 } from "@/lib/practice-camera-types";
 import {
   adjustReplayStartOffset,
@@ -48,12 +49,16 @@ import {
   trimVideoBlobToRange,
 } from "@/lib/practice-camera-web";
 import {
-  captureNativeTimelapseFrame,
+  deleteNativeFile,
+  getPracticeVideoNative,
   requestNativeCameraPermissions,
   saveNativeFileToGallery,
   startNativeVideoRecording,
   stopNativeVideoRecording,
 } from "@/lib/practice-camera-native";
+import { NativePracticeRecorder } from "@/lib/practice-camera-recorder";
+import { logger } from "@/lib/logger";
+import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 
 export interface UsePracticeCameraParams {
   settings: PracticeCameraSettings;
@@ -77,6 +82,8 @@ export interface UsePracticeCameraParams {
    */
   scheduleCountInClick?: (beatIndex: number, isFirst: boolean, atPerformanceTime: number) => (() => void) | null;
 }
+
+const AUDIO_SESSION_CALLER = "practiceCamera";
 
 /** Room before the first count-in click so scheduling never lands in the past. */
 const NOTE_COUNT_IN_LEAD_MS = 150;
@@ -136,6 +143,8 @@ export function usePracticeCamera({
     trimStartSec: number;
     trimEndSec: number;
   } | null>(null);
+  /** The app could not prepare the recent recording. */
+  const [replayUnavailable, setReplayUnavailable] = useState(false);
   const [replaySavePromptVisible, setReplaySavePromptVisible] = useState(false);
   const [replaySaveError, setReplaySaveError] = useState<string | null>(null);
 
@@ -160,7 +169,10 @@ export function usePracticeCamera({
   // BeatLandscapeCameraView unmounts (e.g., while viewing Media in Beat mode).
   const captureVideoElRef = useRef<HTMLVideoElement | null>(null);
   const nativeCameraRef = useRef<any>(null);
-  const nativeCaptureBusyRef = useRef(false);
+  const nativeRecorderRef = useRef<NativePracticeRecorder | null>(null);
+  const enteringReplayRef = useRef(false);
+  /** File joined for the replay that is open now. */
+  const nativeReplayRef = useRef<{ uri: string; durationMs: number } | null>(null);
   const nativeVideoPromiseRef = useRef<Promise<string | null> | null>(null);
   const nativeVideoRecordingRef = useRef(false);
   const ringBufferRef = useRef<CompressedChunkRingBuffer>(new CompressedChunkRingBuffer());
@@ -226,6 +238,20 @@ export function usePracticeCamera({
     }
   }, []);
 
+  /** Stops adding to the timelapse and the replay; the session stays open. */
+  const pauseTimelapseCapture = useCallback((): Promise<void> => {
+    if (timelapseTimerRef.current) {
+      clearInterval(timelapseTimerRef.current);
+      timelapseTimerRef.current = null;
+    }
+    try {
+      if (recorderRef.current?.state === "recording") recorderRef.current.pause();
+    } catch {
+      /* ignore */
+    }
+    return nativeRecorderRef.current?.pause() ?? Promise.resolve();
+  }, []);
+
   const cancelNoteCountIn = useCallback(() => {
     countInEpochRef.current += 1;
     for (const id of countInTimersRef.current) clearTimeout(id);
@@ -278,10 +304,22 @@ export function usePracticeCamera({
     });
   }, []);
 
+  const discardNativeReplay = useCallback(() => {
+    if (nativeReplayRef.current) deleteNativeFile(nativeReplayRef.current.uri);
+    nativeReplayRef.current = null;
+    setReplayUnavailable(false);
+  }, []);
+
   const releaseAllCameraResources = useCallback(() => {
     cancelNoteCountIn();
     stopRecorderAndStream();
     revokeReplayUrl();
+    if (nativeRecorderRef.current) {
+      nativeRecorderRef.current.dispose();
+      nativeRecorderRef.current = null;
+      void releaseAudioSession(AUDIO_SESSION_CALLER);
+    }
+    discardNativeReplay();
     ringBufferRef.current.clear();
     clickTimelineRef.current.clear();
     frozenReplayRef.current = null;
@@ -302,7 +340,7 @@ export function usePracticeCamera({
     setStatus("idle");
     setBeatViewMode("media");
     setErrorMessage(null);
-  }, [cancelNoteCountIn, stopRecorderAndStream, revokeReplayUrl]);
+  }, [cancelNoteCountIn, stopRecorderAndStream, revokeReplayUrl, discardNativeReplay]);
 
   useEffect(() => {
     return () => {
@@ -334,24 +372,14 @@ export function usePracticeCamera({
   const startTimelapseFrameInterval = useCallback(() => {
     if (timelapseTimerRef.current) clearInterval(timelapseTimerRef.current);
     const intervalMs = Math.max(1, Math.min(10, settings.timelapseIntervalSec)) * 1000;
-    const isNativeCam = platformSupport.supported && platformSupport.engine === "native_expo_camera";
+    const nativeRecorder = nativeRecorderRef.current;
+    if (nativeRecorder) {
+      nativeRecorder.resume();
+      timelapseTimerRef.current = setInterval(() => setFrameCount(nativeRecorder.frameCount()), 1000);
+      return;
+    }
     const captureOne = () => {
       if (statusRef.current !== "recording") return;
-      if (isNativeCam) {
-        if (nativeCaptureBusyRef.current) return;
-        nativeCaptureBusyRef.current = true;
-        void captureNativeTimelapseFrame(nativeCameraRef)
-          .then((uri) => {
-            if (!uri || statusRef.current !== "recording") return;
-            timelapseFramesRef.current.push(uri);
-            statsTrackerRef.current?.recordTimelapseFrame();
-            setFrameCount(timelapseFramesRef.current.length);
-          })
-          .finally(() => {
-            nativeCaptureBusyRef.current = false;
-          });
-        return;
-      }
       const sourceVideo = captureVideoElRef.current ?? videoElementRef.current;
       const frame = captureTimelapseFrameFromVideo(sourceVideo, PRACTICE_CAMERA_MAX_WIDTH[settings.resolution]);
       if (frame) {
@@ -362,14 +390,9 @@ export function usePracticeCamera({
         setFrameCount(timelapseFramesRef.current.length);
       }
     };
-    if (isNativeCam) {
-      // Allow BeatLandscapeCameraView's CameraView to mount & open before first capture.
-      setTimeout(captureOne, 450);
-    } else {
-      captureOne();
-    }
+    captureOne();
     timelapseTimerRef.current = setInterval(captureOne, intervalMs);
-  }, [platformSupport, settings.timelapseIntervalSec, settings.resolution]);
+  }, [settings.timelapseIntervalSec, settings.resolution]);
 
   const onNativeCameraReady = useCallback(() => {
     if (
@@ -398,6 +421,12 @@ export function usePracticeCamera({
         return false;
       }
       if (platformSupport.engine === "native_expo_camera") {
+        if (mode === "beat_timelapse" && !getPracticeVideoNative()) {
+          setOwner(mode);
+          setStatus("error");
+          setErrorMessage("native_dev_build_required");
+          return false;
+        }
         try {
           const perm = await requestNativeCameraPermissions(settings.micEnabled);
           if (!perm.granted) {
@@ -495,6 +524,24 @@ export function usePracticeCamera({
     }
     statsTrackerRef.current = tracker;
 
+    const video = isNativeCam ? getPracticeVideoNative() : null;
+    if (video) {
+      if (settings.micEnabled) {
+        // Recording must not take the metronome's audio session away.
+        void acquireAudioSession(AUDIO_SESSION_CALLER, "recording");
+      }
+      nativeRecorderRef.current = new NativePracticeRecorder({
+        video,
+        record: (maxSeconds) => startNativeVideoRecording(nativeCameraRef, maxSeconds),
+        stopRecording: () => stopNativeVideoRecording(nativeCameraRef),
+        deleteFile: deleteNativeFile,
+        intervalMs: Math.max(1, Math.min(10, settings.timelapseIntervalSec)) * 1000,
+        maxFrameSize: PRACTICE_CAMERA_MAX_WIDTH[settings.resolution],
+        onFrames: (added) => {
+          for (let i = 0; i < added; i += 1) tracker.recordTimelapseFrame();
+        },
+      });
+    }
     if (streamRef.current) {
       startContinuousRingRecorder(streamRef.current);
     }
@@ -514,14 +561,17 @@ export function usePracticeCamera({
     if (!isMetronomePlayingRef.current) {
       startMetronome();
     }
-  }, [startContinuousRingRecorder, startTimelapseFrameInterval, startMetronome]);
+  }, [
+    platformSupport, settings.micEnabled, settings.resolution, settings.timelapseIntervalSec,
+    startContinuousRingRecorder, startTimelapseFrameInterval, startMetronome,
+  ]);
 
   const toggleBeatViewMode = useCallback(() => {
     setBeatViewMode((prev) => (prev === "camera" ? "media" : "camera"));
   }, []);
 
   const tapBeatCamera = useCallback(() => {
-    if (ownerRef.current !== "beat_timelapse") return;
+    if (ownerRef.current !== "beat_timelapse" || enteringReplayRef.current) return;
     const now = Date.now();
     if (statusRef.current === "recording") {
       prePauseSnapshotRef.current = computeBeatTapPauseResult(
@@ -530,15 +580,7 @@ export function usePracticeCamera({
       );
       statsTrackerRef.current?.pauseCapture(now);
       statsTrackerRef.current?.pausePractice(now);
-      if (timelapseTimerRef.current) {
-        clearInterval(timelapseTimerRef.current);
-        timelapseTimerRef.current = null;
-      }
-      try {
-        if (recorderRef.current?.state === "recording") recorderRef.current.pause();
-      } catch {
-        /* ignore */
-      }
+      void pauseTimelapseCapture();
       if (isMetronomePlayingRef.current) pauseMetronome();
       setStatus("paused_manual");
     } else if (statusRef.current === "paused_manual") {
@@ -558,10 +600,21 @@ export function usePracticeCamera({
         startMetronome();
       }
     }
-  }, [pauseMetronome, startMetronome, startTimelapseFrameInterval]);
+  }, [pauseMetronome, pauseTimelapseCapture, startMetronome, startTimelapseFrameInterval]);
 
   const rebuildReplayClipUrl = useCallback(
     (selection: PracticeReplaySelection) => {
+      if (nativeRecorderRef.current) {
+        const clip = nativeReplayRef.current;
+        const endSec = (clip?.durationMs ?? 0) / 1000;
+        const trim = clip
+          ? { trimStartSec: Math.max(0, endSec - selection.startOffsetSec), trimEndSec: endSec }
+          : null;
+        replayTrimRangeRef.current = trim;
+        setReplayTrimRange(trim);
+        setReplayClipUrl(clip?.uri ?? null);
+        return;
+      }
       const frozen = frozenReplayRef.current;
       if (!frozen) return;
       const built = buildReplayClipFromSnapshot(frozen, selection.startOffsetSec);
@@ -581,7 +634,7 @@ export function usePracticeCamera({
 
   const enterBeatReplay = useCallback(() => {
     if (
-      ownerRef.current !== "beat_timelapse" ||
+      ownerRef.current !== "beat_timelapse" || enteringReplayRef.current ||
       (statusRef.current !== "recording" && statusRef.current !== "paused_manual")
     ) {
       return;
@@ -599,40 +652,79 @@ export function usePracticeCamera({
 
     statsTrackerRef.current?.pauseCapture(now);
     statsTrackerRef.current?.pausePractice(now);
-    if (timelapseTimerRef.current) {
-      clearInterval(timelapseTimerRef.current);
-      timelapseTimerRef.current = null;
-    }
-    try {
-      if (recorderRef.current?.state === "recording") recorderRef.current.pause();
-    } catch {
-      /* ignore */
-    }
+    const nativeRecorder = nativeRecorderRef.current;
+    const captureStopped = pauseTimelapseCapture();
     if (wasMetronomePlaying) pauseMetronome();
 
-    const frozen = ringBufferRef.current.freezeSnapshot(now);
-    frozenReplayRef.current = frozen;
+    const openReplay = (availableSec: number) => {
+      const selection = createReplaySelection({
+        fixedEndMs: now,
+        availableSec: Math.max(1, availableSec),
+        baseOffsetMs: audioOffsetMs,
+        defaultClickOverlay: settings.replayClickOverlayDefault,
+      });
+      setReplaySelection(selection);
+      setReplaySaveError(null);
+      setReplaySavePromptVisible(false);
+      setStatus("paused_replay");
 
-    const selection = createReplaySelection({
-      fixedEndMs: now,
-      availableSec: Math.max(1, frozen.availableSec),
-      baseOffsetMs: audioOffsetMs,
-      defaultClickOverlay: settings.replayClickOverlayDefault,
-    });
-    setReplaySelection(selection);
-    setReplaySaveError(null);
-    setReplaySavePromptVisible(false);
-    setStatus("paused_replay");
+      // Swap layout to larger Beat-indicator side unless already there.
+      if (shouldSwapLayoutForReplay(landscapeReversedRef.current)) {
+        setLandscapeReversed(true);
+      }
 
-    // Swap layout to larger Beat-indicator side unless already there.
-    if (shouldSwapLayoutForReplay(landscapeReversedRef.current)) {
-      setLandscapeReversed(true);
+      rebuildReplayClipUrl(selection);
+    };
+
+    if (!nativeRecorder) {
+      const frozen = ringBufferRef.current.freezeSnapshot(now);
+      frozenReplayRef.current = frozen;
+      openReplay(frozen.availableSec);
+      return;
     }
 
-    rebuildReplayClipUrl(selection);
+    // The replay takes the place of the camera view, and removing the camera
+    // before it has closed its file would lose the last seconds.
+    const session = preReplaySnapshotRef.current;
+    enteringReplayRef.current = true;
+    void (async () => {
+      await captureStopped;
+      enteringReplayRef.current = false;
+      if (preReplaySnapshotRef.current !== session) return;
+      if (statusRef.current !== "recording" && statusRef.current !== "paused_manual") {
+        preReplaySnapshotRef.current = null;
+        return;
+      }
+      discardNativeReplay();
+      openReplay(nativeRecorder.bufferedSeconds());
+      const clip = await nativeRecorder.replayClip().catch((error) => {
+        logger.warn("[practiceCamera] could not prepare the replay:", error);
+        return null;
+      });
+      if (preReplaySnapshotRef.current !== session) {
+        if (clip) deleteNativeFile(clip.uri);
+        return;
+      }
+      nativeReplayRef.current = clip;
+      setReplayUnavailable(!clip);
+      if (!clip) return;
+      const available = Math.max(1, Math.floor(clip.durationMs / 1000));
+      setReplaySelection((prev) => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          maxAvailableSec: Math.min(prev.maxAvailableSec, available),
+          startOffsetSec: Math.min(prev.startOffsetSec, available),
+        };
+        rebuildReplayClipUrl(next);
+        return next;
+      });
+    })();
   }, [
     audioOffsetMs,
+    discardNativeReplay,
     pauseMetronome,
+    pauseTimelapseCapture,
     rebuildReplayClipUrl,
     setLandscapeReversed,
     settings.replayClickOverlayDefault,
@@ -678,6 +770,7 @@ export function usePracticeCamera({
     replayBlobRef.current = null;
     replayTrimRangeRef.current = null;
     revokeReplayUrl();
+    discardNativeReplay();
     setReplayTrimRange(null);
     setReplaySelection(null);
     setReplaySavePromptVisible(false);
@@ -708,6 +801,7 @@ export function usePracticeCamera({
       resumeMetronomeFromBeatOne();
     }
   }, [
+    discardNativeReplay,
     resumeMetronomeFromBeatOne,
     revokeReplayUrl,
     setLandscapeReversed,
@@ -715,6 +809,27 @@ export function usePracticeCamera({
   ]);
 
   const confirmReplaySave = useCallback(async () => {
+    if (nativeRecorderRef.current) {
+      const clip = nativeReplayRef.current;
+      const range = replayTrimRangeRef.current;
+      const video = getPracticeVideoNative();
+      if (!clip || !range || !video) {
+        setReplaySaveError("No recorded replay clip available.");
+        return;
+      }
+      try {
+        const cut = await video.joinClips([
+          { uri: clip.uri, startMs: range.trimStartSec * 1000, endMs: range.trimEndSec * 1000 },
+        ]);
+        const saved = await saveNativeFileToGallery(cut.uri);
+        deleteNativeFile(cut.uri);
+        if (saved) restoreAfterReplay();
+        else setReplaySaveError("permission_denied");
+      } catch (error) {
+        setReplaySaveError(String(error));
+      }
+      return;
+    }
     const blob = replayBlobRef.current;
     if (!blob) {
       setReplaySaveError("No recorded replay clip available.");
@@ -739,11 +854,19 @@ export function usePracticeCamera({
     restoreAfterReplay();
   }, [restoreAfterReplay]);
 
-  const finishBeatTimelapse = useCallback(() => {
+  const finishBeatTimelapse = useCallback(async () => {
     if (ownerRef.current !== "beat_timelapse" || statusRef.current === "saving") return;
+    const nativeRecorder = nativeRecorderRef.current;
     const now = Date.now();
     const tracker = statsTrackerRef.current;
     tracker?.pauseCapture(now);
+    if (nativeRecorder) {
+      setStatus("saving");
+      statusRef.current = "saving";
+      await pauseTimelapseCapture();
+      void releaseAudioSession(AUDIO_SESSION_CALLER);
+      if (nativeRecorderRef.current !== nativeRecorder) return;
+    }
     const stats = tracker
       ? tracker.snapshot(now)
       : {
@@ -756,7 +879,7 @@ export function usePracticeCamera({
           frameCount: timelapseFramesRef.current.length,
           outputFps: 30 as const,
         };
-    const frames = timelapseFramesRef.current.slice();
+    const frames = nativeRecorder?.frames() ?? timelapseFramesRef.current.slice();
     // Ending timelapse does NOT stop metronome!
     stopRecorderAndStream();
     ringBufferRef.current.clear();
@@ -770,7 +893,7 @@ export function usePracticeCamera({
       encoding: false,
       saveError: null,
     });
-  }, [language, stopRecorderAndStream]);
+  }, [language, pauseTimelapseCapture, stopRecorderAndStream]);
 
   const toggleTimelapseOverlay = useCallback(() => {
     setPendingTimelapseSave((prev) =>
@@ -785,12 +908,16 @@ export function usePracticeCamera({
     );
     try {
       if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
-        const frames = pendingTimelapseSave.frames;
-        let savedAny = false;
-        for (const uri of frames) {
-          if (await saveNativeFileToGallery(uri)) savedAny = true;
-        }
-        if (!savedAny && frames.length > 0) {
+        const video = getPracticeVideoNative();
+        if (!video) throw new Error("native_dev_build_required");
+        const uri = await video.encodeFrames(
+          pendingTimelapseSave.frames,
+          TIMELAPSE_OUTPUT_FPS,
+          pendingTimelapseSave.includeOverlay ? pendingTimelapseSave.overlayText : null,
+        );
+        const saved = await saveNativeFileToGallery(uri);
+        deleteNativeFile(uri);
+        if (!saved) {
           setPendingTimelapseSave((prev) =>
             prev ? { ...prev, encoding: false, saveError: "permission_denied" } : prev,
           );
@@ -1104,15 +1231,7 @@ export function usePracticeCamera({
         wasRecordingBeforeBgRef.current = currentStatus === "recording";
         if (currentStatus === "recording") {
           statsTrackerRef.current?.pauseCapture(Date.now());
-          if (timelapseTimerRef.current) {
-            clearInterval(timelapseTimerRef.current);
-            timelapseTimerRef.current = null;
-          }
-          try {
-            if (recorderRef.current?.state === "recording") recorderRef.current.pause();
-          } catch {
-            /* ignore */
-          }
+          void pauseTimelapseCapture();
           setStatus("paused_background");
         }
       } else if (currentOwner === "note_normal") {
@@ -1134,9 +1253,10 @@ export function usePracticeCamera({
       const currentOwner = ownerRef.current;
       const currentStatus = statusRef.current;
       if (currentOwner === "beat_timelapse") {
-        const hasLiveStream =
+        // Inside the app the camera view reopens the camera by itself.
+        const hasLiveStream = !!nativeRecorderRef.current || (
           !!streamRef.current &&
-          streamRef.current.getTracks().some((tr) => tr.readyState === "live");
+          streamRef.current.getTracks().some((tr) => tr.readyState === "live"));
         const canAutoResume = shouldAutoResumeBeatTimelapseOnForeground({
           status: currentStatus,
           wasRecordingBeforeBackground: wasRecordingBeforeBgRef.current,
@@ -1180,7 +1300,7 @@ export function usePracticeCamera({
         document.removeEventListener("visibilitychange", visHandler);
       }
     };
-  }, [cancelNoteCountIn, pauseNoteQueueForCamera, startTimelapseFrameInterval]);
+  }, [cancelNoteCountIn, pauseNoteQueueForCamera, pauseTimelapseCapture, startTimelapseFrameInterval]);
 
   const getReplayClickEvents = useCallback(() => {
     if (!replaySelection || !replaySelection.clickOverlayEnabled) return [];
@@ -1210,6 +1330,7 @@ export function usePracticeCamera({
     replaySelection,
     replayClipUrl,
     replayTrimRange,
+    replayUnavailable,
     replaySavePromptVisible,
     setReplaySavePromptVisible,
     replaySaveError,

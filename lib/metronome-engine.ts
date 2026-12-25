@@ -210,6 +210,7 @@ export class MetronomeEngine {
   private onSubBeat: ((beat: number, subBeat: number) => void) | null = null;
   private onMeasureComplete: (() => void) | null = null;
   private stopAfterMeasure = false;
+  private onStopScheduled: ((remainingMs: number, passMs: number) => void) | null = null;
   private repeatUntilSkipped = false;
   private durationEndMode: DurationEndMode = defaultDurationEndMode;
   private playStrongClick: (() => void) | null = null;
@@ -376,6 +377,23 @@ export class MetronomeEngine {
   requestStopAfterMeasure() {
     if (!this.isRunning) return;
     this.stopAfterMeasure = true;
+    this.endLoopedOutputAtStop();
+  }
+
+  /**
+   * Looped audio outputs repeat on their own clock, so a stop decided only by
+   * this engine's timer lets the first click of the next pass through. The
+   * listener ends the output itself, `remainingMs` from now, one pass being `passMs`.
+   */
+  setOnStopScheduled(callback: ((remainingMs: number, passMs: number) => void) | null) {
+    this.onStopScheduled = callback;
+  }
+
+  /** Call after publishing a looped output for the running measure. */
+  endLoopedOutputAtStop() {
+    if (!this.isRunning || !this.shouldStopAtMeasureBoundary()) return;
+    this.onStopScheduled?.(Math.max(0,
+      this.measureStartTime + this.measureDurationMs - performance.now()), this.measureDurationMs);
   }
 
   /**
