@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useEffect, useRef } from "react";
 import { View, Pressable, Platform, ActivityIndicator, PanResponder, Animated, type ViewStyle, type StyleProp } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -165,6 +166,7 @@ export function BarPlayButton({
   return (
     <Animated.View style={{ transform: [{ translateX: shakeAnim }, { scale: scaleAnim }] }} {...shakePanel.panHandlers}>
       <Pressable
+        ref={tutorialTarget(testID)}
         onPress={onTogglePlay}
         onLongPress={handleLongPress}
         delayLongPress={400}

@@ -10,12 +10,10 @@ import {
   TUTORIAL_CONTENT_VERSION,
   resetTutorialState,
   saveTutorialState,
-  type TutorialAction,
   type TutorialMode,
   type TutorialState,
 } from "@/lib/storage";
 import type { ScoreDocument } from "@/lib/score-types";
-import { MODE_TUTORIALS_ENABLED } from "@/lib/tutorial-config";
 
 type CoreMode = "beat" | "bar" | "note" | "score";
 
@@ -48,13 +46,12 @@ export interface UseScreenNavigationParams {
   tutorialModeRef: MutableRefObject<TutorialMode | null>;
   tutorialStateRef: MutableRefObject<TutorialState>;
   setTutorialMode: Dispatch<SetStateAction<TutorialMode | null>>;
-  setTutorialLastAction: Dispatch<SetStateAction<TutorialAction | null>>;
 }
 
 export function useScreenNavigation(p: UseScreenNavigationParams) {
   const {
     setActiveModal, setScoreEditorDoc, setScoreMode, setTutorialState,
-    setTutorialMode, setTutorialLastAction, setShowReboot,
+    setTutorialMode, setShowReboot,
   } = p;
   const settingsReturnModalRef = useRef<ActiveModal>(null);
   const menuItemReturnRef = useRef(false);
@@ -87,12 +84,12 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   }, [p.playbackModeRef, setActiveModal, p.tuningGuideOnSelectRef]);
 
   const tutorialShouldShow = useCallback((mode: TutorialMode, state = p.tutorialStateRef.current) => {
+    if (mode === "practice") return false;
     const entry = state[mode];
     return entry.contentVersion < TUTORIAL_CONTENT_VERSION
       || (entry.status !== "completed" && entry.status !== "skipped");
   }, [p.tutorialStateRef]);
   const openModeTutorial = useCallback((mode: TutorialMode, restart = false) => {
-    if (!MODE_TUTORIALS_ENABLED) return;
     if (restart) {
       const next = {
         ...p.tutorialStateRef.current,
@@ -104,11 +101,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     }
     p.tutorialModeRef.current = mode;
     setTutorialMode(mode);
-    setTutorialLastAction(null);
-  }, [setTutorialLastAction, setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
-  const recordTutorialAction = useCallback((action: TutorialAction) => {
-    if (p.tutorialModeRef.current) setTutorialLastAction(action);
-  }, [setTutorialLastAction, p.tutorialModeRef]);
+  }, [setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
   const completeTutorialStep = useCallback((stepId: string) => {
     const mode = p.tutorialModeRef.current;
     if (!mode) return;
@@ -116,9 +109,8 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     const next = { ...current, [mode]: { ...current[mode], status: "in_progress" as const, contentVersion: TUTORIAL_CONTENT_VERSION, completedSteps: [...new Set([...current[mode].completedSteps, stepId])] } };
     p.tutorialStateRef.current = next;
     setTutorialState(next);
-    setTutorialLastAction(null);
     void saveTutorialState(next).catch(() => {});
-  }, [setTutorialLastAction, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
+  }, [setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
   const finishModeTutorial = useCallback(() => {
     const mode = p.tutorialModeRef.current;
     if (!mode) return;
@@ -127,9 +119,8 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     setTutorialState(next);
     p.tutorialModeRef.current = null;
     setTutorialMode(null);
-    setTutorialLastAction(null);
     void saveTutorialState(next).catch(() => {});
-  }, [setTutorialLastAction, setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
+  }, [setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
   const skipModeTutorial = useCallback(() => {
     const mode = p.tutorialModeRef.current;
     if (!mode) return;
@@ -138,15 +129,13 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     setTutorialState(next);
     p.tutorialModeRef.current = null;
     setTutorialMode(null);
-    setTutorialLastAction(null);
     void saveTutorialState(next).catch(() => {});
-  }, [setTutorialLastAction, setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
+  }, [setTutorialMode, setTutorialState, p.tutorialModeRef, p.tutorialStateRef]);
   const resetModeTutorials = useCallback(async () => {
     const next = await resetTutorialState();
     p.tutorialStateRef.current = next;
     setTutorialState(next);
-    setTutorialLastAction(null);
-  }, [setTutorialLastAction, setTutorialState, p.tutorialStateRef]);
+  }, [setTutorialState, p.tutorialStateRef]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
@@ -211,7 +200,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   return {
     settingsReturnModalRef, menuItemReturnRef, menuItemReturnGenerationRef,
     markMenuItemReturn, clearMenuItemReturn, closeMenuItem, closeScoreMode,
-    openExclusive, tutorialShouldShow, openModeTutorial, recordTutorialAction,
+    openExclusive, tutorialShouldShow, openModeTutorial,
     completeTutorialStep, finishModeTutorial, skipModeTutorial, resetModeTutorials,
   };
 }

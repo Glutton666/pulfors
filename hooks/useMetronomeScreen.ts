@@ -51,7 +51,7 @@ import {
   loadCustomSoundSets,
   loadPracticeBook, savePracticeBook, createPracticeEntry,
   runStorageMigrations, clearAllAppStorage, loadTutorialState, DEFAULT_TUTORIAL_STATE,
-  type TutorialAction, type TutorialMode,
+  type TutorialMode,
   type TutorialState, type SoundSet,
   type CustomSoundSetConfig,
   type PracticeEntry, type MetronomeMode,
@@ -377,7 +377,6 @@ export function useMetronomeScreen() {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [tutorialState, setTutorialState] = useState<TutorialState>(DEFAULT_TUTORIAL_STATE);
   const [tutorialMode, setTutorialMode] = useState<TutorialMode | null>(null);
-  const [tutorialLastAction, setTutorialLastAction] = useState<TutorialAction | null>(null);
   const tutorialStateRef = useRef<TutorialState>(DEFAULT_TUTORIAL_STATE);
   const tutorialModeRef = useRef<TutorialMode | null>(null);
   useEffect(() => {
@@ -490,7 +489,6 @@ export function useMetronomeScreen() {
     openExclusive,
     tutorialShouldShow,
     openModeTutorial,
-    recordTutorialAction,
     completeTutorialStep,
     finishModeTutorial,
     skipModeTutorial,
@@ -524,7 +522,6 @@ export function useMetronomeScreen() {
     tutorialModeRef,
     tutorialStateRef,
     setTutorialMode,
-    setTutorialLastAction,
   });
 
   const { engineRef } = useMetronomeEngine();
@@ -3491,7 +3488,7 @@ export function useMetronomeScreen() {
       modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
     }
-    const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note" || mode === "practice"
+    const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note"
       ? mode
       : null;
     if (tutorialTarget && tutorialShouldShow(tutorialTarget)) {
@@ -3928,8 +3925,6 @@ export function useMetronomeScreen() {
     showPolygon,
     tutorialState,
     tutorialMode,
-    tutorialLastAction,
-    recordTutorialAction,
     completeTutorialStep,
     finishModeTutorial,
     skipModeTutorial,

@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useCallback, useEffect } from "react";
 import { View, Text, Pressable, Platform, type GestureResponderHandlers } from "react-native";
 import Animated, {
@@ -191,6 +192,7 @@ export function DialBeatDot({
       }}
     >
     <Pressable
+      ref={tutorialTarget(`beat-${index}`)}
       testID={`dial-beat-${index}`}
       {...(Platform.OS === "web" ? { dataSet: { circularBeat: String(index) } } as any : {})}
       onPress={handlePress}

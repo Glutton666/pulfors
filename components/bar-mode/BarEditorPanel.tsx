@@ -13,6 +13,7 @@
  *   - Layer tab row + repeat panel + time-sig / play / BPM row + layer content
  *   - Sound-set picker modal + CustomSoundSetEditor
  */
+import { tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
 import React, { useState, useRef, useCallback, useMemo, useEffect } from "react";
 import {
   View, Text, Pressable, PanResponder, Animated, TextInput, Platform,
@@ -522,6 +523,7 @@ export function BarEditorPanel({
       ok = await (result as Promise<boolean>);
     }
     if (ok) {
+      tutorialUi.barSaves += 1;
       setSaveFlashVisible(true);
       if (saveFlashTimer.current) clearTimeout(saveFlashTimer.current);
       saveFlashTimer.current = setTimeout(() => setSaveFlashVisible(false), 1500);
@@ -639,6 +641,7 @@ export function BarEditorPanel({
           { borderTopColor: C.overlay08, transform: [{ translateY: editorSwipeAnim }, { translateX: randomPlayShakeAnim }] },
         ]}
         {...editorSwipePan.panHandlers}
+        ref={tutorialTarget("bar-editor")}
         testID="bar-editor-panel"
       >
         {/* Layer tab row */}
@@ -679,7 +682,7 @@ export function BarEditorPanel({
               <Ionicons name="trash-outline" size={ms(13, 0.4)} color={C.danger} />
             </Pressable>
           )}
-          <Pressable onPress={handleSaveTap} hitSlop={10} testID="bar-save-reset" disabled={isPlaying} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+          <Pressable ref={tutorialTarget("bar-save")} onPress={handleSaveTap} hitSlop={10} testID="bar-save-reset" disabled={isPlaying} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
             <Ionicons
               name={saveFlashVisible ? "checkmark-circle" : "bookmark-outline"}
               size={ms(13, 0.4)}
@@ -760,6 +763,7 @@ export function BarEditorPanel({
                     onPressIn={() => { if (!isPlaying) startCountHold(1); }}
                     onPressOut={clearCountTimers}
                     style={styles.stepBtn}
+                    ref={tutorialTarget("bar-count-plus")}
                     testID="bar-count-plus"
                   >
                     <Ionicons name="add" size={ms(13, 0.4)} color={C.textSecondary} />
@@ -880,7 +884,7 @@ export function BarEditorPanel({
 
             {/* Right: BPM stepper */}
               <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: isPlaying ? 0.5 : 1 }} {...bpmSwipePan.panHandlers}>
+              <View ref={tutorialTarget("bar-bpm")} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: isPlaying ? 0.5 : 1 }} {...bpmSwipePan.panHandlers}>
                 <Pressable
                   disabled={isPlaying}
                   onPress={() => { if (!isPlaying && !bpmHoldFired.current) { applyRepBpm(Math.max(20, (repBpm ?? bpm ?? 120) - 1)); } }}

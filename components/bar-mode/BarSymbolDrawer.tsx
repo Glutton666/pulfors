@@ -2,6 +2,7 @@
  * BarSymbolDrawer — toggle row (time display + drawer open/close) and
  * the animated symbol palette that slides below it.
  */
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React from "react";
 import { View, Text, Pressable, Animated, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -44,6 +45,7 @@ export function BarSymbolDrawer({
         {/* 좌: 드로어 토글 */}
         <View style={{ flex: 1 }}>
           <Pressable
+            ref={tutorialTarget("bar-drawer")}
             onPress={() => {
               if (placingSymbol) { onCancelPlacing(); return; }
               onToggle();
@@ -122,6 +124,7 @@ export function BarSymbolDrawer({
             return (
               <Pressable
                 key={sym}
+                ref={tutorialTarget(`bar-symbol-${sym}`)}
                 onPress={() => {
                   if (isPlacing) {
                     onCancelPlacing();

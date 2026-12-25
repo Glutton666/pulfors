@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BarBlockEditModal } from "../components/bar-mode/BarBlockEditModal";
 import type { LoopBlock } from "../components/beat-indicator.types";
 
+jest.mock("@/components/tutorial/LessonLayer", () => ({ LessonLayer: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/lib/scale", () => ({ useScale: () => ({ isTablet: false }) }));
 jest.mock("@/components/AnimatedModal", () => ({
