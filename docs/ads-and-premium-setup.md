@@ -42,7 +42,7 @@
   - `androidAppId`: `ca-app-pub-3940256099942544~3347511713`
   - `iosAppId`: `ca-app-pub-3940256099942544~1458002511`
   - `delayAppMeasurementInit`: `true`
-- iOS 추적 권한 문구(`NSUserTrackingUsageDescription`)는 플러그인 옵션이 아니라 `app.json`의 `ios.infoPlist`(영문)와 `locales/ko.json`, `locales/en.json`에서 관리해요.
+- iOS 추적 권한 문구(`NSUserTrackingUsageDescription`)는 플러그인 옵션이 아니라 `app.json`의 `ios.infoPlist`(영문)와 `locales/ko.json`, `locales/en.json`의 `ios` 항목 안에서 관리해요. `ios` 밖에 두면 Android 출시 빌드가 lint 오류로 실패해요(빌드 91).
 - 앱 시작 시 `lib/native-monetization-bootstrap.ts`가 광고를 불러오기 전에 `AdsConsent.gatherConsent()`(Google UMP SDK)로 유럽(EEA·영국·스위스 등) 사용자 동의를 먼저 확인해요. `canRequestAds`가 `true`일 때만 `mobileAds().initialize()`와 배너 등록을 진행해요.
 - 배너 단위 ID는 기본값으로 Google 공식 테스트 배너 ID를 쓰며, 출시 전 아래 환경 변수로 교체해 주세요:
   - `EXPO_PUBLIC_ADMOB_BANNER_IOS` (기본 테스트 ID: `ca-app-pub-3940256099942544/2934735716`)
