@@ -3,6 +3,7 @@ import { setNotificationTimersEnabled } from "@/modules/sparse-metronome/src";
 import Constants from "expo-constants";
 import { createT, type Language } from "@/lib/i18n";
 import { logger } from "./logger";
+import { clearMediaCard, isMediaCardAvailable, updateMediaCard } from "./media-card";
 import {
   holdForegroundForPausedNotification,
   releasePausedNotificationHold,
@@ -211,6 +212,13 @@ export async function showPlayingNotification(
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
   const generation = ++displayGeneration;
+  if (isMediaCardAvailable()) {
+    // The card belongs to the playback service itself: no second notification.
+    releasePausedNotificationHold();
+    updateMediaCard({ bpm, modeLabel: mode, playing: true, language: lang });
+    await keepTimersRunning(true);
+    return;
+  }
   if (!isSetup) {
     await setupNotificationControls(lang);
     if (!isSetup) return;
@@ -290,6 +298,18 @@ export async function showPausedNotification(
   // Count the request even before setup: a playing notification may still be
   // waiting for the permission prompt.
   const generation = ++displayGeneration;
+  if (isMediaCardAvailable()) {
+    // Same turn as the stop: the hold takes over the running service.
+    const cardHold = holdForegroundForPausedNotification(withSilentPlayer);
+    updateMediaCard({ bpm, modeLabel: mode, playing: false, language: lang });
+    try {
+      await cardHold;
+    } catch (e) {
+      logger.warn("Paused notification hold error:", e);
+    }
+    if (generation === displayGeneration) await keepTimersRunning(true);
+    return;
+  }
   if (Platform.OS === "web" || !isSetup) return;
   if (isExpoGo) return;
   const preferenceRevision = getPlaybackNotificationsRevision();
@@ -353,6 +373,7 @@ export async function dismissNotification() {
   if (isExpoGo) return;
   displayGeneration += 1;
   shownButton = null;
+  clearMediaCard();
   releasePausedNotificationHold();
   await keepTimersRunning(false);
 

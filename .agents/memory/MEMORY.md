@@ -86,7 +86,7 @@
 - [Restartable producer callbacks](restartable-producer-callbacks.md) — boolean gates do not reject callbacks from an older lifetime after restart; each installed producer needs an immutable generation.
 - [Shared PCM cancellation](shared-pcm-cancellation.md) — caller abort detaches one waiter; cancel shared decode only after the last waiter leaves, and never publish invalidated completions.
 - [Audio output ownership scope](audio-output-ownership-scope.md) — metronome and Polygon share one owner; score playback remains a separate session architecture until explicitly migrated.
-- [Android media-card ownership](expo-audio-foreground-mediasession-controls.md) — retain silence but use a plain foreground service; Expo lock-screen controls would recreate the unwanted media card.
+- [Android media-card ownership](expo-audio-foreground-mediasession-controls.md) — one media card owned by the background service; never per-beat updates, never Expo lock-screen controls on silent players.
 - [Supplemental interruption ownership](supplemental-interruption-ownership.md) — Score-only recovery must not resume the global metronome; explicit stop cancels deferred supplemental resume.
 - [Android focus probe stabilization](android-focus-probe-stabilization.md) — confirm several consecutive status samples before declaring focus loss/gain; single-sample oscillation can create recovery storms.
 - [Native player status instability](background-lease-keepalive-status-grace.md) — helper-player status flips are not transport commands; bridging transient flips can create restart loops and exhaust heap.

@@ -22,10 +22,13 @@ The same native module also exposes an independent `BackgroundPlaybackService`
 hold for the **default** audio route. This plain Android foreground service and
 partial wake lock replace Expo Audio's lock-screen MediaSession ownership.
 Existing rendered/click audio and the true-silence keepalive are retained; no
-sparse feature flag is needed to remove the media card. A general service
-notification remains required. The updated native module requires a new APK;
+sparse feature flag is needed. While notification controls are off, it shows a
+general service notification. While they are on, `setMediaControls()` turns that
+same notification into the system media card for the metronome (BPM, mode,
+play/pause, BPM −/+). `onMediaControl` reports presses from the card, the lock
+screen, and headset buttons; JS still owns playback. The updated native module requires a new APK;
 older APKs and Expo Go cannot provide this hold. Beat/Bar startup reports a
-failed hold instead of silently falling back to the media-card backend.
+failed hold instead of silently falling back to another backend.
 
 The existing TypeScript `SparseMetronome.prepare(sessionId, descriptors,
 periodFrames)` API is unchanged. A reused URI must declare the same duration

@@ -1,5 +1,6 @@
-/** Android background ownership uses a plain foreground service, never a
- * MediaSession. Existing audible and true-silence players remain unchanged.
+/** Android background ownership uses the module's own foreground service, never
+ * an Expo Audio MediaSession. When notification controls are on, that service
+ * shows the metronome's media card (lib/media-card.ts). Existing audible and true-silence players remain unchanged.
  */
 
 import { Platform } from "react-native";
