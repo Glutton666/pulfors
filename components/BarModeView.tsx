@@ -896,6 +896,7 @@ export function BarModeView({
           setBlockEditingIdx(null);
         }}
         onClose={() => setBlockEditingIdx(null)}
+        onPreviewSoundSet={onPreviewSoundSet}
         colors={C}
         ms={ms}
         t={t}
