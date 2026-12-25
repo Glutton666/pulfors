@@ -27,6 +27,15 @@
         "buildType": "apk"
       },
       "env": { "SENTRY_DISABLE_AUTO_UPLOAD": "true" }
+    },
+    "test-apk": {
+      "extends": "production-apk",
+      "distribution": "internal",
+      "environment": "preview",
+      "env": {
+        "SENTRY_DISABLE_AUTO_UPLOAD": "true",
+        "EXPO_PUBLIC_PREMIUM_TEST_UNLOCK": "1"
+      }
     }
   },
   "submit": {

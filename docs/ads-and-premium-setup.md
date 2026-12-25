@@ -60,3 +60,10 @@
 ## 3. 자동 테스트 vs. 실기기 검증 경계
 - **자동 테스트 (`tests/premium-and-ads.test.tsx`, `tests/native-monetization-bootstrap.test.tsx`)**: 앱 시작 시 네이티브 모듈 1회 등록(웹/Expo Go 제외), UMP 동의 선행, 모듈 부재/오류 안전성, 키 미설정 시 준비 중 안내, 권한 상태 머신, 반응형 광고 배치·억제 규칙을 검증해요.
 - **실기기 별도 검증 필요**: App Store Sandbox / Google Play 내부 테스트 실제 결제·복원·환불, AdMob 실기기 테스트 광고와 EEA UMP 동의 폼 표시, AdSense 승인 도메인 노출.
+
+---
+
+## 테스트 전용 빌드 (`test-apk`)
+- `eas build --platform android --profile test-apk`로 만들면 결제 없이 오선 노트·연습 촬영·실험실이 열려요. 광고와 구매 상태는 무료 사용자와 똑같이 동작해요.
+- `EXPO_PUBLIC_PREMIUM_TEST_UNLOCK`은 이 프로필에만 두세요. 출시용 프로필이나 EAS 환경 변수에는 넣지 마세요.
+- 이 APK는 본인 테스트용이에요. 배포하거나 스토어에 올리지 마세요.
