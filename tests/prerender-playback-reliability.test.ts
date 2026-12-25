@@ -1192,6 +1192,107 @@ describe("pre-rendered playback reliability", () => {
     jest.useRealTimers();
   });
 
+  it("presses play again on a paused native loop before replacing it", () => {
+    jest.useFakeTimers();
+    (Platform as unknown as { OS: string }).OS = "android";
+    const engine = makeEngine();
+    engine.start();
+    const params = {
+      engineRef: { current: engine },
+      soundSet: "classic",
+      soundSetRef: { current: "classic" },
+      customSoundSetsRef: { current: {} },
+      layerSoundSetsRef: { current: {} },
+      noteSamplesRef: { current: {} },
+      noteSampleChannelsRef: { current: {} },
+      noteSampleVolumesRef: { current: {} },
+      noteSampleSpeedsRef: { current: {} },
+      barModeRef: { current: true },
+      barMetronomeChannelRef: { current: "both" },
+      noteSampleMetroChannelsRef: { current: {} },
+      volume: 0.35,
+      volumeRef: { current: 0.35 },
+      sampleVolumeRef: { current: 0.7 },
+      webClickReadyRef: { current: true },
+      noteSampleSoundsRef: { current: {} },
+      renderGenerationRef: { current: 0 },
+      isPlayingRef: { current: true },
+      bpmRef: { current: 120 },
+      t: (key: string) => key,
+      showRecoveryToast: jest.fn(),
+      persistAudioSettingsCallbackRef: { current: jest.fn() },
+    } as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params));
+    let playing = false;
+    const release = jest.fn();
+    const playAndConfirm = jest.fn(async () => { playing = true; return true; });
+    result.current.outputOwner.publish({ isRunning: () => playing, release, playAndConfirm });
+    (engine.setPreRenderedAudio as jest.Mock).mockClear();
+
+    act(() => {
+      result.current.armAudioWatchdog();
+      jest.advanceTimersByTime(4000);
+    });
+    expect(playAndConfirm).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(10_000); });
+
+    expect(release).not.toHaveBeenCalled();
+    expect(engine.setPreRenderedAudio).not.toHaveBeenCalled();
+    expect(params.showRecoveryToast).not.toHaveBeenCalled();
+    act(() => result.current.clearAudioWatchdog());
+    unmount();
+    jest.useRealTimers();
+  });
+
+  it("does not judge the time the app was suspended as silence", () => {
+    jest.useFakeTimers();
+    (Platform as unknown as { OS: string }).OS = "android";
+    const engine = makeEngine();
+    engine.start();
+    const params = {
+      engineRef: { current: engine },
+      soundSet: "classic",
+      soundSetRef: { current: "classic" },
+      customSoundSetsRef: { current: {} },
+      layerSoundSetsRef: { current: {} },
+      noteSamplesRef: { current: {} },
+      noteSampleChannelsRef: { current: {} },
+      noteSampleVolumesRef: { current: {} },
+      noteSampleSpeedsRef: { current: {} },
+      barModeRef: { current: true },
+      barMetronomeChannelRef: { current: "both" },
+      noteSampleMetroChannelsRef: { current: {} },
+      volume: 0.35,
+      volumeRef: { current: 0.35 },
+      sampleVolumeRef: { current: 0.7 },
+      webClickReadyRef: { current: true },
+      noteSampleSoundsRef: { current: {} },
+      renderGenerationRef: { current: 0 },
+      isPlayingRef: { current: true },
+      bpmRef: { current: 120 },
+      t: (key: string) => key,
+      showRecoveryToast: jest.fn(),
+      persistAudioSettingsCallbackRef: { current: jest.fn() },
+    } as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params));
+    const release = jest.fn();
+    result.current.outputOwner.publish({ isRunning: () => false, release });
+
+    act(() => {
+      result.current.armAudioWatchdog();
+      jest.setSystemTime(Date.now() + 60_000);
+      jest.advanceTimersByTime(4000);
+    });
+    expect(release).not.toHaveBeenCalled();
+
+    // Still silent once timers run again: now it is a real problem.
+    act(() => { jest.advanceTimersByTime(3500 + 3500); });
+    expect(release).toHaveBeenCalled();
+    act(() => result.current.clearAudioWatchdog());
+    unmount();
+    jest.useRealTimers();
+  });
+
   it.each([
     ["web", { stop: jest.fn(), isRunning: () => false }, null],
     ["ios", null, { ...mockPlayer, playing: false }],

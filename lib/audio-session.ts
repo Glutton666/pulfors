@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import { logger } from "@/lib/logger";
 import { applyAudioModeIfChanged, _resetAudioModeCacheForTests } from "@/lib/audio-mode-cache";
 import {
+  getAudioLifecycleSnapshot,
   markAudioInterrupted,
   markAudioRecovering,
   markAudioRecoveryFailed,
@@ -56,6 +57,9 @@ let userToggledDuringSession = false;
 // audio-session이 bridge.pause/resume를 호출하는 동안에는 그 호출 경로에서
 // notifyUserMetronomeToggle이 들어와도 무시한다 (사용자 액션이 아니므로).
 let suppressUserToggle = 0;
+// Counts the user's own play/pause actions, so an automatic resume can tell
+// that the user took over while it was still starting.
+let userToggleCount = 0;
 
 // 외부 OS 인터럽션 (전화/Siri/알람/다른 앱의 미디어 재생 등) 동안 메트로놈을
 // 우리가 일시정지했는지 추적. 모달 caller 경로(`pausedByUs`)와 독립적으로
@@ -88,9 +92,16 @@ function settleAutomaticResume(
   result: boolean | void | Promise<boolean | void>,
   reason: "session" | "interruption",
 ): void {
+  const togglesAtStart = userToggleCount;
   Promise.resolve(result)
     .then((didStart) => {
-      if (didStart === false) {
+      if (togglesAtStart !== userToggleCount) {
+        // The user cancelled or restarted it: not a failure, and any playback
+        // started since reports its own state.
+        if (getAudioLifecycleSnapshot().phase === "recovering" && !bridge?.isRunning()) {
+          markAudioStopped();
+        }
+      } else if (didStart === false) {
         markAudioRecoveryFailed(reason);
       } else {
         markAudioRecoverySucceeded();
@@ -268,6 +279,7 @@ export async function releaseAudioSession(callerId: string): Promise<void> {
  */
 export function notifyUserMetronomeToggle(): Promise<void> | undefined {
   if (suppressUserToggle > 0) return;
+  userToggleCount += 1;
   if (activeCallers.size > 0) {
     userToggledDuringSession = true;
   }

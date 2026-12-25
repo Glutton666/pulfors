@@ -24,6 +24,7 @@ const mockSetNotificationCategoryAsync = jest.fn();
 const mockScheduleNotificationAsync = jest.fn();
 const mockDismissNotificationAsync = jest.fn();
 const mockGetLastNotificationResponseAsync = jest.fn();
+const mockClearLastNotificationResponse = jest.fn();
 const mockAddNotificationResponseReceivedListener = jest.fn();
 
 jest.mock("expo-constants", () => ({
@@ -44,6 +45,7 @@ jest.mock("expo-notifications", () => ({
   scheduleNotificationAsync: mockScheduleNotificationAsync,
   dismissNotificationAsync: mockDismissNotificationAsync,
   getLastNotificationResponseAsync: mockGetLastNotificationResponseAsync,
+  clearLastNotificationResponse: mockClearLastNotificationResponse,
   addNotificationResponseReceivedListener: mockAddNotificationResponseReceivedListener,
   AndroidImportance: { LOW: "low" },
   AndroidNotificationVisibility: { PUBLIC: "public" },
@@ -164,6 +166,37 @@ test("cold-start notification responses dispatch after the app mount delay", asy
 
   jest.advanceTimersByTime(500);
   assert.deepEqual(callback.mock.calls.map(([action]) => action), ["BPM_DOWN"]);
+  // Otherwise the next mount would press the same button again.
+  expect(mockClearLastNotificationResponse).toHaveBeenCalledTimes(1);
+});
+
+test("a playing notification offers only the button that works during playback", () => {
+  assert.deepEqual(
+    buildNotificationActions(true, "en").map((action) => action.identifier),
+    ["TOGGLE_PLAY"],
+  );
+});
+
+test("the paused hold is requested before the stopping turn ends", async () => {
+  await setupNotificationControls("en");
+  setPlaybackNotificationsEnabled(true);
+  const holdForeground = jest.spyOn(androidForegroundService, "holdForegroundForPausedNotification");
+  holdForeground.mockClear();
+
+  const showing = showPausedNotification(120, "Beat", "en");
+  assert.equal(holdForeground.mock.calls.length, 1);
+  await showing;
+});
+
+test("a failed hold still replaces the playing notification", async () => {
+  await setupNotificationControls("en");
+  setPlaybackNotificationsEnabled(true);
+  jest.spyOn(androidForegroundService, "holdForegroundForPausedNotification")
+    .mockRejectedValueOnce(new Error("background start not allowed"));
+  mockScheduleNotificationAsync.mockClear();
+
+  await showPausedNotification(120, "Beat", "en");
+  assert.equal(mockScheduleNotificationAsync.mock.calls.length, 1);
 });
 
 test("sparse pauses hold the app so the Play button can restart it", async () => {

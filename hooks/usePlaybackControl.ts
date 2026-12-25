@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import * as Haptics from "expo-haptics";
 import { trackEvent } from "@/lib/analytics";
 import { soundSets } from "@/lib/metronome-engine";
+import { holdForegroundDuringInterruption } from "@/lib/android-foreground-service";
 import {
   ensureWebClickBuffers,
   getWebAudioContext,
@@ -169,7 +170,7 @@ export interface UsePlaybackControlParams {
   languageRef: Ref<Language>;
   notifyUserToggle: () => Promise<unknown> | undefined;
   showPlayingNotification: (bpm: number, mode: string, language?: Language) => void | Promise<void>;
-  showPausedNotification: (bpm: number, mode: string, language?: Language) => void | Promise<void>;
+  showPausedNotification: (bpm: number, mode: string, language?: Language, withSilentPlayer?: boolean) => void | Promise<void>;
   showPlaybackStartFailure: (reason?: string) => void;
   easterEggActiveRef: Ref<boolean>;
   handleEasterEggGiveUpRef: Ref<(stopEngine?: boolean) => void>;
@@ -1245,10 +1246,12 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       p.resetPlaybackVisuals();
       const interrupted = ["interrupted", "recovering"].includes(getAudioLifecycleSnapshot().phase);
       if (!interrupted) markAudioStopped();
-      // An OS interruption owns the pause. Do not create the separate
-      // paused-notification silent player while the OS is withholding audio.
-      if (!interrupted) {
-        p.showPausedNotification(playback.bpm, playback.modeLabel, p.languageRef.current);
+      // An OS interruption owns the pause. Keep the service for the resume,
+      // but do not create the paused-notification silent player while the OS
+      // is withholding audio.
+      if (interrupted) holdForegroundDuringInterruption();
+      if (!interrupted || Platform.OS === "android") {
+        p.showPausedNotification(playback.bpm, playback.modeLabel, p.languageRef.current, !interrupted);
       }
       pausePracticeSession(interrupted);
       p.onPlaybackStopped?.();

@@ -55,10 +55,12 @@ async function activate(expectedGeneration: number): Promise<boolean> {
   let player: AudioPlayer | null = null;
   try {
     lastActivationFailure = null;
-    await ensureBackgroundPlaybackAudioMode();
     if (Platform.OS === "android") {
+      // Claim ownership before the first await: a lease released in this same
+      // turn then hands over its running service instead of restarting it.
       await requestForegroundPlayback(ACTIVE_PLAYBACK_OWNER);
     }
+    await ensureBackgroundPlaybackAudioMode();
     if (owners.size === 0 || generation !== expectedGeneration) {
       if (owners.size === 0) relinquishForegroundPlayback(ACTIVE_PLAYBACK_OWNER);
       return false;

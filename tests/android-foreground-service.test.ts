@@ -5,11 +5,13 @@ import * as audioModeCache from "../lib/audio-mode-cache";
 
 import {
   _foregroundPlaybackDebugState,
+  holdForegroundDuringInterruption,
   holdForegroundForPausedNotification,
   releasePausedNotificationHold,
   requestForegroundPlayback,
   relinquishForegroundPlayback,
 } from "../lib/android-foreground-service";
+import { markAudioInterrupted, markAudioPlaying, markAudioRecovering } from "../lib/audio-lifecycle";
 
 const mockApplyAudioModeIfChanged = jest.spyOn(audioModeCache, "applyAudioModeIfChanged");
 const mockCreateAudioPlayer = jest.fn();
@@ -71,6 +73,7 @@ test("paused notification acquisition is deduped and releases its player and own
   expect(player.pause).toHaveBeenCalledTimes(1);
   expect(player.release).toHaveBeenCalledTimes(1);
   expect(player.setActiveForLockScreen).not.toHaveBeenCalled();
+  await Promise.resolve();
   expect(mockReleaseBackgroundService).toHaveBeenCalledWith(mockAcquireBackgroundService.mock.calls[0][0]);
   assert.deepEqual(_foregroundPlaybackDebugState().owners, []);
 });
@@ -126,6 +129,39 @@ test("releasing the paused hold preserves active foreground owners", async () =>
   assert.equal(_foregroundPlaybackDebugState().isForegroundActive, true);
   expect(mockAcquireBackgroundService).toHaveBeenCalledTimes(1);
   expect(mockReleaseBackgroundService).not.toHaveBeenCalled();
+});
+
+test("the paused notification takes over the running service instead of restarting it", async () => {
+  await requestForegroundPlayback("active-playback");
+
+  // Stopping playback releases its lease and asks for the paused hold in one turn.
+  relinquishForegroundPlayback("active-playback");
+  await holdForegroundForPausedNotification();
+
+  expect(mockAcquireBackgroundService).toHaveBeenCalledTimes(1);
+  expect(mockReleaseBackgroundService).not.toHaveBeenCalled();
+  assert.equal(_foregroundPlaybackDebugState().isForegroundActive, true);
+});
+
+test("an interruption keeps the service, without a player, until playback resumes", async () => {
+  markAudioPlaying();
+  await requestForegroundPlayback("active-playback");
+
+  markAudioInterrupted();
+  holdForegroundDuringInterruption();
+  relinquishForegroundPlayback("active-playback");
+  await holdForegroundForPausedNotification(false);
+  expect(mockCreateAudioPlayer).not.toHaveBeenCalled();
+  releasePausedNotificationHold();
+  markAudioRecovering("interruption");
+  await Promise.resolve();
+  assert.deepEqual(_foregroundPlaybackDebugState().owners, ["audio-interruption"]);
+  expect(mockReleaseBackgroundService).not.toHaveBeenCalled();
+
+  await requestForegroundPlayback("active-playback");
+  markAudioPlaying();
+  assert.deepEqual(_foregroundPlaybackDebugState().owners, ["active-playback"]);
+  expect(mockAcquireBackgroundService).toHaveBeenCalledTimes(1);
 });
 
 test("a canceled native acquire cannot release a newer foreground hold", async () => {

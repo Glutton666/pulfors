@@ -7,3 +7,5 @@ description: Why notification buttons silently fail while the app is backgrounde
 - Android never lowers an existing channel's importance; use a new channel id.
 **Why:** users saw dead Play/BPM buttons and a new pop-up on every stop; Jest and web cannot reproduce it.
 **How to apply:** verify notification controls on a real Android build.
+
+- Android 12+ refuses `startForegroundService` from the background, so never release the playback service and acquire it again. Claim the next owner (paused notification, interruption, next queue entry) in the same turn as the release; the native release waits for the end of that turn.

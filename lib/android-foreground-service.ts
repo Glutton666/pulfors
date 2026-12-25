@@ -5,6 +5,7 @@
 import { Platform } from "react-native";
 import { logger } from "./logger";
 import { applyAudioModeIfChanged } from "./audio-mode-cache";
+import { getAudioLifecycleSnapshot, subscribeAudioLifecycle } from "./audio-lifecycle";
 import type { AudioPlayer } from "expo-audio";
 import { BackgroundPlaybackService } from "@/modules/sparse-metronome/src";
 
@@ -21,22 +22,29 @@ let pausedNotificationPlayer: AudioPlayer | null = null;
 let pausedNotificationGeneration = 0;
 let pausedNotificationOwner: string | null = null;
 let pausedNotificationActivationPromise: Promise<void> | null = null;
+let endInterruptionHold: (() => void) | null = null;
 
 /**
  * 정지 알림의 재생 액션을 앱 화면 없이 받을 수 있도록 무음 AudioPlayer로
  * 일반 포그라운드 서비스를 유지한다. 실제 무음 WAV를 사용해 volume 적용 레이스에도
  * 소리가 새어 나오지 않는다.
+ *
+ * During an OS interruption the caller passes `withSilentPlayer = false`: the
+ * service stays, but no player competes with the call or alarm.
  */
-export async function holdForegroundForPausedNotification(): Promise<void> {
+export async function holdForegroundForPausedNotification(withSilentPlayer = true): Promise<void> {
   if (Platform.OS !== "android" || pausedNotificationPlayer) return;
   if (pausedNotificationActivationPromise) return pausedNotificationActivationPromise;
 
   const generation = ++pausedNotificationGeneration;
   const owner = `paused-notification:${generation}`;
+  const previousOwner = pausedNotificationOwner;
   pausedNotificationOwner = owner;
   const activation = (async () => {
     try {
-      await requestForegroundPlayback(owner);
+      const request = requestForegroundPlayback(owner);
+      if (previousOwner) relinquishForegroundPlayback(previousOwner);
+      await request;
     } catch (error) {
       if (pausedNotificationOwner === owner) {
         pausedNotificationOwner = null;
@@ -47,6 +55,7 @@ export async function holdForegroundForPausedNotification(): Promise<void> {
     // releasePausedNotificationHold() can invalidate this acquire while audio
     // mode activation is pending. Never create a player for an obsolete hold.
     if (generation !== pausedNotificationGeneration || pausedNotificationOwner !== owner) return;
+    if (!withSilentPlayer) return;
 
     let player: AudioPlayer | null = null;
     try {
@@ -104,6 +113,27 @@ export function releasePausedNotificationHold(): void {
   if (player || owner) logger.info("[foreground-service] paused notification hold released");
 }
 
+/**
+ * Keeps the service alive while the OS withholds audio. Android 12+ refuses to
+ * start a foreground service from the background, so giving it up during a call
+ * would make the automatic resume fail. Ends by itself with the interruption.
+ */
+export function holdForegroundDuringInterruption(): void {
+  if (Platform.OS !== "android" || endInterruptionHold) return;
+  const owner = "audio-interruption";
+  const unsubscribe = subscribeAudioLifecycle(() => {
+    // "preparing" still needs the hold: the new playback lease is not up yet.
+    if (["interrupted", "recovering", "preparing"].includes(getAudioLifecycleSnapshot().phase)) return;
+    endInterruptionHold?.();
+  });
+  endInterruptionHold = () => {
+    endInterruptionHold = null;
+    unsubscribe();
+    relinquishForegroundPlayback(owner);
+  };
+  void requestForegroundPlayback(owner).catch(() => endInterruptionHold?.());
+}
+
 /** Acquire a shared, acknowledged non-MediaSession foreground hold. */
 export async function requestForegroundPlayback(owner = "legacy"): Promise<void> {
   if (Platform.OS !== "android") return;
@@ -120,9 +150,9 @@ export async function requestForegroundPlayback(owner = "legacy"): Promise<void>
         interruptionMode: "mixWithOthers",
         shouldPlayInBackground: true,
       });
-      if (nativeForegroundToken !== token || foregroundOwners.size === 0) return;
+      if (nativeForegroundToken !== token) return;
       await BackgroundPlaybackService.acquire(token);
-      if (nativeForegroundToken !== token || foregroundOwners.size === 0) {
+      if (nativeForegroundToken !== token) {
         await BackgroundPlaybackService.release(token);
         return;
       }
@@ -144,21 +174,32 @@ export async function requestForegroundPlayback(owner = "legacy"): Promise<void>
   }
 }
 
-/** Release only after the last owner leaves; invalidate pending acquisitions. */
+/**
+ * Release only after the last owner leaves; invalidate pending acquisitions.
+ *
+ * The native release waits for the current turn to end so that the next owner
+ * (paused notification, next queue entry) can take over a live service.
+ * Stopping and starting it again is refused by Android 12+ in the background.
+ */
 export function relinquishForegroundPlayback(owner = "legacy"): void {
   if (Platform.OS !== "android") return;
   foregroundOwners.delete(owner);
   if (foregroundOwners.size > 0) return;
+  // A start that is still pending is not worth handing over: cancel it now.
+  if (isForegroundActive) void Promise.resolve().then(releaseForegroundIfUnowned);
+  else releaseForegroundIfUnowned();
+}
+
+function releaseForegroundIfUnowned(): void {
   const token = nativeForegroundToken;
+  if (foregroundOwners.size > 0 || !token) return;
   nativeForegroundToken = null;
   foregroundGeneration += 1;
   activationPromise = null;
   isForegroundActive = false;
-  if (token) {
-    void BackgroundPlaybackService.release(token).catch((error) => {
-      logger.warn("[foreground-service] foreground hold release failed:", error);
-    });
-  }
+  void BackgroundPlaybackService.release(token).catch((error) => {
+    logger.warn("[foreground-service] foreground hold release failed:", error);
+  });
 }
 
 export function _foregroundPlaybackDebugState() {

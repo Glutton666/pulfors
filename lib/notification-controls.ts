@@ -112,7 +112,7 @@ initHandler();
 
 export function buildNotificationActions(isPlaying: boolean, lang: Language = "ko") {
   const t = createT(lang);
-  return [
+  const actions = [
     {
       identifier: "BPM_DOWN",
       buttonTitle: "− BPM",
@@ -136,6 +136,8 @@ export function buildNotificationActions(isPlaying: boolean, lang: Language = "k
       options: { opensAppToForeground: false },
     },
   ];
+  // BPM is locked during playback, so do not offer buttons that do nothing.
+  return isPlaying ? actions.filter((action) => action.identifier === "TOGGLE_PLAY") : actions;
 }
 
 function buildContent(
@@ -263,7 +265,8 @@ export async function updateNotificationBpm(
 export async function showPausedNotification(
   bpm: number,
   mode: string,
-  lang: Language = "ko"
+  lang: Language = "ko",
+  withSilentPlayer = true,
 ) {
   if (!arePlaybackNotificationsEnabled()) {
     await dismissNotification();
@@ -273,6 +276,12 @@ export async function showPausedNotification(
   if (isExpoGo) return;
   const preferenceRevision = getPlaybackNotificationsRevision();
   const requestGeneration = ++pausedNotificationRequestGeneration;
+  // Without this hold Android may freeze the app and ignore the Play button.
+  // Ask before any await, while the service of the playback that just stopped
+  // is still up: Android 12+ does not let the background start a new one.
+  const hold = holdForegroundForPausedNotification(withSilentPlayer).catch((e) => {
+    logger.warn("Paused notification hold error:", e);
+  });
 
   const N = await getNotifications();
   if (!N) return;
@@ -285,8 +294,7 @@ export async function showPausedNotification(
   }
 
   try {
-    // Without this hold Android may freeze the app and ignore the Play button.
-    await holdForegroundForPausedNotification();
+    await hold;
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
@@ -352,6 +360,8 @@ export function addNotificationActionListener(
   let sub: { remove: () => void } | null = null;
   let removed = false;
 
+  let handledLive = false;
+
   // 앱이 종료 상태에서 알림 버튼으로 실행된 경우를 처리
   getNotifications().then(async (N) => {
     if (!N || removed) return;
@@ -359,6 +369,9 @@ export function addNotificationActionListener(
     // 앱 실행 시 이미 대기 중인 알림 응답 처리
     try {
       const lastResponse = await N.getLastNotificationResponseAsync();
+      // Expo keeps the last response for the life of the process. Forget it, or
+      // the next mount of this screen would press the same button again.
+      N.clearLastNotificationResponse?.();
       if (lastResponse && !removed) {
         const actionId = lastResponse.actionIdentifier;
         if (
@@ -368,7 +381,7 @@ export function addNotificationActionListener(
         ) {
           // 앱이 완전히 마운트된 후 처리
           setTimeout(() => {
-            if (!removed) callback(actionId);
+            if (!removed && !handledLive) callback(actionId);
           }, 500);
         }
       }
@@ -383,6 +396,8 @@ export function addNotificationActionListener(
         actionId === "BPM_DOWN" ||
         actionId === "BPM_UP"
       ) {
+        handledLive = true;
+        try { N.clearLastNotificationResponse?.(); } catch {}
         callback(actionId);
       }
     });
