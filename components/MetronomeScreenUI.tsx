@@ -364,7 +364,9 @@ export function MetronomeScreenUI(props: Props) {
     hasActiveCameraSession: practiceCamera.status !== "idle" && practiceCamera.status !== "error",
     isPreviewAudioActive: showSignalGen || showDrumKit || recorderTarget !== null,
     isKeyboardVisible,
-    hasBlockingModal: (activeModal !== null && activeModal !== "menu") || lessonMode !== null,
+    // Full-screen pages cover the banner too, and a covered ad must not show.
+    hasBlockingModal: activeModal !== null || lessonMode !== null || showLabMenu
+      || labScoreTab !== null || scoreMode !== null,
   });
   const adLayout = computeAdLayout({
     platformOS: Platform.OS,
@@ -374,6 +376,10 @@ export function MetronomeScreenUI(props: Props) {
     consentGranted: true,
     slotAvailable: true,
   });
+  // The banner owns a strip right below the status bar. Everything placed from
+  // the top of the screen moves down by this much, so nothing covers the ad.
+  const [topAdHeight, setTopAdHeight] = useState(0);
+  const adOffset = adLayout.mode === "top" ? topAdHeight : 0;
 
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
@@ -564,7 +570,7 @@ export function MetronomeScreenUI(props: Props) {
       ref={modeSwitcherDialRef}
       currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
       onSelectMode={tutorialSwitchToMode}
-      topInset={Platform.OS === "web" ? webTopInset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
+      topInset={Platform.OS === "web" ? webTopInset + adOffset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
       isLandscape={isLandscape}
       isPlaying={isPlaying}
       hideHandle
@@ -862,7 +868,7 @@ export function MetronomeScreenUI(props: Props) {
           onStartMetronome={startMetronome}
           isMetronomePlaying={isPlaying}
           currentBeat={currentBeat}
-          topInset={insets.top || webTopInset}
+          topInset={(insets.top || webTopInset) + adOffset}
           leftInset={insets.left}
           isLandscape
         />
@@ -897,7 +903,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="storage-save-status"
           style={{
             position: "absolute",
-            top: insets.top + 12,
+            top: insets.top + adOffset + 12,
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -952,7 +958,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: insets.top + (saveFailureBannerKey ? 60 : 12),
+            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -978,7 +984,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="audio-lifecycle-status"
           style={{
             position: "absolute",
-            top: insets.top + (saveFailureBannerKey ? 60 : 12),
+            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
             left: 16,
             right: 16,
             zIndex: 10000,
@@ -1031,7 +1037,12 @@ export function MetronomeScreenUI(props: Props) {
         ]}
       />
 
-        <AdBannerSlot placement="top" visible={adLayout.mode === "top"} />
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", top: insets.top, left: insets.left, right: insets.right, zIndex: 10 }}
+        >
+          <AdBannerSlot placement="top" visible={adLayout.mode === "top"} onHeightChange={setTopAdHeight} />
+        </View>
         {adLayout.mode === "sides" && (
           <>
             <View
@@ -1054,7 +1065,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute" as const,
-            top: insets.top + (Platform.OS === "web" ? 67 : 8),
+            top: insets.top + adOffset + (Platform.OS === "web" ? 67 : 8),
             alignSelf: "center" as const,
             backgroundColor: fadeOutPhase === "muted" ? "rgba(0,0,0,0.7)" : C.accent,
             paddingHorizontal: 12,
@@ -1102,7 +1113,7 @@ export function MetronomeScreenUI(props: Props) {
           onLayout={({ nativeEvent: { layout } }) => setMainHeaderHeight(layout.height)}
           style={{
             position: "absolute", top: 0, left: 0, right: 0,
-            paddingTop: MODE_HEADER_TOP_PADDING, paddingHorizontal: MODE_HEADER_BASE_HORIZONTAL_PADDING, zIndex: 99999,
+            paddingTop: MODE_HEADER_TOP_PADDING + adOffset, paddingHorizontal: MODE_HEADER_BASE_HORIZONTAL_PADDING, zIndex: 99999,
           }}
         >
         <View pointerEvents="box-none" style={{ height: mainHeaderRowHeight }}>
@@ -1833,7 +1844,7 @@ export function MetronomeScreenUI(props: Props) {
       {!showMenu && !showSignalGen && !showPracticeBook && !showWorkUp && !showSettings && !noteMode && (
         <GoalCompletePopup
           popups={completedGoalPopups}
-          topOffset={(insets.top || webTopInset) + 8}
+          topOffset={(insets.top || webTopInset) + adOffset + 8}
           onDismiss={dismissGoalPopup}
         />
       )}
@@ -1850,8 +1861,8 @@ export function MetronomeScreenUI(props: Props) {
               : styles.content,
           {
             paddingTop: showMainModeHeader
-              ? modeHeaderBodyTop(insets.top, mainHeaderHeight)
-              : insets.top,
+              ? modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight)
+              : insets.top + adOffset,
             paddingBottom: isDesktopWeb
               ? 24
               : noteMode
@@ -1863,7 +1874,7 @@ export function MetronomeScreenUI(props: Props) {
           notePlaybackActive && {
             // Reclaim the header and web preview gutters, not the cutout or
             // the system navigation area on devices that still need insets.
-            paddingTop: insets.top,
+            paddingTop: insets.top + adOffset,
             paddingBottom: Math.max(4, insets.bottom),
             paddingLeft: insets.left,
             paddingRight: insets.right,
@@ -2368,7 +2379,7 @@ export function MetronomeScreenUI(props: Props) {
           onStartMetronome={startMetronome}
           isMetronomePlaying={isPlaying}
           currentBeat={currentBeat}
-          topInset={insets.top || webTopInset}
+          topInset={(insets.top || webTopInset) + adOffset}
         />
       )}
 

@@ -9,3 +9,5 @@ description: 웹 유료 기능 숨김 정책, 실험실 밖 연계 기능 포함
 
 **Why:** 사용자가 웹 숨김 정책을 확정했고, 2026-12-16에 음성 카운트·바 TTS는 무료로 두기로 결정했으며, 무대 모드는 이미 삭제되어 제외되었다.
 **How to apply:** 새 실험실 기능, 백업/프로필 초기화, 웹 기능 분기를 추가할 때 이 권한 경계를 유지한다.
+
+The top banner owns a strip under the status bar. `adOffset` in `MetronomeScreenUI` moves everything that is positioned from the top of the screen (mode header with the settings button, body, toasts, drawer) below it; add it to anything new placed there. Phones held sideways show no banner, because the controls use the full height.

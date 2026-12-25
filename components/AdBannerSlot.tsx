@@ -10,6 +10,8 @@ export interface AdBannerSlotProps {
   placement: "top" | "left" | "right";
   visible: boolean;
   testID?: string;
+  /** Height the slot takes on screen: 0 until an ad has loaded and after it goes. */
+  onHeightChange?: (height: number) => void;
 }
 
 function getAdSenseConfig(placement: "top" | "left" | "right"): { client: string; slot: string } | null {
@@ -55,9 +57,14 @@ export function getRegisteredNativeAdMobModule(): { BannerAd: any; BannerAdSize:
  * (zero dimensions, zero blank space) when suppressed, blocked, unconfigured,
  * or failed to load.
  */
-export function AdBannerSlot({ placement, visible, testID }: AdBannerSlotProps) {
+export function AdBannerSlot({ placement, visible, testID, onHeightChange }: AdBannerSlotProps) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  // An adaptive banner picks its own height (about 50 to 90); showing less than
+  // that would cut the ad off.
+  const [bannerHeight, setBannerHeight] = useState(TOP_AD_BANNER_HEIGHT);
+  const height = visible && loaded && !failed ? bannerHeight : 0;
+  useEffect(() => { onHeightChange?.(height); }, [height, onHeightChange]);
   const [, setAdMobTick] = useState(0);
   const pushedRef = useRef(false);
 
@@ -142,7 +149,7 @@ export function AdBannerSlot({ placement, visible, testID }: AdBannerSlotProps) 
       style={[
         styles.slot,
         {
-          height: loaded ? TOP_AD_BANNER_HEIGHT : 0,
+          height,
           width: "100%",
           overflow: "hidden",
         },
@@ -152,7 +159,10 @@ export function AdBannerSlot({ placement, visible, testID }: AdBannerSlotProps) 
         unitId={unitId}
         size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER ?? BannerAdSize.BANNER}
         requestOptions={{ requestNonPersonalizedAdsOnly: true }}
-        onAdLoaded={() => setLoaded(true)}
+        onAdLoaded={(size?: { height?: number }) => {
+          setBannerHeight(Math.max(TOP_AD_BANNER_HEIGHT, Math.ceil(size?.height ?? 0)));
+          setLoaded(true);
+        }}
         onAdFailedToLoad={() => setFailed(true)}
       />
     </View>

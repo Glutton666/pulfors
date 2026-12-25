@@ -6,6 +6,8 @@
  * - App (iOS/Android): 1 top banner.
  * - Wide PC Web (width >= 1180 && height >= 600): 2 side banners (left & right rails).
  * - Narrow PC Web / Mobile Web: 1 top banner.
+ * - Phone held sideways (landscape, height < 480): none. The controls already use
+ *   the full height there, so a banner could only cover them.
  * - Suppressed on ALL platforms while stopped, and during audio recovery, video
  *   playback/seeking, camera session, audio preview, keyboard open, or blocking modal.
  * - Collapses to zero dimensions when suppressed, blocked, unconsented, or failed
@@ -34,6 +36,7 @@ export interface AdLayoutDecision {
 
 export const WIDE_WEB_AD_MIN_WIDTH = 1180;
 export const WIDE_WEB_AD_MIN_HEIGHT = 600;
+export const TOP_AD_MIN_LANDSCAPE_HEIGHT = 480;
 export const TOP_AD_BANNER_HEIGHT = 52;
 export const SIDE_AD_RAIL_WIDTH = 160;
 
@@ -76,6 +79,9 @@ export function computeAdLayout(params: {
 }): AdLayoutDecision {
   const { platformOS, width, height, suppressed, consentGranted, slotAvailable } = params;
   if (suppressed || !consentGranted || !slotAvailable) {
+    return { mode: "none", topBannerHeight: 0, sideRailWidth: 0 };
+  }
+  if (width > height && height < TOP_AD_MIN_LANDSCAPE_HEIGHT) {
     return { mode: "none", topBannerHeight: 0, sideRailWidth: 0 };
   }
   if (platformOS === "web") {

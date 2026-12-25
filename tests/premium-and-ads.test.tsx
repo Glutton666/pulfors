@@ -214,6 +214,11 @@ describe("Ad suppression & responsive placement policy", () => {
     }).mode).toBe("top");
 
     // Suppressed / unconsented / blocked -> zero dimensions
+    // A phone held sideways has no free strip: the banner would cover controls.
+    expect(computeAdLayout({
+      platformOS: "android", width: 844, height: 390, suppressed: false, consentGranted: true, slotAvailable: true,
+    }).mode).toBe("none");
+
     const collapsed = computeAdLayout({
       platformOS: "web", width: 1280, height: 800, suppressed: true, consentGranted: true, slotAvailable: true,
     });
@@ -223,6 +228,31 @@ describe("Ad suppression & responsive placement policy", () => {
     expect(getAdMobBannerUnitId("ios")).toBe(ADMOB_TEST_BANNER_IDS.ios);
     expect(getAdMobBannerUnitId("android")).toBe(ADMOB_TEST_BANNER_IDS.android);
     expect(getAdMobBannerUnitId("web")).toBeNull();
+  });
+});
+
+describe("Native banner slot", () => {
+  it("reports the ad's own height once loaded and 0 when it goes", () => {
+    const { Platform } = require("react-native");
+    const { AdBannerSlot, registerNativeAdMobModule } = require("@/components/AdBannerSlot");
+    const origOS = Platform.OS;
+    Platform.OS = "android";
+    let load: ((size: { width: number; height: number }) => void) | null = null;
+    registerNativeAdMobModule({
+      BannerAd: (props: any) => { load = props.onAdLoaded; return null; },
+      BannerAdSize: { ANCHORED_ADAPTIVE_BANNER: "adaptive" },
+    });
+    try {
+      const heights: number[] = [];
+      const onHeightChange = (height: number) => heights.push(height);
+      const ui = render(<AdBannerSlot placement="top" visible onHeightChange={onHeightChange} />);
+      act(() => load!({ width: 412, height: 63.7 }));
+      ui.rerender(<AdBannerSlot placement="top" visible={false} onHeightChange={onHeightChange} />);
+      expect(heights).toEqual([0, 64, 0]);
+    } finally {
+      registerNativeAdMobModule(null);
+      Platform.OS = origOS;
+    }
   });
 });
 
