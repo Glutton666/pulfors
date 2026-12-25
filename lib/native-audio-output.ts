@@ -34,6 +34,9 @@ export function createNativeAudioOutput() {
   const releasePlayer = (player: NativePlayer | null | undefined) => {
     if (!player || released.has(player)) return;
     released.add(player);
+    // Callers pause first. remove() must precede release(): see
+    // lib/dispose-audio-player.ts for what each one leaves behind.
+    try { player.remove?.(); } catch {}
     try { player.release(); } catch {}
   };
   const rendered = (
@@ -96,7 +99,6 @@ export function createNativeAudioOutput() {
     for (const player of Object.values(pool) as NativePlayer[]) {
       try { player.pause(); } catch {}
       releasePlayer(player);
-      try { player.remove?.(); } catch {}
     }
   };
   const stopPool = (pool: NativePool) => {

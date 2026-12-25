@@ -42,6 +42,15 @@ let isSetup = false;
 let sparsePlaybackActive = false;
 let sparsePlaybackStopper: (() => void) | null = null;
 let pausedNotificationRequestGeneration = 0;
+// The newest play/pause request wins. Without this, a paused notification that
+// waited for its hold could land on top of the playback started meanwhile.
+let displayGeneration = 0;
+let shownButton: "play" | "pause" | null = null;
+
+/** True while the visible notification offers Play, not Pause. */
+export function isPlayButtonShown(): boolean {
+  return shownButton === "play";
+}
 
 /** Sparse Beat/Bar output has its own foreground service, so drop the paused hold on entry. */
 export function setSparseNotificationMode(enabled: boolean): void {
@@ -201,17 +210,20 @@ export async function showPlayingNotification(
   const preferenceRevision = getPlaybackNotificationsRevision();
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
+  const generation = ++displayGeneration;
   if (!isSetup) {
     await setupNotificationControls(lang);
     if (!isSetup) return;
   }
+
+  if (generation !== displayGeneration) return;
 
   // Detailed notification state is optional. The actual playback lifecycle
   // owns the mandatory general foreground-service notification independently.
   releasePausedNotificationHold();
 
   const N = await getNotifications();
-  if (!N) return;
+  if (!N || generation !== displayGeneration) return;
 
   try {
     await N.setNotificationCategoryAsync(
@@ -219,11 +231,14 @@ export async function showPlayingNotification(
       buildNotificationActions(true, lang)
     );
     if (
+      generation !== displayGeneration ||
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
     ) return;
 
     await keepTimersRunning(true);
+    if (generation !== displayGeneration) return;
+    shownButton = "pause";
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, true, lang),
@@ -272,6 +287,9 @@ export async function showPausedNotification(
     await dismissNotification();
     return;
   }
+  // Count the request even before setup: a playing notification may still be
+  // waiting for the permission prompt.
+  const generation = ++displayGeneration;
   if (Platform.OS === "web" || !isSetup) return;
   if (isExpoGo) return;
   const preferenceRevision = getPlaybackNotificationsRevision();
@@ -295,6 +313,7 @@ export async function showPausedNotification(
 
   try {
     await hold;
+    if (generation !== displayGeneration) return;
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
@@ -306,6 +325,7 @@ export async function showPausedNotification(
       CATEGORY_ID,
       buildNotificationActions(false, lang)
     );
+    if (generation !== displayGeneration) return;
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
@@ -315,6 +335,8 @@ export async function showPausedNotification(
     }
 
     await keepTimersRunning(true);
+    if (generation !== displayGeneration) return;
+    shownButton = "play";
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, false, lang),
@@ -329,6 +351,8 @@ export async function showPausedNotification(
 export async function dismissNotification() {
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
+  displayGeneration += 1;
+  shownButton = null;
   releasePausedNotificationHold();
   await keepTimersRunning(false);
 

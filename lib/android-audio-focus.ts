@@ -2,6 +2,7 @@ import { Platform } from "react-native";
 import type { AudioPlayer, AudioStatus } from "expo-audio";
 import { logger } from "@/lib/logger";
 import { applyAudioModeIfChanged } from "@/lib/audio-mode-cache";
+import { disposeAudioPlayer } from "@/lib/dispose-audio-player";
 
 /**
  * Android Audio Focus Monitor
@@ -67,6 +68,9 @@ interface ProbeState {
 }
 
 let probe: ProbeState | null = null;
+// Bumped by every start and stop, so a start that was still waiting for the
+// audio mode cannot create a probe after playback has stopped.
+let probeGeneration = 0;
 let _onFocusLoss: FocusCallback | null = null;
 let _onFocusGain: FocusCallback | null = null;
 
@@ -144,6 +148,7 @@ export function initAndroidFocusCallbacks(
 export async function startAndroidFocusProbe(): Promise<void> {
   if (Platform.OS !== "android") return;
   if (probe || expoAudioSub) return; // 이미 실행 중
+  const generation = ++probeGeneration;
 
   // ── 우선순위 1: expo-audio 네이티브 인터럽션 콜백 (현재 미노출) ──────────
   // expo-audio 가 향후 addInterruptionListener 등을 노출하면 여기서 사용한다.
@@ -232,6 +237,7 @@ export async function startAndroidFocusProbe(): Promise<void> {
       shouldPlayInBackground: true,
       allowsRecording: false,
     });
+    if (generation !== probeGeneration) return;
 
     // 실제로 무음인 WAV(전체 샘플 0)를 사용한다 — volume=0은 JS→네이티브로
     // 비동기 반영되는 속성이라, createAudioPlayer 직후 곧바로 play()하면
@@ -274,6 +280,7 @@ export async function startAndroidFocusProbe(): Promise<void> {
  * 프로브가 없으면 no-op 이다.
  */
 export async function stopAndroidFocusProbe(): Promise<void> {
+  probeGeneration += 1;
   // expo-audio 구독이 있으면 먼저 해제한다.
   if (expoAudioSub) {
     const sub = expoAudioSub;
@@ -291,7 +298,7 @@ export async function stopAndroidFocusProbe(): Promise<void> {
   probe = null;
   try {
     p.sub.remove();
-    p.player.remove();
+    disposeAudioPlayer(p.player);
     logger.info("[androidFocus] expo-audio focus probe stopped");
   } catch (err) {
     logger.warn("[androidFocus] probe cleanup failed:", err);

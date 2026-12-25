@@ -4,6 +4,7 @@
 
 import { Platform } from "react-native";
 import { logger } from "./logger";
+import { disposeAudioPlayer } from "./dispose-audio-player";
 import { applyAudioModeIfChanged } from "./audio-mode-cache";
 import { getAudioLifecycleSnapshot, subscribeAudioLifecycle } from "./audio-lifecycle";
 import type { AudioPlayer } from "expo-audio";
@@ -69,16 +70,14 @@ export async function holdForegroundForPausedNotification(withSilentPlayer = tru
       player.volume = 0;
       player.play();
       if (generation !== pausedNotificationGeneration || pausedNotificationOwner !== owner) {
-        try { player.pause(); } catch {}
-        try { player.release(); } catch {}
+        disposeAudioPlayer(player);
         relinquishForegroundPlayback(owner);
         return;
       }
       pausedNotificationPlayer = player;
       logger.info("[foreground-service] paused notification hold started");
     } catch (e) {
-      try { player?.pause(); } catch {}
-      try { player?.release(); } catch {}
+      disposeAudioPlayer(player);
       if (pausedNotificationOwner === owner) {
         pausedNotificationOwner = null;
         relinquishForegroundPlayback(owner);
@@ -103,10 +102,7 @@ export function releasePausedNotificationHold(): void {
   pausedNotificationActivationPromise = null;
   const player = pausedNotificationPlayer;
   pausedNotificationPlayer = null;
-  if (player) {
-    try { player.pause(); } catch {}
-    try { player.release(); } catch {}
-  }
+  disposeAudioPlayer(player);
   // The owner exists as soon as acquire starts, even when no player has been
   // created yet. Always remove it; relinquish preserves other active owners.
   if (owner) relinquishForegroundPlayback(owner);

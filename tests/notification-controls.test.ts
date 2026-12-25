@@ -7,6 +7,7 @@ import {
   setPlaybackNotificationsEnabled,
   setSparseNotificationMode,
   setSparsePlaybackActive,
+  isPlayButtonShown,
   isSparsePlaybackActive,
   registerSparsePlaybackStopper,
   stopActiveSparsePlayback,
@@ -197,6 +198,35 @@ test("a failed hold still replaces the playing notification", async () => {
 
   await showPausedNotification(120, "Beat", "en");
   assert.equal(mockScheduleNotificationAsync.mock.calls.length, 1);
+});
+
+test("a paused notification that waited for its hold never covers newer playback", async () => {
+  await setupNotificationControls("en");
+  setPlaybackNotificationsEnabled(true);
+  let finishHold!: () => void;
+  jest.spyOn(androidForegroundService, "holdForegroundForPausedNotification")
+    .mockReturnValueOnce(new Promise<void>((resolve) => { finishHold = resolve; }));
+  mockScheduleNotificationAsync.mockClear();
+
+  const pausing = showPausedNotification(120, "Beat", "en");
+  await showPlayingNotification(120, "Beat", "en");
+  finishHold();
+  await pausing;
+
+  const titles = mockScheduleNotificationAsync.mock.calls.map(([request]) => request.content.title);
+  assert.deepEqual(titles, ["▶ 120 BPM"]);
+  assert.equal(isPlayButtonShown(), false);
+});
+
+test("the button follows every one of many play and pause rounds", async () => {
+  await setupNotificationControls("en");
+  setPlaybackNotificationsEnabled(true);
+  for (let round = 0; round < 6; round += 1) {
+    await showPlayingNotification(120, "Beat", "en");
+    assert.equal(isPlayButtonShown(), false);
+    await showPausedNotification(120, "Beat", "en");
+    assert.equal(isPlayButtonShown(), true);
+  }
 });
 
 test("sparse pauses hold the app so the Play button can restart it", async () => {

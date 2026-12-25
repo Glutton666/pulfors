@@ -1,6 +1,7 @@
 import { useRef, useEffect } from "react";
 import {
   addNotificationActionListener,
+  isPlayButtonShown,
   isSparsePlaybackActive,
   updateNotificationBpm,
 } from "@/lib/notification-controls";
@@ -19,6 +20,8 @@ interface UseNotificationBridgeParams {
   isPlayingRef: React.MutableRefObject<boolean>;
   isPreparingRef: React.MutableRefObject<boolean>;
   togglePlaybackRef: React.MutableRefObject<(() => Promise<boolean | undefined>) | null>;
+  noteModeRef: React.MutableRefObject<boolean>;
+  handleNoteTogglePlayRef: React.MutableRefObject<(() => void) | null>;
 }
 
 /**
@@ -32,6 +35,7 @@ export function useNotificationBridge(params: UseNotificationBridgeParams): void
   const {
     engineRef, languageRef, getPlaybackContextRef, setPlaybackBpmRef,
     stopRenderedAudio, togglePlaybackRef, isPlayingRef, isPreparingRef,
+    noteModeRef, handleNoteTogglePlayRef,
   } = params;
 
   const lastBpmTapRef = useRef<{ direction: string; at: number; bpm: number } | null>(null);
@@ -40,6 +44,15 @@ export function useNotificationBridge(params: UseNotificationBridgeParams): void
     const sub = addNotificationActionListener((actionId) => {
       const handleAsync = async () => {
         if (actionId === "TOGGLE_PLAY") {
+          // The button still says Play while a start is in progress. Pressing
+          // it again means "play", so it must not cancel that start.
+          if (isPreparingRef.current && isPlayButtonShown()) return;
+          // The note queue tracks its own playing state. Toggling only the
+          // metronome under it leaves the queue "playing" after a pause.
+          if (noteModeRef.current && handleNoteTogglePlayRef.current) {
+            handleNoteTogglePlayRef.current();
+            return;
+          }
           // Keep notification controls on the same lifecycle path as the main
           // control so pause/resume remains one accurately timed session.
           await togglePlaybackRef.current?.();

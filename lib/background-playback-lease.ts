@@ -7,6 +7,7 @@ import {
 } from "./android-foreground-service";
 import { logger } from "./logger";
 import { safePlayAndConfirm } from "./audio-utils";
+import { disposeAudioPlayer } from "./dispose-audio-player";
 
 export type BackgroundPlaybackLease = symbol;
 
@@ -39,8 +40,7 @@ function disposePlayer(player: AudioPlayer | null): void {
     if (Platform.OS === "android") {
       try { player.clearLockScreenControls(); } catch {}
     }
-    try { player.pause(); } catch {}
-    try { player.release(); } catch {}
+    disposeAudioPlayer(player);
   }
 }
 

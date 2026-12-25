@@ -2369,6 +2369,7 @@ export function useMetronomeScreen() {
   useNotificationBridge({
     engineRef, languageRef, getPlaybackContextRef, setPlaybackBpmRef,
     stopRenderedAudio, isPlayingRef, isPreparingRef, togglePlaybackRef: togglePlayPauseRef,
+    noteModeRef, handleNoteTogglePlayRef,
   });
 
 
