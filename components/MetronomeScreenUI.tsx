@@ -1303,6 +1303,7 @@ export function MetronomeScreenUI(props: Props) {
             bpm={bpm}
             beatsPerMeasure={Math.max(1, Math.min(16, Math.floor(beatsPerMeasure || 4)))}
             onBpmChange={guardedBpmChange}
+            onPreviewSoundSet={previewSoundSet}
           />
         </View>
       )}

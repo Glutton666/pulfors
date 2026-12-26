@@ -855,6 +855,7 @@ function CustomSoundSetEditorBody({
                             style={[styles.chip, active && { borderColor: C.accent, backgroundColor: C.accentDim }]}
                             onPress={() => {
                               item.setter({ ...item.state, type: "builtin", sourceSet: bs });
+                              previewBuiltin(bs, item.state.sourceRole || (item.slot === "accent" ? "high" : item.slot === "normal" ? "low" : "strong"));
                               if (Platform.OS !== "web") Haptics.selectionAsync();
                             }}
                           >

@@ -23,6 +23,7 @@ interface BarBlockEditModalProps {
   onSave: (idx: number, updated: LoopBlock) => void;
   onDelete: (idx: number) => void;
   onClose: () => void;
+  onPreviewSoundSet?: (key: string) => void;
   colors: BarModeColors;
   ms: (size: number, factor?: number) => number;
   t: TranslationFn;
@@ -30,7 +31,7 @@ interface BarBlockEditModalProps {
 
 export function BarBlockEditModal({
   visible, blockIndex, loopBlocks, customSoundSets,
-  onSave, onDelete, onClose,
+  onSave, onDelete, onClose, onPreviewSoundSet,
   colors: C, ms, t,
 }: BarBlockEditModalProps) {
   const { isTablet } = useScale();
@@ -206,7 +207,7 @@ export function BarBlockEditModal({
               <Pressable
                 key={opt.key}
                 testID={`bar-block-sound-${opt.key}`}
-                onPress={() => setRepSoundSet(opt.key)}
+                onPress={() => { setRepSoundSet(opt.key); onPreviewSoundSet?.(opt.key); }}
                 style={[styles.typeToggle, { backgroundColor: repSoundSet === opt.key ? C.accent + "30" : C.overlay08 }]}
               >
                 <Text style={{ color: repSoundSet === opt.key ? C.accent : C.textSecondary, fontSize: FontSize.caption, fontFamily: "SpaceGrotesk_600SemiBold" }}>
@@ -217,7 +218,7 @@ export function BarBlockEditModal({
             {Object.entries(customSoundSets).map(([k, cfg]) => (
               <Pressable
                 key={k}
-                onPress={() => setRepSoundSet(k)}
+                onPress={() => { setRepSoundSet(k); onPreviewSoundSet?.(k); }}
                 style={[styles.typeToggle, { backgroundColor: repSoundSet === k ? C.accent + "30" : C.overlay08 }]}
               >
                 <Text style={{ color: repSoundSet === k ? C.accent : C.textSecondary, fontSize: FontSize.caption, fontFamily: "SpaceGrotesk_600SemiBold" }}>

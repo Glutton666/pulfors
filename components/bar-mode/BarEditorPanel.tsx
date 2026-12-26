@@ -952,6 +952,7 @@ export function BarEditorPanel({
                   </Pressable>
                   <Pressable
                     style={{ flex: 1, alignItems: "center", paddingVertical: 5, paddingHorizontal: 8, backgroundColor: C.overlay08, borderRadius: 8 }}
+                    testID="bar-sound-picker-open"
                     onPress={() => {
                       if (soundSetDidLongPressRef.current) { soundSetDidLongPressRef.current = false; return; }
                       setSoundSetPickerTarget({ isLayer: false, layerNum: 0 });
@@ -1111,6 +1112,7 @@ export function BarEditorPanel({
                 return (
                   <Pressable
                     key={opt.key}
+                    testID={`bar-sound-picker-${opt.key}`}
                     style={{ flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: C.overlay06 }}
                     onPress={() => {
                       if (!soundSetPickerTarget) return;
@@ -1120,6 +1122,7 @@ export function BarEditorPanel({
                       } else {
                         onSoundSetChange?.(opt.key);
                       }
+                      onPreviewSoundSet?.(opt.key);
                       setSoundSetPickerTarget(null);
                       if (Platform.OS !== "web") Haptics.selectionAsync();
                     }}
