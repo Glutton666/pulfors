@@ -85,7 +85,14 @@ export function modeHeaderBodyTop(topInset: number, measuredHeaderHeight?: numbe
   return headerBottom + MODE_HEADER_CONTENT_GAP;
 }
 
-/** Reserve the entire rotating icon, not just its center, below real cutouts. */
+/**
+ * How far above the safe area the fan's centre may sit. The highest readable
+ * slots rest about 39dp below the centre and are about 20dp tall above their
+ * own middle, so 16dp keeps them (and their lock badge) below a real cutout.
+ */
+export const MODE_DIAL_ANCHOR_LIFT = 16;
+
+/** Keep the resting icons below real cutouts while the fan hugs the top edge. */
 export function fixedModeDialAnchor(
   width: number,
   topInset: number,
@@ -102,7 +109,7 @@ export function fixedModeDialAnchor(
   return {
     x: minX <= maxX ? Math.max(minX, Math.min(maxX, center)) : center,
     // Web body padding is not a hardware inset. Preserve desktop placement.
-    y: isWeb && safeTop === 0 ? 0 : safeTop + MODE_DIAL_ICON_SIZE / 2 + 8,
+    y: Math.max(0, safeTop - MODE_DIAL_ANCHOR_LIFT),
   };
 }
 

@@ -2,6 +2,7 @@ import {
   computeBeatSettingsSideInset,
   computeBeatSettingsTopInset,
   fixedModeDialAnchor,
+  MODE_DIAL_ANCHOR_LIFT,
   MODE_DIAL_ICON_SIZE,
   MODE_DIAL_FAN_RADIUS,
   MODE_HEADER_TOP_PADDING,
@@ -11,16 +12,19 @@ import {
 } from "@/lib/mode-dial-logic";
 
 describe("fixed mode fan safe-area placement", () => {
-  it.each([0, 20, 44, 59])("clears the native top inset of %i without moving off center", (topInset) => {
+  it.each([0, 20, 34, 44, 59])("hugs the top edge but keeps resting icons below an inset of %i", (topInset) => {
     const anchor = fixedModeDialAnchor(393, topInset, false);
-    expect(anchor).toEqual({ x: 196.5, y: topInset + 34 });
-    expect(anchor.y - MODE_DIAL_ICON_SIZE / 2).toBe(topInset + 8);
+    expect(anchor).toEqual({ x: 196.5, y: Math.max(0, topInset - MODE_DIAL_ANCHOR_LIFT) });
+    // The outermost readable slots sit two 34-degree steps from the centre, on
+    // a 104dp arc, drawn at 76% size.
+    const slotY = anchor.y + Math.cos((68 * Math.PI) / 180) * 104;
+    expect(slotY - (MODE_DIAL_ICON_SIZE * 0.76) / 2).toBeGreaterThanOrEqual(topInset);
   });
   it("does not mistake the web body reserve for a notch", () => {
     expect(fixedModeDialAnchor(768, 67, true)).toEqual({ x: 384, y: 0 });
   });
   it("clears a landscape side-notch viewport without a negative top anchor", () => {
-    expect(fixedModeDialAnchor(852, -1, false)).toEqual({ x: 426, y: 34 });
+    expect(fixedModeDialAnchor(852, -1, false)).toEqual({ x: 426, y: 0 });
   });
   it.each([{ top: 0, left: 59, right: 0 }, { top: 0, left: 0, right: 59 }])(
     "keeps the complete fan inside landscape side cutouts: %o", (insets) => {
@@ -31,10 +35,10 @@ describe("fixed mode fan safe-area placement", () => {
   );
   it("uses real web safe-area insets but ignores the unrelated body reserve", () => {
     expect(fixedModeDialAnchor(393, 67, true, { top: 59, left: 0, right: 0 }))
-      .toEqual({ x: 196.5, y: 93 });
+      .toEqual({ x: 196.5, y: 43 });
   });
   it("prefers current safe-area data after rotation over an older header measurement", () => {
-    expect(fixedModeDialAnchor(393, 20, false, { top: 59, left: 0, right: 0 }).y).toBe(93);
+    expect(fixedModeDialAnchor(393, 20, false, { top: 59, left: 0, right: 0 }).y).toBe(43);
   });
 });
 

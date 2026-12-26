@@ -302,7 +302,7 @@ function DialIconSlot({
     const distance = Math.abs(offset);
     const outOfArc = Math.abs(offset * ANGLE_STEP) > halfSpan;
     const opacity = outOfArc
-      ? Math.max(0, 0.35 - distance * 0.1)
+      ? Math.max(0, 0.45 - distance * 0.15) // the slot opposite the selection is hidden
       : Math.max(0, 1 - distance * 0.28);
     const scale = Math.max(0.55, 1 - distance * 0.12);
 
@@ -409,6 +409,8 @@ interface ModeSwitcherDialProps {
   currentMode: ModeSlot;
   onSelectMode: (mode: ModeSlot, direction: "left" | "right") => void | Promise<void>;
   topInset: number;
+  /** Screen y the fixed fan attaches to: 0, or the bottom of a top ad banner. */
+  topEdge?: number;
   isLandscape: boolean;
   isPlaying?: boolean;
   /** When true, hides the D-tab handle entirely and anchors the fan to top-center. */
@@ -425,6 +427,7 @@ function ModeSwitcherDial({
   currentMode,
   onSelectMode,
   topInset,
+  topEdge = 0,
   isLandscape,
   isPlaying,
   hideHandle = false,
@@ -956,8 +959,8 @@ function ModeSwitcherDial({
   const TOP_CENTER_WP: WallPos = { wall: "top", t: 0.5 };
   const activeWP               = hideHandle ? TOP_CENTER_WP : wallPos;
   // hideHandle: bypass anchorPos — its safeT camera-safe zone shoves t=0.5 to 0.75.
-  // Native icons must start below the hardware cutout, including the near-edge
-  // arc slots. Web's topInset is a body-layout reserve, not a hardware inset.
+  // Resting icons stay below the hardware cutout; the fan's body then extends
+  // straight up from the anchor to topEdge so no gap is left above it. Web's topInset is a body-layout reserve, not a hardware inset.
   const anchor = hideHandle
     ? fixedModeDialAnchor(winW, topInset, Platform.OS === "web", safeInsets)
     : anchorPos(activeWP, winW, winH, topInset);
@@ -969,10 +972,11 @@ function ModeSwitcherDial({
   const bgLayout               = fanBgLayout(wall);
   const bgCorner               = fanBgCorners(wall);
   const hLayout                = handleLayout(wall);
-  // Give the fixed fan real native hit-test bounds. Its rotating edge slots
-  // can extend half an icon above the semicircle while between selections.
+  // Give the fixed fan real native hit-test bounds, from topEdge down.
   const frameLeft = hideHandle ? bgLayout.left : 0;
-  const frameTop = hideHandle ? -ICON_S / 2 : 0;
+  const frameTop = hideHandle ? topEdge - anchor.y : 0;
+  // Straight section joining the semicircle to topEdge.
+  const stem = Math.max(0, -frameTop);
   const holeLayout = holeClipLayout(wall);
 
   // Inner ring corner radii (rim inset by RIM_INSET)
@@ -1032,7 +1036,7 @@ function ModeSwitcherDial({
           style={[
             {
               position: "absolute",
-              top:    wall === "top"    ? anchor.y : 0,
+              top:    hideHandle ? topEdge : wall === "top" ? anchor.y : 0,
               bottom: wall === "bottom" ? winH - anchor.y : 0,
               left:   wall === "left"   ? anchor.x : 0,
               right:  wall === "right"  ? winW - anchor.x : 0,
@@ -1097,7 +1101,7 @@ function ModeSwitcherDial({
             style={[
               {
                 position: "absolute", top: 0, right: 0, bottom: 0, left: 0,
-                transformOrigin: hideHandle ? `${-frameLeft}px ${-frameTop}px` : "center",
+                transformOrigin: hideHandle ? `${-frameLeft}px 0px` : "center",
               },
               fanStyle,
             ]}
@@ -1106,8 +1110,8 @@ function ModeSwitcherDial({
           <View
             style={{
               position: "absolute",
-              left: bgLayout.left - frameLeft, top: bgLayout.top - frameTop,
-              width: bgLayout.w,   height: bgLayout.h,
+              left: bgLayout.left - frameLeft, top: bgLayout.top - stem - frameTop,
+              width: bgLayout.w,   height: bgLayout.h + stem,
               backgroundColor: C.surface,
               ...bgCorner,
               borderWidth: 3,
@@ -1140,7 +1144,8 @@ function ModeSwitcherDial({
               position: "absolute",
               ...holeLayout,
               left: holeLayout.left - frameLeft,
-              top: holeLayout.top - frameTop,
+              top: holeLayout.top - stem - frameTop,
+              height: holeLayout.height + stem,
               overflow: "hidden" as const,
             }}
           >
@@ -1148,7 +1153,7 @@ function ModeSwitcherDial({
               style={{
                 position: "absolute",
                 ...holeCircleOffset(wall),
-                width: HOLE_R * 2, height: HOLE_R * 2,
+                width: HOLE_R * 2, height: HOLE_R * 2 + stem,
                 borderRadius: HOLE_R,
                 backgroundColor: C.background,
                 borderWidth: 2.5,
