@@ -54,6 +54,7 @@ import { useModeNavigationShortcuts } from "@/hooks/useModeNavigationShortcuts";
 import { DrumKitModal } from "@/components/DrumKitModal";
 import { ScheduledStartModal } from "@/components/ScheduledStartModal";
 import { FadeOutModal } from "@/components/FadeOutModal";
+import { usePlaybackKeepAwake } from "@/hooks/usePlaybackKeepAwake";
 import { GoalCompletePopup } from "@/components/GoalCompletePopup";
 import { NoteRecorderModal } from "@/components/NoteRecorderModal";
 import { NoteNextHoldGauge } from "@/components/NoteNextHoldGauge";
@@ -218,8 +219,7 @@ export function MetronomeScreenUI(props: Props) {
     handleLinkedEntryChange,
     handleLoadPracticeEntry, handleSetPracticeNoteGoal,
     fadeOutPhase, fadeOutStatusText,
-    fadeOutSessionRef, fadeOutMutedRef, fadeOutMeasureCountRef,
-    setFadeOutPhase, setFadeOutMeasureInPhase,
+    startFadeOut,
     getPlaybackContext,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
@@ -315,6 +315,14 @@ export function MetronomeScreenUI(props: Props) {
     && usesSharedEasterEggGesture(currentMode, showPolygon);
 
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
+  usePlaybackKeepAwake(playbackEditsLocked);
+  const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
+    !["idle", "preview", "error"].includes(practiceCamera.status);
+  const beatCameraVisible = beatCameraRunning &&
+    (practiceCamera.status === "paused_replay" || practiceCamera.beatViewMode === "camera");
+  // Inside the app the view on screen is the camera itself: removing it for
+  // "media view" would end the recording.
+  const beatCameraKeptRunning = Platform.OS !== "web" && beatCameraRunning;
   const guardedBpmChange = useCallback((value: number) => {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     updateBpm(value);
@@ -749,35 +757,39 @@ export function MetronomeScreenUI(props: Props) {
           </Pressable>
         </View>
       </View>
-      {practiceCamera.owner === "beat_timelapse" &&
-      (practiceCamera.status === "paused_replay" ||
-        (practiceCamera.status !== "idle" &&
-          practiceCamera.status !== "preview" &&
-          practiceCamera.status !== "error" &&
-          practiceCamera.beatViewMode === "camera")) ? (
-        <BeatLandscapeCameraView
-          status={practiceCamera.status}
-          facing={practiceCameraSettings.facing}
-          stream={practiceCamera.liveStream}
-          videoElementRef={practiceCamera.videoElementRef}
-          nativeCameraRef={practiceCamera.nativeCameraRef}
-          onNativeCameraReady={practiceCamera.onNativeCameraReady}
-          elapsedSec={practiceCamera.elapsedSec}
-          frameCount={practiceCamera.frameCount}
-          memoryWarning={practiceCamera.timelapseMemoryWarning}
-          replaySelection={practiceCamera.replaySelection}
-          replayClipUrl={practiceCamera.replayClipUrl}
-          replayTrimRange={practiceCamera.replayTrimRange}
-          getReplayClickEvents={practiceCamera.getReplayClickEvents}
-          onTapPauseResume={practiceCamera.tapBeatCamera}
-          onEnterReplay={practiceCamera.enterBeatReplay}
-          onFinishTimelapse={practiceCamera.finishBeatTimelapse}
-          onAdjustReplayRange={practiceCamera.adjustReplayRange}
-          onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
-          onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
-          onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
-        />
-      ) : landscapeContentType === "photo" ? (
+      {(beatCameraVisible || beatCameraKeptRunning) && (
+        <View
+          pointerEvents={beatCameraVisible ? "auto" : "none"}
+          style={beatCameraVisible ? { flex: 1, minHeight: 0 } : { position: "absolute", width: 2, height: 2, opacity: 0, overflow: "hidden" }}
+        >
+          <BeatLandscapeCameraView
+            status={practiceCamera.status}
+            facing={practiceCameraSettings.facing}
+            micEnabled={practiceCameraSettings.micEnabled}
+            resolution={practiceCameraSettings.resolution}
+            stream={practiceCamera.liveStream}
+            videoElementRef={practiceCamera.videoElementRef}
+            nativeCameraRef={practiceCamera.nativeCameraRef}
+            onNativeCameraReady={practiceCamera.onNativeCameraReady}
+            elapsedSec={practiceCamera.elapsedSec}
+            frameCount={practiceCamera.frameCount}
+            memoryWarning={practiceCamera.timelapseMemoryWarning}
+            replaySelection={practiceCamera.replaySelection}
+            replayClipUrl={practiceCamera.replayClipUrl}
+            replayTrimRange={practiceCamera.replayTrimRange}
+            replayUnavailable={practiceCamera.replayUnavailable}
+            getReplayClickEvents={practiceCamera.getReplayClickEvents}
+            onTapPauseResume={practiceCamera.tapBeatCamera}
+            onEnterReplay={practiceCamera.enterBeatReplay}
+            onFinishTimelapse={practiceCamera.finishBeatTimelapse}
+            onAdjustReplayRange={practiceCamera.adjustReplayRange}
+            onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
+            onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
+            onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
+          />
+        </View>
+      )}
+      {beatCameraVisible ? null : landscapeContentType === "photo" ? (
         <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
           metronomePlaying={isPlaying}
           active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
@@ -863,6 +875,7 @@ export function MetronomeScreenUI(props: Props) {
           tempoTrainer={tempoTrainer}
           onScheduledStart={(at) => void startScheduledMetronome(at)}
           onCancelScheduled={cancelScheduledMetronome}
+          onOpenFadeOut={() => openExclusive("fadeOut")}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
           onStartMetronome={startMetronome}
@@ -1290,6 +1303,7 @@ export function MetronomeScreenUI(props: Props) {
             bpm={bpm}
             beatsPerMeasure={Math.max(1, Math.min(16, Math.floor(beatsPerMeasure || 4)))}
             onBpmChange={guardedBpmChange}
+            onPreviewSoundSet={previewSoundSet}
           />
         </View>
       )}
@@ -1297,30 +1311,9 @@ export function MetronomeScreenUI(props: Props) {
       <FadeOutModal
         visible={showFadeOut}
         onClose={() => setActiveModal(null)}
-        onStart={(s: FadeOutSettings) => {
-          const engine = engineRef.current;
-          if (!engine) return;
+        onStart={(settings: FadeOutSettings) => {
           setActiveModal(null);
-          if (engine.getIsRunning()) {
-            engine.stop();
-          }
-          stopRenderedAudio();
-          clearSamplePlayStates();
-          resetPlaybackVisuals();
-          fadeOutSessionRef.current = { N: s.audibleN, M: s.mutedM, K: s.audibleK };
-          fadeOutMutedRef.current = false;
-          fadeOutMeasureCountRef.current = 0;
-          setFadeOutPhase("audible1");
-          setFadeOutMeasureInPhase(0);
-          practiceStartRef.current = null;
-          setIsPlaying(true);
-          // Fade-out begins from the first bar. Do not reuse the last cursor
-          // from a previous stopped bar session when resolving its notification.
-          const playback = getPlaybackContext({ activeBarIndex: 0 });
-          showPlayingNotification(playback.bpm, playback.modeLabel, languageRef.current);
-          engine.start();
-          markAudioPlaying();
-          startOrResumePracticeSession();
+          void startFadeOut(settings);
         }}
       />
 
@@ -2374,6 +2367,7 @@ export function MetronomeScreenUI(props: Props) {
           tempoTrainer={tempoTrainer}
           onScheduledStart={(at) => void startScheduledMetronome(at)}
           onCancelScheduled={cancelScheduledMetronome}
+          onOpenFadeOut={() => openExclusive("fadeOut")}
           onTimerExpired={handleTimerExpired}
           onStopRequested={handleTimerExpired}
           onStartMetronome={startMetronome}

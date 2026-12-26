@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   PanResponder,
   Platform,
   Pressable,
@@ -18,19 +19,33 @@ import {
 import { scheduleHistoricalClickPreview } from "@/lib/practice-camera-web";
 import type {
   PracticeCameraFacing,
+  PracticeCameraResolution,
   PracticeCameraStatus,
   PracticeClickEvent,
   PracticeReplaySelection,
 } from "@/lib/practice-camera-types";
 import { WebStreamVideo } from "./PracticeCameraModals";
+import { PracticeReplayVideo } from "./PracticeReplayVideo";
 import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 
 const camText = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
   (t as (section: string, key: string) => string)("practiceCamera", key);
 
+/** Loaded on demand: the native audio engine must not start with the app. */
+function loadNativeAudioContext(): typeof AudioContext | undefined {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require("react-native-audio-api").AudioContext;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface BeatLandscapeCameraViewProps {
   status: PracticeCameraStatus;
   facing: PracticeCameraFacing;
+  micEnabled?: boolean;
+  resolution?: PracticeCameraResolution;
   stream: MediaStream | null;
   videoElementRef: React.MutableRefObject<HTMLVideoElement | null>;
   nativeCameraRef?: React.MutableRefObject<any>;
@@ -42,6 +57,8 @@ export interface BeatLandscapeCameraViewProps {
   replaySelection: PracticeReplaySelection | null;
   replayClipUrl: string | null;
   replayTrimRange?: { trimStartSec: number; trimEndSec: number } | null;
+  /** The app could not prepare the recent recording. */
+  replayUnavailable?: boolean;
   getReplayClickEvents: () => Array<PracticeClickEvent & { relativeMs: number }>;
   onTapPauseResume: () => void;
   onEnterReplay: () => void;
@@ -61,6 +78,8 @@ function formatSec(total: number): string {
 export function BeatLandscapeCameraView({
   status,
   facing,
+  micEnabled = false,
+  resolution,
   stream,
   videoElementRef,
   nativeCameraRef,
@@ -71,6 +90,7 @@ export function BeatLandscapeCameraView({
   replaySelection,
   replayClipUrl,
   replayTrimRange = null,
+  replayUnavailable = false,
   getReplayClickEvents,
   onTapPauseResume,
   onEnterReplay,
@@ -205,11 +225,12 @@ export function BeatLandscapeCameraView({
   const scheduleClicksForReplay = useCallback(() => {
     cancelClicksRef.current?.();
     cancelClicksRef.current = null;
-    if (Platform.OS !== "web" || !replaySelection?.clickOverlayEnabled) return;
+    if (!replaySelection?.clickOverlayEnabled || !replayClipUrl) return;
     const events = getReplayClickEvents();
     if (events.length === 0) return;
-    const AudioCtx =
-      typeof window !== "undefined"
+    const AudioCtx = Platform.OS !== "web"
+      ? loadNativeAudioContext()
+      : typeof window !== "undefined"
         ? (window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext)
         : undefined;
     if (!AudioCtx) return;
@@ -224,7 +245,7 @@ export function BeatLandscapeCameraView({
       events,
       startTimeSec: ctx.currentTime,
     });
-  }, [replaySelection, getReplayClickEvents]);
+  }, [replaySelection, replayClipUrl, getReplayClickEvents]);
 
   useEffect(() => {
     if (status !== "paused_replay") {
@@ -298,9 +319,27 @@ export function BeatLandscapeCameraView({
                 backgroundColor: "#000",
               },
             })
+          ) : Platform.OS !== "web" && replayClipUrl && replayTrimRange ? (
+            <PracticeReplayVideo
+              uri={replayClipUrl}
+              trimStartSec={replayTrimRange.trimStartSec}
+              trimEndSec={replayTrimRange.trimEndSec}
+              onPassStart={scheduleClicksForReplay}
+            />
           ) : (
             <View style={styles.emptyCenter}>
-              <Ionicons name="videocam-outline" size={24} color={C.textTertiary} />
+              {Platform.OS !== "web" && !replayUnavailable ? (
+                <ActivityIndicator testID="replay-preparing" color={C.accent} />
+              ) : (
+                <>
+                  <Ionicons name="videocam-outline" size={24} color={C.textTertiary} />
+                  {replayUnavailable && (
+                    <Text testID="replay-unavailable" style={[styles.emptyText, { color: C.textSecondary }]}>
+                      {label("replayUnavailable")}
+                    </Text>
+                  )}
+                </>
+              )}
             </View>
           )}
           <View style={styles.topBadge}>
@@ -410,8 +449,9 @@ export function BeatLandscapeCameraView({
           <NativeCameraPreviewView
             cameraRef={nativeCameraRef}
             facing={facing}
-            micEnabled={false}
-            mode="picture"
+            micEnabled={micEnabled}
+            mode="video"
+            videoQuality={resolution}
             onCameraReady={onNativeCameraReady}
           />
         )}
@@ -468,6 +508,7 @@ const styles = StyleSheet.create({
   },
   videoWrap: { flex: 1, minHeight: 0, position: "relative" },
   emptyCenter: { flex: 1, alignItems: "center", justifyContent: "center" },
+  emptyText: { fontSize: 11, fontWeight: "600", textAlign: "center", paddingHorizontal: 12, marginTop: 6 },
   topBadge: {
     position: "absolute",
     top: 6,

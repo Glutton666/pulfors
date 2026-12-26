@@ -1,6 +1,7 @@
 import React from "react";
 import { Platform, StyleSheet, View } from "react-native";
-import type { PracticeCameraFacing } from "./practice-camera-types";
+import type { PracticeVideoNative } from "@/modules/practice-video/src";
+import type { PracticeCameraFacing, PracticeCameraResolution } from "./practice-camera-types";
 
 interface ExpoCameraModule {
   Camera?: {
@@ -88,20 +89,24 @@ export async function requestNativeCameraPermissions(
   return { granted: true };
 }
 
-export async function captureNativeTimelapseFrame(
-  cameraRef: React.MutableRefObject<any>,
-): Promise<string | null> {
-  const cam = cameraRef.current;
-  if (!cam || typeof cam.takePictureAsync !== "function") return null;
+/** Null when this app build was made without the timelapse and replay module. */
+export function getPracticeVideoNative(): PracticeVideoNative | null {
+  if (Platform.OS === "web") return null;
   try {
-    const photo = await cam.takePictureAsync({
-      quality: 0.7,
-      skipProcessing: true,
-      shutterSound: false,
-    });
-    return typeof photo?.uri === "string" && photo.uri.length > 0 ? photo.uri : null;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return (require("@/modules/practice-video/src") as typeof import("@/modules/practice-video/src")).default;
   } catch {
     return null;
+  }
+}
+
+export function deleteNativeFile(uri: string): void {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { File } = require("expo-file-system") as typeof import("expo-file-system");
+    new File(uri).delete();
+  } catch {
+    /* already gone; the system clears the cache folder as well */
   }
 }
 
@@ -122,11 +127,12 @@ export async function saveNativeFileToGallery(localUri: string): Promise<boolean
 
 export function startNativeVideoRecording(
   cameraRef: React.MutableRefObject<any>,
+  maxSeconds?: number,
 ): Promise<string | null> | null {
   const cam = cameraRef.current;
   if (!cam || typeof cam.recordAsync !== "function") return null;
   try {
-    const promise = cam.recordAsync() as Promise<{ uri?: string } | undefined>;
+    const promise = cam.recordAsync(maxSeconds ? { maxDuration: maxSeconds } : undefined) as Promise<{ uri?: string } | undefined>;
     return promise
       .then((res) => (typeof res?.uri === "string" && res.uri.length > 0 ? res.uri : null))
       .catch(() => null);
@@ -150,12 +156,14 @@ export function NativeCameraPreviewView({
   facing,
   micEnabled = false,
   mode = "picture",
+  videoQuality,
   onCameraReady,
 }: {
   cameraRef?: React.MutableRefObject<any>;
   facing: PracticeCameraFacing;
   micEnabled?: boolean;
   mode?: "picture" | "video";
+  videoQuality?: PracticeCameraResolution;
   onCameraReady?: () => void;
 }) {
   if (Platform.OS === "web") return null;
@@ -171,6 +179,7 @@ export function NativeCameraPreviewView({
     style: StyleSheet.absoluteFillObject,
     facing,
     mode,
+    ...(videoQuality ? { videoQuality } : {}),
     mute: !micEnabled,
     onCameraReady,
   });

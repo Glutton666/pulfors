@@ -63,7 +63,7 @@ import {
 } from "@/lib/audio-tone-snapshot";
 import type { MetronomePlaybackPlan } from "@/lib/audio-playback-plan";
 import { mixOverlayPCM, overlaySoundSet, type SoundSetOverlays } from "@/lib/sound-overlays";
-import { prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
+import { onVoiceCountUnavailable, prepareVoiceCount } from "@/lib/voice-count-assets";
 import type { VoiceCountLanguage, VoiceCountOutput, VoiceCountSpeaker } from "@/lib/voice-count";
 import { resolveLabGatedVoiceCountLanguage } from "@/lib/voice-count";
 import { useAudioPlayers } from "@/hooks/useAudioPlayers";
@@ -416,6 +416,9 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
   const armTimeRef = useRef<number | null>(null);
   const showRecoveryToastRef = useRef(showRecoveryToast);
   useEffect(() => { showRecoveryToastRef.current = showRecoveryToast; }, [showRecoveryToast]);
+  useEffect(() => onVoiceCountUnavailable(() => {
+    showRecoveryToastRef.current(t("main", "voiceCountUnavailable"));
+  }), [t]);
 
   const clearRealtimeWebAudio = useCallback(() => {
     outputOwner.clearRealtime();
@@ -787,7 +790,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
       };
       const scheduleInfo = engine.getScheduleInfo();
       const ticks = scheduleInfo.ticks as TickInfo[];
-      const [clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs] = await Promise.all([
+      const [clickPCMs, layerClickPCMs, samplePCMs, voiceCount] = await Promise.all([
         getClickPCMs(
           audio.soundSet,
           signal,
@@ -802,7 +805,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
           customSoundSets: audio.customSoundSets,
         } : undefined),
         getSamplePCMs(audio.noteSamples, signal),
-        prepareVoiceCountPCMs(ticks, audio.tone.voiceCountLanguage, signal, audio.tone.voiceCountSpeaker),
+        prepareVoiceCount(ticks, audio.tone.voiceCountLanguage, signal, audio.tone.voiceCountSpeaker),
       ]);
       if (!session.isCurrent()) return session.interruption();
       await new Promise(r => setTimeout(r, 0));
@@ -822,7 +825,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
           ? plan.mode === "bar" ? audio.noteSampleMetroChannels : undefined
           : barModeRef.current ? audio.noteSampleMetroChannels : undefined,
         layerClickPCMs,
-        voiceCountPCMs, voiceCountLanguage: audio.tone.voiceCountLanguage,
+        ...voiceCount,
         voiceCountOutput: audio.tone.voiceCountOutput,
       }, signal);
       const wavUri = await saveRenderedWav(
@@ -935,7 +938,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
         try {
           const scheduleInfo = engine.getScheduleInfo();
           const ticks = scheduleInfo.ticks as TickInfo[];
-          const [clickPCMs, layerClickPCMs, samplePCMs, voiceCountPCMs] = await Promise.all([
+          const [clickPCMs, layerClickPCMs, samplePCMs, voiceCount] = await Promise.all([
             getClickPCMs(soundSetRef.current, signal, toneSnapshot),
             getLayerClickPCMsForSchedule(ticks, signal, {
               defaultSoundSet: soundSetRef.current,
@@ -944,7 +947,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
               customSoundSets: customSoundSetsRef.current,
             }),
             getSamplePCMs(noteSamplesRef.current, signal),
-            prepareVoiceCountPCMs(ticks, toneSnapshot.voiceCountLanguage, signal, toneSnapshot.voiceCountSpeaker),
+            prepareVoiceCount(ticks, toneSnapshot.voiceCountLanguage, signal, toneSnapshot.voiceCountSpeaker),
           ]);
           if (!session.isCurrent()) return;
           if (!engine.getIsRunning()) {
@@ -964,7 +967,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
             metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both",
             metroChannelsByBeat: barModeRef.current ? noteSampleMetroChannelsRef.current : undefined,
             layerClickPCMs,
-            voiceCountPCMs, voiceCountLanguage: toneSnapshot.voiceCountLanguage,
+            ...voiceCount,
             voiceCountOutput: toneSnapshot.voiceCountOutput,
           }, signal);
           if (!session.isCurrent()) return;
@@ -1007,6 +1010,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
             }
             outputOwner.transition("prerender");
             engine.setPreRenderedAudio(true);
+            engine.endLoopedOutputAtStop();
             });
           });
         } catch (error) {
@@ -1035,6 +1039,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
             prepared.commit((output) => {
               engine.setPreRenderedAudio(true);
               publishAudioOutput(outputOwner, output);
+              engine.endLoopedOutputAtStop();
               void output.playAndConfirm?.("preRender.initial");
             });
           });

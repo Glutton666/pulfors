@@ -49,6 +49,15 @@ jobs:
       - name: Playwright 브라우저 설치
         run: npx playwright install chromium firefox webkit
 
+      # 러너에는 소리 장치가 없다. Firefox는 장치가 없으면 AudioContext를
+      # 시작하지 않으므로 소리가 나지 않는 가상 출력을 만든다.
+      - name: 가상 소리 출력 만들기
+        run: |
+          sudo apt-get install -y pulseaudio
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci
+          pactl set-default-sink ci
+
       - name: 프로덕션 웹 빌드와 브라우저 실행 검사
         run: npm run release:web:build && node scripts/verify-web-release.mjs --browser --audio-sync --web-parity --browsers=chromium,firefox,webkit
 

@@ -36,6 +36,7 @@ interface PolygonModeViewProps {
   bpm?: number;
   beatsPerMeasure?: number;
   onBpmChange?: (bpm: number) => void;
+  onPreviewSoundSet?: (key: string) => void;
 }
 
 const SHARED_SPEEDS = [
@@ -44,7 +45,7 @@ const SHARED_SPEEDS = [
   { rate: 0.5, label: "1/8 · ×0.5" },
 ] as const;
 
-export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, beatsPerMeasure = 4, onBpmChange }: PolygonModeViewProps) {
+export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, beatsPerMeasure = 4, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
   const { colors: C } = useTheme();
   const { t, language } = useLanguage();
   const S = useScale();
@@ -273,6 +274,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
           onDeleteLayer={handleDeleteLayer}
           onAddLayer={handleAddLayer}
           onPickCustomSound={handlePickCustomSound}
+          onPreviewSoundSet={isPlaying ? undefined : onPreviewSoundSet}
           compactHeight={isCompactHeight}
         />
         {bpm !== undefined && onBpmChange && (

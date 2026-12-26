@@ -34,7 +34,11 @@ interface MockPlayer {
 // expo-audio 스텁의 createAudioPlayer 를 패치해 마지막 생성된 player 와 interval 을 캡처한다.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const expoAudioStub = require("expo-audio") as Record<string, unknown>;
-const stubAudioModule = expoAudioStub.AudioModule as Record<string, unknown>;
+
+// 기본값 null = 모듈이 없는 예전 빌드. 섹션 B 에서만 설치한다.
+jest.mock("@/modules/audio-interruptions/src", () => ({ __esModule: true, default: null }));
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const interruptionsModule = require("@/modules/audio-interruptions/src") as { default: unknown };
 
 let lastPlayer: MockPlayer | null = null;
 let lastCreateOptions: Record<string, unknown> | null = null;
@@ -63,6 +67,7 @@ function resetAll(os: "android" | "ios") {
   lastPlayer = null;
   lastCreateOptions = null;
   lastAudioMode = null;
+  interruptionsModule.default = null;
   _resetAndroidFocusForTests();
   _resetAudioModeCacheForTests();
 }
@@ -294,188 +299,56 @@ test("짧은 false/true 상태 진동은 중단·복구 콜백을 발생시키�
   await stopAndroidFocusProbe();
 });
 
-// ── 섹션 B: 우선순위 1 — expo-audio 네이티브 인터럽션 경로 테스트 ─────────
-//
-// 조사 결과 (2026-05-09 기준, 2026-05-09 56.0.3 재확인):
-//   expo-audio 1.1.1 ~ 56.0.3(최신, next 채널 포함) 모두 NativeAudioModule 에
-//   addInterruptionListener 를 JS API 로 노출하지 않는다.
-//   따라서 현재는 expo-audio AudioPlayer 프로브(우선순위 2)가 계속 사용된다.
-//
-// 이 섹션의 목적:
-//   expo-audio 가 해당 API 를 노출하는 버전으로 업그레이드되었을 때
-//   우선순위 1 경로가 올바르게 동작하는지 미리 보장하기 위한 테스트이다.
-//
-// 방법: 테스트 내에서 expo-audio 스텁의 AudioModule 에
-// addInterruptionListener 를 임시로 추가한 뒤, 각 테스트가 끝나면 제거한다.
-// _resetAndroidFocusForTests() 는 expoAudioCapabilityChecked/expoAudioNativeAvailable
-// 캐시를 null 로 초기화하므로 각 테스트는 독립적으로 실행된다.
-//
-// 업그레이드 준비 체크리스트 (addInterruptionListener 가 노출되는 버전 출시 시):
-//   API 가용성은 scripts/check-expo-audio-api.sh 를 실행해 자동으로 감지할 수 있다.
-//   스크립트가 exit 1 로 종료되면 아래 절차를 따른다:
-//   1. package.json 의 expo-audio 버전 범위를 해당 버전 이상으로 올린다.
-//   2. 아래 소스 검증 테스트가 "hasApi=true" 분기로 진입하는지 확인한다.
-//   3. 소스 검증 테스트를 삭제하고 이 주석의 "업그레이드 준비" 섹션을 제거한다.
-//   4. lib/android-audio-focus.ts 의 "(2026-05-09 조사...)" 주석을 제거한다.
-//   5. scripts/check-expo-audio-api.sh 를 삭제하거나 비활성화한다.
-//   6. 실제 Android 기기에서 아래 흐름을 직접 검증한다:
-//      a) 메트로놈 재생 → 전화 수신 → 메트로놈 자동 일시정지 확인
-//      b) 통화 종료 → 메트로놈 자동 재개 확인
-//      c) 로그에 "[androidFocus] expo-audio: interruption began/ended" 출력 확인
-//         (expo-audio probe 로그 "starting expo-audio sound probe" 가 없어야 한다)
+// ── 섹션 B: 전화·알람을 직접 알려 주는 네이티브 모듈이 있는 빌드 ─────────────
 
-/**
- * expo-audio 스텁의 AudioModule 에 mock addInterruptionListener 를 설치한다.
- * 반환된 객체로 이벤트를 발생시키거나 구독 해제 횟수를 확인하고,
- * cleanup() 으로 설치된 mock 을 제거한다.
- */
-function installNativeMock() {
-  const registeredCallbacks: ((e: { type: string }) => void)[] = [];
-  let removeCount = 0;
-
-  stubAudioModule.addInterruptionListener = (
-    _event: string,
-    cb: (e: { type: string }) => void,
-  ) => {
-    registeredCallbacks.push(cb);
-    return { remove: () => { removeCount++; } };
-  };
-
-  return {
-    emit(type: string) {
-      registeredCallbacks.forEach((cb) => cb({ type }));
-    },
-    getRemoveCount: () => removeCount,
-    cleanup() {
-      delete stubAudioModule.addInterruptionListener;
+function installNativeInterruptions() {
+  const listeners = new Set<(event: { type: string }) => void>();
+  const calls: string[] = [];
+  interruptionsModule.default = {
+    start: () => { calls.push("start"); },
+    stop: () => { calls.push("stop"); },
+    addListener: (_event: string, listener: (event: { type: string }) => void) => {
+      listeners.add(listener);
+      return { remove: () => { listeners.delete(listener); } };
     },
   };
+  return { emit: (type: string) => listeners.forEach((listener) => listener({ type })), calls, listeners };
 }
 
-test("소스 검증: expo-audio AudioModule addInterruptionListener 노출 여부 감지", () => {
-  // 이 테스트는 비차단(non-blocking) 업그레이드 감지 역할을 한다.
-  // 2026-05-09 기준(56.0.3 재확인): expo-audio 1.1.1 ~ 56.0.3(next 채널 포함) 모두
-  // addInterruptionListener 를 JS 레이어에 노출하지 않으므로
-  // expo-audio AudioPlayer 프로브(우선순위 2)가 사용된다.
-  //
-  // expo-audio 가 해당 API 를 노출하는 버전으로 업그레이드되면 이 테스트는 assert 없이
-  // 경고 로그만 남기고 통과한다 — lib/android-audio-focus.ts 우선순위 1 경로가
-  // 자동으로 활성화되며, 아래의 네이티브 경로 테스트들이 실제 동작을 검증한다.
-  // 그 시점에는 섹션 B 상단의 "업그레이드 준비 체크리스트"를 따라 후속 작업을 진행한다.
-  const mod = require("expo-audio") as { AudioModule?: Record<string, unknown> };
-  const hasApi =
-    mod.AudioModule != null &&
-    typeof mod.AudioModule["addInterruptionListener"] === "function";
+test("전화가 오면 멈추고 끊으면 이어지며, 다른 음악과 섞이는 설정은 그대로다", async () => {
+  resetAll("android");
+  const native = installNativeInterruptions();
+  const events: string[] = [];
+  initAndroidFocusCallbacks(() => events.push("pause"), () => events.push("resume"));
+  await startAndroidFocusProbe();
 
-  if (hasApi) {
-    // 업그레이드 감지: CI 를 깨뜨리지 않고 정보만 기록한다.
-    console.info(
-      "[android-audio-focus] 주의: expo-audio 가 addInterruptionListener 를 노출합니다. " +
-      "lib/android-audio-focus.ts 우선순위 1 경로가 자동 활성화됩니다. " +
-      "섹션 B 상단 '업그레이드 준비 체크리스트'에 따라 이 소스 검증 테스트를 삭제하세요.",
-    );
-  } else {
-    // 현재 상태(expo-audio 1.1.1 ~ 56.0.3): 미노출 확인
-    assert.equal(
-      hasApi,
-      false,
-      "expo-audio 56.0.3 이하는 addInterruptionListener 를 노출하지 않는다",
-    );
-  }
+  native.emit("began");
+  native.emit("ended");
+
+  assert.deepEqual(events, ["pause", "resume"]);
+  assert.equal(lastPlayer, null, "무음 플레이어를 함께 돌리지 않는다");
+  assert.equal(lastAudioMode!.interruptionMode, "mixWithOthers");
+  await stopAndroidFocusProbe();
 });
 
-test("addInterruptionListener 가 있으면 expo-audio AudioPlayer 대신 네이티브 경로를 사용한다", async () => {
+test("메트로놈을 정지하면 감지도 멈추고, 다시 재생하면 다시 감지한다", async () => {
   resetAll("android");
-  const mock = installNativeMock();
-  try {
-    initAndroidFocusCallbacks(() => {}, () => {});
-    await startAndroidFocusProbe();
-    assert.equal(
-      lastPlayer,
-      null,
-      "네이티브 경로 선택 시 AudioPlayer 가 생성되면 안 된다",
-    );
-    await stopAndroidFocusProbe();
-  } finally {
-    mock.cleanup();
-  }
-});
+  const native = installNativeInterruptions();
+  let paused = 0;
+  initAndroidFocusCallbacks(() => paused++, () => {});
 
-test("네이티브 경로: 'began' 이벤트 → onFocusLoss 호출", async () => {
-  resetAll("android");
-  const mock = installNativeMock();
-  try {
-    let lossCount = 0;
-    let gainCount = 0;
-    initAndroidFocusCallbacks(() => lossCount++, () => gainCount++);
-    await startAndroidFocusProbe();
+  await startAndroidFocusProbe();
+  await startAndroidFocusProbe();
+  await stopAndroidFocusProbe();
+  native.emit("began");
+  assert.equal(paused, 0);
+  assert.equal(native.listeners.size, 0);
 
-    mock.emit("began");
-    assert.equal(lossCount, 1, "'began' 이벤트가 onFocusLoss 를 1회 호출해야 한다");
-    assert.equal(gainCount, 0, "onFocusGain 은 호출되지 않아야 한다");
-
-    await stopAndroidFocusProbe();
-  } finally {
-    mock.cleanup();
-  }
-});
-
-test("네이티브 경로: 'ended' 이벤트 → onFocusGain 호출", async () => {
-  resetAll("android");
-  const mock = installNativeMock();
-  try {
-    let lossCount = 0;
-    let gainCount = 0;
-    initAndroidFocusCallbacks(() => lossCount++, () => gainCount++);
-    await startAndroidFocusProbe();
-
-    mock.emit("began");
-    assert.equal(lossCount, 1);
-    mock.emit("ended");
-    assert.equal(gainCount, 1, "'ended' 이벤트가 onFocusGain 을 1회 호출해야 한다");
-
-    await stopAndroidFocusProbe();
-  } finally {
-    mock.cleanup();
-  }
-});
-
-test("네이티브 경로: stopAndroidFocusProbe 가 구독을 해제한다", async () => {
-  resetAll("android");
-  const mock = installNativeMock();
-  try {
-    initAndroidFocusCallbacks(() => {}, () => {});
-    await startAndroidFocusProbe();
-    assert.equal(mock.getRemoveCount(), 0, "stop 전에는 remove 가 호출되지 않아야 한다");
-
-    await stopAndroidFocusProbe();
-    assert.equal(mock.getRemoveCount(), 1, "stopAndroidFocusProbe 후 remove 가 1회 호출돼야 한다");
-  } finally {
-    mock.cleanup();
-  }
-});
-
-test("expoAudioNativeAvailable 캐시: 두 번째 probe 시작에서도 네이티브 경로가 유지된다", async () => {
-  resetAll("android");
-  const mock = installNativeMock();
-  try {
-    initAndroidFocusCallbacks(() => {}, () => {});
-
-    await startAndroidFocusProbe();
-    assert.equal(lastPlayer, null, "첫 번째 probe: 네이티브 경로여야 한다");
-    await stopAndroidFocusProbe();
-
-    lastPlayer = null;
-    await startAndroidFocusProbe();
-    assert.equal(
-      lastPlayer,
-      null,
-      "두 번째 probe: 캐시된 expoAudioNativeAvailable=true 로 여전히 네이티브 경로여야 한다",
-    );
-    await stopAndroidFocusProbe();
-  } finally {
-    mock.cleanup();
-  }
+  await startAndroidFocusProbe();
+  native.emit("began");
+  assert.equal(paused, 1);
+  await stopAndroidFocusProbe();
+  assert.deepEqual(native.calls, ["start", "stop", "start", "stop"]);
 });
 
 test("재생·정지를 반복해도 무음 프로브 플레이어가 남지 않는다", async () => {

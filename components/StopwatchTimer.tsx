@@ -41,6 +41,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { TempoTrainerControls } from "@/components/TempoTrainerControls";
+import { FadeOutEntryRow } from "@/components/FadeOutEntryRow";
 import { TotCounterControls } from "@/components/TotCounterControls";
 import { useTempoTrainer } from "@/hooks/useTempoTrainer";
 import type { TempoTrainerBindings } from "@/lib/tempo-trainer";
@@ -79,6 +80,7 @@ interface StopwatchTimerProps {
   tempoTrainer?: TempoTrainerBindings;
   onScheduledStart?: (startAtPerformanceTime: number) => void;
   onCancelScheduled?: () => void;
+  onOpenFadeOut?: () => void;
   onTimerExpired: () => void;
   onStopRequested: () => void;
   onStartMetronome: () => void;
@@ -104,6 +106,7 @@ function StopwatchTimer({
   tempoTrainer,
   onScheduledStart,
   onCancelScheduled,
+  onOpenFadeOut,
   onTimerExpired,
   onStopRequested,
   onStartMetronome,
@@ -715,6 +718,15 @@ function StopwatchTimer({
             onCancelScheduled={onCancelScheduled}
             onTotFired={handleTotFired}
             disabled={state !== "idle" && state !== "paused"}
+          />
+        )}
+        {onOpenFadeOut && (
+          <FadeOutEntryRow
+            disabled={state !== "idle" && state !== "paused"}
+            onPress={() => {
+              closePanel();
+              onOpenFadeOut();
+            }}
           />
         )}
       </>
