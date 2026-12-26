@@ -10,6 +10,7 @@ import { ImageFramingModal } from "@/components/NoteModeModals";
 
 let mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
 
+jest.mock("@/components/tutorial/LessonLayer", () => ({ LessonLayer: () => null }));
 jest.mock("react-native", () => {
   const React = require("react");
   const actual = jest.requireActual("react-native");

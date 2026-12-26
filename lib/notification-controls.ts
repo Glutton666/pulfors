@@ -3,6 +3,7 @@ import { setNotificationTimersEnabled } from "@/modules/sparse-metronome/src";
 import Constants from "expo-constants";
 import { createT, type Language } from "@/lib/i18n";
 import { logger } from "./logger";
+import { clearMediaCard, isMediaCardAvailable, updateMediaCard } from "./media-card";
 import {
   holdForegroundForPausedNotification,
   releasePausedNotificationHold,
@@ -42,6 +43,15 @@ let isSetup = false;
 let sparsePlaybackActive = false;
 let sparsePlaybackStopper: (() => void) | null = null;
 let pausedNotificationRequestGeneration = 0;
+// The newest play/pause request wins. Without this, a paused notification that
+// waited for its hold could land on top of the playback started meanwhile.
+let displayGeneration = 0;
+let shownButton: "play" | "pause" | null = null;
+
+/** True while the visible notification offers Play, not Pause. */
+export function isPlayButtonShown(): boolean {
+  return shownButton === "play";
+}
 
 /** Sparse Beat/Bar output has its own foreground service, so drop the paused hold on entry. */
 export function setSparseNotificationMode(enabled: boolean): void {
@@ -112,7 +122,7 @@ initHandler();
 
 export function buildNotificationActions(isPlaying: boolean, lang: Language = "ko") {
   const t = createT(lang);
-  return [
+  const actions = [
     {
       identifier: "BPM_DOWN",
       buttonTitle: "− BPM",
@@ -136,6 +146,8 @@ export function buildNotificationActions(isPlaying: boolean, lang: Language = "k
       options: { opensAppToForeground: false },
     },
   ];
+  // BPM is locked during playback, so do not offer buttons that do nothing.
+  return isPlaying ? actions.filter((action) => action.identifier === "TOGGLE_PLAY") : actions;
 }
 
 function buildContent(
@@ -199,17 +211,27 @@ export async function showPlayingNotification(
   const preferenceRevision = getPlaybackNotificationsRevision();
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
+  const generation = ++displayGeneration;
+  if (isMediaCardAvailable()) {
+    // The card belongs to the playback service itself: no second notification.
+    releasePausedNotificationHold();
+    updateMediaCard({ bpm, modeLabel: mode, playing: true, language: lang });
+    await keepTimersRunning(true);
+    return;
+  }
   if (!isSetup) {
     await setupNotificationControls(lang);
     if (!isSetup) return;
   }
+
+  if (generation !== displayGeneration) return;
 
   // Detailed notification state is optional. The actual playback lifecycle
   // owns the mandatory general foreground-service notification independently.
   releasePausedNotificationHold();
 
   const N = await getNotifications();
-  if (!N) return;
+  if (!N || generation !== displayGeneration) return;
 
   try {
     await N.setNotificationCategoryAsync(
@@ -217,11 +239,14 @@ export async function showPlayingNotification(
       buildNotificationActions(true, lang)
     );
     if (
+      generation !== displayGeneration ||
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
     ) return;
 
     await keepTimersRunning(true);
+    if (generation !== displayGeneration) return;
+    shownButton = "pause";
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, true, lang),
@@ -263,16 +288,38 @@ export async function updateNotificationBpm(
 export async function showPausedNotification(
   bpm: number,
   mode: string,
-  lang: Language = "ko"
+  lang: Language = "ko",
+  withSilentPlayer = true,
 ) {
   if (!arePlaybackNotificationsEnabled()) {
     await dismissNotification();
+    return;
+  }
+  // Count the request even before setup: a playing notification may still be
+  // waiting for the permission prompt.
+  const generation = ++displayGeneration;
+  if (isMediaCardAvailable()) {
+    // Same turn as the stop: the hold takes over the running service.
+    const cardHold = holdForegroundForPausedNotification(withSilentPlayer);
+    updateMediaCard({ bpm, modeLabel: mode, playing: false, language: lang });
+    try {
+      await cardHold;
+    } catch (e) {
+      logger.warn("Paused notification hold error:", e);
+    }
+    if (generation === displayGeneration) await keepTimersRunning(true);
     return;
   }
   if (Platform.OS === "web" || !isSetup) return;
   if (isExpoGo) return;
   const preferenceRevision = getPlaybackNotificationsRevision();
   const requestGeneration = ++pausedNotificationRequestGeneration;
+  // Without this hold Android may freeze the app and ignore the Play button.
+  // Ask before any await, while the service of the playback that just stopped
+  // is still up: Android 12+ does not let the background start a new one.
+  const hold = holdForegroundForPausedNotification(withSilentPlayer).catch((e) => {
+    logger.warn("Paused notification hold error:", e);
+  });
 
   const N = await getNotifications();
   if (!N) return;
@@ -285,8 +332,8 @@ export async function showPausedNotification(
   }
 
   try {
-    // Without this hold Android may freeze the app and ignore the Play button.
-    await holdForegroundForPausedNotification();
+    await hold;
+    if (generation !== displayGeneration) return;
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
@@ -298,6 +345,7 @@ export async function showPausedNotification(
       CATEGORY_ID,
       buildNotificationActions(false, lang)
     );
+    if (generation !== displayGeneration) return;
     if (
       !arePlaybackNotificationsEnabled() ||
       getPlaybackNotificationsRevision() !== preferenceRevision
@@ -307,6 +355,8 @@ export async function showPausedNotification(
     }
 
     await keepTimersRunning(true);
+    if (generation !== displayGeneration) return;
+    shownButton = "play";
     await N.scheduleNotificationAsync({
       identifier: NOTIFICATION_ID,
       content: buildContent(bpm, mode, false, lang),
@@ -321,6 +371,9 @@ export async function showPausedNotification(
 export async function dismissNotification() {
   if (Platform.OS === "web") return;
   if (isExpoGo) return;
+  displayGeneration += 1;
+  shownButton = null;
+  clearMediaCard();
   releasePausedNotificationHold();
   await keepTimersRunning(false);
 
@@ -352,6 +405,8 @@ export function addNotificationActionListener(
   let sub: { remove: () => void } | null = null;
   let removed = false;
 
+  let handledLive = false;
+
   // 앱이 종료 상태에서 알림 버튼으로 실행된 경우를 처리
   getNotifications().then(async (N) => {
     if (!N || removed) return;
@@ -359,6 +414,9 @@ export function addNotificationActionListener(
     // 앱 실행 시 이미 대기 중인 알림 응답 처리
     try {
       const lastResponse = await N.getLastNotificationResponseAsync();
+      // Expo keeps the last response for the life of the process. Forget it, or
+      // the next mount of this screen would press the same button again.
+      N.clearLastNotificationResponse?.();
       if (lastResponse && !removed) {
         const actionId = lastResponse.actionIdentifier;
         if (
@@ -368,7 +426,7 @@ export function addNotificationActionListener(
         ) {
           // 앱이 완전히 마운트된 후 처리
           setTimeout(() => {
-            if (!removed) callback(actionId);
+            if (!removed && !handledLive) callback(actionId);
           }, 500);
         }
       }
@@ -383,6 +441,8 @@ export function addNotificationActionListener(
         actionId === "BPM_DOWN" ||
         actionId === "BPM_UP"
       ) {
+        handledLive = true;
+        try { N.clearLastNotificationResponse?.(); } catch {}
         callback(actionId);
       }
     });

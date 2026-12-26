@@ -1,3 +1,5 @@
+import { noteLessonContent, tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
+import { LessonLayer } from "@/components/tutorial/LessonLayer";
 import React, { useMemo, useState } from "react";
 import {
   Modal,
@@ -43,6 +45,12 @@ export function PracticeSourcePickerModal({
   const [filter, setFilter] = useState<Filter>("all");
   const [draft, setDraft] = useState<PracticeEntry[]>(selected);
   React.useEffect(() => { if (visible) setDraft(selected); }, [visible, selected]);
+  const listRef = React.useRef<FlatList<PracticeEntry>>(null);
+  React.useEffect(() => {
+    Object.assign(tutorialUi.note, { pickerOpen: visible, picked: draft.map((entry) => entry.id) });
+    // On a short screen the lesson's second item sits below the fold.
+    if (visible && noteLessonContent.active && draft.length === 1) listRef.current?.scrollToEnd({ animated: false });
+  }, [visible, draft]);
   const visibleEntries = useMemo(() => entries.filter((e) => {
     const text = `${e.label} ${e.bpm}`.toLowerCase();
     const kind = getNoteSourceMode(e);
@@ -77,14 +85,15 @@ export function PracticeSourcePickerModal({
             ))}
           </View>
           <FlatList
+            ref={listRef}
             style={styles.sourceList}
             data={visibleEntries}
             keyExtractor={(item) => item.id}
             keyboardShouldPersistTaps="handled"
             ListEmptyComponent={<Text style={[styles.empty, { color: C.textTertiary }]}>{t("noteMode", "noSources")}</Text>}
-            renderItem={({ item }) => {
+            renderItem={({ item, index }) => {
               const checked = draft.some((e) => e.id === item.id);
-              return <Pressable onPress={() => toggle(item)} accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={`${item.label}, ${item.bpm} BPM`} style={[styles.row, { borderColor: checked ? C.accent : C.border, backgroundColor: checked ? C.accent + "12" : C.background }]}>
+              return <Pressable ref={tutorialTarget(`note-pick-${index}`)} onPress={() => toggle(item)} accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={`${item.label}, ${item.bpm} BPM`} style={[styles.row, { borderColor: checked ? C.accent : C.border, backgroundColor: checked ? C.accent + "12" : C.background }]}>
                 <View style={[styles.check, { borderColor: checked ? C.accent : C.textTertiary, backgroundColor: checked ? C.accent : "transparent" }]}>{checked && <Ionicons name="checkmark" size={14} color={C.background} />}</View>
                 <View style={{ flex: 1 }}><Text style={[styles.rowTitle, { color: C.text }]} numberOfLines={1}>{item.label}</Text><Text style={{ color: C.textTertiary }}>{item.bpm} BPM · {item.beatsPerMeasure} {t("noteMode", "beatUnit")}</Text></View>
                 {checked && <Text style={{ color: C.accent, fontWeight: "700" }}>{draft.findIndex((e) => e.id === item.id) + 1}</Text>}
@@ -93,10 +102,11 @@ export function PracticeSourcePickerModal({
           />
           <View style={styles.actions}>
             <Pressable accessibilityRole="button" accessibilityLabel={t("main", "cancel")} onPress={close} style={[styles.action, { borderColor: C.border }]}><Text style={{ color: C.textSecondary }}>{t("main", "cancel")}</Text></Pressable>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("noteMode", "loadSelected")} onPress={() => { onConfirm(draft); setQuery(""); }} style={[styles.action, { backgroundColor: C.accent }]}><Text style={{ color: C.background, fontWeight: "700" }}>{t("noteMode", "loadSelected")}</Text></Pressable>
+            <Pressable ref={tutorialTarget("note-pick-confirm")} accessibilityRole="button" accessibilityLabel={t("noteMode", "loadSelected")} onPress={() => { onConfirm(draft); setQuery(""); }} style={[styles.action, { backgroundColor: C.accent }]}><Text style={{ color: C.background, fontWeight: "700" }}>{t("noteMode", "loadSelected")}</Text></Pressable>
           </View>
         </View>
       </View>
+      {visible && <LessonLayer />}
     </Modal>
   );
 }

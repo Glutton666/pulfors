@@ -35,6 +35,7 @@ import {
   startAndroidFocusProbe,
   stopAndroidFocusProbe,
 } from "@/lib/android-audio-focus";
+import { watchAudioInterruptions } from "@/lib/audio-interruptions";
 import { applyAudioModeIfChanged } from "@/lib/audio-mode-cache";
 
 import {
@@ -135,32 +136,27 @@ export default function RootLayout() {
     };
   }, []);
 
-  // ── AppState 기반 인터럽션 감지 (iOS 주 경로, Android 백업) ─────────────────
-  // iOS: 전화/Siri/알람 수신 시 시스템이 'inactive' 로 전이 → 인터럽션 시작.
-  //      'background'는 사용자가 의도적으로 홈 버튼을 누른 것이며 메트로놈은
-  //      백그라운드에서도 계속 재생되어야 하므로 건드리지 않는다.
-  //   → 'inactive' = 인터럽션 시작, 'active' 복귀 = 인터럽션 종료.
-  //
-  // Android: 포그라운드 인터럽션(전화 수신 등)은 위 expo-av 프로브가 주로
-  //          처리한다. 홈 버튼·화면 잠금은 사용자가 의도적으로 전환한 것이므로
-  //          'background' 전환을 인터럽션으로 처리하지 않는다 (iOS 와 동일).
-  //          foreground service 권한(FOREGROUND_SERVICE_MEDIA_PLAYBACK)이
-  //          app.json 에 선언되어 있어 실제 빌드에서 백그라운드 오디오가 유지된다.
-  //          notifyInterruptionBegin/End 가 멱등하므로 프로브와 중복 신호가
-  //          발생해도 안전하다.
-  //   → 'inactive' = 인터럽션 시작, 'active' 복귀 = 인터럽션 종료 (iOS/Android 동일).
+  // ── iOS 인터럽션 감지 (Android 는 위 컨트롤러가 재생 중에만 감지) ────────────
+  // iOS 는 전화뿐 아니라 화면 잠금·홈 이동·제어 센터에서도 'inactive' 가 된다.
+  // 그때 멈추면 백그라운드 재생이 끊기므로 AVAudioSession 의 인터럽션 알림을
+  // 쓰고, 그 모듈이 없는 예전 빌드에서만 'inactive' 를 인터럽션으로 본다.
+  // iOS 는 인터럽션 종료 알림을 보장하지 않으므로 'active' 복귀는 항상 종료로
+  // 처리한다. begin/end 가 멱등하므로 중복 호출돼도 안전하다.
   useEffect(() => {
-    if (Platform.OS === "web") return;
-    const interruptStates: readonly string[] = ["inactive"];
+    if (Platform.OS !== "ios") return;
+    const stopWatching = watchAudioInterruptions(notifyInterruptionBegin, notifyInterruptionEnd);
     const sub = AppState.addEventListener("change", (next) => {
-      logger.info(`[appState] → ${next} (interruption states: ${interruptStates.join(",")})`);
-      if (interruptStates.includes(next)) {
+      logger.info(`[appState] → ${next}`);
+      if (next === "inactive" && !stopWatching) {
         notifyInterruptionBegin();
       } else if (next === "active") {
         notifyInterruptionEnd();
       }
     });
-    return () => sub.remove();
+    return () => {
+      sub.remove();
+      stopWatching?.();
+    };
   }, []);
 
   // 앱 준비 완료 체크

@@ -1,4 +1,5 @@
-import { getWebAudioContext, playWebRenderedLoop, scheduleWebClickAt, type ScheduledWebAudio, type WebRenderedLoop } from "./audio-renderer";
+import { boostClickPCM, getWebAudioContext, getWebOutputDestination, playWebRenderedLoop, scheduleWebClickAt, type ScheduledWebAudio, type WebRenderedLoop } from "./audio-renderer";
+import { BUILTIN_CLICK_SOURCE_GAIN } from "./audio-tone-snapshot";
 import type { SampleChannel, MetroChannel } from "./stereo-channel";
 import { alignVisualElapsedToAudio, getWebAudioPresentationTime } from "./web-audio-timing";
 
@@ -13,6 +14,7 @@ export interface WebOutputResource {
   getPresentedPositionSeconds?: () => number;
   getNextBoundaryTime?: () => number;
   getDurationSeconds?: () => number;
+  endAtLoopBoundary?: (remainingSeconds: number, passSeconds: number) => void;
   onEnded?: (listener: () => void) => void;
 }
 
@@ -103,6 +105,7 @@ export function createWebAudioOutput() {
       getPresentedPositionSeconds: loop.getPresentedPositionSeconds,
       getNextBoundaryTime: loop.getNextBoundaryTime,
       getDurationSeconds: loop.getDurationSeconds,
+      endAtLoopBoundary: loop.endAtLoopBoundary,
       onEnded: (listener) => { endedListeners.add(listener); },
     };
   };
@@ -117,8 +120,9 @@ export function createWebAudioOutput() {
     return source ? scheduled(source) : null;
   };
 
+  /** `volume` includes BUILTIN_CLICK_SOURCE_GAIN, like the `gain` of `click`. */
   const pcmRealtime = (
-    pcm: WebPCM,
+    sourcePCM: WebPCM,
     volume = 1,
     channel: SampleChannel = "both",
     when?: number,
@@ -126,6 +130,7 @@ export function createWebAudioOutput() {
     const ctx = getWebAudioContext();
     if (!ctx) return null;
     try {
+      const pcm = boostClickPCM(sourcePCM);
       const stereo = !(pcm instanceof Float32Array);
       const length = stereo
         ? Math.min(pcm.left.length, pcm.right.length)
@@ -136,16 +141,16 @@ export function createWebAudioOutput() {
       if (stereo) buffer.getChannelData(1).set(pcm.right.subarray(0, length));
       const source = ctx.createBufferSource();
       const gain = ctx.createGain();
-      gain.gain.value = Math.max(0, Math.min(4, volume));
+      gain.gain.value = Math.max(0, Math.min(4, volume)) / BUILTIN_CLICK_SOURCE_GAIN;
       source.buffer = buffer;
       source.connect(gain);
       if (!stereo && channel !== "both" && typeof ctx.createStereoPanner === "function") {
         const panner = ctx.createStereoPanner();
         panner.pan.value = channel === "left" ? -1 : 1;
         gain.connect(panner);
-        panner.connect(ctx.destination);
+        panner.connect(getWebOutputDestination(ctx));
       } else {
-        gain.connect(ctx.destination);
+        gain.connect(getWebOutputDestination(ctx));
       }
       let released = false;
       const endedListeners = new Set<() => void>();

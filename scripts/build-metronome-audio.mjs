@@ -14,6 +14,8 @@ function wav(pcm) {
   for (let i = 0; i < pcm.length; i++) out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, pcm[i])) * 32767), 44 + i * 2);
   return out;
 }
+// Brings the attack of this set level with the other bundled click sets.
+const CLICK_GAIN = 3.8;
 fs.mkdirSync("assets/sounds/count", { recursive: true });
 for (const [role, frequency, decay, level] of [
   ["strong", 2360, 0.008, 0.23], ["high", 2140, 0.009, 0.20], ["low", 1400, 0.014, 0.17],
@@ -26,7 +28,7 @@ for (const [role, frequency, decay, level] of [
     const transient = 1 + 0.65 * Math.exp(-t / 0.0025);
     const body = Math.sin(2 * Math.PI * frequency * t)
       + 0.18 * Math.sin(2 * Math.PI * frequency * 3 * t) * Math.exp(-t / 0.003);
-    return level * onset * transient * Math.exp(-t / decay) * Math.tanh(body * 1.35);
+    return CLICK_GAIN * level * onset * transient * Math.exp(-t / decay) * Math.tanh(body * 1.35);
   });
   fs.writeFileSync(`assets/sounds/tempo-${role}.wav`, wav(pcm));
 }

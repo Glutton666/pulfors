@@ -7,6 +7,7 @@ import { limitLinkedPCM } from "./metronome-tone-dsp";
 import type { SampleChannel, MetroChannel } from "./stereo-channel";
 import { getWebAudioPresentationTime } from "./web-audio-timing";
 import { voiceCountEvent, shouldPlayCountClicks } from "./voice-count";
+import { BUILTIN_CLICK_SOURCE_GAIN } from "./audio-tone-snapshot";
 
 const RENDER_SR = 44100;
 
@@ -920,6 +921,60 @@ export function getWebAudioContext(): AudioContext | null {
   return getSharedAudioContext();
 }
 
+const WEB_OUTPUT_HEADROOM = 8;
+const WEB_OUTPUT_KNEE = 0.98;
+let webOutputBus: { ctx: AudioContext; input: AudioNode } | null = null;
+
+/**
+ * Shared last stage of web playback. Simultaneous sources (polygon layers, a
+ * click over a rendered loop) add up beyond full scale, which the browser cuts
+ * off as harsh distortion. A waveshaper rounds only the part above the knee and
+ * adds no latency, so click timing is unchanged.
+ */
+export function getWebOutputDestination(ctx: AudioContext): AudioNode {
+  if (webOutputBus?.ctx === ctx) return webOutputBus.input;
+  if (typeof ctx.createWaveShaper !== "function") return ctx.destination;
+  const input = ctx.createGain();
+  input.gain.value = 1 / WEB_OUTPUT_HEADROOM;
+  const shaper = ctx.createWaveShaper();
+  const half = 16_384;
+  const curve = new Float32Array(half * 2 + 1);
+  for (let i = 0; i < curve.length; i++) {
+    const sample = ((i - half) / half) * WEB_OUTPUT_HEADROOM;
+    const excess = Math.abs(sample) - WEB_OUTPUT_KNEE;
+    curve[i] = excess <= 0
+      ? sample
+      : Math.sign(sample) * (WEB_OUTPUT_KNEE + (1 - WEB_OUTPUT_KNEE) * Math.tanh(excess));
+  }
+  shaper.curve = curve;
+  input.connect(shaper);
+  shaper.connect(ctx.destination);
+  webOutputBus = { ctx, input };
+  return input;
+}
+
+/**
+ * Bake the built-in click boost into the sample with the same limiter that
+ * rendered audio uses. Play the result at `gain / BUILTIN_CLICK_SOURCE_GAIN`.
+ */
+export function boostClickPCM(pcm: Float32Array | StereoPCM): Float32Array | StereoPCM {
+  const boost = (channel: Float32Array) => channel.map((sample) => sample * BUILTIN_CLICK_SOURCE_GAIN);
+  return limitLinkedPCM(
+    pcm instanceof Float32Array ? boost(pcm) : { left: boost(pcm.left), right: boost(pcm.right) },
+  );
+}
+
+function boostWebClickBuffer(ctx: AudioContext, source: AudioBuffer): AudioBuffer {
+  const left = source.getChannelData(0);
+  const boosted = boostClickPCM(
+    source.numberOfChannels > 1 ? { left, right: source.getChannelData(1) } : left,
+  );
+  const channels = boosted instanceof Float32Array ? [boosted] : [boosted.left, boosted.right];
+  const output = ctx.createBuffer(channels.length, source.length, source.sampleRate);
+  channels.forEach((channel, index) => output.getChannelData(index).set(channel));
+  return output;
+}
+
 /**
  * Resolves a require() asset module to a fetchable URL on web.
  * In Expo web dev mode Asset.fromModule().uri is often an empty string because
@@ -962,7 +1017,7 @@ export async function ensureWebClickBuffers(
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`[WebAudio] HTTP ${resp.status} fetching ${url}`);
       const ab = await resp.arrayBuffer();
-      return ctx.decodeAudioData(ab.slice(0));
+      return boostWebClickBuffer(ctx, await ctx.decodeAudioData(ab.slice(0)));
     };
     const [strong, high, low] = await Promise.all([
       loadOne(urls[0]),
@@ -1004,9 +1059,10 @@ export function scheduleWebClickAt(
   const source = ctx.createBufferSource();
   source.buffer = buffer;
   const gainNode = ctx.createGain();
-  gainNode.gain.value = Math.max(0, Math.min(4, gain));
+  // The buffer already carries BUILTIN_CLICK_SOURCE_GAIN.
+  gainNode.gain.value = Math.max(0, Math.min(4, gain)) / BUILTIN_CLICK_SOURCE_GAIN;
   source.connect(gainNode);
-  const destination = ctx.destination;
+  const destination = getWebOutputDestination(ctx);
   if (channel !== "both" && hasStereoPanner(ctx)) {
     const panner = ctx.createStereoPanner();
     panner.pan.value = channel === "left" ? -1 : 1;
@@ -1096,6 +1152,7 @@ export interface WebRenderedLoop {
   getPresentedPositionSeconds?: () => number;
   getNextBoundaryTime?: () => number;
   getDurationSeconds?: () => number;
+  endAtLoopBoundary?: (remainingSeconds: number, passSeconds: number) => void;
 }
 
 export function playWebRenderedLoop(
@@ -1148,7 +1205,7 @@ export function playWebRenderedLoop(
   } else {
     source.connect(gain);
   }
-  gain.connect(ctx.destination);
+  gain.connect(getWebOutputDestination(ctx));
   const startTime = Math.max(ctx.currentTime, startAtAudioTime ?? ctx.currentTime);
   const durationSeconds = audioBuffer.duration;
   source.start(startTime);
@@ -1181,6 +1238,14 @@ export function playWebRenderedLoop(
       if (durationSeconds <= 0) return ctx.currentTime;
       const elapsed = Math.max(0, ctx.currentTime - startTime);
       return startTime + (Math.floor(elapsed / durationSeconds) + 1) * durationSeconds;
+    },
+    endAtLoopBoundary: (remainingSeconds, passSeconds) => {
+      if (stopped || ended || durationSeconds <= 0 || !(passSeconds > 0)) return;
+      // One buffer holds several passes; derive the exact, sample-rounded length.
+      const pass = durationSeconds / Math.max(1, Math.round(durationSeconds / passSeconds));
+      const target = ctx.currentTime + remainingSeconds - startTime;
+      const passes = Math.max(1, Math.round(target / pass));
+      try { source.stop(Math.max(ctx.currentTime, startTime + passes * pass)); } catch {}
     },
     stop: (atAudioTime) => {
       stopped = true;

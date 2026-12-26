@@ -34,7 +34,7 @@ function makeParams(): UseScreenNavigationParams {
     setScoreEditorDoc: jest.fn(), setScoreMode: jest.fn(),
     setTutorialState: jest.fn(), tutorialModeRef: { current: null },
     tutorialStateRef: { current: {} as UseScreenNavigationParams["tutorialStateRef"]["current"] },
-    setTutorialMode: jest.fn(), setTutorialLastAction: jest.fn(),
+    setTutorialMode: jest.fn(),
   };
 }
 

@@ -86,7 +86,7 @@
 - [Restartable producer callbacks](restartable-producer-callbacks.md) — boolean gates do not reject callbacks from an older lifetime after restart; each installed producer needs an immutable generation.
 - [Shared PCM cancellation](shared-pcm-cancellation.md) — caller abort detaches one waiter; cancel shared decode only after the last waiter leaves, and never publish invalidated completions.
 - [Audio output ownership scope](audio-output-ownership-scope.md) — metronome and Polygon share one owner; score playback remains a separate session architecture until explicitly migrated.
-- [Android media-card ownership](expo-audio-foreground-mediasession-controls.md) — retain silence but use a plain foreground service; Expo lock-screen controls would recreate the unwanted media card.
+- [Android media-card ownership](expo-audio-foreground-mediasession-controls.md) — one media card owned by the background service; never per-beat updates, never Expo lock-screen controls on silent players.
 - [Supplemental interruption ownership](supplemental-interruption-ownership.md) — Score-only recovery must not resume the global metronome; explicit stop cancels deferred supplemental resume.
 - [Android focus probe stabilization](android-focus-probe-stabilization.md) — confirm several consecutive status samples before declaring focus loss/gain; single-sample oscillation can create recovery storms.
 - [Native player status instability](background-lease-keepalive-status-grace.md) — helper-player status flips are not transport commands; bridging transient flips can create restart loops and exhaust heap.
@@ -134,5 +134,5 @@
 - [Recorder duration boundary](recorder-duration-boundary.md) — 녹음 종료 지연은 잘라 보존하고 파일 입력 제한과 구분한다; Expo 웹의 중복 종료 타이머를 피한다.
 - [오선노트 길게 누르기](notebook-note-hold-policy.md) — 왼쪽 꾸밈음·오른쪽 트레몰로만 사용한다. 꾸밈음 개수 선택 중 해제는 취소하고, 간격 조정 뒤 해제해야 적용한다.
 - [Recorded click timing evidence](recorded-click-timing-evidence.md) — anchor on the main attack, audit close transients separately, and separate startup offsets from clock drift.
-- [광고·평생 Premium 정책 범위](premium-and-ads-policy.md) — 웹은 유료 3종을 회색 비활성 버튼으로 표시·정지 배너만 노출, 음성 카운트·바 TTS는 무료이며 프로필·백업·Lab 입력과 분리한다.
+- [광고·평생 Premium 정책 범위](premium-and-ads-policy.md) — 웹은 유료 3종을 회색 비활성 버튼으로 표시·재생 중 배너만 노출, 음성 카운트·바 TTS는 무료이며 프로필·백업·Lab 입력과 분리한다.
 - [Android background notification actions](android-background-js-timers.md) — JS timers pause in background; channel comes from the trigger, not content.

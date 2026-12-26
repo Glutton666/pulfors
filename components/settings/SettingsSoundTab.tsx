@@ -441,7 +441,11 @@ export function SettingsSoundTab({
           base={overlayBase}
           selected={overlayBase ? soundSetOverlays[overlayBase] : undefined}
           options={selectableOverlayOptions}
-          onSelect={(value) => { if (overlayBase) updateOverlay(overlayBase, value); }}
+          onSelect={(value) => { 
+            if (!overlayBase) return;
+            updateOverlay(overlayBase, value);
+            if (value) playSoundPreview(overlayBase);
+          }}
           onClose={() => setOverlayBase(null)}
         />
       </View>

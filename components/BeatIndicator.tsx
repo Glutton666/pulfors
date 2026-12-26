@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { HubMotionRenderer } from "@/components/HubMotionRenderer";
 import { computeHubDiameter } from "@/lib/hub-motion";
@@ -1451,6 +1452,7 @@ export function BeatIndicator({
         <View
           ref={(view) => {
             circularDialRef.current = view;
+            tutorialTarget("dial")(view);
             if (dialRef) dialRef.current = view;
           }}
           testID="circular-subdivision-dial"
@@ -1564,6 +1566,7 @@ export function BeatIndicator({
           )}
 
           <Pressable
+            ref={tutorialTarget("play")}
             onPress={onTogglePlay}
             // 길게 누르면 빠른 저장 — onLongPress 가 발화하면 RN Pressable 은
             // 손을 떼도 onPress 를 호출하지 않으므로 재생 토글과 자연히 분리된다.

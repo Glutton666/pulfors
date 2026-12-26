@@ -3,10 +3,18 @@ import { Pressable, Text, View } from "react-native";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { confirmDestructive } from "@/lib/confirm";
+import type { LessonMode } from "@/lib/tutorial/lesson";
 import { restartActiveProfile, resetAllProfiles } from "@/lib/profiles";
 
-export function AppMaintenance({ onResetApp, onShowOnboarding }: {
+const LESSONS: readonly [LessonMode, string, string][] = [
+  ["beat", "비트 모드 레슨 다시 보기", "Replay the beat mode lesson"],
+  ["bar", "바 모드 레슨 다시 보기", "Replay the bar mode lesson"],
+  ["note", "노트 모드 레슨 다시 보기", "Replay the note mode lesson"],
+];
+
+export function AppMaintenance({ onResetApp, onShowOnboarding, onShowLesson }: {
   onResetApp?: () => void; onShowOnboarding?: () => void;
+  onShowLesson?: (mode: LessonMode) => void;
 }) {
   const { language } = useLanguage();
   const { colors: C } = useTheme();
@@ -23,6 +31,11 @@ export function AppMaintenance({ onResetApp, onShowOnboarding }: {
     {onShowOnboarding && <Pressable style={buttonStyle} onPress={onShowOnboarding} accessibilityRole="button">
       <Text style={{ color: C.text }}>{ko ? "시작 안내 다시 보기" : "Show onboarding again"}</Text>
     </Pressable>}
+    {onShowLesson && LESSONS.map(([mode, koLabel, enLabel]) => (
+      <Pressable key={mode} testID={`settings-lesson-${mode}`} style={buttonStyle} onPress={() => onShowLesson(mode)} accessibilityRole="button">
+        <Text style={{ color: C.text }}>{ko ? koLabel : enLabel}</Text>
+      </Pressable>
+    ))}
     {onResetApp && <Pressable testID="settings-reset-all" accessibilityRole="button" style={buttonStyle} onPress={() => confirmDestructive(
       ko ? "이 기기의 모든 프로필, 설정, 연습장, 기록, 악보와 사용자 음원 참조를 삭제해요. 백업 파일은 삭제하지 않아요. 계속할까요?"
         : "Delete ALL profiles, settings, practice books, history, scores and custom audio references on this device? Backup files are not deleted.",

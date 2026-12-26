@@ -111,6 +111,7 @@ describe("createScheduledPrerollNativeOutput", () => {
       }),
       isRunning: () => loopPlayer.playing,
       getPositionSeconds: () => loopPlayer.currentTime,
+      endAtLoopBoundary: jest.fn(),
       playAndConfirm: jest.fn(async () => true),
     };
 

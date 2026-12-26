@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useRef, useEffect, useCallback, useMemo, useState } from "react";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
@@ -273,7 +274,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
   return (
     <View style={[styles.wrapper, isLandscape && { alignSelf: "stretch" as const }, compact && { gap: S.ms(2, 0.3) }]}>
       <View
-        ref={touchViewRef}
+        ref={(view) => { touchViewRef.current = view; tutorialTarget("bpm")(view); }}
         style={styles.touchLayer}
         collapsable={false}
         onLayout={() => measureLayout()}

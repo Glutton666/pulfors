@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render } from "@testing-library/react";
 import { BarBlockEditModal } from "../components/bar-mode/BarBlockEditModal";
 import type { LoopBlock } from "../components/beat-indicator.types";
 
+jest.mock("@/components/tutorial/LessonLayer", () => ({ LessonLayer: () => null }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/lib/scale", () => ({ useScale: () => ({ isTablet: false }) }));
 jest.mock("@/components/AnimatedModal", () => ({
@@ -78,4 +79,13 @@ test("duration and sound choices are saved along with the block boundaries", () 
   fireEvent.click(ui.getByTestId("bar-block-sound-digital"));
   fireEvent.click(ui.getByTestId("bar-block-save"));
   expect(p.onSave).toHaveBeenCalledWith(0, { ...block, type: "duration", value: 30, soundSet: "digital" });
+});
+test("touching a sound previews it once, while returning to the default stays silent", () => {
+  const onPreviewSoundSet = jest.fn();
+  const p = props({ onPreviewSoundSet, customSoundSets: { custom1: { name: "Mine" } } });
+  const ui = render(<BarBlockEditModal {...p} />);
+  fireEvent.click(ui.getByTestId("bar-block-sound-digital"));
+  fireEvent.click(ui.getByText("Mine"));
+  fireEvent.click(ui.getByText("soundSetDefault"));
+  expect(onPreviewSoundSet.mock.calls).toEqual([["digital"], ["custom1"]]);
 });

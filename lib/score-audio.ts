@@ -9,6 +9,7 @@ import { getWebAudioContext } from "./audio-renderer";
 import type { PlayNoteEvent } from "./score-playback";
 import { INSTRUMENTS, type DrumType } from "./score-types";
 import { safePlay } from "./audio-utils";
+import { disposeAudioPlayer } from "./dispose-audio-player";
 
 // ── MIDI → 주파수 ─────────────────────────────────────────────
 
@@ -343,7 +344,7 @@ async function _playNativeDrum(drumType: DrumType, volume: number, onAccepted?: 
       onAccepted();
     } else safePlay(player, "score-audio.play-drum");
   } catch {
-    try { player?.remove(); } catch {}
+    disposeAudioPlayer(player);
     return () => {};
   }
 

@@ -1,6 +1,8 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { Modal, Pressable, Text, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
+import { LessonLayer } from "@/components/tutorial/LessonLayer";
+import { tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
 import { useVideoText } from "./NoteVideoControls";
 
 export function NoteAttachmentChooser({ close, photo, notebook }: {
@@ -8,10 +10,14 @@ export function NoteAttachmentChooser({ close, photo, notebook }: {
   photo?: () => void;
   notebook: () => void;
 }) {
+  useEffect(() => {
+    tutorialUi.note.chooserOpen = true;
+    return () => { tutorialUi.note.chooserOpen = false; };
+  }, []);
   const { colors: C } = useTheme();
   const tr = useVideoText();
   const action = (id: string, label: string, callback: () => void) =>
-    <Pressable key={id} testID={id} accessibilityRole="button"
+    <Pressable key={id} testID={id} ref={id === "note-attachment-photo" ? tutorialTarget("note-photo") : undefined} accessibilityRole="button"
       onPress={() => { close(); callback(); }}
       style={{ padding: 16, borderWidth: 1, borderColor: C.border, borderRadius: 10 }}>
       <Text style={{ color: C.text }}>{label}</Text>
@@ -25,5 +31,6 @@ export function NoteAttachmentChooser({ close, photo, notebook }: {
         {action("note-attachment-cancel", tr("취소", "Cancel"), close)}
       </View>
     </View>
+    <LessonLayer />
   </Modal>;
 }

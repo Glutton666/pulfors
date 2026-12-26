@@ -100,16 +100,6 @@ export type SoundSet = BuiltinSoundSet | "custom1" | "custom2" | "custom3";
 export type MetronomeMode = "beat" | "bar" | "note" | "stage";
 
 export type TutorialMode = "beat" | "bar" | "note" | "practice";
-export type TutorialAction =
-  | "bpm_change"
-  | "tap_tempo"
-  | "toggle_play"
-  | "bar_edit"
-  | "bar_add"
-  | "note_queue"
-  | "note_play"
-  | "practice_open"
-  | "practice_load";
 export type TutorialStatus = "new" | "in_progress" | "completed" | "skipped";
 
 export interface TutorialModeState {
@@ -120,7 +110,7 @@ export interface TutorialModeState {
 
 export type TutorialState = Record<TutorialMode, TutorialModeState>;
 
-export const TUTORIAL_CONTENT_VERSION = 1;
+export const TUTORIAL_CONTENT_VERSION = 2;
 export const DEFAULT_TUTORIAL_STATE: TutorialState = {
   beat: { contentVersion: 0, status: "new", completedSteps: [] },
   bar: { contentVersion: 0, status: "new", completedSteps: [] },

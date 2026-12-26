@@ -164,10 +164,9 @@ describe("Premium entitlement state machine & policy", () => {
 });
 
 describe("Ad suppression & responsive placement policy", () => {
-  const idleSignals = {
+  const playing = {
     hasPremium: false,
-    isPlaying: false,
-    isPreparing: false,
+    isPlaying: true,
     noteIsPlaying: false,
     isAudioRecovering: false,
     hasActiveVideoSession: false,
@@ -177,18 +176,17 @@ describe("Ad suppression & responsive placement policy", () => {
     hasBlockingModal: false,
   };
 
-  it("suppresses ads during playback, video, camera, preview audio, keyboard, modal, or Premium", () => {
-    expect(isAdSuppressed(idleSignals)).toBe(false);
-    expect(isAdSuppressed({ ...idleSignals, hasPremium: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPlaying: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPreparing: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, noteIsPlaying: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isAudioRecovering: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasActiveVideoSession: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasActiveCameraSession: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isPreviewAudioActive: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, isKeyboardVisible: true })).toBe(true);
-    expect(isAdSuppressed({ ...idleSignals, hasBlockingModal: true })).toBe(true);
+  it("shows ads only while the metronome or the note queue is playing", () => {
+    expect(isAdSuppressed(playing)).toBe(false);
+    expect(isAdSuppressed({ ...playing, isPlaying: false, noteIsPlaying: true })).toBe(false);
+    expect(isAdSuppressed({ ...playing, isPlaying: false })).toBe(true);
+  });
+
+  it.each([
+    "hasPremium", "isAudioRecovering", "hasActiveVideoSession", "hasActiveCameraSession",
+    "isPreviewAudioActive", "isKeyboardVisible", "hasBlockingModal",
+  ] as const)("suppresses ads during playback when %s", (signal) => {
+    expect(isAdSuppressed({ ...playing, [signal]: true })).toBe(true);
   });
 
   it("places 1 top banner on App/Narrow Web/Mobile Web and 2 side banners on Wide PC Web", () => {
@@ -216,6 +214,11 @@ describe("Ad suppression & responsive placement policy", () => {
     }).mode).toBe("top");
 
     // Suppressed / unconsented / blocked -> zero dimensions
+    // A phone held sideways has no free strip: the banner would cover controls.
+    expect(computeAdLayout({
+      platformOS: "android", width: 844, height: 390, suppressed: false, consentGranted: true, slotAvailable: true,
+    }).mode).toBe("none");
+
     const collapsed = computeAdLayout({
       platformOS: "web", width: 1280, height: 800, suppressed: true, consentGranted: true, slotAvailable: true,
     });
@@ -225,6 +228,31 @@ describe("Ad suppression & responsive placement policy", () => {
     expect(getAdMobBannerUnitId("ios")).toBe(ADMOB_TEST_BANNER_IDS.ios);
     expect(getAdMobBannerUnitId("android")).toBe(ADMOB_TEST_BANNER_IDS.android);
     expect(getAdMobBannerUnitId("web")).toBeNull();
+  });
+});
+
+describe("Native banner slot", () => {
+  it("reports the ad's own height once loaded and 0 when it goes", () => {
+    const { Platform } = require("react-native");
+    const { AdBannerSlot, registerNativeAdMobModule } = require("@/components/AdBannerSlot");
+    const origOS = Platform.OS;
+    Platform.OS = "android";
+    let load: ((size: { width: number; height: number }) => void) | null = null;
+    registerNativeAdMobModule({
+      BannerAd: (props: any) => { load = props.onAdLoaded; return null; },
+      BannerAdSize: { ANCHORED_ADAPTIVE_BANNER: "adaptive" },
+    });
+    try {
+      const heights: number[] = [];
+      const onHeightChange = (height: number) => heights.push(height);
+      const ui = render(<AdBannerSlot placement="top" visible onHeightChange={onHeightChange} />);
+      act(() => load!({ width: 412, height: 63.7 }));
+      ui.rerender(<AdBannerSlot placement="top" visible={false} onHeightChange={onHeightChange} />);
+      expect(heights).toEqual([0, 64, 0]);
+    } finally {
+      registerNativeAdMobModule(null);
+      Platform.OS = origOS;
+    }
   });
 });
 
@@ -263,7 +291,7 @@ describe("Unified PremiumModal copy & interaction", () => {
 
       expect(ui.getByText("PulFors의 다음 단계를 응원해 주세요")).toBeTruthy();
       expect(ui.getByText("지금 바로 열려요 · 1회 결제, 계속 사용")).toBeTruthy();
-      expect(ui.getByText("광고 제거: 정지 화면의 배너 광고가 사라져요.")).toBeTruthy();
+      expect(ui.getByText("광고 제거: 재생 중에 나오는 배너 광고가 사라져요.")).toBeTruthy();
       expect(ui.getByText("오선 노트 (얼리 액세스): 악보를 쓰고 고치고 재생해요.")).toBeTruthy();
       expect(ui.getByText("연습 촬영 (얼리 액세스): 타임랩스, 60초 다시보기, 연주 영상 촬영")).toBeTruthy();
       expect(

@@ -41,6 +41,8 @@ interface PolygonLayerEditorProps {
   onAddLayer: () => void;
   /** 커스텀 사운드 가져오기 버튼을 탭했을 때 (실제 파일 피킹은 부모가 담당) */
   onPickCustomSound?: (layerId: string) => void;
+  /** 사운드를 고를 때 한 번 들려준다 */
+  onPreviewSoundSet?: (key: string) => void;
   compactHeight?: boolean;
 }
 
@@ -126,7 +128,7 @@ function VolumeSlider({
 
 export function PolygonLayerEditor({
   layers, editingLayerId, onSelectLayer, onUpdateLayer, onDeleteLayer, onAddLayer,
-  onPickCustomSound, compactHeight = false,
+  onPickCustomSound, onPreviewSoundSet, compactHeight = false,
 }: PolygonLayerEditorProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
@@ -330,7 +332,7 @@ export function PolygonLayerEditor({
                   return (
                     <Pressable
                       key={key}
-                      onPress={() => onUpdateLayer(editingLayer.id, { soundSet: key })}
+                      onPress={() => { onUpdateLayer(editingLayer.id, { soundSet: key }); onPreviewSoundSet?.(key); }}
                       style={({ pressed }) => ({
                         paddingHorizontal: 10,
                         paddingVertical: 4,

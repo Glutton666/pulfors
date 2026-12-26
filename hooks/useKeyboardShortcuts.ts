@@ -1,3 +1,4 @@
+import { isLessonShown } from "@/lib/tutorial/lesson-store";
 import { useEffect, useRef, useCallback } from "react";
 import { AppState, Platform, TextInput } from "react-native";
 import { getWebAlert } from "@/lib/alert";
@@ -190,7 +191,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       const b = kb();
       const inNoteMode = noteModeRef.current;
       const inBarMode = barModeRef.current;
-      const modalOpen = anyModalOpenRef.current;
+      const modalOpen = anyModalOpenRef.current || isLessonShown();
       if (previousBarMode !== inBarMode) {
         barDurationDigits = "";
         pendingBlockStart = null;
@@ -742,7 +743,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       // listener sees it. Own this one editing key before it toggles selection.
       // A focused note-next button would otherwise also press itself on Enter.
       const selectedRowEnter = (e: KeyboardEvent) => {
-        if (e.defaultPrevented || anyModalOpenRef.current || isEditableTarget(e)) return;
+        if (e.defaultPrevented || anyModalOpenRef.current || isLessonShown() || isEditableTarget(e)) return;
         const target = e.target as HTMLElement | null;
         const barRow = barModeRef.current && matchesBinding(e, kb().barConfirm) &&
           target?.closest?.('[data-testid^="bar-row-"]');

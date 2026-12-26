@@ -270,7 +270,7 @@ test("pureAddBarWithRepeat: count 타입은 횟수만큼 반복", () => {
 });
 
 test("pureAddBarWithRepeat: duration 타입은 시간 기반으로 횟수 계산", () => {
-  // bpm=120 → 1박=500ms. duration value=1.5(초)면 round(1500/500)=3회
+  // bpm=120 → 1박=500ms. duration value=1.5(초)면 ceil(1500/500)=3회
   const inputs = makeInputs({ barRepeats: new Map([[0, { type: "duration", value: 1.5 }]]) });
   const state = makeState();
   pureAddBarWithRepeat(inputs, state, 0, 0, -1, 1);
@@ -404,7 +404,7 @@ test("pureEmitStackedBlockTicks: 3개 layer가 같은 부모에 layerIndex 1..3 
 
 test("pureAddBarWithRepeat: barRepeat duration 타입에서 부동소수점 누적 오차가 박 길이 합에 비례한 범위 내", () => {
   // bpm=180 → 1박 = 60000/180 = 333.333... ms
-  // duration 2초 → round(2000/333.333) = 6회
+  // duration 2초 → ceil(2000/333.333) = 6회
   const inputs = makeInputs({
     bpm: 180,
     barRepeats: new Map([[0, { type: "duration", value: 2 }]]),
@@ -431,10 +431,10 @@ test("pureAddBarWithRepeat: barRepeat duration 타입에서 부동소수점 누�
   );
 });
 
-test("pureCalcSinglePassDur: barRepeat duration의 시간 누적도 round 기반이라 안정적", () => {
+test("pureCalcSinglePassDur: barRepeat duration은 시작한 박까지 마저 센다", () => {
   // bpm=130 → 1박 = 60000/130 = 461.538... ms
-  // 4박, 비트0에 duration 1초 barRepeat: round(1000/461.538) = 2회
-  // 총 길이 = 비트0 ×2 + 비트1..3 = 2*461.538 + 3*461.538 = 5*461.538
+  // 4박, 비트0에 duration 1초 barRepeat: ceil(1000/461.538) = 3회
+  // 총 길이 = 비트0 ×3 + 비트1..3 = 3*461.538 + 3*461.538 = 6*461.538
   const inputs = makeInputs({
     bpm: 130,
     barRepeats: new Map([[0, { type: "duration", value: 1 }]]),
@@ -442,7 +442,7 @@ test("pureCalcSinglePassDur: barRepeat duration의 시간 누적도 round 기반
   const cache = new Map<string, number>();
   const dur = pureCalcSinglePassDur(inputs, cache, 0, 3, -1);
   const beatDur = 60000 / 130;
-  const expected = 5 * beatDur;
+  const expected = 6 * beatDur;
   assert.ok(Math.abs(dur - expected) < 1e-9, `dur=${dur} ~ ${expected}`);
 });
 

@@ -51,6 +51,8 @@ jest.mock("@/lib/audio-renderer", () => {
   const playWebClick = jest.fn();
   return {
     playWebClick,
+    getWebOutputDestination: (ctx: { destination?: unknown }) => ctx.destination,
+    boostClickPCM: (pcm: unknown) => pcm,
     scheduleWebClickAt: jest.fn((role, channel, gain) =>
       playWebClick(role, channel, gain)
         ? { cancel: jest.fn(), onEnded: jest.fn() }
@@ -732,11 +734,9 @@ describe("usePolygonMode — engine callback driven", () => {
     expect(starts).toHaveLength(2);
     expect(renderer.playWebClick).not.toHaveBeenCalled();
     expect(audioContext.createBuffer).toHaveBeenCalledWith(1, 1, 44100);
-    // Both layers use global volume × the shared click-source calibration.
-    expect(gains).toEqual([
-      expect.closeTo(0.6 * BUILTIN_CLICK_SOURCE_GAIN),
-      expect.closeTo(0.6 * BUILTIN_CLICK_SOURCE_GAIN),
-    ]);
+    // The click-source calibration is limited into the PCM, so the node only
+    // applies the global volume.
+    expect(gains).toEqual([expect.closeTo(0.6), expect.closeTo(0.6)]);
   });
 
   it("web cached PCM failures fall back to playWebClick with role and gain", () => {

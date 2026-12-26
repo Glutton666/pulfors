@@ -25,7 +25,7 @@ test("dial reports selection, handles arrows/confirmation and restores trigger f
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
   await expect(dial).toHaveAttribute("role", "slider");
   await expect(dial).toHaveAttribute("aria-valuemin", "1");
-  await expect(dial).toHaveAttribute("aria-valuemax", "5");
+  await expect(dial).toHaveAttribute("aria-valuemax", "6");
   await expect(dial).toHaveAttribute("aria-valuenow", "1");
   for (const [key, next] of [["ArrowRight", "2"], ["ArrowDown", "3"], ["ArrowUp", "2"], ["ArrowLeft", "1"]]) {
     await page.keyboard.press(key);
@@ -111,7 +111,7 @@ test("a cancelled touch drag does not block a new touch drag", async ({ page }) 
     await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
     await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x - 35, y }] });
     await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await expect(dial).toHaveAttribute("aria-valuetext", "Note");
+    await expect(dial).toHaveAttribute("aria-valuetext", "Staff notebook");
   } finally {
     await client.detach();
   }
@@ -120,8 +120,10 @@ test("a cancelled touch drag does not block a new touch drag", async ({ page }) 
 test("Note controls stay below the measured header after keyboard selection and rotation", async ({ page }) => {
   const trigger = page.getByTestId("mode-cycle-label");
   await trigger.click();
-  await page.keyboard.press("ArrowRight");
-  await page.keyboard.press("ArrowRight");
+  const dial = page.getByTestId("mode-dial-touch-frame");
+  for (let step = 0; step < 6 && await dial.getAttribute("aria-valuetext") !== "Note"; step += 1) {
+    await page.keyboard.press("ArrowRight");
+  }
   await page.keyboard.press("Space");
   await expect(page.getByTestId("mode-dial-touch-frame")).toHaveCount(0);
   await expect(trigger).toHaveAccessibleName(/Note$/);

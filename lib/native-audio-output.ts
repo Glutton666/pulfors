@@ -1,3 +1,4 @@
+import { muteAtPassEnd } from "@/lib/native-loop-end";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer , AudioSource } from "expo-audio";
 import { safePlayAndConfirm, safePlayWithVolume } from "./audio-utils";
@@ -22,6 +23,7 @@ export interface NativeOutputResource {
   setVolume: (volume: number) => void;
   isRunning: () => boolean;
   getPositionSeconds: () => number;
+  endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
 
@@ -34,6 +36,9 @@ export function createNativeAudioOutput() {
   const releasePlayer = (player: NativePlayer | null | undefined) => {
     if (!player || released.has(player)) return;
     released.add(player);
+    // Callers pause first. remove() must precede release(): see
+    // lib/dispose-audio-player.ts for what each one leaves behind.
+    try { player.remove?.(); } catch {}
     try { player.release(); } catch {}
   };
   const rendered = (
@@ -47,9 +52,11 @@ export function createNativeAudioOutput() {
     let stopped = false;
     let releasedResource = false;
     let playbackStarted = false;
+    let cancelLoopEnd: (() => void) | null = null;
     const stop = () => {
       if (stopped) return;
       stopped = true;
+      cancelLoopEnd?.();
       try { player.pause(); } catch {}
     };
     return {
@@ -81,6 +88,16 @@ export function createNativeAudioOutput() {
           return NaN;
         }
       },
+      endAtLoopBoundary: (remainingSeconds, passSeconds) => {
+        if (stopped) return;
+        cancelLoopEnd?.();
+        cancelLoopEnd = muteAtPassEnd({
+          readPosition: () => player.currentTime,
+          remainingSeconds,
+          passSeconds,
+          mute: () => { if (!stopped) player.volume = 0; },
+        });
+      },
       playAndConfirm: (label = "native.output") => safePlayAndConfirm(player, label),
     };
   };
@@ -96,7 +113,6 @@ export function createNativeAudioOutput() {
     for (const player of Object.values(pool) as NativePlayer[]) {
       try { player.pause(); } catch {}
       releasePlayer(player);
-      try { player.remove?.(); } catch {}
     }
   };
   const stopPool = (pool: NativePool) => {

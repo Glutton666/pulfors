@@ -1,6 +1,7 @@
 /**
  * SwipeableBarRow — single bar row with horizontal swipe and vertical drag.
  */
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useRef, useMemo } from "react";
 import { View, Text, Pressable, PanResponder, Animated, Platform, StyleSheet } from "react-native";
 import * as Haptics from "expo-haptics";
@@ -128,23 +129,21 @@ export function SwipeableBarRow({
 
   const beatNumDragStarted = useRef(false);
   const beatNumPan = useMemo(() => PanResponder.create({
-    // Do not claim a tap on the number handle. Let the enclosing Pressable
-    // select the row, and only claim a deliberate vertical drag for reordering.
-    onStartShouldSetPanResponder: () => false,
-    onMoveShouldSetPanResponder: (_e, g) =>
-      !isPlaying && Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2,
-    onPanResponderTerminationRequest: () => false,
-    onPanResponderGrant: () => {
-      beatNumDragStarted.current = true;
-      onDragStart?.(beat);
-    },
+    // Claim the touch at once: after the enclosing Pressable owns it, a view
+    // inside that Pressable is never asked again. A tap still selects the row,
+    // and until a vertical drag starts the row can take over for its swipe.
+    onStartShouldSetPanResponder: () => !isPlaying,
+    onPanResponderTerminationRequest: () => !beatNumDragStarted.current,
     onPanResponderMove: (_e, g) => {
+      if (!beatNumDragStarted.current && Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.2) {
+        beatNumDragStarted.current = true;
+        onDragStart?.(beat);
+      }
       if (beatNumDragStarted.current) { onDragMove?.(beat, g.dy); }
     },
     onPanResponderRelease: (_e, g) => {
-      if (beatNumDragStarted.current) {
-        onDragEnd?.(beat, g.dy);
-      }
+      if (beatNumDragStarted.current) onDragEnd?.(beat, g.dy);
+      else if (Math.abs(g.dx) < 8 && Math.abs(g.dy) < 8) onPress(beat);
       beatNumDragStarted.current = false;
     },
     onPanResponderTerminate: (_e, g) => {
@@ -189,6 +188,7 @@ export function SwipeableBarRow({
         {...panResponder.panHandlers}
       >
         <Pressable
+          ref={tutorialTarget(`bar-row-${beat}`)}
           testID={`bar-row-${beat}`}
           onPress={() => { if (!isPlaying) onPress(beat); }}
           onLongPress={() => { if (!isPlaying) onLongPress(beat); }}
@@ -213,6 +213,8 @@ export function SwipeableBarRow({
         >
           {/* 바 번호 + 드래그 핸들 */}
           <View
+            ref={tutorialTarget(`bar-number-${beat}`)}
+            collapsable={false}
             style={[styles.barRowNumber, { width: ms(32, 0.5), paddingHorizontal: 2 }]}
             {...beatNumPan.panHandlers}
           >

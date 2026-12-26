@@ -217,7 +217,10 @@ async function verifyBuiltAppInBrowser(browserName) {
     const modeLabel = page.locator('[data-testid="mode-cycle-label"]');
     const skip = page.getByText(/건너뛰기|Skip/i);
     await modeLabel.or(skip.first()).first().waitFor({ timeout: 20_000 });
+    // The beat lesson offers itself next; skipping it leaves one closing card.
+    const lessonClose = page.locator('[data-testid="lesson-close"]');
     for (let i = 0; i < 8; i += 1) {
+      if ((await lessonClose.count()) > 0) { await lessonClose.click(); break; }
       if ((await skip.count()) === 0) break;
       await skip.first().click();
       await page.waitForTimeout(300);

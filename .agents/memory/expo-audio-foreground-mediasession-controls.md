@@ -1,10 +1,13 @@
 ---
 name: Expo Audio foreground MediaSession controls
-description: Why silent Expo Audio helpers must not own Android's MediaSession when the media card is unwanted.
+description: Android media card belongs to the metronome service, never to a silent Expo Audio helper.
 ---
+The user approved a music-player style media card on 2026-12-26: play/pause and BPM −/+ in one card. The earlier card was removed because it changed with every playing beat and note and looked restless. Never update the card per beat, bar, or note.
 
-Do not activate Expo Audio lock-screen controls on silent helpers. Keep Android background lifetime in a plain foreground service, independently of the audible and true-silence players.
+`BackgroundPlaybackService` owns the framework `MediaSession` and turns its one mandatory notification into the card (`lib/media-card.ts`, `hooks/useMediaCard.ts`). It shows only while the notification-controls setting is on.
 
-**Why:** Activating lock-screen controls starts Expo Audio’s MediaSessionService and exposes a system media card for the silent player. Removing silence alone would risk background timing; separating service ownership removes the card without replacing the audio backend.
+Do not activate Expo Audio lock-screen controls on silent helpers: that starts a second MediaSession for the silent player.
 
-**How to apply:** Preserve ordinary notification actions and the mandatory general service notification, but do not recreate MediaSession ownership as a fallback. Native changes require rebuilding the APK and checking actual card absence together with locked-screen playback.
+**Why:** Expo's session controls a player, so its Play/Pause would act on silence instead of the metronome's own start/stop path.
+
+**How to apply:** Presses show at once on the native side; JS must publish the real state afterwards, including failed starts. BPM changes during playback restart the loop from the playing bar. Native changes need a new APK and a check on a phone.

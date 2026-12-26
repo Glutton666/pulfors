@@ -14,6 +14,8 @@ export function beatTypeToClickRole(type: BeatType): ClickRole | null {
   if (type === "accent") return "high";
   return "low";
 }
+/** What happens when a time-based repeat runs out in the middle of a beat or pass. */
+export type DurationEndMode = "immediate" | "end-of-cycle";
 export type HapticMode = "all" | "accent" | "off";
 
 export interface ProgressInfo {
@@ -102,6 +104,8 @@ export interface ScheduleInputs {
   sortedToOrig: Map<number, number>;
   startBeatToBlocks: Map<number, number[]>;
   loopBlocks: LoopBlockData[];
+  /** Defaults to end-of-cycle: a time-based repeat finishes the unit it started. */
+  durationEndMode?: DurationEndMode;
 }
 
 export interface JumpState {
@@ -207,6 +211,67 @@ export function pureFindInnerBlock(
   return -1;
 }
 
+// Times are sums of fractional milliseconds, so an exact fit can land a hair
+// past the limit. Without a tolerance it would gain an extra click.
+const DURATION_EPSILON_MS = 0.001;
+
+/** Passes started within `seconds`; the last one may run past the limit. */
+export function durationRepeatCount(seconds: number, passMs: number): number {
+  if (!(passMs > 0)) return 1;
+  return Math.max(1, Math.ceil((seconds * 1000 - DURATION_EPSILON_MS) / passMs));
+}
+
+function getRepeatCount(repeat: { type: "count" | "duration"; value: number }, passMs: number): number {
+  return repeat.type === "count"
+    ? Math.max(1, repeat.value)
+    : durationRepeatCount(repeat.value, passMs);
+}
+
+/** Exact length in ms for a repeat that cuts off on time, otherwise null. */
+function getCutoffMs(
+  inputs: ScheduleInputs,
+  repeat: { type: "count" | "duration"; value: number },
+): number | null {
+  return inputs.durationEndMode === "immediate" && repeat.type === "duration" && repeat.value > 0
+    ? repeat.value * 1000
+    : null;
+}
+
+/** Drops everything emitted since `firstTick` at or after `endTime` and moves the clock there. */
+function cutScheduleAt(state: EmitState, firstTick: number, endTime: number): void {
+  if (state.time <= endTime) return;
+  const kept = state.ticks.slice(firstTick).filter(tick => tick.time < endTime - DURATION_EPSILON_MS);
+  state.ticks.length = firstTick;
+  for (const tick of kept) state.ticks.push(tick);
+  state.time = endTime;
+}
+
+/** Repeats one block pass by count or time. Shared by outer and nested blocks. */
+function emitRepeatedPasses(
+  inputs: ScheduleInputs,
+  state: EmitState,
+  block: LoopBlockData,
+  passMs: number,
+  emitPass: (iteration: number, total: number) => void,
+): void {
+  const estimated = getRepeatCount(block, passMs);
+  const cutoffMs = getCutoffMs(inputs, block);
+  if (cutoffMs === null) {
+    for (let r = 0; r < estimated; r++) emitPass(r, estimated);
+    return;
+  }
+  const endTime = state.time + cutoffMs;
+  const firstTick = state.ticks.length;
+  // A volta can make later passes shorter than the estimate, so fill by the
+  // clock instead of trusting the count.
+  for (let r = 0; state.time < endTime - DURATION_EPSILON_MS; r++) {
+    const before = state.time;
+    emitPass(r, Math.max(estimated, r + 1));
+    if (state.time <= before) break;
+  }
+  cutScheduleAt(state, firstTick, endTime);
+}
+
 /** 순수 함수: 블록 한 번 통과하는 길이(ms)를 재귀적으로 계산. durCache로 메모이즈. */
 export function pureCalcSinglePassDur(
   inputs: ScheduleInputs,
@@ -228,18 +293,12 @@ export function pureCalcSinglePassDur(
       const innerEnd = Math.min(inner.endBeat, endB);
       const innerBpm = inner.bpm ?? blockBpm;
       const innerPassDur = pureCalcSinglePassDur(inputs, durCache, inner.startBeat, innerEnd, innerIdx, innerBpm);
-      let innerRepCount = 1;
-      if (inner.type === "count") innerRepCount = Math.max(1, inner.value);
-      else innerRepCount = Math.max(1, Math.round((inner.value * 1000) / (innerPassDur || 1)));
-      dur += innerPassDur * innerRepCount;
+      dur += getCutoffMs(inputs, inner) ?? innerPassDur * getRepeatCount(inner, innerPassDur);
       b = innerEnd + 1;
     } else {
       const bd = pureGetBarDur(inputs, b, blockBpm);
       const barRep = inputs.barRepeats.get(b);
-      const barRepCount = barRep
-        ? (barRep.type === "count" ? Math.max(1, barRep.value) : Math.max(1, Math.round((barRep.value * 1000) / bd)))
-        : 1;
-      dur += bd * barRepCount;
+      dur += barRep ? getCutoffMs(inputs, barRep) ?? bd * getRepeatCount(barRep, bd) : bd;
       b++;
     }
   }
@@ -345,9 +404,10 @@ export function pureAddBarWithRepeat(
   }
   const beatDur = pureGetBarDur(inputs, beat, blockBpm);
   if (barRep) {
-    let barRepeatCount = 1;
-    if (barRep.type === "count") barRepeatCount = Math.max(1, barRep.value);
-    else barRepeatCount = Math.max(1, Math.round((barRep.value * 1000) / beatDur));
+    const barRepeatCount = getRepeatCount(barRep, beatDur);
+    const cutoffMs = getCutoffMs(inputs, barRep);
+    const barStartTime = state.time;
+    const firstTick = state.ticks.length;
     for (let r = 0; r < barRepeatCount; r++) {
       const beatStartTime = state.time;
       pureAddBeatTicks(inputs, state, beat, blockIteration, r, barRepeatCount, blkIdx, blkRepTotal, blockBpm);
@@ -355,6 +415,7 @@ export function pureAddBarWithRepeat(
         pureAddBarLayerTicks(inputs, state, beat, blockIteration, r, barRepeatCount, blkIdx, blkRepTotal, blockBpm, beatStartTime, beatDur, barRep.layers);
       }
     }
+    if (cutoffMs !== null) cutScheduleAt(state, firstTick, barStartTime + cutoffMs);
   } else {
     pureAddBeatTicks(inputs, state, beat, blockIteration, 0, 1, blkIdx, blkRepTotal, blockBpm);
   }
@@ -386,10 +447,7 @@ export function pureEmitBeatsInRange(
       const innerEnd = Math.min(inner.endBeat, endB);
       const innerBpm = inner.bpm ?? blockBpm;
       const innerPassDur = pureCalcSinglePassDur(inputs, durCache, inner.startBeat, innerEnd, innerIdx, innerBpm);
-      let innerRepCount = 1;
-      if (inner.type === "count") innerRepCount = Math.max(1, inner.value);
-      else innerRepCount = Math.max(1, Math.round((inner.value * 1000) / (innerPassDur || 1)));
-      for (let ir = 0; ir < innerRepCount; ir++) {
+      emitRepeatedPasses(inputs, state, inner, innerPassDur, (ir, innerRepCount) => {
         const innerStartTime = state.time;
         pureEmitBeatsInRange(inputs, state, durCache, inner.startBeat, innerEnd, innerIdx, ir, innerRepCount, innerBpm);
         const innerOrigIdx = sortedToOrig.get(innerIdx) ?? innerIdx;
@@ -397,7 +455,7 @@ export function pureEmitBeatsInRange(
         if (innerDur > 0) {
           pureEmitStackedBlockTicks(inputs, state, innerOrigIdx, innerStartTime, innerDur, ir, innerRepCount);
         }
-      }
+      });
       b = innerEnd + 1;
     } else {
       pureAddBarWithRepeat(inputs, state, b, outerIter, outerBlockIdx, outerRepTotal, blockBpm);
@@ -456,21 +514,14 @@ export function pureEmitBlock(
   const blockBpm = block.bpm;
   const singlePassDurMs = pureCalcSinglePassDur(inputs, durCache, block.startBeat, endBeat, blockIdx, blockBpm);
 
-  let blockRepeatCount = 1;
-  if (block.type === "count") {
-    blockRepeatCount = Math.max(1, block.value);
-  } else {
-    blockRepeatCount = Math.max(1, Math.round((block.value * 1000) / (singlePassDurMs || 1)));
-  }
-
-  for (let r = 0; r < blockRepeatCount; r++) {
+  emitRepeatedPasses(inputs, state, block, singlePassDurMs, (r, blockRepeatCount) => {
     const passStartTime = state.time;
     pureEmitBeatsInRange(inputs, state, durCache, block.startBeat, endBeat, blockIdx, r, blockRepeatCount, blockBpm);
     const passDur = state.time - passStartTime;
     if (passDur > 0) {
       pureEmitStackedBlockTicks(inputs, state, origIdx, passStartTime, passDur, r, blockRepeatCount);
     }
-  }
+  });
 }
 
 /** 순수 함수(state mutate): 한 블록을 처리. jumpToBlock이 있으면 jumpCount만큼 자기 자신과 점프 대상 블록을 교대 emit. */

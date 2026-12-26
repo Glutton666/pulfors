@@ -135,6 +135,15 @@ export function reduceEntitlementOutcome(
 }
 
 /**
+ * True only in builds made with the `test-apk` EAS profile, which has no store keys.
+ * Opens feature access for device testing without granting an entitlement, so ads
+ * and purchase state still behave as they do for a free user.
+ */
+export function isPremiumTestUnlockBuild(): boolean {
+  return process.env.EXPO_PUBLIC_PREMIUM_TEST_UNLOCK === "1";
+}
+
+/**
  * Resolves feature visibility & execution rights for the current platform and entitlement.
  * - Web: Premium features remain visible as grayed-out disabled buttons (`unavailable`)
  *   and never open an unusable app-store paywall.
@@ -148,7 +157,7 @@ export function getFeatureAccess(
   if (platformOS === "web") {
     return "unavailable";
   }
-  if (hasPremium) {
+  if (hasPremium || isPremiumTestUnlockBuild()) {
     return "allowed";
   }
   // Entry points stay visible with a lock/PRO badge. Voice count and Bar TTS

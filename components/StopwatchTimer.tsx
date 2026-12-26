@@ -1,3 +1,4 @@
+import { tutorialActions, tutorialTarget, tutorialUi, type TutorialActions } from "@/lib/tutorial/bridge";
 import React, { useState, useRef, useCallback, useEffect, useMemo, useImperativeHandle } from "react";
 import {
   View,
@@ -40,6 +41,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { TempoTrainerControls } from "@/components/TempoTrainerControls";
+import { FadeOutEntryRow } from "@/components/FadeOutEntryRow";
 import { TotCounterControls } from "@/components/TotCounterControls";
 import { useTempoTrainer } from "@/hooks/useTempoTrainer";
 import type { TempoTrainerBindings } from "@/lib/tempo-trainer";
@@ -78,6 +80,7 @@ interface StopwatchTimerProps {
   tempoTrainer?: TempoTrainerBindings;
   onScheduledStart?: (startAtPerformanceTime: number) => void;
   onCancelScheduled?: () => void;
+  onOpenFadeOut?: () => void;
   onTimerExpired: () => void;
   onStopRequested: () => void;
   onStartMetronome: () => void;
@@ -103,6 +106,7 @@ function StopwatchTimer({
   tempoTrainer,
   onScheduledStart,
   onCancelScheduled,
+  onOpenFadeOut,
   onTimerExpired,
   onStopRequested,
   onStartMetronome,
@@ -243,6 +247,8 @@ function StopwatchTimer({
   }, [state]);
 
   const openRef = useRef(false);
+  // Starting a clock closes the drawer too, so the handle can be swiped open again.
+  useEffect(() => { openRef.current = open; }, [open]);
   const visibleRef = useRef(visible);
   visibleRef.current = visible;
   useEffect(() => {
@@ -714,6 +720,15 @@ function StopwatchTimer({
             disabled={state !== "idle" && state !== "paused"}
           />
         )}
+        {onOpenFadeOut && (
+          <FadeOutEntryRow
+            disabled={state !== "idle" && state !== "paused"}
+            onPress={() => {
+              closePanel();
+              onOpenFadeOut();
+            }}
+          />
+        )}
       </>
     );
   }
@@ -798,6 +813,35 @@ function StopwatchTimer({
     startTimerRef.current = startTimer;
   }, [startTimer]);
 
+  // The beat lesson watches this drawer and can put it in a known state.
+  useEffect(() => {
+    tutorialUi.timer = { open, mode, state, duration: timerDuration, editing: editingTimer };
+  }, [open, mode, state, timerDuration, editingTimer]);
+  const tutorialControls = useRef<TutorialActions>({});
+  tutorialControls.current = {
+    openTimer: openPanel,
+    startTimer: mode === "stopwatch" ? startStopwatch : startTimer,
+    editTimer: startEditingTimer,
+    setTimer: (next) => {
+      if (mode === "stopwatch") resetStopwatch(); else resetTimer();
+      setEditingTimer(false);
+      setMode(next.mode);
+      if (next.seconds) { setTimerDuration(next.seconds); setRemaining(next.seconds); }
+      openRef.current = next.open;
+      setOpen(next.open);
+    },
+  };
+  useEffect(() => {
+    if (!visible) return;
+    const actions: TutorialActions = {
+      openTimer: () => tutorialControls.current.openTimer?.(),
+      startTimer: () => tutorialControls.current.startTimer?.(),
+      editTimer: () => tutorialControls.current.editTimer?.(),
+      setTimer: (next) => tutorialControls.current.setTimer?.(next),
+    };
+    Object.assign(tutorialActions, actions);
+  }, [visible]);
+
   const isActive = state !== "idle";
 
   const handleStatusIcon = () => {
@@ -842,6 +886,7 @@ function StopwatchTimer({
         style={[styles.landscapeOverlay, { top: topInset + 60, left: Math.max(0, leftInset) - S.ms(8, 0.3) }]}
       >
       <Animated.View
+        ref={tutorialTarget("timer-panel")}
         testID="stopwatch-landscape-panel"
         pointerEvents={open ? "auto" : "none"}
         style={[styles.landscapeDrawerContent, { left: landscapeHandleWidth, width: panelWidth }, panelStyle]}
@@ -858,6 +903,7 @@ function StopwatchTimer({
             </Text>
           </Pressable>
           <Pressable
+            ref={tutorialTarget("timer-tab")}
             onPress={() => switchMode("timer")}
             style={[styles.landscapeTab, mode === "timer" && { backgroundColor: C.accentDim }]}
           >
@@ -894,7 +940,7 @@ function StopwatchTimer({
               <Text style={[styles.landscapeTime, { color: C.text }, state === "finishing" && { color: C.danger }]} numberOfLines={1}>{swTime.main}</Text>
             </View>
           ) : (
-            <Pressable onPress={state === "idle" ? startEditingTimer : undefined} disabled={state !== "idle"}>
+            <Pressable ref={tutorialTarget("timer-edit")} onPress={state === "idle" ? startEditingTimer : undefined} disabled={state !== "idle"}>
               <Text style={[styles.landscapeTime, { color: C.text }, state === "finishing" && { color: C.danger }]} numberOfLines={1}>
                 {timerDisplay}
               </Text>
@@ -903,6 +949,7 @@ function StopwatchTimer({
           {state === "idle" && (
             <Pressable
               onPress={mode === "stopwatch" ? startStopwatch : startTimer}
+              ref={tutorialTarget("timer-start")}
               testID={mode === "stopwatch" ? "stopwatch-start" : "timer-start"}
               disabled={!trainerInputsValid}
               style={[styles.landscapeBtn, { backgroundColor: C.accentDim, borderColor: C.accent, width: S.ms(28, 0.4), height: S.ms(20, 0.4), borderRadius: S.ms(6, 0.3) }]}
@@ -956,6 +1003,7 @@ function StopwatchTimer({
       </View>
       </Animated.View>
       <Pressable
+        ref={tutorialTarget("timer-handle")}
         testID="landscape-panel-toggle"
         accessibilityRole="button"
         accessibilityLabel={t("stopwatchTimer", open ? "closePanel" : "openPanel")}
@@ -1004,6 +1052,7 @@ function StopwatchTimer({
             }}
             contentContainerStyle={[styles.panel, { backgroundColor: C.surface, borderColor: C.border }]}
             keyboardShouldPersistTaps="handled"
+            ref={tutorialTarget("timer-panel")}
             testID="stopwatch-timer-panel"
           >
             <View style={styles.tabRow}>
@@ -1032,6 +1081,7 @@ function StopwatchTimer({
                   mode === "timer" && styles.tabActive,
                   pressed && styles.buttonPressed,
                 ]}
+                ref={tutorialTarget("timer-tab")}
                 testID="tab-timer"
               >
                 <MaterialCommunityIcons
@@ -1061,6 +1111,7 @@ function StopwatchTimer({
               open && { backgroundColor: C.surfaceLight, borderColor: "transparent" },
               pressed && styles.handlePressed,
             ]}
+            ref={tutorialTarget("timer-handle")}
             testID="panel-toggle"
           >
             <Animated.View style={[styles.handleGlow, { backgroundColor: C.accent }, handleGlowStyle]} />
@@ -1181,6 +1232,7 @@ function StopwatchTimer({
               onPress={startStopwatch}
               disabled={!trainerInputsValid}
               style={({ pressed }) => [styles.controlButton, styles.startButton, { backgroundColor: C.accent }, pressed && styles.buttonPressed]}
+              ref={tutorialTarget("timer-start")}
               testID="stopwatch-start"
             >
               <Ionicons name="play" size={S.ms(16, 0.4)} color={onAccentColor(C.accent)} />
@@ -1258,6 +1310,7 @@ function StopwatchTimer({
               </Pressable>
             ))}
             <Pressable
+              ref={tutorialTarget("timer-edit")}
               onPress={startEditingTimer}
               style={({ pressed }) => [
                 styles.presetChip,
@@ -1372,6 +1425,7 @@ function StopwatchTimer({
               onPress={startTimer}
               disabled={!trainerInputsValid}
               style={({ pressed }) => [styles.controlButton, styles.startButton, { backgroundColor: C.accent }, pressed && styles.buttonPressed]}
+              ref={tutorialTarget("timer-start")}
               testID="timer-start"
             >
               <Ionicons name="play" size={S.ms(16, 0.4)} color={onAccentColor(C.accent)} />

@@ -24,6 +24,9 @@ class SparseMetronomeModule : Module() {
   private var replyAction: String? = null
   private val backgroundOwners = mutableSetOf<String>()
   private var timerTaskId: Int? = null
+  private val mediaControlListener: (String) -> Unit = { control ->
+    sendEvent("onMediaControl", mapOf("control" to control))
+  }
 
   /**
    * React Native pauses JS timers while the activity is in the background.
@@ -46,7 +49,7 @@ class SparseMetronomeModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("SparseMetronome")
-    Events("onError", "onInterruption", "onSessionReplaced", "onTimingOverrun")
+    Events("onError", "onInterruption", "onSessionReplaced", "onTimingOverrun", "onMediaControl")
 
     OnCreate {
       val context = appContext.reactContext?.applicationContext ?: return@OnCreate
@@ -214,6 +217,22 @@ class SparseMetronomeModule : Module() {
       setNotificationTimers(enabled)
     }.runOnQueue(Queues.MAIN)
 
+    AsyncFunction("setMediaControls") { controls: Map<String, Any?>? ->
+      BackgroundPlaybackService.onMediaControl = mediaControlListener
+      BackgroundPlaybackService.setMediaControls(controls?.let {
+        MediaControls(
+          title = it["title"] as? String ?: "",
+          subtitle = it["subtitle"] as? String ?: "",
+          playing = it["playing"] == true,
+          canAdjustBpm = it["canAdjustBpm"] == true,
+          playLabel = it["playLabel"] as? String ?: "",
+          pauseLabel = it["pauseLabel"] as? String ?: "",
+          slowerLabel = it["slowerLabel"] as? String ?: "",
+          fasterLabel = it["fasterLabel"] as? String ?: ""
+        )
+      })
+    }.runOnQueue(Queues.MAIN)
+
     AsyncFunction("acquireBackgroundPlayback") { owner: String, promise: Promise ->
       val context = appContext.reactContext?.applicationContext
       if (context == null || owner.isBlank()) {
@@ -244,6 +263,10 @@ class SparseMetronomeModule : Module() {
       val ownersToRelease = backgroundOwners.toList()
       android.os.Handler(android.os.Looper.getMainLooper()).post {
         runCatching { setNotificationTimers(false) }
+        if (BackgroundPlaybackService.onMediaControl === mediaControlListener) {
+          BackgroundPlaybackService.onMediaControl = null
+          BackgroundPlaybackService.setMediaControls(null)
+        }
         ownersToRelease.forEach { BackgroundPlaybackService.unregisterOwner(it) }
         if (context != null && ownersToRelease.isNotEmpty()) {
           try {

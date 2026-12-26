@@ -2,6 +2,8 @@
  * BarBlockEditModal — loop-block repeat / BPM / sound-set editor.
  * Self-contained: initialises local state from props when visible changes.
  */
+import { tutorialTarget } from "@/lib/tutorial/bridge";
+import { LessonLayer } from "@/components/tutorial/LessonLayer";
 import React, { useState, useEffect, useRef } from "react";
 import { View, Text, Pressable, TextInput, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -21,6 +23,7 @@ interface BarBlockEditModalProps {
   onSave: (idx: number, updated: LoopBlock) => void;
   onDelete: (idx: number) => void;
   onClose: () => void;
+  onPreviewSoundSet?: (key: string) => void;
   colors: BarModeColors;
   ms: (size: number, factor?: number) => number;
   t: TranslationFn;
@@ -28,7 +31,7 @@ interface BarBlockEditModalProps {
 
 export function BarBlockEditModal({
   visible, blockIndex, loopBlocks, customSoundSets,
-  onSave, onDelete, onClose,
+  onSave, onDelete, onClose, onPreviewSoundSet,
   colors: C, ms, t,
 }: BarBlockEditModalProps) {
   const { isTablet } = useScale();
@@ -105,7 +108,7 @@ export function BarBlockEditModal({
             <Pressable testID="bar-block-cancel" onPress={onClose} hitSlop={8}>
               <Ionicons name="close" size={ms(14, 0.4)} color={C.textSecondary} />
             </Pressable>
-            <Pressable testID="bar-block-save" onPress={handleSave} hitSlop={8} style={{ marginLeft: 10 }}>
+            <Pressable ref={tutorialTarget("bar-block-save")} testID="bar-block-save" onPress={handleSave} hitSlop={8} style={{ marginLeft: 10 }}>
               <Ionicons name="checkmark" size={ms(16, 0.4)} color={C.accent} />
             </Pressable>
           </View>
@@ -204,7 +207,7 @@ export function BarBlockEditModal({
               <Pressable
                 key={opt.key}
                 testID={`bar-block-sound-${opt.key}`}
-                onPress={() => setRepSoundSet(opt.key)}
+                onPress={() => { setRepSoundSet(opt.key); onPreviewSoundSet?.(opt.key); }}
                 style={[styles.typeToggle, { backgroundColor: repSoundSet === opt.key ? C.accent + "30" : C.overlay08 }]}
               >
                 <Text style={{ color: repSoundSet === opt.key ? C.accent : C.textSecondary, fontSize: FontSize.caption, fontFamily: "SpaceGrotesk_600SemiBold" }}>
@@ -215,7 +218,7 @@ export function BarBlockEditModal({
             {Object.entries(customSoundSets).map(([k, cfg]) => (
               <Pressable
                 key={k}
-                onPress={() => setRepSoundSet(k)}
+                onPress={() => { setRepSoundSet(k); onPreviewSoundSet?.(k); }}
                 style={[styles.typeToggle, { backgroundColor: repSoundSet === k ? C.accent + "30" : C.overlay08 }]}
               >
                 <Text style={{ color: repSoundSet === k ? C.accent : C.textSecondary, fontSize: FontSize.caption, fontFamily: "SpaceGrotesk_600SemiBold" }}>
@@ -226,6 +229,7 @@ export function BarBlockEditModal({
           </View>
         </View>
       </View>
+      {visible && <LessonLayer />}
     </AnimatedModal>
   );
 }

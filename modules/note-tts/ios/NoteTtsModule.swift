@@ -28,9 +28,8 @@ public final class NoteTtsModule: Module {
       })
     }.runOnQueue(.main)
     AsyncFunction("getOfflineKoreanCountVoices") { (promise: Promise) in
-      promise.resolve(self.voices().filter { !$0.requiresNetworkConnection }.compactMap { voice in
-        let gender = voice.gender == .male ? "male" : voice.gender == .female ? "female" : nil
-        guard let gender else { return nil }
+      promise.resolve(self.voices().filter { !$0.requiresNetworkConnection }.map { voice in
+        let gender = voice.gender == .male ? "male" : voice.gender == .female ? "female" : "unknown"
         return ["id": voice.identifier, "name": voice.name, "language": voice.language, "gender": gender]
       })
     }.runOnQueue(.main)

@@ -36,6 +36,12 @@ beforeEach(() => {
   (Audio.createAudioPlayer as jest.Mock).mockImplementation(() => ({ isLoaded: true, duration: 1, remove: jest.fn() }));
 });
 afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); });
+// Each step of advanceTimersByTimeAsync waits on a real timer, which takes about
+// 15 ms on Windows, so run the 600 ticks of a full recording synchronously.
+async function advanceRecording(ms: number) {
+  act(() => { jest.advanceTimersByTime(ms - 1000); });
+  await act(async () => { await jest.advanceTimersByTimeAsync(1000); });
+}
 test("cancelled decode cannot install audio or publish an error afterwards", async () => {
   let finish!: (pcm: Float32Array) => void;
   (loadAssetPCM as jest.Mock).mockImplementation(() => new Promise(resolve => { finish = resolve; }));
@@ -75,7 +81,7 @@ test("automatic stop preserves slightly over-limit recordings and sends capped P
   const adopt = jest.fn();
   const hook = renderHook(() => useExtractionInput(adopt));
   await act(async () => hook.result.current.record());
-  await act(async () => { await jest.advanceTimersByTimeAsync(120200); });
+  await advanceRecording(120200);
   expect(Audio.useAudioRecorder(Audio.RecordingPresets.HIGH_QUALITY).stop).toHaveBeenCalledTimes(1);
   expect(adopt).toHaveBeenCalledTimes(1);
   const output = adopt.mock.calls[0][0] as Float32Array;
@@ -113,7 +119,7 @@ test("native recorder duration cap is used and already finalized files are not s
   await act(async () => hook.result.current.record());
   expect(recorder.record).toHaveBeenCalledWith({ forDuration: 120 });
   Object.defineProperty(recorder, "isRecording", { value: false, configurable: true });
-  await act(async () => { await jest.advanceTimersByTimeAsync(120200); });
+  await advanceRecording(120200);
   expect(recorder.stop).not.toHaveBeenCalled();
   expect(adopt).toHaveBeenCalledTimes(1);
   expect(hook.result.current.error).toBe("");

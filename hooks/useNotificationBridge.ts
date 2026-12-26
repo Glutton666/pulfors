@@ -1,24 +1,19 @@
 import { useRef, useEffect } from "react";
 import {
   addNotificationActionListener,
+  isPlayButtonShown,
   isSparsePlaybackActive,
   updateNotificationBpm,
 } from "@/lib/notification-controls";
+import { useMediaCard, type UseMediaCardParams } from "@/hooks/useMediaCard";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import type { MetronomeEngine } from "@/lib/metronome-engine";
-import type { PlaybackContext } from "@/lib/playback-context";
 
 const DOUBLE_TAP_MS = 300;
 
-interface UseNotificationBridgeParams {
+interface UseNotificationBridgeParams extends UseMediaCardParams {
   engineRef: React.MutableRefObject<MetronomeEngine | null>;
-  languageRef: React.MutableRefObject<"ko" | "en" | string>;
-  getPlaybackContextRef: React.MutableRefObject<() => PlaybackContext>;
-  setPlaybackBpmRef: React.MutableRefObject<(bpm: number, context: PlaybackContext) => void>;
   stopRenderedAudio: () => void;
-  isPlayingRef: React.MutableRefObject<boolean>;
-  isPreparingRef: React.MutableRefObject<boolean>;
-  togglePlaybackRef: React.MutableRefObject<(() => Promise<boolean | undefined>) | null>;
 }
 
 /**
@@ -27,11 +22,15 @@ interface UseNotificationBridgeParams {
  *
  * Extracted from useMetronomeScreen to keep notification-bridge logic isolated.
  * The hook has no return value — it is a pure side-effect registration.
+ *
+ * Android builds with the media card use useMediaCard instead of this path.
  */
 export function useNotificationBridge(params: UseNotificationBridgeParams): void {
+  useMediaCard(params);
   const {
     engineRef, languageRef, getPlaybackContextRef, setPlaybackBpmRef,
     stopRenderedAudio, togglePlaybackRef, isPlayingRef, isPreparingRef,
+    noteModeRef, handleNoteTogglePlayRef,
   } = params;
 
   const lastBpmTapRef = useRef<{ direction: string; at: number; bpm: number } | null>(null);
@@ -40,6 +39,15 @@ export function useNotificationBridge(params: UseNotificationBridgeParams): void
     const sub = addNotificationActionListener((actionId) => {
       const handleAsync = async () => {
         if (actionId === "TOGGLE_PLAY") {
+          // The button still says Play while a start is in progress. Pressing
+          // it again means "play", so it must not cancel that start.
+          if (isPreparingRef.current && isPlayButtonShown()) return;
+          // The note queue tracks its own playing state. Toggling only the
+          // metronome under it leaves the queue "playing" after a pause.
+          if (noteModeRef.current && handleNoteTogglePlayRef.current) {
+            handleNoteTogglePlayRef.current();
+            return;
+          }
           // Keep notification controls on the same lifecycle path as the main
           // control so pause/resume remains one accurately timed session.
           await togglePlaybackRef.current?.();

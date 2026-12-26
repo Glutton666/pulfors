@@ -1,6 +1,7 @@
 import { createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import type { NativeOutputResource, NativePlayer } from "@/lib/native-audio-output";
+import { muteAtPassEnd } from "@/lib/native-loop-end";
 import { safePlayAndConfirm } from "@/lib/audio-utils";
 
 /** Minimum remaining delay (ms) worth wrapping in a hardware-clock silence pre-roll. */
@@ -147,6 +148,7 @@ export function createScheduledPrerollNativeOutput(
   let leadStarted = false;
   let handoffTimer: ReturnType<typeof setTimeout> | null = null;
   let leadReleased = false;
+  let cancelLoopEnd: (() => void) | null = null;
 
   const clearHandoff = () => {
     if (handoffTimer) {
@@ -174,6 +176,7 @@ export function createScheduledPrerollNativeOutput(
   const stop = () => {
     if (stopped) return;
     stopped = true;
+    cancelLoopEnd?.();
     clearHandoff();
     try { leadPlayer.pause(); } catch {}
     loopOutput.stop();
@@ -210,6 +213,25 @@ export function createScheduledPrerollNativeOutput(
       } catch {
         return NaN;
       }
+    },
+    endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => {
+      if (stopped || released) return;
+      if (activePhase === "loop") {
+        loopOutput.endAtLoopBoundary(remainingSeconds, passSeconds);
+        return;
+      }
+      cancelLoopEnd?.();
+      cancelLoopEnd = muteAtPassEnd({
+        readPosition: () => leadPlayer.currentTime,
+        originSeconds: leadInSeconds,
+        remainingSeconds,
+        passSeconds,
+        mute: () => {
+          if (stopped) return;
+          clearHandoff();
+          try { leadPlayer.volume = 0; } catch {}
+        },
+      });
     },
     playAndConfirm: async (label = "native.output.preroll") => {
       const accepted = await confirmPlay(leadPlayer, label);

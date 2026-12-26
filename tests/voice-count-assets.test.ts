@@ -1,4 +1,4 @@
-import { prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
+import { onVoiceCountUnavailable, prepareVoiceCount, prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
 import { getClickPCM, getDecodedPCM } from "@/lib/pcm-cache";
 import { createAudioToneSnapshot } from "@/lib/audio-tone-snapshot";
 import { loadPCM } from "@/lib/pcm-loader";
@@ -102,14 +102,40 @@ test("generates the exact Hangul digits one native job at a time", async () => {
   expect(jobsInFlight).toBe(0);
 });
 
-test("fails explicitly instead of substituting a wrong or network-only voice", async () => {
+test("uses an unlabelled Korean voice when the chosen gender is not installed", async () => {
   (native.getOfflineKoreanCountVoices as jest.Mock).mockResolvedValue([
-    { id: "english-female", name: "English", language: "en-US", gender: "female" },
+    { id: "english-male", name: "English", language: "en-US", gender: "male" },
+    { id: "korean-female", name: "Korean", language: "ko-KR", gender: "female" },
     { id: "korean-unknown", name: "Korean", language: "ko-KR", gender: "unknown" },
   ]);
-  await expect(prepareVoiceCountPCMs([tick], "ko", undefined, "male"))
-    .rejects.toThrow(/No installed offline Korean male voice/);
-  expect(native.generate).not.toHaveBeenCalled();
+  (native.generate as jest.Mock).mockResolvedValue({ uri: "file:///tts-samples/count.wav", duration: 0.25 });
+  const prepared = await prepareVoiceCountPCMs([tick], "ko", undefined, "male");
+  expect(prepared.size).toBe(1);
+  expect((native.generate as jest.Mock).mock.calls.flat()).toContain("korean-unknown");
+});
+
+test("playback falls back to clicks and tells the user when no Korean voice exists", async () => {
+  (native.getOfflineKoreanCountVoices as jest.Mock).mockResolvedValue([
+    { id: "english-female", name: "English", language: "en-US", gender: "female" },
+  ]);
+  const unavailable = jest.fn();
+  const unsubscribe = onVoiceCountUnavailable(unavailable);
+  const prepared = await prepareVoiceCount([tick], "ko", undefined, "female");
+  unsubscribe();
+  expect(prepared).toEqual({ voiceCountPCMs: new Map(), voiceCountLanguage: "off" });
+  expect(unavailable).toHaveBeenCalledWith("ko");
+});
+
+test("a voice that never answers does not hold back playback", async () => {
+  jest.useFakeTimers();
+  try {
+    (native.getOfflineKoreanCountVoices as jest.Mock).mockImplementation(() => new Promise(() => {}));
+    const preparing = prepareVoiceCount([tick], "ko", undefined, "female");
+    await jest.advanceTimersByTimeAsync(5000);
+    expect((await preparing).voiceCountLanguage).toBe("off");
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("aborting preparation cancels a pending native utterance", async () => {

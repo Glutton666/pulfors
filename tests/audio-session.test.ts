@@ -487,3 +487,22 @@ test("repeated interruption cycles work consistently", async () => {
   assert.equal(state.pauseCount, 3);
   assert.equal(state.resumeCount, 3);
 });
+
+
+test("cancelling an automatic resume is not reported as a recovery failure", async () => {
+  _resetAudioSessionForTests();
+  let running = true;
+  let finishResume!: (started: boolean) => void;
+  registerMetronomeBridge({
+    isRunning: () => running,
+    pause: () => { running = false; },
+    resume: () => new Promise<boolean>((resolve) => { finishResume = resolve; }),
+  });
+  notifyInterruptionBegin();
+  notifyInterruptionEnd();
+  notifyUserMetronomeToggle();
+  finishResume(false);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(getAudioLifecycleSnapshot(), { phase: "idle", reason: null });
+});

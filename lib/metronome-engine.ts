@@ -5,6 +5,7 @@ import type {
   BeatType,
   HapticMode,
   BarRepeatSpec,
+  DurationEndMode,
   ScheduledTick,
   LoopBlockData,
   ScheduleInputs,
@@ -186,6 +187,13 @@ export const highClickSource = soundSets.classic.high;
 export const lowClickSource = soundSets.classic.low;
 export const strongClickSource = soundSets.classic.strong;
 
+// Previews and exports create their own engines, so they start from the
+// current setting instead of each caller having to pass it along.
+let defaultDurationEndMode: DurationEndMode = "end-of-cycle";
+export function setDefaultDurationEndMode(mode: DurationEndMode): void {
+  defaultDurationEndMode = mode;
+}
+
 export class MetronomeEngine {
   private static readonly REALTIME_LOOKAHEAD_MS = 160;
   private timerId: ReturnType<typeof setTimeout> | null = null;
@@ -202,7 +210,9 @@ export class MetronomeEngine {
   private onSubBeat: ((beat: number, subBeat: number) => void) | null = null;
   private onMeasureComplete: (() => void) | null = null;
   private stopAfterMeasure = false;
+  private onStopScheduled: ((remainingMs: number, passMs: number) => void) | null = null;
   private repeatUntilSkipped = false;
+  private durationEndMode: DurationEndMode = defaultDurationEndMode;
   private playStrongClick: (() => void) | null = null;
   private playHighClick: (() => void) | null = null;
   private playLowClick: (() => void) | null = null;
@@ -367,6 +377,23 @@ export class MetronomeEngine {
   requestStopAfterMeasure() {
     if (!this.isRunning) return;
     this.stopAfterMeasure = true;
+    this.endLoopedOutputAtStop();
+  }
+
+  /**
+   * Looped audio outputs repeat on their own clock, so a stop decided only by
+   * this engine's timer lets the first click of the next pass through. The
+   * listener ends the output itself, `remainingMs` from now, one pass being `passMs`.
+   */
+  setOnStopScheduled(callback: ((remainingMs: number, passMs: number) => void) | null) {
+    this.onStopScheduled = callback;
+  }
+
+  /** Call after publishing a looped output for the running measure. */
+  endLoopedOutputAtStop() {
+    if (!this.isRunning || !this.shouldStopAtMeasureBoundary()) return;
+    this.onStopScheduled?.(Math.max(0,
+      this.measureStartTime + this.measureDurationMs - performance.now()), this.measureDurationMs);
   }
 
   /**
@@ -503,6 +530,16 @@ export class MetronomeEngine {
 
   setLoopBlocks(blocks: { startBeat: number; endBeat: number; type: "count" | "duration"; value: number; jumpToBlock?: number; jumpCount?: number; bpm?: number; soundSet?: string; layerOf?: number; ownBeatTypes?: Record<number, string>; ownSubdivisions?: Record<string, string[]> }[]) {
     this.loopBlocks = blocks.map(b => ({ ...b }));
+    this.invalidateScheduleCache();
+    if (this.isRunning) {
+      this.rebuildSchedule();
+    }
+  }
+
+  /** Call while stopped: audio already rendered for a running pass keeps its old length. */
+  setDurationEndMode(mode: DurationEndMode) {
+    if (this.durationEndMode === mode) return;
+    this.durationEndMode = mode;
     this.invalidateScheduleCache();
     if (this.isRunning) {
       this.rebuildSchedule();
@@ -854,6 +891,7 @@ export class MetronomeEngine {
       ov: ovs,
       blks: blocksData,
       entry: sortedToOrig.get(outerSortedIdx) ?? outerSortedIdx,
+      end: this.durationEndMode,
     });
   }
 
@@ -888,6 +926,7 @@ export class MetronomeEngine {
       sortedToOrig,
       startBeatToBlocks,
       loopBlocks: this.loopBlocks as LoopBlockData[],
+      durationEndMode: this.durationEndMode,
     };
   }
 
@@ -1117,6 +1156,7 @@ export class MetronomeEngine {
       lb: this.loopBlocks,
       mode: this.blockPlayMode,
       repeatUntilSkipped: this.repeatUntilSkipped,
+      end: this.durationEndMode,
     });
   }
 

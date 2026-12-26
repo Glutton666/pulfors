@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useRef, useCallback, useEffect, useState, useMemo } from "react";
 import {
   View,
@@ -468,6 +469,8 @@ export function SubdivisionBar({
   return (
     <>
     <View
+      ref={tutorialTarget("pattern")}
+      collapsable={false}
       testID="subdivision-gesture-wrapper"
       style={styles.gestureWrapper}
       {...nativePanHandlers}
@@ -512,6 +515,7 @@ export function SubdivisionBar({
               {displayPattern.map((type, i) => (
                 <Pressable
                   key={i}
+                  ref={tutorialTarget(`cell-${i}`)}
                   onPress={() => {
                     if (!isShowingLivePattern) cycleType(i);
                   }}
@@ -540,6 +544,7 @@ export function SubdivisionBar({
           return (
             <Pressable
               key={i}
+              ref={tutorialTarget(`cell-${i}`)}
               onPress={() => {
                 if (!isShowingLivePattern) cycleType(i);
               }}

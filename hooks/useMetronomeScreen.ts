@@ -51,10 +51,10 @@ import {
   loadCustomSoundSets,
   loadPracticeBook, savePracticeBook, createPracticeEntry,
   runStorageMigrations, clearAllAppStorage, loadTutorialState, DEFAULT_TUTORIAL_STATE,
-  type TutorialAction, type TutorialMode,
+  type TutorialMode,
   type TutorialState, type SoundSet,
   type CustomSoundSetConfig,
-  type PracticeEntry, type MetronomeMode,
+  type FadeOutSettings, type PracticeEntry, type MetronomeMode,
 } from "@/lib/storage";
 import * as Haptics from "expo-haptics";
 import * as Crypto from "expo-crypto";
@@ -68,6 +68,7 @@ import { useScale } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
 import { MetronomeEngine, soundSets, toEngineBpm } from "@/lib/metronome-engine";
 import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
+import { useDurationEndMode } from "@/hooks/useDurationEndMode";
 import {
   appendBarRandomPlaybackChunk,
   type BarRandomSession,
@@ -376,7 +377,6 @@ export function useMetronomeScreen() {
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [tutorialState, setTutorialState] = useState<TutorialState>(DEFAULT_TUTORIAL_STATE);
   const [tutorialMode, setTutorialMode] = useState<TutorialMode | null>(null);
-  const [tutorialLastAction, setTutorialLastAction] = useState<TutorialAction | null>(null);
   const tutorialStateRef = useRef<TutorialState>(DEFAULT_TUTORIAL_STATE);
   const tutorialModeRef = useRef<TutorialMode | null>(null);
   useEffect(() => {
@@ -428,9 +428,7 @@ export function useMetronomeScreen() {
   } = usePracticeRoomTracking(checkCompletedGoals, loggingEnabled);
   const [showReboot, setShowReboot] = useState(false);
   const {
-    fadeOutSessionRef, fadeOutMutedRef, fadeOutPhase, setFadeOutPhase,
-    fadeOutMeasureInPhase, setFadeOutMeasureInPhase, fadeOutMeasureCountRef,
-    clearFadeOutSession, fadeOutStatusText,
+    fadeOutSessionRef, fadeOutMutedRef, fadeOutPhase, beginFadeOut, advanceFadeOut, fadeOutStatusText,
   } = useFadeOutSession(isPlaying, t);
 
 
@@ -489,7 +487,6 @@ export function useMetronomeScreen() {
     openExclusive,
     tutorialShouldShow,
     openModeTutorial,
-    recordTutorialAction,
     completeTutorialStep,
     finishModeTutorial,
     skipModeTutorial,
@@ -523,7 +520,6 @@ export function useMetronomeScreen() {
     tutorialModeRef,
     tutorialStateRef,
     setTutorialMode,
-    setTutorialLastAction,
   });
 
   const { engineRef } = useMetronomeEngine();
@@ -1938,6 +1934,7 @@ export function useMetronomeScreen() {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
+    startFadeOutPlayback,
     startConfiguredPlayback,
     startScheduledMetronome,
     cancelScheduledMetronome,
@@ -2030,6 +2027,9 @@ export function useMetronomeScreen() {
     onPlaybackStopped: finishRandomBarPlay,
     previewNextRandomBarChunk,
   });
+  const startFadeOut = useCallback(async (settings: FadeOutSettings) => {
+    if (await startFadeOutPlayback()) beginFadeOut(settings, { engine: engineRef.current!, outputOwner, volumeRef });
+  }, [beginFadeOut, outputOwner, startFadeOutPlayback]);
 
   useEffect(() => {
     if (!isPreparingRef.current) return;
@@ -2371,6 +2371,7 @@ export function useMetronomeScreen() {
   useNotificationBridge({
     engineRef, languageRef, getPlaybackContextRef, setPlaybackBpmRef,
     stopRenderedAudio, isPlayingRef, isPreparingRef, togglePlaybackRef: togglePlayPauseRef,
+    noteModeRef, handleNoteTogglePlayRef, barStartBeatRef, randomBarPreviousModeRef,
   });
 
 
@@ -2465,52 +2466,7 @@ export function useMetronomeScreen() {
     engine.setOnMeasureComplete(() => {
       setMeasureCount(c => c + 1);
       advanceRandomBarChunk(engine);
-      const sess = fadeOutSessionRef.current;
-      if (sess) {
-        const elapsed = fadeOutMeasureCountRef.current + 1;
-        fadeOutMeasureCountRef.current = elapsed;
-        const total = sess.N + sess.M + sess.K;
-        if (elapsed >= total) {
-          fadeOutMutedRef.current = false;
-          fadeOutSessionRef.current = null;
-          fadeOutMeasureCountRef.current = 0;
-          setFadeOutPhase(null);
-          setFadeOutMeasureInPhase(0);
-          setTimeout(() => {
-            stopMetronomeRef.current("fade_out");
-            const playback = getPlaybackContext();
-            showPausedNotification(playback.bpm, playback.modeLabel, languageRef.current);
-          }, 0);
-          return;
-        }
-        if (elapsed === sess.N) {
-          if (isSparsePlaybackActive()) {
-            // A rendered-loop mute does not mute native sparse events. Until
-            // silent/audible replacement sessions are supported, stop rather
-            // than let sound continue through the supposedly muted phase.
-            fadeOutMutedRef.current = false;
-            fadeOutSessionRef.current = null;
-            fadeOutMeasureCountRef.current = 0;
-            setFadeOutPhase(null);
-            setFadeOutMeasureInPhase(0);
-            stopMetronomeRef.current("fade_out");
-            return;
-          }
-          fadeOutMutedRef.current = true;
-          // pre-rendered loop (webRenderedLoopRef / renderedPlayerRef)는
-          // fadeOutMutedRef를 확인하지 않으므로 반드시 명시적으로 중단해야 한다.
-          // stopRenderedAudio()는 loop 정지 + engine.setPreRenderedAudio(false) 포함.
-          stopRenderedAudio();
-          setFadeOutPhase("muted");
-          setFadeOutMeasureInPhase(0);
-        } else if (elapsed === sess.N + sess.M) {
-          fadeOutMutedRef.current = false;
-          setFadeOutPhase("audible2");
-          setFadeOutMeasureInPhase(0);
-        } else {
-          setFadeOutMeasureInPhase((p) => p + 1);
-        }
-      }
+      advanceFadeOut({ engine, outputOwner, volumeRef });
       if (!engine.getIsRunning()) {
         // ── Seamless setlist advance ──────────────────────────────────
         // 다음 항목이 예약돼 있으면 엔진을 즉시 재시작 (정지 없음 = gap 없음).
@@ -2621,15 +2577,14 @@ export function useMetronomeScreen() {
           });
           return;
         }
-        stopMetronomeRef.current("measure_complete");
+        stopMetronomeRef.current(fadeOutSessionRef.current ? "fade_out" : "measure_complete");
         const playback = getPlaybackContext();
         showPausedNotification(playback.bpm, playback.modeLabel, languageRef.current);
       }
     });
   }, []);
 
-  const timerStopModeRef = useRef(timerStopMode);
-  useEffect(() => { timerStopModeRef.current = timerStopMode; }, [timerStopMode]);
+  const timerStopModeRef = useDurationEndMode(engineRef, timerStopMode, isPlaying);
 
   const handleTimerExpired = useCallback(() => {
     const engine = engineRef.current;
@@ -3491,7 +3446,7 @@ export function useMetronomeScreen() {
       modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
     }
-    const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note" || mode === "practice"
+    const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note"
       ? mode
       : null;
     if (tutorialTarget && tutorialShouldShow(tutorialTarget)) {
@@ -3928,8 +3883,6 @@ export function useMetronomeScreen() {
     showPolygon,
     tutorialState,
     tutorialMode,
-    tutorialLastAction,
-    recordTutorialAction,
     completeTutorialStep,
     finishModeTutorial,
     skipModeTutorial,
@@ -4110,13 +4063,8 @@ export function useMetronomeScreen() {
     handleLoadPracticeEntry,
     handleSetPracticeNoteGoal,
     // Fade out
-    fadeOutPhase,
+    fadeOutPhase, startFadeOut,
     fadeOutStatusText,
-    fadeOutSessionRef,
-    fadeOutMutedRef,
-    fadeOutMeasureCountRef,
-    setFadeOutPhase,
-    setFadeOutMeasureInPhase,
     // Landscape
     landscapeReversed, setLandscapeReversed, barLandscapeReversed, setBarLandscapeReversed,
     ...landscapePanel,

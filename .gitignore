@@ -32,6 +32,15 @@ android/
 !modules/note-tts/android/**
 !modules/note-tts/ios/
 !modules/note-tts/ios/**
+# Hand-written local Expo modules: practice camera video and call/alarm detection.
+!modules/practice-video/android/
+!modules/practice-video/android/**
+!modules/practice-video/ios/
+!modules/practice-video/ios/**
+!modules/audio-interruptions/android/
+!modules/audio-interruptions/android/**
+!modules/audio-interruptions/ios/
+!modules/audio-interruptions/ios/**
 *.orig.*
 *.jks
 *.p8

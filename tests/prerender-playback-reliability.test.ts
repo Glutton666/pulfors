@@ -289,6 +289,8 @@ function makeEngine() {
     setVisualTimingProvider: jest.fn(),
     setPendingMeasureStartAction: jest.fn(),
     requestStopAfterMeasure: jest.fn(),
+    setOnStopScheduled: jest.fn(),
+    endLoopedOutputAtStop: jest.fn(),
     setRepeatUntilSkipped: jest.fn(),
   };
 }
@@ -1192,6 +1194,107 @@ describe("pre-rendered playback reliability", () => {
     jest.useRealTimers();
   });
 
+  it("presses play again on a paused native loop before replacing it", () => {
+    jest.useFakeTimers();
+    (Platform as unknown as { OS: string }).OS = "android";
+    const engine = makeEngine();
+    engine.start();
+    const params = {
+      engineRef: { current: engine },
+      soundSet: "classic",
+      soundSetRef: { current: "classic" },
+      customSoundSetsRef: { current: {} },
+      layerSoundSetsRef: { current: {} },
+      noteSamplesRef: { current: {} },
+      noteSampleChannelsRef: { current: {} },
+      noteSampleVolumesRef: { current: {} },
+      noteSampleSpeedsRef: { current: {} },
+      barModeRef: { current: true },
+      barMetronomeChannelRef: { current: "both" },
+      noteSampleMetroChannelsRef: { current: {} },
+      volume: 0.35,
+      volumeRef: { current: 0.35 },
+      sampleVolumeRef: { current: 0.7 },
+      webClickReadyRef: { current: true },
+      noteSampleSoundsRef: { current: {} },
+      renderGenerationRef: { current: 0 },
+      isPlayingRef: { current: true },
+      bpmRef: { current: 120 },
+      t: (key: string) => key,
+      showRecoveryToast: jest.fn(),
+      persistAudioSettingsCallbackRef: { current: jest.fn() },
+    } as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params));
+    let playing = false;
+    const release = jest.fn();
+    const playAndConfirm = jest.fn(async () => { playing = true; return true; });
+    result.current.outputOwner.publish({ isRunning: () => playing, release, playAndConfirm });
+    (engine.setPreRenderedAudio as jest.Mock).mockClear();
+
+    act(() => {
+      result.current.armAudioWatchdog();
+      jest.advanceTimersByTime(4000);
+    });
+    expect(playAndConfirm).toHaveBeenCalledTimes(1);
+    act(() => { jest.advanceTimersByTime(10_000); });
+
+    expect(release).not.toHaveBeenCalled();
+    expect(engine.setPreRenderedAudio).not.toHaveBeenCalled();
+    expect(params.showRecoveryToast).not.toHaveBeenCalled();
+    act(() => result.current.clearAudioWatchdog());
+    unmount();
+    jest.useRealTimers();
+  });
+
+  it("does not judge the time the app was suspended as silence", () => {
+    jest.useFakeTimers();
+    (Platform as unknown as { OS: string }).OS = "android";
+    const engine = makeEngine();
+    engine.start();
+    const params = {
+      engineRef: { current: engine },
+      soundSet: "classic",
+      soundSetRef: { current: "classic" },
+      customSoundSetsRef: { current: {} },
+      layerSoundSetsRef: { current: {} },
+      noteSamplesRef: { current: {} },
+      noteSampleChannelsRef: { current: {} },
+      noteSampleVolumesRef: { current: {} },
+      noteSampleSpeedsRef: { current: {} },
+      barModeRef: { current: true },
+      barMetronomeChannelRef: { current: "both" },
+      noteSampleMetroChannelsRef: { current: {} },
+      volume: 0.35,
+      volumeRef: { current: 0.35 },
+      sampleVolumeRef: { current: 0.7 },
+      webClickReadyRef: { current: true },
+      noteSampleSoundsRef: { current: {} },
+      renderGenerationRef: { current: 0 },
+      isPlayingRef: { current: true },
+      bpmRef: { current: 120 },
+      t: (key: string) => key,
+      showRecoveryToast: jest.fn(),
+      persistAudioSettingsCallbackRef: { current: jest.fn() },
+    } as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params));
+    const release = jest.fn();
+    result.current.outputOwner.publish({ isRunning: () => false, release });
+
+    act(() => {
+      result.current.armAudioWatchdog();
+      jest.setSystemTime(Date.now() + 60_000);
+      jest.advanceTimersByTime(4000);
+    });
+    expect(release).not.toHaveBeenCalled();
+
+    // Still silent once timers run again: now it is a real problem.
+    act(() => { jest.advanceTimersByTime(3500 + 3500); });
+    expect(release).toHaveBeenCalled();
+    act(() => result.current.clearAudioWatchdog());
+    unmount();
+    jest.useRealTimers();
+  });
+
   it.each([
     ["web", { stop: jest.fn(), isRunning: () => false }, null],
     ["ios", null, { ...mockPlayer, playing: false }],
@@ -1688,15 +1791,16 @@ describe("pre-rendered playback reliability", () => {
     expect(session.complete.mock.calls[0][1]).toBe("measure_complete");
   });
 
-  it("pauses the active practice session when configured Note playback is paused", async () => {
+  it("saves the practice session when configured Note playback is stopped", async () => {
     const engine = makeEngine();
     const player = { ...mockPlayer };
     const session = {
       resume: jest.fn(),
       updateBpm: jest.fn(),
-      pause: jest.fn(),
+      complete: jest.fn(() => ({ duration: 0 })),
     };
     const params = makePlaybackParams(engine, player);
+    params.loggingEnabled = true;
     (params.practiceSessionRef as any).current = session;
     const { result } = renderHook(() => usePlaybackControl(params as any));
 
@@ -1705,7 +1809,8 @@ describe("pre-rendered playback reliability", () => {
       await result.current.togglePlayPause();
     });
 
-    expect(session.pause).toHaveBeenCalledTimes(1);
+    expect(session.complete).toHaveBeenCalledTimes(1);
+    expect(params.practiceSessionRef.current).toBeNull();
     expect(params.notifyVoicePlayState).toHaveBeenLastCalledWith(false);
     expect(params.clearAudioWatchdogRef.current).toHaveBeenCalled();
     expect(params.isPlayingRef.current).toBe(false);

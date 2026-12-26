@@ -2,8 +2,8 @@
 import React from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 
-import { ModeTutorialModal } from "@/components/ModeTutorialModal";
 import { SettingsModal } from "@/components/SettingsModal";
+import { AppMaintenance } from "@/components/settings/AppMaintenance";
 import { SettingsProfileTab } from "@/components/settings/SettingsProfileTab";
 import { Linking } from "react-native";
 import { PUBLIC_WEBSITE_URL } from "@/constants/website";
@@ -21,35 +21,6 @@ jest.mock("react-native", () => ({
   Linking: { openURL: jest.fn() },
 }));
 
-const tutorialTranslations = {
-  en: {
-    modeTitle: "Mode tutorial",
-    beat: "Beat",
-    skip: "Skip",
-    stepCompleted: "Step complete",
-    tryItNow: "Try it on the highlighted screen",
-    beatBpmTitle: "Change the BPM",
-    beatBpmBody: "Move the BPM slider or tap the number to change the tempo.",
-    beatTapTitle: "Try tap tempo",
-    beatTapBody: "Tap steadily several times to measure the current tempo.",
-    beatPlayTitle: "Start playback",
-    beatPlayBody: "Press Play to hear and see the beat in action.",
-  },
-  ko: {
-    modeTitle: "모드 튜토리얼",
-    beat: "비트",
-    skip: "건너뛰기",
-    stepCompleted: "단계 완료",
-    tryItNow: "강조된 화면에서 직접 해보세요",
-    beatBpmTitle: "BPM을 바꿔보세요",
-    beatBpmBody: "BPM 슬라이더를 움직이거나 숫자를 눌러 템포를 바꿔보세요.",
-    beatTapTitle: "탭 템포를 사용해보세요",
-    beatTapBody: "손가락으로 일정하게 여러 번 탭해 현재 템포를 측정해보세요.",
-    beatPlayTitle: "재생을 시작해보세요",
-    beatPlayBody: "재생 버튼을 눌러 비트가 어떻게 들리고 표시되는지 확인해보세요.",
-  },
-} as const;
-
 jest.mock("@expo/vector-icons", () => ({
   Ionicons: () => null,
   MaterialCommunityIcons: () => null,
@@ -59,10 +30,7 @@ jest.mock("@/contexts/LanguageContext", () => ({
   useLanguage: () => ({
     language: mockLanguage,
     setLanguage: jest.fn(),
-    t: (section: string, key: string) => {
-      if (section === "tutorial") {
-        return tutorialTranslations[mockLanguage][key as keyof typeof tutorialTranslations.en] ?? key;
-      }
+    t: (_section: string, key: string) => {
       const settings: Record<string, { en: string; ko: string }> = {
         showTutorialAgain: { en: "Show tutorial again", ko: "튜토리얼 다시 보기" },
         showTutorialAgainHint: { en: "Replay the tutorial for the current mode", ko: "현재 화면의 기능 안내를 다시 봐요" },
@@ -170,17 +138,6 @@ jest.mock("@/lib/activity-log", () => ({
   saveGoals: jest.fn(async () => undefined),
 }));
 
-const tutorialProps = (overrides: Partial<React.ComponentProps<typeof ModeTutorialModal>> = {}) => ({
-  visible: true,
-  mode: "beat" as const,
-  completedSteps: [],
-  lastAction: null,
-  onStepComplete: jest.fn(),
-  onSkip: jest.fn(),
-  onComplete: jest.fn(),
-  ...overrides,
-});
-
 const settingsProps = (overrides: Record<string, unknown> = {}) => ({
   visible: true,
   onClose: jest.fn(),
@@ -258,83 +215,14 @@ afterEach(() => {
   mockLanguage = "en";
 });
 
-describe("rendered mode tutorial quests", () => {
-  test("shows bilingual labels and a progress indicator", () => {
-    const view = render(<ModeTutorialModal {...tutorialProps()} />);
-
-    expect(view.getByText("Mode tutorial · Beat")).toBeTruthy();
-    expect(view.getByText("1/3")).toBeTruthy();
-    expect(view.getByText("Change the BPM")).toBeTruthy();
-    expect(view.getByText("Skip")).toBeTruthy();
-
-    mockLanguage = "ko";
-    view.rerender(<ModeTutorialModal {...tutorialProps()} />);
-    expect(view.getByText("모드 튜토리얼 · 비트")).toBeTruthy();
-    expect(view.getByText("BPM을 바꿔보세요")).toBeTruthy();
-    expect(view.getByText("건너뛰기")).toBeTruthy();
-  });
-
-  test("does not advance for unrelated actions, then completes each matching step", () => {
-    jest.useFakeTimers();
-    const onStepComplete = jest.fn();
-    const onComplete = jest.fn();
-    const view = render(
-      <ModeTutorialModal
-        {...tutorialProps({ onStepComplete, onComplete, lastAction: "toggle_play" })}
-      />,
-    );
-
-    expect(view.getByText("1/3")).toBeTruthy();
-    expect(onStepComplete).not.toHaveBeenCalled();
-
-    act(() => {
-      view.rerender(
-        <ModeTutorialModal
-          {...tutorialProps({ onStepComplete, onComplete, lastAction: "bpm_change" })}
-        />,
-      );
-    });
-    expect(onStepComplete).toHaveBeenLastCalledWith("bpm");
-    expect(view.getByText("✓ Step complete")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(650));
-    expect(view.getByText("2/3")).toBeTruthy();
-
-    act(() => {
-      view.rerender(
-        <ModeTutorialModal
-          {...tutorialProps({ onStepComplete, onComplete, lastAction: "tap_tempo" })}
-        />,
-      );
-    });
-    expect(onStepComplete).toHaveBeenLastCalledWith("tap");
-    expect(view.getByText("✓ Step complete")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(650));
-    expect(view.getByText("3/3")).toBeTruthy();
-
-    act(() => {
-      view.rerender(
-        <ModeTutorialModal
-          {...tutorialProps({ onStepComplete, onComplete, lastAction: "toggle_play" })}
-        />,
-      );
-    });
-    expect(onStepComplete).toHaveBeenLastCalledWith("play");
-    expect(view.getByText("✓ Step complete")).toBeTruthy();
-    act(() => jest.advanceTimersByTime(650));
-    expect(onComplete).toHaveBeenCalledTimes(1);
-    jest.useRealTimers();
-  });
-
-  test("skip invokes the skip callback without requiring audio or microphone setup", () => {
-    const onSkip = jest.fn();
-    const view = render(<ModeTutorialModal {...tutorialProps({ onSkip })} />);
-
-    fireEvent.click(view.getByText("Skip"));
-    expect(onSkip).toHaveBeenCalledTimes(1);
-  });
-});
-
 describe("tutorial replay and reset settings", () => {
+  test("app management replays each mode lesson", () => {
+    const onShowLesson = jest.fn();
+    const view = render(<AppMaintenance onShowLesson={onShowLesson} />);
+    for (const mode of ["beat", "bar", "note"]) fireEvent.click(view.getByTestId(`settings-lesson-${mode}`));
+    expect(onShowLesson.mock.calls).toEqual([["beat"], ["bar"], ["note"]]);
+  });
+
   test("mode practice tab keeps settings open and renders its content in place", async () => {
     const onClose = jest.fn();
     const embeddedBook = <div data-testid="embedded-book">book</div>;
@@ -367,7 +255,7 @@ describe("tutorial replay and reset settings", () => {
     expect(view.queryByTestId("embedded-book")).toBeNull();
   });
 
-  test.each(["global", "beat"] as const)("does not render disabled tutorial controls in %s settings", (scope) => {
+  test.each(["global", "beat"] as const)("does not add tutorial controls to %s settings", (scope) => {
     const view = render(
       <SettingsModal
         {...settingsProps({ scope })}

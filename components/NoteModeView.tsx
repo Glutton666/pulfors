@@ -1,3 +1,4 @@
+import { noteLessonContent, tutorialActions, tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
 import { NoteStaffProgress } from "@/components/NoteStaffProgress";
 import type { NoteNextButtonProps } from "@/hooks/useNoteNextPress";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -362,6 +363,7 @@ function QueueItem({
   const videoText = useVideoText();
 
   const handlePickImage = useCallback(async () => {
+    if (noteLessonContent.photo) { onImageChange?.(noteLessonContent.photo); return; }
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       allowsEditing: false,
@@ -375,6 +377,7 @@ function QueueItem({
 
   return (
     <View
+      ref={tutorialTarget(`note-item-${index}`)}
       testID={`note-queue-item-${index}`}
       style={[
         styles.queueItem,
@@ -384,7 +387,7 @@ function QueueItem({
       ]}
     >
       <View style={styles.reorderBtns}>
-        <Pressable onPress={onMoveUp} hitSlop={8} disabled={isFirst} style={{ opacity: isFirst ? 0.25 : 1 }}>
+        <Pressable ref={tutorialTarget(`note-up-${index}`)} onPress={onMoveUp} hitSlop={8} disabled={isFirst} style={{ opacity: isFirst ? 0.25 : 1 }}>
           <Ionicons name="chevron-up" size={S.ms(14, 0.4)} color={C.textTertiary} />
         </Pressable>
         <Pressable onPress={onMoveDown} hitSlop={8} disabled={isLast} style={{ opacity: isLast ? 0.25 : 1 }}>
@@ -398,7 +401,7 @@ function QueueItem({
           <Text style={[styles.queueIndexText, isCurrent && { color: accentColor }]}>{index + 1}</Text>
         )}
       </View>
-      <Pressable testID={`note-item-attachment-${index}`} accessibilityRole="button"
+      <Pressable ref={tutorialTarget(`note-thumb-${index}`)} testID={`note-item-attachment-${index}`} accessibilityRole="button"
         accessibilityLabel={videoText("사진·오선노트 선택", "Choose photo or notebook")}
         onPress={entry.scoreId ? undefined : () => setAttachmentOpen(true)} style={styles.queueThumb}>
         {entry.queueNotebook ? <Ionicons name="create-outline" size={20} color={accentColor} /> : entry.scoreId ? (
@@ -461,12 +464,14 @@ function QueueItem({
 
 function SourceItem({
   entry,
+  index,
   accentColor,
   onAdd,
   onInsertNext,
   isPlaying,
 }: {
   entry: PracticeEntry;
+  index: number;
   accentColor: string;
   onAdd: () => void;
   onInsertNext: () => void;
@@ -477,7 +482,7 @@ function SourceItem({
   const styles = useMemo(() => make_styles(C, S), [C, S]);
   const { t } = useLanguage();
   return (
-    <View style={styles.sourceItem}>
+    <View ref={tutorialTarget(`note-source-${index}`)} style={styles.sourceItem}>
       <Pressable
         style={({ pressed }) => [styles.sourceItemContent, pressed && { opacity: 0.6 }]}
         onPress={onAdd}
@@ -570,6 +575,7 @@ export function NoteModeView({
   const handleSaveWithFeedback = useCallback(async () => {
     const ok = await onSave();
     if (ok) {
+      tutorialUi.noteSaves += 1;
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
     }
@@ -583,11 +589,19 @@ export function NoteModeView({
   const hasScoreItems = queue.some((e) => !!e.scoreId);
   useEffect(() => setPracticeSources(barEntries), [barEntries]);
   const openSourcePicker = useCallback(async () => {
-    const loaded = onLoadPracticeSources ? await onLoadPracticeSources() : barEntries;
+    const loaded = noteLessonContent.active ? noteLessonContent.sources
+      : onLoadPracticeSources ? await onLoadPracticeSources() : barEntries;
     setPracticeSources(loaded);
     setSelectedSources(reconcileNoteSources(barEntries, loaded));
     setSourcePickerVisible(true);
   }, [barEntries, onLoadPracticeSources]);
+  const openSourcePickerRef = useRef(openSourcePicker);
+  openSourcePickerRef.current = openSourcePicker;
+  useEffect(() => {
+    tutorialActions.openNotePicker = () => void openSourcePickerRef.current();
+    tutorialActions.closeNotePicker = () => setSourcePickerVisible(false);
+    return () => { delete tutorialActions.openNotePicker; delete tutorialActions.closeNotePicker; };
+  }, []);
 
   useEffect(() => {
     if (isPlaying) setSourceCollapsed(true);
@@ -927,6 +941,7 @@ export function NoteModeView({
               </Pressable>
               {queue.length > 1 && (
                 <Pressable
+                  ref={tutorialTarget("note-next")}
                   testID="note-next-entry" {...nextButtonProps}
                   style={[styles.nextButton, { width: S.ms(44, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(8, 0.3) }]}
                   hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
@@ -1016,6 +1031,7 @@ export function NoteModeView({
             </Pressable>
             {queue.length > 1 && (
               <Pressable
+                ref={tutorialTarget("note-next")}
                 testID="note-next-entry" {...nextButtonProps}
                 style={styles.nextButton}
                 accessibilityRole="button"
@@ -1169,6 +1185,7 @@ export function NoteModeView({
       {!sourceCollapsed && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: Spacing.sm, marginBottom: Spacing.xs }}>
           <Pressable
+            ref={tutorialTarget("note-load")}
             testID="load-note-practice-sources"
             onPress={openSourcePicker}
             style={[styles.loadSourcesButton, { borderColor: C.accent, flex: 1, justifyContent: "center" }]}
@@ -1194,14 +1211,15 @@ export function NoteModeView({
         </View>
       )}
       {!sourceCollapsed && barEntries.length > 0 && (
-        <View style={[styles.sourceListFrame, { height: sourceListHeight }]}>
+        <View ref={tutorialTarget("note-sources")} style={[styles.sourceListFrame, { height: sourceListHeight }]}>
           <View style={styles.sourceContainer} testID="note-queue-source">
             <FlatList
               data={barEntries}
               keyExtractor={(item) => `source-${item.id}`}
-              renderItem={({ item }) => (
+              renderItem={({ item, index }) => (
                 <SourceItem
                   entry={item}
+                  index={index}
                   accentColor={C.accent}
                   onAdd={() => onAddToQueue(item)}
                   onInsertNext={() => onInsertNext(item)}
@@ -1230,6 +1248,7 @@ export function NoteModeView({
 
   const renderPlayControls = () => (
     <View
+      ref={tutorialTarget("note-toolbar")}
       testID="note-playback-toolbar"
       style={[styles.playControls, isLandscape && { marginBottom: S.ms(4, 0.3) }]}
     >
@@ -1334,6 +1353,7 @@ export function NoteModeView({
         <View style={styles.noteDocumentActions}>
           <Pressable
             onPress={handleSaveWithFeedback}
+            ref={tutorialTarget("note-save")}
             testID="save-note-mode"
             accessibilityRole="button"
             accessibilityLabel={t("noteMode", "save")}
@@ -1417,6 +1437,7 @@ export function NoteModeView({
         />
         {isPlaying && queue.length > 1 && (
           <Pressable
+            ref={tutorialTarget("note-next")}
             testID="note-next-entry" {...nextButtonProps}
             style={[
               styles.nextButton,
@@ -1708,7 +1729,7 @@ export function NoteModeView({
         {notebookModal}
         {onAirAudioPopup}
         <View
-          testID="note-queue-workspace"
+          ref={tutorialTarget("note-queue")} testID="note-queue-workspace"
           style={[styles.noteQueueWorkspace, { flex: 2, marginTop: 0 }]}
         >
           {renderNoteCameraBar()}
@@ -1729,7 +1750,7 @@ export function NoteModeView({
       {onAirAudioPopup}
       {renderNoteCameraBar()}
       {renderSourceSection()}
-      <View testID="note-queue-workspace" style={styles.noteQueueWorkspace}>
+      <View ref={tutorialTarget("note-queue")} testID="note-queue-workspace" style={styles.noteQueueWorkspace}>
         <HintBanner
           hintKey="note_mode_intro"
           message={t("noteMode", "hintAddToQueue")}

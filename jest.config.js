@@ -36,11 +36,13 @@ module.exports = {
     // babel-preset-expo rewrites EXPO_PUBLIC_* to require("expo/virtual/env.js"),
     // which is an ESM module that Jest can't load. Stub it with a CJS equivalent.
     "^expo/virtual/env(\\.js)?$": "<rootDir>/tests/_stubs/expo-virtual-env.js",
-    "^@breezystack/lamejs$": "<rootDir>/tests/_stubs/lamejs.js",
+    // The real encoder, in the ESM build that Metro picks for the static import.
+    "^@breezystack/lamejs$": "<rootDir>/node_modules/@breezystack/lamejs/dist/lamejs.js",
     "^@react-native-masked-view/masked-view$": "<rootDir>/tests/_stubs/masked-view.js",
   },
   transform: {
     "^.+\\.[jt]sx?$": ["babel-jest", { presets: ["babel-preset-expo"] }],
   },
+  transformIgnorePatterns: ["/node_modules/(?!@breezystack/lamejs/dist/lamejs\\.js$)"],
   setupFiles: ["<rootDir>/tests/_stubs/jest-setup.cjs"],
 };

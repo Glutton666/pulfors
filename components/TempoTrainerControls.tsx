@@ -1,3 +1,4 @@
+import { tutorialTarget } from "@/lib/tutorial/bridge";
 import React, { useEffect, useMemo, useState } from "react";
 import {
   View,
@@ -120,6 +121,7 @@ export function TempoTrainerControls({
   return (
     <View style={styles.container}>
       <Pressable
+        ref={tutorialTarget("trainer-toggle")}
         accessibilityRole="switch"
         accessibilityState={{ checked: value.enabled, disabled }}
         accessibilityLabel={ko ? "템포 트레이너" : "Tempo trainer"}
