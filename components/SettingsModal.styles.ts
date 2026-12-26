@@ -266,6 +266,27 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     backgroundColor: C.accentDim,
     width: 52,
   },
+  toneActionRow: {
+    flexDirection: "row" as const,
+    gap: 8,
+  },
+  toneActionBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+  },
+  toneApplyBtn: {
+    flex: 2,
+  },
+  toneActionText: {
+    fontFamily: "SpaceGrotesk_600SemiBold",
+    fontSize: 14,
+    textAlign: "center" as const,
+  },
   offsetResetText: {
     fontFamily: "SpaceGrotesk_600SemiBold",
     fontSize: 14,

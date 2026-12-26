@@ -10,6 +10,8 @@ import { getDecodedPCM } from "@/lib/pcm-cache";
 
 export interface SoundPreviewHandle {
   playSoundPreview: (set: SoundSet) => void;
+  /** Always the strong beat, so fader positions can be compared by ear. */
+  playTonePreview: (set: SoundSet) => void;
   previewCustomSample: (sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => void;
   playCustomSampleUri: (uri: string, duration: number) => Promise<void>;
 }
@@ -53,6 +55,11 @@ export const SoundPreviewPlayers = React.forwardRef<SoundPreviewHandle, SoundPre
         tonePreview.unlock();
         setPreviewRequest({ set, role: idx });
         previewIndexRef.current[set] = (idx + 1) % 3;
+      },
+      playTonePreview(set: SoundSet) {
+        sourcePreview.stop();
+        tonePreview.unlock();
+        setPreviewRequest({ set, role: 0 });
       },
       previewCustomSample(sourceSet: BuiltinSoundSet, sourceRole: SoundRole) {
         const idx = sourceRole === "strong" ? 0 : sourceRole === "high" ? 1 : 2;

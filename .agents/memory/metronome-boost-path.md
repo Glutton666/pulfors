@@ -13,11 +13,11 @@ Limiter transfer must remain continuous where peaks first cross the ceiling. Use
 
 Tone shaping may extend click PCM with an audible tail. Measure-render overflow allocation must include the longest PCM from every layer sound set, not only the main set, or late layer tails are truncated instead of wrapping.
 
-The sound fader's axes are independent effect strengths, not shares of a normalized mix. Compose horizontal temporal shaping (attack/resonance) followed by vertical spectral shaping (high/low), with a single final linked limiter.
+The sound fader's axes are independent effect strengths, not shares of a normalized mix. Compose horizontal temporal shaping (attack/resonance) followed by vertical spectral shaping (high/low), with a single final linked limiter. The vertical axis also moves pitch (up to 7 semitones each way).
 
-**Why:** The user expects both effects together on a diagonal. Sum-normalizing the axes attenuated one setting whenever the other increased. Single-axis voicings must remain unchanged; independence applies to parameters, not to every final acoustic metric.
+**Why:** The user expects both effects together on a diagonal. Sum-normalizing the axes attenuated one setting whenever the other increased. Horizontal voicings must remain unchanged; independence applies to parameters, not to every final acoustic metric.
 
-**How to apply:** Keep each axis's own smooth dead zone, exact centre bypass, saved coordinates and one tail allocation. Verify cardinal PCM against the prior formula and diagonals using level-normalized onset, spectral and resonance-tail measures.
+**How to apply:** Keep each axis's own smooth dead zone, exact centre bypass, saved coordinates and one tail allocation. Verify horizontal PCM against the prior formula and diagonals using level-normalized onset, spectral and resonance-tail measures.
 
 Sound-set selection and its preview may occur in the same event; start the preview after the selection commits, using the shared PCM snapshot and latest-request ownership.
 
@@ -36,3 +36,11 @@ For the sound formerly labeled “Tempo 스타일”, the user's request to incr
 **Why:** The user explicitly selected “더 강하고 또렷하게” when asked to distinguish these meanings.
 
 **How to apply:** Preserve that transient character in future tuning of this sound; do not interpret the request as increasing envelope rise time.
+
+Judge fader strength after the playback gain and limiter, never on the shaped PCM alone.
+
+**Why:** A phone tester heard no change at the vertical extremes. Bundled sounds are mostly one narrow tone, so a gentle equalizer only changed their level, and the 3.6x playback gain plus limiter restored it (about 0.5 dB difference left).
+
+**How to apply:** Anchor the attack envelope and the vertical pitch shift at the strike, not at sample zero: recorded clips keep 10-25 ms before the hit. Scale attack in decibels so the limiter does not undo it halfway. The fader plays its own strong-beat preview once movement settles; native polygon playback still uses unshaped pooled assets.
+
+Scheduled (TOT) start: play() to audible sound is unknown and slowest on first use, so `native-scheduled-preroll.ts` measures the lead player's position during the silent lead-in and jumps ahead before beat one. Do not shorten the 2.4 s lead-in; each measurement needs about 350 ms.

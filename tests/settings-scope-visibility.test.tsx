@@ -361,3 +361,49 @@ describe("sound settings scope visibility", () => {
     expect(scrollList.contains(addBtn)).toBe(false);
   });
 });
+
+describe("sound fader apply button", () => {
+  function setup(position = { x: 0.4, y: -0.2 }) {
+    const onTonePositionChange = jest.fn();
+    const playTonePreview = jest.fn();
+    const props = { ...soundProps, tonePosition: position, onTonePositionChange, playTonePreview };
+    const view = expandGroups(render(<SettingsSoundTab scope="global" {...props} />));
+    return { view, props, onTonePositionChange, playTonePreview };
+  }
+  const center = (view: ReturnType<typeof render>) => fireEvent.click(view.getByTestId("xy-tone-pad-reset"));
+
+  test("moving the dot neither saves nor plays until Apply is pressed", () => {
+    const { view, onTonePositionChange, playTonePreview } = setup();
+    center(view);
+    expect(view.getByText("soundFaderPending")).toBeTruthy();
+    expect(onTonePositionChange).not.toHaveBeenCalled();
+    expect(playTonePreview).not.toHaveBeenCalled();
+    fireEvent.click(view.getByTestId("sound-fader-apply"));
+    expect(onTonePositionChange.mock.calls).toEqual([[{ x: 0, y: 0 }]]);
+    expect(playTonePreview.mock.calls).toEqual([["classic"]]);
+  });
+
+  test("undo returns to the saved sound", () => {
+    const { view, onTonePositionChange } = setup();
+    center(view);
+    fireEvent.click(view.getByTestId("sound-fader-revert"));
+    expect(view.queryByText("soundFaderPending")).toBeNull();
+    expect(onTonePositionChange).not.toHaveBeenCalled();
+  });
+
+  test("an applied sound can be heard again without saving again", () => {
+    const { view, onTonePositionChange, playTonePreview } = setup();
+    fireEvent.click(view.getByTestId("sound-fader-apply"));
+    expect(playTonePreview).toHaveBeenCalledTimes(1);
+    expect(onTonePositionChange).not.toHaveBeenCalled();
+  });
+
+  test("an unapplied position is never applied to another sound", () => {
+    const { view, props, onTonePositionChange } = setup();
+    center(view);
+    view.rerender(<SettingsSoundTab scope="global" {...props} soundSet="digital" />);
+    expect(view.queryByText("soundFaderPending")).toBeNull();
+    fireEvent.click(view.getByTestId("sound-fader-apply"));
+    expect(onTonePositionChange).not.toHaveBeenCalled();
+  });
+});

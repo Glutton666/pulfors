@@ -1,5 +1,5 @@
 import { loadPCM } from "./pcm-loader";
-import { getClickPCM, getDecodedPCM } from "./pcm-cache";
+import { getClickPCM } from "./pcm-cache";
 import { emphasizeCountPCM, voiceCountEvent, type VoiceCountLanguage, type VoiceCountSlot, type VoiceCountSpeaker } from "./voice-count";
 import type { ClickPCMs } from "./audio-renderer";
 import { levelVoiceCountPCM, raiseVoiceCountPitch } from "./voice-count-pitch";
@@ -37,8 +37,6 @@ const catalog = {
 };
 
 let koreanTtsQueue = Promise.resolve();
-
-type PreparedKoreanCount = { voiceId: string; pcmByNumber: Map<number, Float32Array> };
 
 type VoiceCountUnavailableListener = (language: VoiceCountLanguage) => void;
 const unavailableListeners = new Set<VoiceCountUnavailableListener>();
@@ -87,29 +85,18 @@ export async function prepareVoiceCountPCMs(
   if (language === "off") return new Map();
   const clips = new Set(schedule.map(tick => voiceCountEvent(tick, language)?.clip).filter(n => n !== undefined));
   if (!clips.size) return new Map();
-  const koreanPCMs = language === "ko"
-    ? await prepareOfflineKoreanCount([...clips] as number[], speaker, signal)
-    : undefined;
+  const koreanVoiceId = language === "ko" ? await findKoreanVoice(speaker, signal) : undefined;
   const prepared = await Promise.all([...clips].map(async number => {
-    let pcm: Float32Array | undefined;
-    if (language === "ko") {
-      pcm = koreanPCMs?.pcmByNumber.get(number!);
-    } else {
-      const asset = catalog.en[speaker][number!];
-      if (asset !== undefined) {
-        pcm = await getDecodedPCM(
-          `voice:en:${speaker}:${number}`,
-          s => loadPCM({ kind: "asset", source: asset }, s),
-          signal,
-        );
-      }
-    }
-    if (!pcm) throw new Error(`Missing ${language} voice count ${number}`);
     const rolesCacheKey = language === "ko"
-      ? `voice:roles:ko:${koreanPCMs!.voiceId}:${number}`
+      ? `voice:roles:ko:${koreanVoiceId}:${number}`
       : `voice:roles:en:${speaker}:${number}`;
-    const roles = await getClickPCM(rolesCacheKey, async () => {
-      const leveled = levelVoiceCountPCM(pcm!, language, speaker, number!);
+    // Only the finished clip is cached. Keeping the raw one as well pushed long
+    // counts past the cache limit, so every start synthesized them again.
+    const roles = await getClickPCM(rolesCacheKey, async loadSignal => {
+      const pcm = language === "ko"
+        ? await loadKoreanCount(number!, koreanVoiceId!, loadSignal)
+        : await loadEnglishCount(number!, speaker, loadSignal);
+      const leveled = levelVoiceCountPCM(pcm, language, speaker, number!);
       return {
         strong: raiseVoiceCountPitch(emphasizeCountPCM(leveled, "strong")),
         high: emphasizeCountPCM(leveled, "high"),
@@ -119,6 +106,40 @@ export async function prepareVoiceCountPCMs(
     return [number!, roles] as const;
   }));
   return new Map(prepared);
+}
+
+/**
+ * Prepares the first `numbers` counts ahead of the first start. Korean speech is
+ * synthesized one word at a time, which otherwise delays that start by seconds.
+ * A start that comes earlier joins the same work. Failures stay silent here:
+ * the start itself reports them.
+ */
+export async function warmVoiceCount(
+  language: VoiceCountLanguage, speaker: VoiceCountSpeaker, numbers: number, signal: AbortSignal,
+): Promise<void> {
+  const schedule = Array.from({ length: Math.max(0, Math.min(10, numbers)) }, (_, beat) =>
+    ({ time: 0, beat, subBeat: 0, type: "normal" as const }));
+  try {
+    await prepareVoiceCountPCMs(schedule, language, signal, speaker);
+  } catch (error) {
+    if (!signal.aborted) logger.warn("[voiceCount] warm-up failed:", error);
+  }
+}
+
+async function loadEnglishCount(
+  number: number, speaker: VoiceCountSpeaker, signal: AbortSignal,
+): Promise<Float32Array> {
+  const asset = catalog.en[speaker][number];
+  if (asset === undefined) throw new Error(`Missing en voice count ${number}`);
+  return loadPCM({ kind: "asset", source: asset }, signal);
+}
+
+async function loadKoreanCount(number: number, voiceId: string, signal: AbortSignal): Promise<Float32Array> {
+  const word = OFFLINE_KOREAN_COUNT_WORDS[number];
+  if (!word) throw new Error(`Unsupported Korean count slot: ${number}`);
+  // Both platform engines write one utterance at a time. Pre-render before
+  // playback so the normal metronome PCM renderer owns every count onset.
+  return withKoreanTtsLock(signal, () => synthesizeKoreanCountPCM(word, voiceId, signal));
 }
 
 async function synthesizeKoreanCountPCM(
@@ -147,11 +168,7 @@ async function synthesizeKoreanCountPCM(
   }
 }
 
-async function prepareOfflineKoreanCount(
-  numbers: readonly number[],
-  speaker: VoiceCountSpeaker,
-  signal?: AbortSignal,
-): Promise<PreparedKoreanCount> {
+async function findKoreanVoice(speaker: VoiceCountSpeaker, signal?: AbortSignal): Promise<string> {
   if (!noteTtsNative) {
     throw new Error("Offline Korean voice count is unavailable on this platform.");
   }
@@ -166,23 +183,8 @@ async function prepareOfflineKoreanCount(
   if (!voice) {
     throw new Error("No installed offline Korean voice. Install a Korean TTS voice in device settings.");
   }
-
-  const pcmByNumber = new Map<number, Float32Array>();
-  // Both platform engines write one utterance at a time. Pre-render before
-  // playback so the normal metronome PCM renderer owns every count onset.
-  for (const number of numbers) {
-    if (signal?.aborted) throw new Error("RENDER_ABORTED");
-    const word = OFFLINE_KOREAN_COUNT_WORDS[number];
-    if (!word) throw new Error(`Unsupported Korean count slot: ${number}`);
-    const key = `voice:ko:native:${voice.id}:${number}`;
-    const pcm = await getDecodedPCM(
-      key,
-      loadSignal => withKoreanTtsLock(loadSignal, () => synthesizeKoreanCountPCM(word, voice.id, loadSignal)),
-      signal,
-    );
-    pcmByNumber.set(number, pcm);
-  }
-  return { voiceId: voice.id, pcmByNumber };
+  if (signal?.aborted) throw new Error("RENDER_ABORTED");
+  return voice.id;
 }
 
 async function withKoreanTtsLock<T>(signal: AbortSignal, task: () => Promise<T>): Promise<T> {

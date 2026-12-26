@@ -206,9 +206,12 @@ test("every bundled metronome click remains finite, audible, limited, and direct
       for (let b = a + 1; b < outputs.length; b++) {
         let difference = 0;
         let magnitude = 0;
-        for (let i = 0; i < outputs[a].length; i++) {
-          difference += Math.abs(outputs[a][i] - outputs[b][i]);
-          magnitude += Math.max(Math.abs(outputs[a][i]), Math.abs(outputs[b][i]));
+        // Lower positions ring longer, so the two clips can differ in length.
+        for (let i = 0; i < Math.max(outputs[a].length, outputs[b].length); i++) {
+          const left = outputs[a][i] ?? 0;
+          const right = outputs[b][i] ?? 0;
+          difference += Math.abs(left - right);
+          magnitude += Math.max(Math.abs(left), Math.abs(right));
         }
         assert.ok(difference / Math.max(1e-9, magnitude) > 0.08, `${filename} directions ${a}/${b} are too similar`);
       }

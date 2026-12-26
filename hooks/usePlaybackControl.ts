@@ -1123,27 +1123,31 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           let activeOutput: AudioOutputResource | null = committedOutput;
           let usedPreroll = false;
           if (startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
-            const nowBeforeCoarse = typeof performance !== "undefined" ? performance.now() : Date.now();
-            const coarseSleepMs = startAtPerformanceTime - nowBeforeCoarse - NATIVE_PREROLL_TARGET_MS;
-            if (coarseSleepMs > 0) {
-              await new Promise<void>((resolve) => setTimeout(resolve, coarseSleepMs));
-              if (cancelled()) {
-                committedOutput.release();
-                return false;
-              }
-            }
-            const nowAfterCoarse = typeof performance !== "undefined" ? performance.now() : Date.now();
-            const remainingLeadMs = startAtPerformanceTime - nowAfterCoarse;
-            if (remainingLeadMs >= NATIVE_PREROLL_MIN_MS) {
+            const nowMs = () => typeof performance !== "undefined" ? performance.now() : Date.now();
+            const leadMs = Math.min(NATIVE_PREROLL_TARGET_MS, startAtPerformanceTime - nowMs());
+            if (leadMs >= NATIVE_PREROLL_MIN_MS) {
               try {
-                const preparedPreroll = await prepareNativeScheduledPrerollOutput(
+                const preroll = await prepareNativeScheduledPrerollOutput(
                   committedOutput as unknown as NativeOutputResource,
-                  remainingLeadMs,
+                  leadMs,
+                  startAtPerformanceTime,
                 );
-                if (preparedPreroll) {
-                  activeOutput = preparedPreroll.output;
+                if (preroll) {
+                  activeOutput = preroll.output;
+                  const waitMs = startAtPerformanceTime - preroll.leadInSeconds * 1000 - nowMs();
+                  if (waitMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+                  if (cancelled()) {
+                    preroll.output.release();
+                    return false;
+                  }
+                  const lateMs = nowMs() - (startAtPerformanceTime - preroll.leadInSeconds * 1000);
+                  if (lateMs > 5) await preroll.skipSilence(lateMs / 1000).catch(() => {});
+                  if (cancelled()) {
+                    preroll.output.release();
+                    return false;
+                  }
                   usedPreroll = true;
-                  deadline = Math.max(deadline, Date.now() + Math.ceil(remainingLeadMs) + 2000);
+                  deadline = Math.max(deadline, Date.now() + Math.ceil(preroll.leadInSeconds * 1000) + 2000);
                 }
               } catch {
                 // Fall back to standard timer-based scheduled start below.

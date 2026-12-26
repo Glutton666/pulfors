@@ -224,3 +224,16 @@ test("selecting a different sound and previewing in the same event survives iden
   expect(mockContext.createBufferSource.mock.results[0].value.start).toHaveBeenCalledTimes(1);
   view.unmount();
 });
+
+test("fader previews always play the strong beat, so positions can be compared", async () => {
+  Platform.OS = "web";
+  const handle = React.createRef<SoundPreviewHandle>();
+  const prepare = jest.fn().mockResolvedValue(prepared);
+  const view = render(React.createElement(SoundPreviewPlayers, {
+    ref: handle, customSoundSets: {}, prepareTonePreview: prepare, toneIdentity: "classic",
+  }));
+  for (let i = 0; i < 3; i++) await act(async () => { handle.current!.playTonePreview("classic"); });
+  expect(prepare.mock.calls.map(([set, role]) => [set, role])).toEqual([["classic", 0], ["classic", 0], ["classic", 0]]);
+  expect(mockContext.createBufferSource).toHaveBeenCalledTimes(3);
+  view.unmount();
+});

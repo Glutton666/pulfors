@@ -221,6 +221,10 @@ export function SettingsModal({
     soundPreviewRef.current?.playSoundPreview(set);
   }, []);
 
+  const playTonePreview = useCallback((set: SoundSet) => {
+    soundPreviewRef.current?.playTonePreview(set);
+  }, []);
+
   const previewCustomSample = useCallback((sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => {
     soundPreviewRef.current?.previewCustomSample(sourceSet, sourceRole);
   }, []);
@@ -358,6 +362,7 @@ export function SettingsModal({
             autoResumeAfterInterruption={autoResumeAfterInterruption}
             onAutoResumeAfterInterruptionChange={onAutoResumeAfterInterruptionChange}
             playSoundPreview={playSoundPreview}
+            playTonePreview={playTonePreview}
             previewCustomSample={previewCustomSample}
             playCustomSampleUri={playCustomSampleUri}
           />

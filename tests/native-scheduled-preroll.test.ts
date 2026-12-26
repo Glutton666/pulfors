@@ -160,3 +160,91 @@ describe("createScheduledPrerollNativeOutput", () => {
     expect(loopOutput.release).toHaveBeenCalledTimes(1);
   });
 });
+
+/** A player whose sound starts late after play() and again after every jump. */
+function slowPlayer(startLagMs: number, seekCostMs: number) {
+  let base = 0;
+  let runsFrom = Infinity;
+  const player = {
+    volume: 1, loop: false, playing: false,
+    get currentTime() { return base + Math.max(0, performance.now() - runsFrom) / 1000; },
+    play: jest.fn(() => { player.playing = true; runsFrom = performance.now() + startLagMs; }),
+    pause: jest.fn(() => { player.playing = false; }),
+    release: jest.fn(),
+    seekTo: jest.fn(async (seconds: number) => { base = seconds; runsFrom = performance.now() + seekCostMs; }),
+  };
+  return player;
+}
+
+function scheduled(lead: ReturnType<typeof slowPlayer>, leadIn: number, loopSeconds: number) {
+  const loopStartedAt: number[] = [];
+  const loop = { volume: 1, playing: false, currentTime: 0, pause: jest.fn(),
+    play: jest.fn(() => { loopStartedAt.push(performance.now()); }) };
+  const beatOneAt = performance.now() + leadIn * 1000;
+  const output = createScheduledPrerollNativeOutput(
+    { player: loop, uri: "file:///loop.wav", stop: jest.fn(), release: jest.fn() } as unknown as NativeOutputResource,
+    "file:///lead.wav", leadIn, loopSeconds,
+    {
+      createPlayer: () => lead as unknown as NativePlayer,
+      confirmPlay: async (player) => { player.play(); return true; },
+      deleteTempUri: jest.fn(), beatOneAt,
+    },
+  );
+  return { output, beatOneAt, loopStartedAt };
+}
+
+describe("slow first playback", () => {
+  beforeEach(() => { jest.useFakeTimers(); });
+  afterEach(() => { jest.useRealTimers(); });
+
+  it.each([
+    [300, 60], [150, 90], [600, 120], [60, 40],
+  ])("lands beat one on time when sound starts %i ms late and a jump costs %i ms", async (lag, cost) => {
+    const lead = slowPlayer(lag, cost);
+    const { output, beatOneAt } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm!();
+    await jest.advanceTimersByTimeAsync(beatOneAt - performance.now());
+    expect(Math.abs(output.getPositionSeconds())).toBeLessThan(0.013);
+    expect(lead.seekTo.mock.calls.length).toBeLessThanOrEqual(3);
+    output.release();
+  });
+
+  it("leaves a prompt player alone", async () => {
+    const lead = slowPlayer(5, 100);
+    const { output } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm!();
+    await jest.advanceTimersByTimeAsync(2400);
+    expect(lead.seekTo).not.toHaveBeenCalled();
+    output.release();
+  });
+
+  it("never jumps when beat one is too close to recover", async () => {
+    const lead = slowPlayer(200, 100);
+    const { output } = scheduled(lead, 0.6, 4);
+    await output.playAndConfirm!();
+    await jest.advanceTimersByTimeAsync(700);
+    expect(lead.seekTo).not.toHaveBeenCalled();
+    output.release();
+  });
+
+  it("starts the loop where the first pass ends, once", async () => {
+    const lead = slowPlayer(80, 60);
+    const { output, beatOneAt, loopStartedAt } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm!();
+    await jest.advanceTimersByTimeAsync(7000);
+    expect(loopStartedAt).toHaveLength(1);
+    // Called early by the measured start lag, so the loop is heard on the beat.
+    expect(Math.abs(loopStartedAt[0] + 80 - (beatOneAt + 4000))).toBeLessThan(20);
+    output.release();
+  });
+
+  it("stops measuring after a cancel", async () => {
+    const lead = slowPlayer(300, 60);
+    const { output, loopStartedAt } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm!();
+    output.release();
+    await jest.advanceTimersByTimeAsync(7000);
+    expect(lead.seekTo).not.toHaveBeenCalled();
+    expect(loopStartedAt).toHaveLength(0);
+  });
+});

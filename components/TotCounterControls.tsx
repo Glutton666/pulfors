@@ -5,6 +5,9 @@ import { useScale } from "@/lib/scale";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getScheduledPreparationDelay } from "@/lib/scheduled-start";
 import { onAccentColor } from "@/lib/color-contrast";
+import {
+  clampTotSoundOffset, getMeasuredStartLagMs, loadTotSoundOffset, saveTotSoundOffset, TOT_SOUND_OFFSET_LIMIT_MS,
+} from "@/lib/tot-sound-offset";
 import Colors from "@/constants/colors";
 import type { ScaleValues } from "@/lib/scale";
 
@@ -34,10 +37,17 @@ function formatCountdown(ms: number): string {
   return `T-${pad2(m)}:${pad2(s)}`;
 }
 
-function defaultTargetFromNow(): { h: number; m: number; s: number } {
-  const next = new Date(Date.now() + 60_000);
+function formatOffset(ms: number): string {
+  return `${ms > 0 ? "+" : ""}${ms} ms`;
+}
+
+function defaultTargetFromNow(minLeadMs = 0): { h: number; m: number; s: number } {
+  const next = new Date(Date.now() + minLeadMs + 60_000);
   return { h: next.getHours(), m: next.getMinutes(), s: 0 };
 }
+
+/** An untouched default this close would pass before the user presses start. */
+const DEFAULT_TARGET_MIN_LEAD_MS = 5000;
 
 function parseBoundedInt(raw: string, max: number): number | null {
   const trimmed = raw.trim();
@@ -72,6 +82,24 @@ export function TotCounterControls({
   const prepareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fireTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reservationActiveRef = useRef(false);
+  const targetEditedRef = useRef(false);
+  const [soundOffset, setSoundOffset] = useState(0);
+  const offsetEditedRef = useRef(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void loadTotSoundOffset().then((saved) => {
+      if (mounted && !offsetEditedRef.current) setSoundOffset(saved);
+    });
+    return () => { mounted = false; };
+  }, []);
+
+  const changeSoundOffset = useCallback((next: number) => {
+    offsetEditedRef.current = true;
+    const value = clampTotSoundOffset(next);
+    setSoundOffset(value);
+    saveTotSoundOffset(value);
+  }, []);
   const onCancelScheduledRef = useRef(onCancelScheduled);
   onCancelScheduledRef.current = onCancelScheduled;
   const onTotFiredRef = useRef(onTotFired);
@@ -102,14 +130,24 @@ export function TotCounterControls({
     setCountdownMs(0);
   }, [clearTimers]);
 
+  const applyDefaultTarget = useCallback(() => {
+    // Rounded to a full minute, so a target just ahead means the one after it.
+    const def = defaultTargetFromNow(DEFAULT_TARGET_MIN_LEAD_MS);
+    setHDraft(pad2(def.h));
+    setMDraft(pad2(def.m));
+    setSDraft(pad2(def.s));
+  }, []);
+
   useEffect(() => {
     if (!enabled) return;
     setNowText(formatClock(new Date()));
     const id = setInterval(() => {
       setNowText(formatClock(new Date()));
+      // A default left to go stale would reserve the same time tomorrow.
+      if (!targetEditedRef.current && !reservationActiveRef.current) applyDefaultTarget();
     }, 1000);
     return () => clearInterval(id);
-  }, [enabled]);
+  }, [enabled, applyDefaultTarget]);
 
   useEffect(() => {
     return () => {
@@ -126,10 +164,8 @@ export function TotCounterControls({
     setEnabled((prev) => {
       const next = !prev;
       if (next) {
-        const def = defaultTargetFromNow();
-        setHDraft(pad2(def.h));
-        setMDraft(pad2(def.m));
-        setSDraft(pad2(def.s));
+        targetEditedRef.current = false;
+        applyDefaultTarget();
         setSelectedField("m");
         setErrorText("");
       } else {
@@ -138,11 +174,17 @@ export function TotCounterControls({
       }
       return next;
     });
-  }, [disabled, enabled, cancelReservation]);
+  }, [disabled, enabled, cancelReservation, applyDefaultTarget]);
+
+  const editField = useCallback((field: TimeField) => {
+    targetEditedRef.current = true;
+    setSelectedField(field);
+  }, []);
 
   const stepSelectedField = useCallback(
     (delta: 1 | -1) => {
       setErrorText("");
+      targetEditedRef.current = true;
       if (selectedField === "h") {
         const cur = parseBoundedInt(hDraft, 23) ?? new Date().getHours();
         setHDraft(pad2((cur + delta + 24) % 24));
@@ -205,9 +247,9 @@ export function TotCounterControls({
 
     const beginPreparation = () => {
       prepareTimerRef.current = null;
-      onScheduledStart(startAtPerf);
+      onScheduledStart(startAtPerf + soundOffset);
     };
-    const prepDelay = getScheduledPreparationDelay(delayMs);
+    const prepDelay = getScheduledPreparationDelay(delayMs + soundOffset);
     if (prepDelay === 0) {
       beginPreparation();
     } else {
@@ -218,11 +260,15 @@ export function TotCounterControls({
       fireTimerRef.current = null;
       clearTimers();
       reservationActiveRef.current = false;
+      targetEditedRef.current = false;
       setCounting(false);
       setCountdownMs(0);
       onTotFiredRef.current?.();
     }, delayMs);
-  }, [clearTimers, computeFireAt, ko, onScheduledStart]);
+  }, [clearTimers, computeFireAt, ko, onScheduledStart, soundOffset]);
+
+  // Read on render: the clock above refreshes this panel every second.
+  const measuredLagMs = getMeasuredStartLagMs();
 
   return (
     <View style={styles.container} testID="tot-counter-section">
@@ -259,6 +305,11 @@ export function TotCounterControls({
                 {formatCountdown(countdownMs)}
               </Text>
               <Text style={styles.countdownSub}>{`${hDraft}:${mDraft}:${sDraft}`}</Text>
+              {soundOffset !== 0 && (
+                <Text style={styles.countdownSub} testID="tot-offset-active">
+                  {`${ko ? "소리 보정" : "Sound offset"} ${formatOffset(soundOffset)}`}
+                </Text>
+              )}
               <Pressable
                 onPress={cancelReservation}
                 testID="tot-counter-cancel"
@@ -274,7 +325,7 @@ export function TotCounterControls({
                 <TextInput
                   testID="tot-input-hour"
                   value={hDraft}
-                  onFocus={() => setSelectedField("h")}
+                  onFocus={() => editField("h")}
                   onChangeText={setHDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(hDraft, 23);
@@ -289,7 +340,7 @@ export function TotCounterControls({
                 <TextInput
                   testID="tot-input-min"
                   value={mDraft}
-                  onFocus={() => setSelectedField("m")}
+                  onFocus={() => editField("m")}
                   onChangeText={setMDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(mDraft, 59);
@@ -304,7 +355,7 @@ export function TotCounterControls({
                 <TextInput
                   testID="tot-input-sec"
                   value={sDraft}
-                  onFocus={() => setSelectedField("s")}
+                  onFocus={() => editField("s")}
                   onChangeText={setSDraft}
                   onBlur={() => {
                     const v = parseBoundedInt(sDraft, 59);
@@ -336,6 +387,48 @@ export function TotCounterControls({
                 >
                   <Text style={styles.stepBtnText}>+</Text>
                 </Pressable>
+              </View>
+
+              <View style={styles.offsetBox}>
+                <View style={styles.nowRow}>
+                  <Text style={styles.label}>{ko ? "소리 보정" : "Sound offset"}</Text>
+                  <Text style={styles.nowValue} testID="tot-offset-value">{formatOffset(soundOffset)}</Text>
+                </View>
+                <View style={styles.stepRow}>
+                  {[-10, -1, 0, 1, 10].map((step) => {
+                    const blocked = step === 0
+                      ? soundOffset === 0
+                      : Math.abs(soundOffset) === TOT_SOUND_OFFSET_LIMIT_MS && Math.sign(step) === Math.sign(soundOffset);
+                    const name = step === 0
+                      ? (ko ? "소리 보정 초기화" : "Reset sound offset")
+                      : step < 0
+                        ? (ko ? `소리 ${-step}ms 빠르게` : `Sound ${-step} ms earlier`)
+                        : (ko ? `소리 ${step}ms 느리게` : `Sound ${step} ms later`);
+                    return (
+                      <Pressable
+                        key={step}
+                        testID={`tot-offset-${step}`}
+                        accessibilityRole="button"
+                        accessibilityLabel={name}
+                        disabled={blocked}
+                        onPress={() => changeSoundOffset(step === 0 ? 0 : soundOffset + step)}
+                        style={({ pressed }) => [styles.stepBtn, blocked && styles.dimmed, pressed && styles.pressed]}
+                      >
+                        <Text style={styles.offsetBtnText}>{step > 0 ? `+${step}` : String(step)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.subtitle}>
+                  {ko ? "소리가 늦게 들리면 −, 빠르게 들리면 +로 맞춰요" : "Use − if the sound is late, + if it is early"}
+                </Text>
+                {measuredLagMs !== null && (
+                  <Text style={styles.subtitle} testID="tot-offset-measured">
+                    {ko
+                      ? `지난 시작 때 앱이 잰 지연: ${measuredLagMs} ms (따로 자동 보정해요)`
+                      : `Delay measured at the last start: ${measuredLagMs} ms (corrected separately)`}
+                  </Text>
+                )}
               </View>
 
               {!!errorText && <Text style={styles.errorText}>{errorText}</Text>}
@@ -482,6 +575,13 @@ const makeStyles = (C: typeof Colors, S: ScaleValues) =>
       fontFamily: "SpaceGrotesk_700Bold",
       fontSize: S.ms(16, 0.3),
       color: C.text,
+    },
+    offsetBox: { gap: S.ms(5, 0.3) },
+    offsetBtnText: {
+      fontFamily: "SpaceGrotesk_600SemiBold",
+      fontSize: S.ms(12, 0.3),
+      color: C.text,
+      fontVariant: ["tabular-nums"],
     },
     startBtn: {
       minHeight: S.ms(34, 0.3),

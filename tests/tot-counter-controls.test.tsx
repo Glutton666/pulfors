@@ -49,6 +49,8 @@ jest.mock("@/lib/scale", () => ({
 }));
 
 import { TotCounterControls } from "@/components/TotCounterControls";
+import Storage from "@/lib/profile-storage";
+import { noteMeasuredStartLag } from "@/lib/tot-sound-offset";
 
 afterEach(() => {
   cleanup();
@@ -185,5 +187,87 @@ describe("TotCounterControls", () => {
     });
     expect(onTotFired).toHaveBeenCalledTimes(1);
     expect(view.queryByTestId("tot-counter-countdown")).toBeNull();
+  });
+
+  it("keeps an untouched default ahead of the clock instead of reserving tomorrow", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-11T10:00:50.000Z"));
+    const onScheduledStart = jest.fn();
+    const view = render(<TotCounterControls onScheduledStart={onScheduledStart} />);
+    fireEvent.click(view.getByTestId("tot-counter-toggle"));
+    act(() => { jest.advanceTimersByTime(30_000); });
+    fireEvent.click(view.getByTestId("tot-counter-start"));
+    expect(view.getByTestId("tot-counter-countdown").textContent).toBe("T-00:40");
+  });
+
+  it("does not replace a time the user is choosing", () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
+    const view = render(<TotCounterControls onScheduledStart={jest.fn()} />);
+    fireEvent.click(view.getByTestId("tot-counter-toggle"));
+    fireEvent.click(view.getByTestId("tot-step-plus"));
+    const chosen = (view.getByTestId("tot-input-min") as HTMLInputElement).value;
+    act(() => { jest.advanceTimersByTime(90_000); });
+    expect((view.getByTestId("tot-input-min") as HTMLInputElement).value).toBe(chosen);
+  });
+
+  describe("sound offset", () => {
+    let getItem: jest.SpyInstance;
+    let setItem: jest.SpyInstance;
+    beforeEach(() => {
+      getItem = jest.spyOn(Storage, "getItem").mockResolvedValue(null);
+      setItem = jest.spyOn(Storage, "setItem").mockResolvedValue(undefined);
+    });
+    afterEach(() => { getItem.mockRestore(); setItem.mockRestore(); });
+
+    it("shows the saved value and starts the sound that much earlier", async () => {
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
+      getItem.mockResolvedValue("-120");
+      const onScheduledStart = jest.fn();
+      const view = render(<TotCounterControls onScheduledStart={onScheduledStart} />);
+      await act(async () => { await Promise.resolve(); });
+      fireEvent.click(view.getByTestId("tot-counter-toggle"));
+      expect(view.getByTestId("tot-offset-value").textContent).toBe("-120 ms");
+      const now = performance.now();
+      fireEvent.click(view.getByTestId("tot-counter-start"));
+      expect(view.getByTestId("tot-offset-active").textContent).toContain("-120 ms");
+      act(() => { jest.advanceTimersByTime(60_000); });
+      expect(onScheduledStart).toHaveBeenCalledTimes(1);
+      expect(onScheduledStart.mock.calls[0][0]).toBeCloseTo(now + 60_000 - 120, 0);
+    });
+
+    it("changes, saves, limits and resets the value", async () => {
+      getItem.mockResolvedValue("495");
+      const view = render(<TotCounterControls onScheduledStart={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      fireEvent.click(view.getByTestId("tot-counter-toggle"));
+      const value = () => view.getByTestId("tot-offset-value").textContent;
+      fireEvent.click(view.getByTestId("tot-offset-10"));
+      expect(value()).toBe("+500 ms");
+      expect((view.getByTestId("tot-offset-1") as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(view.getByTestId("tot-offset--1"));
+      expect(value()).toBe("+499 ms");
+      expect(setItem).toHaveBeenLastCalledWith("tot_sound_offset_v1", "499");
+      fireEvent.click(view.getByTestId("tot-offset-0"));
+      expect(value()).toBe("0 ms");
+    });
+
+    it("treats a damaged saved value as no offset", async () => {
+      getItem.mockResolvedValue("oops");
+      const view = render(<TotCounterControls onScheduledStart={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      fireEvent.click(view.getByTestId("tot-counter-toggle"));
+      expect(view.getByTestId("tot-offset-value").textContent).toBe("0 ms");
+    });
+
+    it("shows the delay the app measured once there is one", () => {
+      const view = render(<TotCounterControls onScheduledStart={jest.fn()} />);
+      fireEvent.click(view.getByTestId("tot-counter-toggle"));
+      expect(view.queryByTestId("tot-offset-measured")).toBeNull();
+      noteMeasuredStartLag(0.1837);
+      fireEvent.click(view.getByTestId("tot-step-plus"));
+      expect(view.getByTestId("tot-offset-measured").textContent).toContain("184 ms");
+    });
   });
 });

@@ -74,6 +74,7 @@ import {
   type BarRandomSession,
 } from "@/lib/bar-random-session";
 import { NEUTRAL, type TonePosition } from "@/lib/metronome-tone-dsp";
+import { warmVoiceCount } from "@/lib/voice-count-assets";
 import type { BarRepeat, LoopBlock } from "@/components/BeatIndicator";
 import { EMPTY_BAR_KEYBOARD_ACTIONS, createBarKeyboardHelpers, createBeatEditingKeyboardActions } from "@/hooks/metronome-keyboard-actions";
 import { clampLoopBlocksToMeter } from "@/lib/bar-config-helpers";
@@ -1565,6 +1566,16 @@ export function useMetronomeScreen() {
     };
   }, [flashOpacity]);
 
+
+  // The first spoken count is slow to prepare, so do it while the app is idle.
+  // Bars can count to ten and beyond; beat mode only needs its own beats.
+  const voiceCountNumbers = barMode ? 10 : Math.max(4, beatsPerMeasure);
+  useEffect(() => {
+    if (!isLoaded || voiceCountLanguage === "off") return;
+    const controller = new AbortController();
+    void warmVoiceCount(voiceCountLanguage, voiceCountSpeaker, voiceCountNumbers, controller.signal);
+    return () => controller.abort();
+  }, [isLoaded, voiceCountLanguage, voiceCountNumbers, voiceCountSpeaker]);
 
   // persistSnapshotRef / persistSettings / updateVolume / updateSampleVolume /
   // updateSoundSet → useSettings 소유 (위에서 destructure된 persistSettings 사용)

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -68,6 +68,7 @@ interface SettingsSoundTabProps {
   autoResumeAfterInterruption: boolean;
   onAutoResumeAfterInterruptionChange: (value: boolean) => void;
   playSoundPreview: (set: SoundSet) => void;
+  playTonePreview?: (set: SoundSet) => void;
   previewCustomSample: (sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => void;
   playCustomSampleUri: (uri: string, duration: number) => Promise<void>;
 }
@@ -107,15 +108,28 @@ export function SettingsSoundTab({
   autoResumeAfterInterruption,
   onAutoResumeAfterInterruptionChange,
   playSoundPreview,
+  playTonePreview,
 }: SettingsSoundTabProps) {
   const { colors: C } = useTheme();
   const S = useScale();
   const styles = make_styles(C);
   const { t, language } = useLanguage();
   const isGlobal = scope === "global";
+  // The dot moves freely; the sound changes only when Apply is pressed. A
+  // position left unapplied belongs to its own sound and is dropped with it.
+  const [toneDraft, setToneDraft] = useState<{ set: SoundSet; position: TonePosition } | null>(null);
+  const savedTone = tonePosition ?? { x: 0, y: 0 };
+  const shownTone = toneDraft?.set === soundSet ? toneDraft.position : savedTone;
+  const tonePending = shownTone.x !== savedTone.x || shownTone.y !== savedTone.y;
   const handleTonePositionChange = useCallback((position: TonePosition) => {
-    onTonePositionChange?.(position);
-  }, [onTonePositionChange]);
+    setToneDraft({ set: soundSet, position });
+  }, [soundSet]);
+  const applyTone = () => {
+    if (tonePending) onTonePositionChange?.(shownTone);
+    setToneDraft(null);
+    playTonePreview?.(soundSet);
+    if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
 
   // Volume slider state
   const trackRef = useRef<View>(null);
@@ -302,7 +316,7 @@ export function SettingsSoundTab({
        {/* XY tone pad */}
        <View style={styles.section}>
          <XYTonePad
-           tonePosition={tonePosition ?? { x: 0, y: 0 }}
+           tonePosition={shownTone}
            onTonePositionChange={handleTonePositionChange}
            labels={{
               title: t("settings", "soundFaderTitle" as Parameters<typeof t>[1]),
@@ -315,6 +329,31 @@ export function SettingsSoundTab({
               accessibilityLabel: t("settings", "soundFaderAccessibility" as Parameters<typeof t>[1]),
            }}
          />
+         <Text style={[styles.offsetHint, { color: tonePending ? C.accent : C.textTertiary }]}>{t("settings", tonePending ? "soundFaderPending" : "soundFaderHint")}</Text>
+         <View style={styles.toneActionRow}>
+           {tonePending && (
+             <Pressable
+               testID="sound-fader-revert"
+               accessibilityRole="button"
+               onPress={() => setToneDraft(null)}
+               style={[styles.toneActionBtn, { borderColor: C.border, backgroundColor: C.surfaceLight }]}
+             >
+               <Text style={[styles.toneActionText, { color: C.text }]}>{t("settings", "soundFaderRevert")}</Text>
+             </Pressable>
+           )}
+           <Pressable
+             testID="sound-fader-apply"
+             accessibilityRole="button"
+             onPress={applyTone}
+             style={[styles.toneActionBtn, styles.toneApplyBtn, tonePending
+               ? { borderColor: C.accent, backgroundColor: C.accent }
+               : { borderColor: C.border, backgroundColor: C.surfaceLight }]}
+           >
+             <Text style={[styles.toneActionText, { color: tonePending ? onAccentColor(C.accent) : C.textSecondary }]}>
+               {t("settings", tonePending ? "soundFaderApply" : "soundFaderApplied")}
+             </Text>
+           </Pressable>
+         </View>
        </View>
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />

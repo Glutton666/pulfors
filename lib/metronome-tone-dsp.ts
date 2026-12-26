@@ -200,14 +200,62 @@ export function limitLinkedPCM(pcm: ClickPCM, ceiling = MAX_CEILING): ClickPCM {
   return { left, right };
 }
 
+/**
+ * Sample where the strike itself begins. Recorded clips keep 10-25 ms of room
+ * before the hit, so effects timed from sample zero would miss it. Clips that
+ * start straight away keep zero.
+ */
+function findStrike(pcm: Float32Array, sampleRate: number): number {
+  const { peak } = scanChannel(pcm);
+  if (peak === 0) return 0;
+  const body = pcm.findIndex(value => Math.abs(value) >= peak * 0.5);
+  // Walk back over the rise, but not into an earlier, separate sound.
+  const earliest = Math.max(0, body - Math.round(sampleRate * 0.003));
+  let strike = body;
+  for (let i = body; i >= earliest; i--) {
+    if (Math.abs(pcm[i]) >= peak * 0.1) strike = i;
+  }
+  return strike <= sampleRate * 0.001 ? 0 : strike;
+}
+
+/** Pitch travel at the top and bottom edges of the pad. */
+const VERTICAL_PITCH_SEMITONES = 7;
+
+/**
+ * Moves a click's pitch by reading it faster or slower, keeping the strike in
+ * place so the beat does not shift. Metronome sounds are mostly one narrow
+ * tone, which an equalizer alone cannot make noticeably higher or lower: the
+ * playback gain and limiter then restore whatever level it changed.
+ */
+function shiftPitch(pcm: Float32Array, rate: number, strike: number): Float32Array {
+  // Never shorter than the input, so crossing the centre keeps a stable length.
+  const out = new Float32Array(Math.max(pcm.length, strike + Math.round((pcm.length - strike) / rate)));
+  const at = (index: number) => (index >= 0 && index < pcm.length ? pcm[index] : 0);
+  for (let i = 0; i < out.length; i++) {
+    const position = strike + (i - strike) * rate;
+    const index = Math.floor(position);
+    if (index > pcm.length) break;
+    const t = position - index;
+    const a = at(index - 1);
+    const b = at(index);
+    const c = at(index + 1);
+    const d = at(index + 2);
+    // Catmull-Rom; linear interpolation would dull bright clicks.
+    out[i] = b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  }
+  return out;
+}
+
 function processChannel(
   source: Float32Array,
   weights: ToneWeights,
   sampleRate: number,
 ): Float32Array {
   const tailSamples = Math.round(sampleRate * 0.075);
-  const out = new Float32Array(source.length + tailSamples);
-  if (source.length === 0) return out;
+  const temporal = new Float32Array(source.length + tailSamples);
+  if (source.length === 0) return temporal;
+
+  const strike = findStrike(source, sampleRate);
 
   // One-pole low-pass provides complementary low/high components without a
   // potentially unstable high-order filter.  The cutoff leaves enough
@@ -222,14 +270,16 @@ function processChannel(
   const resonanceFeedback = 2 * resonanceRadius * Math.cos(resonanceAngle);
   const resonanceDamping = 0.025;
 
-  for (let i = 0; i < out.length; i++) {
+  for (let i = 0; i < temporal.length; i++) {
     const input = i < source.length && Number.isFinite(source[i]) ? source[i] : 0;
     // Horizontal controls temporal character; vertical controls the spectrum
     // of that result, including resonance tails. Serial composition preserves
     // both settings on diagonals instead of averaging two complete voicings.
     // A bypassed axis is exactly unity, retaining the existing cardinal sound.
-    const attackEnvelope = Math.exp(-i / (sampleRate * 0.0018));
-    const attackShape = input * (0.12 + 3.4 * attackEnvelope);
+    const attackEnvelope = i < strike ? 0 : Math.exp(-(i - strike) / (sampleRate * 0.0018));
+    // Scaled in decibels. A linear mix left the body loud enough for the
+    // playback limiter to undo the effect until the very edge of the pad.
+    const attackGain = weights.attack === 0 ? 1 : (0.12 + 3.4 * attackEnvelope) ** weights.attack;
 
     const resonator = resonanceFeedback * previousResonator
       - resonanceRadius * resonanceRadius * previousResonator2
@@ -237,9 +287,16 @@ function processChannel(
     previousResonator2 = previousResonator;
     previousResonator = Number.isFinite(resonator) ? resonator : 0;
     const resonanceShape = 0.35 * input + 8 * previousResonator;
-    const horizontal = input
-      + weights.attack * (attackShape - input)
+    temporal[i] = input * attackGain
       + weights.resonance * (resonanceShape - input);
+  }
+
+  const vertical = weights.high - weights.low;
+  if (vertical === 0) return temporal;
+  const pitched = shiftPitch(temporal, 2 ** ((vertical * VERTICAL_PITCH_SEMITONES) / 12), strike);
+  const out = new Float32Array(pitched.length);
+  for (let i = 0; i < out.length; i++) {
+    const horizontal = pitched[i];
     lowPass = (1 - lowAlpha) * horizontal + lowAlpha * lowPass;
     const highPass = horizontal - lowPass;
     const highShape = 3 * highPass + 0.08 * lowPass;

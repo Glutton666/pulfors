@@ -40,7 +40,7 @@ test.each([[-1, -1], [-1, 1], [1, -1], [1, 1], [-0.7, -0.4], [0.3, 0.8]])(
     const horizontal = process(x, 0);
     const serialReference = process(0, y, horizontal);
     const combined = process(x, y);
-    expect(combined.length).toBe(click.length + Math.round(SR * 0.075));
+    expect(combined.length).toBeGreaterThanOrEqual(click.length + Math.round(SR * 0.075));
     for (let i = 0; i < combined.length; i++) {
       expect(Math.abs(combined[i] - serialReference[i])).toBeLessThan(1e-7);
     }
@@ -64,34 +64,30 @@ test("all four diagonals retain temporal AND spectral signatures after level nor
   }
 });
 
-/** Frozen pre-fix cardinal formula: keeps these sounds stable even at partial strength. */
-function legacyCardinal(x: number, y: number, sampleRate: number) {
+/** Frozen horizontal formula: resonance at any strength, attack at the edge of the pad. */
+function legacyHorizontal(x: number, sampleRate: number) {
   const out = new Float32Array(click.length + Math.round(sampleRate * 0.075));
-  const alpha = Math.exp(-2 * Math.PI * 1800 / sampleRate);
   const radius = 0.9985;
   const feedback = 2 * radius * Math.cos(2 * Math.PI * Math.min(1500, sampleRate * 0.18) / sampleRate);
-  const intensity = toneEffectIntensity({ x, y });
-  let low = 0, r1 = 0, r2 = 0;
+  const intensity = toneEffectIntensity({ x, y: 0 });
+  let r1 = 0, r2 = 0;
   for (let i = 0; i < out.length; i++) {
     const input = click[i] ?? 0;
-    low = (1 - alpha) * input + alpha * low;
-    const high = input - low;
     const r = feedback * r1 - radius * radius * r2 + 0.025 * input;
     r2 = r1;
     r1 = r;
     const shaped = x < 0 ? input * (0.12 + 3.4 * Math.exp(-i / (sampleRate * 0.0018)))
-      : x > 0 ? 0.35 * input + 8 * r
-        : y < 0 ? 3 * high + 0.08 * low : 2.4 * low + 0.08 * high;
+      : 0.35 * input + 8 * r;
     out[i] = input + intensity * (shaped - input);
   }
   return limitLinkedPCM(out) as Float32Array;
 }
 
-test("cardinal PCM remains sample-identical to the previous voicing at partial and full strength", () => {
+test("resonance and full attack remain sample-identical to the previous voicing", () => {
   for (const rate of [22_050, SR, 48_000]) {
     for (const strength of [0.1, 0.35, 0.7, 1]) {
-      for (const [x, y] of [[-strength, 0], [strength, 0], [0, -strength], [0, strength]]) {
-        expect(processClickPCM(click, { x, y }, rate)).toEqual(legacyCardinal(x, y, rate));
+      for (const x of strength === 1 ? [-1, 1] : [strength]) {
+        expect(processClickPCM(click, { x, y: 0 }, rate)).toEqual(legacyHorizontal(x, rate));
       }
     }
   }

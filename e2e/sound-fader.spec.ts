@@ -10,6 +10,13 @@ async function openSettings(page: Page, app: Frame) {
 async function position(app: Frame) {
   return app.getByTestId("xy-tone-pad-control").getAttribute("aria-valuetext");
 }
+/** Settings live under the active profile's own key. */
+async function savedClassic(app: Frame) {
+  return app.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => /^local_profile:.+:metronome_settings$/.test(name)) ?? "metronome_settings";
+    return JSON.parse(localStorage.getItem(key) ?? "{}").soundSetTonePositions?.classic;
+  });
+}
 async function drag(page: Page, app: Frame, x: number, y: number) {
   const pad = app.getByTestId("xy-tone-pad-control");
   await pad.scrollIntoViewIfNeeded();
@@ -18,6 +25,9 @@ async function drag(page: Page, app: Frame, x: number, y: number) {
   await page.mouse.down();
   await page.mouse.move(rect.x + rect.width * (x + 1) / 2, rect.y + rect.height * (y + 1) / 2, { steps: 6 });
   await page.mouse.up();
+}
+async function apply(app: Frame) {
+  await app.getByTestId("sound-fader-apply").click();
 }
 
 test("iframe: independent diagonal dragging, preview PCM, per-sound persistence and reset", async ({ page }) => {
@@ -73,8 +83,16 @@ test("iframe: independent diagonal dragging, preview PCM, per-sound persistence 
     await drag(page, frame, x, y);
     expect(await position(frame)).toBe(`x ${x.toFixed(2)}, y ${y.toFixed(2)}`);
   }
+  const captured = () => frame.evaluate(() => (window as any).__toneCaptures.length);
+  const beforeDrag = await captured();
   await drag(page, frame, -0.9, -0.9);
-  await expect.poll(() => frame.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings")!).soundSetTonePositions?.classic))
+  // Moving the dot alone neither plays nor saves; Apply does both.
+  await page.waitForTimeout(500);
+  expect(await captured()).toBe(beforeDrag);
+  expect(await savedClassic(frame)).not.toEqual({ x: -0.9, y: -0.9 });
+  await apply(frame);
+  await expect.poll(captured).toBeGreaterThan(beforeDrag);
+  await expect.poll(() => savedClassic(frame))
     .toEqual({ x: -0.9, y: -0.9 });
   // Preview cycles strong/accent/normal; compare the same strong role before
   // and after reset. Inspect normalized acoustic features, not volume alone.
@@ -84,7 +102,10 @@ test("iframe: independent diagonal dragging, preview PCM, per-sound persistence 
   await classic.click();
   await expect.poll(count).toBeGreaterThan(previous);
   const diagonal = await frame.evaluate(() => (window as any).__toneCaptures.at(-1));
+  previous = await count();
   await frame.getByTestId("xy-tone-pad-reset").click();
+  await apply(frame);
+  await expect.poll(count).toBeGreaterThan(previous);
   for (let i = 0; i < 3; i++) {
     previous = await count();
     await classic.click();
@@ -97,7 +118,8 @@ test("iframe: independent diagonal dragging, preview PCM, per-sound persistence 
   expect(diagonal.onset).toBeGreaterThan(neutral.onset);
   expect(diagonal.roughness).toBeGreaterThan(neutral.roughness);
   await drag(page, frame, 0.6, -0.7);
-  await frame.getByText(/^(Woodblock|우드블럭)$/).click();
+  await apply(frame);
+  await frame.getByTestId("sound-set-row-digital").click();
   expect(await position(frame)).toBe("x 0.00, y 0.00");
   await frame.getByText(/^(Classic|클래식)$/).click();
   expect(await position(frame)).toBe("x 0.60, y -0.70");
@@ -106,10 +128,13 @@ test("iframe: independent diagonal dragging, preview PCM, per-sound persistence 
   await frame.getByTestId("settings-close").click();
   await openSettings(page, frame);
   expect(await position(frame)).toBe("x 0.60, y -0.70");
+  // Leaving without Apply keeps the sound as it was.
   await frame.getByTestId("xy-tone-pad-reset").click();
   expect(await position(frame)).toBe("x 0.00, y 0.00");
-  await drag(page, frame, 0.6, -0.7);
-  await expect.poll(() => frame.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings")!).soundSetTonePositions?.classic))
+  await frame.getByTestId("settings-close").click();
+  await openSettings(page, frame);
+  expect(await position(frame)).toBe("x 0.60, y -0.70");
+  await expect.poll(() => savedClassic(frame))
     .toEqual({ x: 0.6, y: -0.7 });
   await frame.goto("/", { waitUntil: "domcontentloaded" });
   await openSettings(page, frame);
@@ -118,6 +143,7 @@ test("iframe: independent diagonal dragging, preview PCM, per-sound persistence 
   await pad.dblclick({ position: { x: 30, y: 30 } });
   expect(await position(frame)).toBe("x 0.00, y 0.00");
   await drag(page, frame, -0.9, -0.9);
+  await apply(frame);
   await frame.getByTestId("settings-close").click();
   const toggle = frame.getByRole("button", { name: /Play or pause|재생.*정지/ });
   await expect(toggle).toBeVisible();

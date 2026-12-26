@@ -1,18 +1,10 @@
-import { onVoiceCountUnavailable, prepareVoiceCount, prepareVoiceCountPCMs } from "@/lib/voice-count-assets";
-import { getClickPCM, getDecodedPCM } from "@/lib/pcm-cache";
+import { onVoiceCountUnavailable, prepareVoiceCount, prepareVoiceCountPCMs, warmVoiceCount } from "@/lib/voice-count-assets";
+import { getClickPCM } from "@/lib/pcm-cache";
 import { createAudioToneSnapshot } from "@/lib/audio-tone-snapshot";
 import { loadPCM } from "@/lib/pcm-loader";
 import { noteTtsNative } from "@/lib/note-tts-runtime";
 
 jest.mock("@/lib/pcm-cache", () => ({
-  getDecodedPCM: jest.fn(async (_key: string, loader: (signal: AbortSignal) => Promise<Float32Array>, signal?: AbortSignal) => {
-    const loadController = new AbortController();
-    const abort = () => loadController.abort();
-    if (signal?.aborted) abort();
-    else signal?.addEventListener("abort", abort, { once: true });
-    try { return await loader(loadController.signal); }
-    finally { signal?.removeEventListener("abort", abort); }
-  }),
   getClickPCM: jest.fn(async (
     _key: string,
     loader: (signal: AbortSignal) => Promise<unknown>,
@@ -62,12 +54,6 @@ test("prepares distinct installed offline male and female voices before playback
   expect(generate.mock.calls.map(call => call.slice(0, 2))).toEqual([
     ["일", "ko-local-male"], ["일", "ko-local-female"],
   ]);
-  expect(getDecodedPCM).toHaveBeenCalledWith(
-    "voice:ko:native:ko-local-male:1", expect.any(Function), controller.signal,
-  );
-  expect(getDecodedPCM).toHaveBeenCalledWith(
-    "voice:ko:native:ko-local-female:1", expect.any(Function), controller.signal,
-  );
   expect(getClickPCM).toHaveBeenCalledWith(
     "voice:roles:ko:ko-local-male:1", expect.any(Function), controller.signal,
   );
@@ -158,9 +144,6 @@ test("English stays bundled and the count-off setting prepares no audio", async 
   const controller = new AbortController();
   const clips = await prepareVoiceCountPCMs([tick], "en", controller.signal, "female");
   expect(clips.get(1)?.low.length).toBe(2);
-  expect(getDecodedPCM).toHaveBeenCalledWith(
-    "voice:en:female:1", expect.any(Function), controller.signal,
-  );
   expect(getClickPCM).toHaveBeenCalledWith(
     "voice:roles:en:female:1", expect.any(Function), controller.signal,
   );
@@ -174,7 +157,7 @@ test("only the strong count role gets a slight pitch rise without changing clip 
     { length: sampleRate },
     (_, i) => 0.4 * Math.sin(2 * Math.PI * 220 * i / sampleRate),
   );
-  jest.mocked(getDecodedPCM).mockResolvedValue(source);
+  jest.mocked(loadPCM).mockResolvedValueOnce(source);
   const roles = (await prepareVoiceCountPCMs([tick], "en", undefined, "female")).get(1)!;
   const estimatePitch = (pcm: Float32Array) => {
     let best = -Infinity;

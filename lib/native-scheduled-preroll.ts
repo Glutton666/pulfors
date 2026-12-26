@@ -3,13 +3,21 @@ import { File, Paths } from "expo-file-system";
 import type { NativeOutputResource, NativePlayer } from "@/lib/native-audio-output";
 import { muteAtPassEnd } from "@/lib/native-loop-end";
 import { safePlayAndConfirm } from "@/lib/audio-utils";
+import { noteMeasuredStartLag } from "@/lib/tot-sound-offset";
 
 /** Minimum remaining delay (ms) worth wrapping in a hardware-clock silence pre-roll. */
 export const NATIVE_PREROLL_MIN_MS = 40;
-/** Target pre-roll window (ms): long enough for AVPlayer/ExoPlayer to lock onto hardware clock, short enough to keep RAM tiny (~100KB). */
-export const NATIVE_PREROLL_TARGET_MS = 1200;
+/** Target pre-roll window (ms): long enough to measure and correct a slow first start in silence, short enough to keep RAM small (~200KB). */
+export const NATIVE_PREROLL_TARGET_MS = 2400;
 /** Upper bound (ms) for prepended silence in a single pre-roll WAV. */
 export const NATIVE_PREROLL_MAX_MS = 2500;
+
+/** Time a player needs after play() or a jump before its position is steady. */
+const ALIGN_SETTLE_MS = 350;
+const ALIGN_TOLERANCE_SECONDS = 0.012;
+const ALIGN_MAX_SEEKS = 3;
+
+const nowMs = () => (typeof performance !== "undefined" ? performance.now() : Date.now());
 
 export interface PrerollWavResult {
   wavBytes: Uint8Array;
@@ -114,6 +122,8 @@ export interface PrerollDeps {
   createPlayer?: (uri: string) => NativePlayer;
   confirmPlay?: (player: NativePlayer, label: string) => Promise<boolean>;
   deleteTempUri?: (uri: string) => void;
+  /** Moment beat one is due, on the performance clock. Defaults to the end of the silence. */
+  beatOneAt?: number;
 }
 
 /**
@@ -148,6 +158,8 @@ export function createScheduledPrerollNativeOutput(
   let leadStarted = false;
   let handoffTimer: ReturnType<typeof setTimeout> | null = null;
   let leadReleased = false;
+  let beatOneAt = deps.beatOneAt;
+  let startLagSeconds = 0;
   let cancelLoopEnd: (() => void) | null = null;
 
   const clearHandoff = () => {
@@ -165,12 +177,54 @@ export function createScheduledPrerollNativeOutput(
     deleteTempUri(prerollUri);
   };
 
+  /** Where the lead player should be at this moment for beat one to land on time. */
+  const expectedPosition = () => leadInSeconds + (nowMs() - beatOneAt!) / 1000;
+
   const handoffToLoop = () => {
     clearHandoff();
     if (stopped || released || activePhase === "loop") return;
     activePhase = "loop";
     try { loopOutput.player.play(); } catch {}
     releaseLead();
+  };
+
+  /** Trusts the player's own position near the end, so the first pass is never cut short. */
+  const scheduleHandoff = () => {
+    if (stopped || released) return;
+    const byClock = leadInSeconds + loopDurationSeconds - expectedPosition();
+    const behind = expectedPosition() - leadPlayer.currentTime;
+    const trusted = leadPlayer.playing && Math.abs(behind) < 0.5 ? behind : 0;
+    const remaining = byClock + trusted - Math.min(0.1, Math.max(0, startLagSeconds));
+    handoffTimer = setTimeout(handoffToLoop, Math.max(0, remaining * 1000));
+  };
+
+  /**
+   * The gap between play() and audible sound is unknown beforehand and largest
+   * on the first use. Measure it while only silence is playing and jump ahead
+   * by that much, including what the jump itself costs.
+   */
+  const alignDuringSilence = async () => {
+    let seekCost = 0;
+    let seeks = 0;
+    for (;;) {
+      await new Promise<void>(resolve => setTimeout(resolve, ALIGN_SETTLE_MS));
+      if (stopped || released || activePhase !== "lead") return;
+      const behind = expectedPosition() - leadPlayer.currentTime;
+      if (!Number.isFinite(behind)) return;
+      if (seeks === 0) {
+        startLagSeconds = behind;
+        noteMeasuredStartLag(behind);
+      } else {
+        seekCost += behind;
+      }
+      const silenceLeftMs = beatOneAt! - nowMs();
+      if (Math.abs(behind) <= ALIGN_TOLERANCE_SECONDS || seeks >= ALIGN_MAX_SEEKS) return;
+      // A jump needs time to settle before beat one, or it would do more harm.
+      if (silenceLeftMs < ALIGN_SETTLE_MS + 150) return;
+      seeks += 1;
+      const target = Math.min(leadInSeconds - 0.05, Math.max(0, expectedPosition() + seekCost));
+      try { await leadPlayer.seekTo(target, 0, 0); } catch { return; }
+    }
   };
 
   const stop = () => {
@@ -234,15 +288,18 @@ export function createScheduledPrerollNativeOutput(
       });
     },
     playAndConfirm: async (label = "native.output.preroll") => {
+      beatOneAt ??= nowMs() + leadInSeconds * 1000;
       const accepted = await confirmPlay(leadPlayer, label);
       if (!accepted || stopped || released) return accepted;
-      const totalLeadMs = Math.max(20, Math.round((leadInSeconds + loopDurationSeconds) * 1000));
-      handoffTimer = setTimeout(handoffToLoop, totalLeadMs);
+      void alignDuringSilence();
+      const untilEndMs = (leadInSeconds + loopDurationSeconds - expectedPosition()) * 1000;
+      handoffTimer = setTimeout(scheduleHandoff, Math.max(0, untilEndMs - 250));
       return true;
     },
   };
 }
 
+const PREROLL_LOAD_LIMIT_MS = 1500;
 let prerollFileSeq = 0;
 
 /**
@@ -252,7 +309,13 @@ let prerollFileSeq = 0;
 export async function prepareNativeScheduledPrerollOutput(
   loopOutput: NativeOutputResource,
   leadInMs: number,
-): Promise<{ output: NativeOutputResource; leadInSeconds: number } | null> {
+  beatOneAt: number,
+): Promise<{
+  output: NativeOutputResource;
+  leadInSeconds: number;
+  /** Drops the part of the silence that is already in the past. */
+  skipSilence: (seconds: number) => Promise<void>;
+} | null> {
   if (!loopOutput.uri || leadInMs < NATIVE_PREROLL_MIN_MS || leadInMs > NATIVE_PREROLL_MAX_MS) {
     return null;
   }
@@ -265,11 +328,25 @@ export async function prepareNativeScheduledPrerollOutput(
   const filename = `tot_preroll_${Date.now()}_${++prerollFileSeq}.wav`;
   const tempFile = new File(Paths.cache, filename);
   tempFile.write(wavBytes);
+  const leadPlayer = createAudioPlayer(tempFile.uri) as NativePlayer;
   const output = createScheduledPrerollNativeOutput(
     loopOutput,
     tempFile.uri,
     leadInSeconds,
     loopDurationSeconds,
+    { createPlayer: () => leadPlayer, beatOneAt },
   );
-  return { output, leadInSeconds };
+  // Loading a fresh player is slowest the first time. Finish it here, in the
+  // preparation window, so it cannot push beat one past the target.
+  const loadDeadline = Date.now() + PREROLL_LOAD_LIMIT_MS;
+  while (!leadPlayer.isLoaded && Date.now() < loadDeadline) {
+    await new Promise<void>(resolve => setTimeout(resolve, 15));
+  }
+  return {
+    output,
+    leadInSeconds,
+    skipSilence: async (seconds) => {
+      await leadPlayer.seekTo(Math.max(0, Math.min(leadInSeconds, seconds)), 0, 0);
+    },
+  };
 }
