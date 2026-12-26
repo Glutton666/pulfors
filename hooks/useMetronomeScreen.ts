@@ -3763,7 +3763,6 @@ export function useMetronomeScreen() {
 
   const cam = useMetronomePracticeCamera({
     isPlaying, isPlayingRef, bpm, volume, audioOffsetMs, language,
-    landscapeReversed: barMode ? barLandscapeReversed : landscapeReversed, setLandscapeReversed: barMode ? setBarLandscapeReversed : setLandscapeReversed,
     persistSettings, startMetronome, stopMetronome, noteIsPlaying, noteIsPlayingRef,
     noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback,
   });

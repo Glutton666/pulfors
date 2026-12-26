@@ -19,8 +19,6 @@ interface UseMetronomePracticeCameraArgs {
   volume?: number;
   audioOffsetMs: number;
   language: LanguageCode;
-  landscapeReversed: boolean;
-  setLandscapeReversed: (val: boolean) => void;
   persistSettings: (patch: Partial<MetronomeSettings>) => void;
   startMetronome: () => void;
   stopMetronome: (reason?: "manual" | "measure_complete") => void;
@@ -41,8 +39,6 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
     volume = 1,
     audioOffsetMs,
     language,
-    landscapeReversed,
-    setLandscapeReversed,
     persistSettings,
     startMetronome,
     stopMetronome,
@@ -100,11 +96,6 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
     bpm,
     audioOffsetMs,
     language,
-    landscapeReversed,
-    setLandscapeReversed: (val) => {
-      setLandscapeReversed(val);
-      persistSettings({ landscapeReversed: val });
-    },
     startMetronome: () => {
       if (!isPlayingRef.current) startMetronome();
     },

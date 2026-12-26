@@ -207,16 +207,6 @@ export function evaluateEndHoldProgress(
   };
 }
 
-/**
- * In landscape Beat mode:
- * - When `landscapeReversed === false`: Beat indicator is on the LEFT (larger 3/5), media is on the RIGHT (2/5).
- * - When `landscapeReversed === true`: Media is on the LEFT, Beat indicator is on the RIGHT.
- * Swapping for Replay moves the media/replay panel to the larger Beat-indicator side ONLY if it is not already there.
- */
-export function shouldSwapLayoutForReplay(landscapeReversed: boolean): boolean {
-  return !landscapeReversed;
-}
-
 export function createReplaySelection(params: {
   fixedEndMs: number;
   availableSec: number;
@@ -277,13 +267,11 @@ export function resetReplayClickOffset(
 }
 
 export function computeReplayExitRestore(snapshot: PreReplaySnapshot): {
-  restoreLandscapeReversed: boolean;
   restoreViewMode: "camera" | "media";
   resumeCamera: boolean;
   resumeMetronomeFromBeatOne: boolean;
 } {
   return {
-    restoreLandscapeReversed: snapshot.previousLandscapeReversed,
     restoreViewMode: snapshot.previousViewMode,
     resumeCamera: snapshot.cameraWasRecording,
     resumeMetronomeFromBeatOne: snapshot.metronomeWasPlaying,

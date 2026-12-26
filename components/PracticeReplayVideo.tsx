@@ -39,5 +39,5 @@ export function PracticeReplayVideo({ uri, trimStartSec, trimEndSec, onPassStart
     return () => subscriptions.forEach((subscription) => subscription.remove());
   }, [player, trimStartSec, trimEndSec]);
 
-  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} />;
+  return <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} surfaceType="textureView" />;
 }

@@ -121,7 +121,6 @@ export interface PrePauseSnapshot {
 export interface PreReplaySnapshot {
   cameraWasRecording: boolean;
   metronomeWasPlaying: boolean;
-  previousLandscapeReversed: boolean;
   previousViewMode: "camera" | "media";
 }
 

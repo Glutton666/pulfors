@@ -101,6 +101,15 @@ export interface StopwatchTimerHandle {
   isTimerInputActive: () => boolean;
 }
 
+/**
+ * Visible width of the landscape tab, measured from the screen edge. The tab fills the camera cutout
+ * strip and keeps its icons clear of it, so nothing floats and the closed
+ * drawer behind it is fully off screen.
+ */
+export function landscapeTimerTabWidth(leftInset: number, S: Pick<ScaleValues, "ms">): number {
+  return Math.max(S.ms(32, 0.3), leftInset + S.ms(24, 0.3));
+}
+
 export const StopwatchTimer = React.forwardRef<StopwatchTimerHandle, StopwatchTimerProps>(
 function StopwatchTimer({
   tempoTrainer,
@@ -157,8 +166,11 @@ function StopwatchTimer({
   const S = useScale();
   const panelWidth = S.ms(260, 0.3);
   const handleWidth = S.ms(28, 0.3);
-  const landscapeHandleWidth = Math.max(handleWidth, S.ms(40, 0.3));
-  const panelClosedOffset = -(panelWidth + (isLandscape ? landscapeHandleWidth : 0));
+  // The outer part stays off screen: a wide touch target, a slim tab.
+  const landscapeHandleTuck = S.ms(8, 0.3);
+  const landscapeHandleWidth = landscapeTimerTabWidth(leftInset, S) + landscapeHandleTuck;
+  // One extra point keeps the border from showing after pixel rounding.
+  const panelClosedOffset = -(panelWidth + (isLandscape ? landscapeHandleWidth + 1 : 0));
   const handleHeight = S.ms(80, 0.3);
   const styles = useMemo(
     () => make_styles(C, S, handleWidth, handleHeight, panelWidth),
@@ -883,7 +895,7 @@ function StopwatchTimer({
       <View
         testID="stopwatch-timer-landscape"
         pointerEvents="box-none"
-        style={[styles.landscapeOverlay, { top: topInset + 60, left: Math.max(0, leftInset) - S.ms(8, 0.3) }]}
+        style={[styles.landscapeOverlay, { top: topInset + 60, left: -landscapeHandleTuck }]}
       >
       <Animated.View
         ref={tutorialTarget("timer-panel")}
@@ -1011,7 +1023,7 @@ function StopwatchTimer({
         onPress={togglePanel}
         style={({ pressed }) => [
           styles.landscapeHandle,
-          { width: landscapeHandleWidth, backgroundColor: C.surface, borderColor: open ? C.accent : C.border },
+          { width: landscapeHandleWidth, paddingLeft: Math.max(landscapeHandleTuck, landscapeHandleWidth - S.ms(32, 0.3)), backgroundColor: C.surface, borderColor: open ? C.accent : C.border },
           pressed && styles.handlePressed,
         ]}
       >
@@ -1499,10 +1511,10 @@ const make_styles = (
   },
   landscapeHandle: {
     minHeight: S.ms(72, 0.3),
-    borderRadius: S.ms(10, 0.3),
     borderTopRightRadius: S.ms(10, 0.3),
     borderBottomRightRadius: S.ms(10, 0.3),
     borderWidth: 1,
+    borderLeftWidth: 0,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     gap: S.ms(6, 0.3),

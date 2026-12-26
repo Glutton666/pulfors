@@ -24,7 +24,6 @@ import {
   shouldAutoResumeBeatTimelapseOnForeground,
   shouldAutoResumeNoteRecordingOnForeground,
   shouldEndNoteRecordingOnQueueFinish,
-  shouldSwapLayoutForReplay,
 } from "@/lib/practice-camera-state";
 import {
   buildReplayClipFromSnapshot,
@@ -224,9 +223,7 @@ describe("Right-drag 4s end hold, Replay window, and historical click offset", (
     expect(duplicate.completed).toBe(false);
   });
 
-  test("manages Replay bounds (1-60s), layout swap, offset without double-apply, and exit restore", () => {
-    expect(shouldSwapLayoutForReplay(false)).toBe(true);
-    expect(shouldSwapLayoutForReplay(true)).toBe(false);
+  test("manages Replay bounds (1-60s), offset without double-apply, and exit restore", () => {
 
     let sel = createReplaySelection({
       fixedEndMs: 100_000,
@@ -250,11 +247,9 @@ describe("Right-drag 4s end hold, Replay window, and historical click offset", (
     const restore = computeReplayExitRestore({
       cameraWasRecording: true,
       metronomeWasPlaying: true,
-      previousLandscapeReversed: false,
       previousViewMode: "camera",
     });
     expect(restore).toEqual({
-      restoreLandscapeReversed: false,
       restoreViewMode: "camera",
       resumeCamera: true,
       resumeMetronomeFromBeatOne: true,

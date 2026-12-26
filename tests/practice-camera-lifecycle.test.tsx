@@ -88,8 +88,6 @@ describe("usePracticeCamera lifecycle guarantees", () => {
         bpm: 120,
         audioOffsetMs: 0,
         language: "ko",
-        landscapeReversed: false,
-        setLandscapeReversed: jest.fn(),
         startMetronome: jest.fn(),
         pauseMetronome: jest.fn(),
         resumeMetronomeFromBeatOne: jest.fn(),
@@ -134,6 +132,49 @@ describe("usePracticeCamera lifecycle guarantees", () => {
     // Session-owned off-DOM video element kept capturing frames even while Media view was visible
     expect(result.current.frameCount).toBeGreaterThanOrEqual(4);
     expect(result.current.status).toBe("recording");
+  });
+
+  test("an open Beat preview starts recording when the metronome starts, and only then", async () => {
+    const startMetronome = jest.fn();
+    const params = (isMetronomePlaying: boolean) => ({
+      settings: DEFAULT_PRACTICE_CAMERA_SETTINGS,
+      isMetronomePlaying,
+      bpm: 120,
+      audioOffsetMs: 0,
+      language: "ko",
+      startMetronome,
+      pauseMetronome: jest.fn(),
+      resumeMetronomeFromBeatOne: jest.fn(),
+      isNoteQueuePlaying: false,
+      startNoteQueue: jest.fn(),
+      pauseNoteQueueForCamera: jest.fn(),
+      getCurrentNoteCountInSpec: () => null,
+    });
+    const { result, rerender } = renderHook((props: ReturnType<typeof params>) => usePracticeCamera(props), {
+      initialProps: params(false),
+    });
+
+    // Without a preview the metronome records nothing.
+    rerender(params(true));
+    expect(result.current.status).toBe("idle");
+
+    // Opening the preview while it already plays waits for a tap or the next start.
+    await act(async () => { await result.current.openBeatPreview(); });
+    rerender(params(true));
+    expect(result.current.status).toBe("preview");
+    rerender(params(false));
+    expect(result.current.status).toBe("preview");
+
+    rerender(params(true));
+    expect(result.current.status).toBe("recording");
+    expect(startMetronome).not.toHaveBeenCalled();
+    act(() => result.current.releaseAllCameraResources());
+
+    // A Note preview has its own start button.
+    rerender(params(false));
+    await act(async () => { await result.current.openNotePreview(); });
+    rerender(params(true));
+    expect(result.current.status).toBe("preview");
   });
 
   test("repeated openNotePreview during active Note recording is a safe no-op that preserves session", async () => {

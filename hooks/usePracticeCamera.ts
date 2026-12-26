@@ -30,7 +30,6 @@ import {
   resetReplayClickOffset,
   shouldAutoResumeBeatTimelapseOnForeground,
   shouldEndNoteRecordingOnQueueFinish,
-  shouldSwapLayoutForReplay,
   shouldWarnTimelapseMemory,
 } from "@/lib/practice-camera-state";
 import {
@@ -66,8 +65,6 @@ export interface UsePracticeCameraParams {
   bpm: number;
   audioOffsetMs: number;
   language: string;
-  landscapeReversed: boolean;
-  setLandscapeReversed: (reversed: boolean) => void;
   startMetronome: () => void;
   pauseMetronome: () => void;
   resumeMetronomeFromBeatOne: () => void;
@@ -111,8 +108,6 @@ export function usePracticeCamera({
   bpm,
   audioOffsetMs,
   language,
-  landscapeReversed,
-  setLandscapeReversed,
   startMetronome,
   pauseMetronome,
   resumeMetronomeFromBeatOne,
@@ -171,6 +166,7 @@ export function usePracticeCamera({
   const nativeCameraRef = useRef<any>(null);
   const nativeRecorderRef = useRef<NativePracticeRecorder | null>(null);
   const enteringReplayRef = useRef(false);
+  const audioAcquiredRef = useRef(false);
   /** File joined for the replay that is open now. */
   const nativeReplayRef = useRef<{ uri: string; durationMs: number } | null>(null);
   const nativeVideoPromiseRef = useRef<Promise<string | null> | null>(null);
@@ -205,8 +201,6 @@ export function usePracticeCamera({
   isMetronomePlayingRef.current = isMetronomePlaying;
   const bpmRef = useRef(bpm);
   bpmRef.current = bpm;
-  const landscapeReversedRef = useRef(landscapeReversed);
-  landscapeReversedRef.current = landscapeReversed;
   const beatViewModeRef = useRef(beatViewMode);
   beatViewModeRef.current = beatViewMode;
   const isNoteQueuePlayingRef = useRef(isNoteQueuePlaying);
@@ -310,6 +304,12 @@ export function usePracticeCamera({
     setReplayUnavailable(false);
   }, []);
 
+  const releaseCameraAudio = useCallback(() => {
+    if (!audioAcquiredRef.current) return;
+    audioAcquiredRef.current = false;
+    void releaseAudioSession(AUDIO_SESSION_CALLER);
+  }, []);
+
   const releaseAllCameraResources = useCallback(() => {
     cancelNoteCountIn();
     stopRecorderAndStream();
@@ -317,8 +317,8 @@ export function usePracticeCamera({
     if (nativeRecorderRef.current) {
       nativeRecorderRef.current.dispose();
       nativeRecorderRef.current = null;
-      void releaseAudioSession(AUDIO_SESSION_CALLER);
     }
+    releaseCameraAudio();
     discardNativeReplay();
     ringBufferRef.current.clear();
     clickTimelineRef.current.clear();
@@ -340,7 +340,7 @@ export function usePracticeCamera({
     setStatus("idle");
     setBeatViewMode("media");
     setErrorMessage(null);
-  }, [cancelNoteCountIn, stopRecorderAndStream, revokeReplayUrl, discardNativeReplay]);
+  }, [cancelNoteCountIn, stopRecorderAndStream, revokeReplayUrl, discardNativeReplay, releaseCameraAudio]);
 
   useEffect(() => {
     return () => {
@@ -435,6 +435,13 @@ export function usePracticeCamera({
             setErrorMessage("permission_denied");
             return false;
           }
+          if (mode === "beat_timelapse" && settings.micEnabled) {
+            // Recording must not take the metronome's audio session away.
+            // Switched here, not when recording starts: by then the metronome
+            // is opening its own output, and the switch could silence it.
+            audioAcquiredRef.current = true;
+            void acquireAudioSession(AUDIO_SESSION_CALLER, "recording");
+          }
           setOwner(mode);
           setStatus("preview");
           if (mode === "beat_timelapse") setBeatViewMode("camera");
@@ -526,10 +533,6 @@ export function usePracticeCamera({
 
     const video = isNativeCam ? getPracticeVideoNative() : null;
     if (video) {
-      if (settings.micEnabled) {
-        // Recording must not take the metronome's audio session away.
-        void acquireAudioSession(AUDIO_SESSION_CALLER, "recording");
-      }
       nativeRecorderRef.current = new NativePracticeRecorder({
         video,
         record: (maxSeconds) => startNativeVideoRecording(nativeCameraRef, maxSeconds),
@@ -562,9 +565,18 @@ export function usePracticeCamera({
       startMetronome();
     }
   }, [
-    platformSupport, settings.micEnabled, settings.resolution, settings.timelapseIntervalSec,
+    platformSupport, settings.resolution, settings.timelapseIntervalSec,
     startContinuousRingRecorder, startTimelapseFrameInterval, startMetronome,
   ]);
+
+  // The open preview waits for the metronome, whatever starts it: the play
+  // button, the stopwatch, the timer or a TOT start.
+  const metronomeWasPlayingRef = useRef(isMetronomePlaying);
+  useEffect(() => {
+    const started = isMetronomePlaying && !metronomeWasPlayingRef.current;
+    metronomeWasPlayingRef.current = isMetronomePlaying;
+    if (started) startBeatTimelapse();
+  }, [isMetronomePlaying, startBeatTimelapse]);
 
   const toggleBeatViewMode = useCallback(() => {
     setBeatViewMode((prev) => (prev === "camera" ? "media" : "camera"));
@@ -646,7 +658,6 @@ export function usePracticeCamera({
     preReplaySnapshotRef.current = {
       cameraWasRecording: wasRecording,
       metronomeWasPlaying: wasMetronomePlaying,
-      previousLandscapeReversed: landscapeReversedRef.current,
       previousViewMode: beatViewModeRef.current,
     };
 
@@ -667,11 +678,6 @@ export function usePracticeCamera({
       setReplaySaveError(null);
       setReplaySavePromptVisible(false);
       setStatus("paused_replay");
-
-      // Swap layout to larger Beat-indicator side unless already there.
-      if (shouldSwapLayoutForReplay(landscapeReversedRef.current)) {
-        setLandscapeReversed(true);
-      }
 
       rebuildReplayClipUrl(selection);
     };
@@ -726,7 +732,6 @@ export function usePracticeCamera({
     pauseMetronome,
     pauseTimelapseCapture,
     rebuildReplayClipUrl,
-    setLandscapeReversed,
     settings.replayClickOverlayDefault,
   ]);
 
@@ -781,7 +786,6 @@ export function usePracticeCamera({
       return;
     }
     const restore = computeReplayExitRestore(snap);
-    setLandscapeReversed(restore.restoreLandscapeReversed);
     setBeatViewMode(restore.restoreViewMode);
     const now = Date.now();
     if (restore.resumeCamera) {
@@ -804,7 +808,6 @@ export function usePracticeCamera({
     discardNativeReplay,
     resumeMetronomeFromBeatOne,
     revokeReplayUrl,
-    setLandscapeReversed,
     startTimelapseFrameInterval,
   ]);
 
@@ -864,7 +867,7 @@ export function usePracticeCamera({
       setStatus("saving");
       statusRef.current = "saving";
       await pauseTimelapseCapture();
-      void releaseAudioSession(AUDIO_SESSION_CALLER);
+      releaseCameraAudio();
       if (nativeRecorderRef.current !== nativeRecorder) return;
     }
     const stats = tracker
@@ -893,7 +896,7 @@ export function usePracticeCamera({
       encoding: false,
       saveError: null,
     });
-  }, [language, pauseTimelapseCapture, stopRecorderAndStream]);
+  }, [language, pauseTimelapseCapture, releaseCameraAudio, stopRecorderAndStream]);
 
   const toggleTimelapseOverlay = useCallback(() => {
     setPendingTimelapseSave((prev) =>

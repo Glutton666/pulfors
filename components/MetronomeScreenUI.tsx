@@ -20,7 +20,7 @@ import { BpmSlider } from "@/components/BpmSlider";
 import { EasterEggQuiz } from "@/components/EasterEggQuiz";
 import { PitchQuizModal } from "@/components/PitchQuizModal";
 import { SubdivisionBar, DragGhost } from "@/components/SubdivisionBar";
-import { StopwatchTimer } from "@/components/StopwatchTimer";
+import { landscapeTimerTabWidth, StopwatchTimer } from "@/components/StopwatchTimer";
 import { SettingsModal, type SettingsScope } from "@/components/SettingsModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { AppMaintenance } from "@/components/settings/AppMaintenance";
@@ -104,6 +104,7 @@ import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
+import { BeatReplayControls, BeatReplayVideo } from "@/components/BeatReplayView";
 import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
 import {
   CameraAnglePreviewModal,
@@ -317,9 +318,40 @@ export function MetronomeScreenUI(props: Props) {
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
   const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
-    !["idle", "preview", "error"].includes(practiceCamera.status);
+    !["idle", "error"].includes(practiceCamera.status);
   const beatCameraVisible = beatCameraRunning &&
     (practiceCamera.status === "paused_replay" || practiceCamera.beatViewMode === "camera");
+  // The preview lives in the landscape media panel. Without that panel the
+  // metronome would start a recording nobody can see.
+  const beatPreviewOpen = practiceCamera.owner === "beat_timelapse" && practiceCamera.status === "preview";
+  const beatPreviewHidden = beatPreviewOpen && !(isLandscape && showLandscapeImage && !noteMode);
+  const cancelCameraPreview = practiceCamera.cancelPreview;
+  useEffect(() => {
+    if (beatPreviewHidden) cancelCameraPreview();
+  }, [beatPreviewHidden, cancelCameraPreview]);
+  const beatReplay = practiceCamera.owner === "beat_timelapse" && practiceCamera.status === "paused_replay"
+    ? practiceCamera.replaySelection
+    : null;
+  const beatReplayControls = beatReplay && (
+    <BeatReplayControls
+      replaySelection={beatReplay}
+      onAdjustReplayRange={practiceCamera.adjustReplayRange}
+      onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
+      onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
+      onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
+    />
+  );
+  // The replay covers the beat area. In bar mode and portrait that is the whole
+  // width, so the controls go below the video there.
+  const beatReplayControlsBeside = isLandscape && !barMode && showLandscapeImage;
+  // Phones on their side: the full tool column is taller than the screen.
+  const shortLandscape = isLandscape && !isDesktopWeb && windowHeight < 440;
+  const beatLandscapeGutter = S.ms(16, 0.3);
+  const beatLandscapeLeft = Math.max(beatLandscapeGutter, insets.left);
+  // Room for the timer tab next to whatever reaches the left edge.
+  const beatTimerTabGap = !isDesktopWeb && showBeatTimer
+    ? Math.max(0, landscapeTimerTabWidth(insets.left, S) + 6 - beatLandscapeLeft)
+    : 0;
   // Inside the app the view on screen is the camera itself: removing it for
   // "media view" would end the recording.
   const beatCameraKeptRunning = Platform.OS !== "web" && beatCameraRunning;
@@ -609,7 +641,9 @@ export function MetronomeScreenUI(props: Props) {
             onPress={() => {
               if (cameraAccess === "unavailable") return;
               if (!requirePremium("practiceCamera")) return;
-              if (
+              if (beatPreviewOpen) {
+                practiceCamera.cancelPreview();
+              } else if (
                 practiceCamera.owner === "beat_timelapse" &&
                 practiceCamera.status !== "idle" &&
                 practiceCamera.status !== "error"
@@ -636,7 +670,7 @@ export function MetronomeScreenUI(props: Props) {
                       practiceCamera.owner === "beat_timelapse" &&
                       practiceCamera.status !== "idle" &&
                       practiceCamera.status !== "error"
-                    ? "#E5484D"
+                    ? (beatPreviewOpen ? "#B7791F" : "#E5484D")
                     : "rgba(0,0,0,0.55)",
               borderWidth: cameraAccess === "locked" || cameraAccess === "unavailable" ? 1 : 0,
               borderColor:
@@ -757,7 +791,9 @@ export function MetronomeScreenUI(props: Props) {
           </Pressable>
         </View>
       </View>
-      {(beatCameraVisible || beatCameraKeptRunning) && (
+      {beatReplay ? (
+        beatReplayControlsBeside && <View style={{ flex: 1, justifyContent: "center" as const }}>{beatReplayControls}</View>
+      ) : (beatCameraVisible || beatCameraKeptRunning) && (
         <View
           pointerEvents={beatCameraVisible ? "auto" : "none"}
           style={beatCameraVisible ? { flex: 1, minHeight: 0 } : { position: "absolute", width: 2, height: 2, opacity: 0, overflow: "hidden" }}
@@ -774,18 +810,11 @@ export function MetronomeScreenUI(props: Props) {
             elapsedSec={practiceCamera.elapsedSec}
             frameCount={practiceCamera.frameCount}
             memoryWarning={practiceCamera.timelapseMemoryWarning}
-            replaySelection={practiceCamera.replaySelection}
-            replayClipUrl={practiceCamera.replayClipUrl}
-            replayTrimRange={practiceCamera.replayTrimRange}
-            replayUnavailable={practiceCamera.replayUnavailable}
-            getReplayClickEvents={practiceCamera.getReplayClickEvents}
+            isMetronomePlaying={isPlaying}
+            onStartFromPreview={practiceCamera.startBeatTimelapse}
             onTapPauseResume={practiceCamera.tapBeatCamera}
             onEnterReplay={practiceCamera.enterBeatReplay}
             onFinishTimelapse={practiceCamera.finishBeatTimelapse}
-            onAdjustReplayRange={practiceCamera.adjustReplayRange}
-            onToggleReplayClickOverlay={practiceCamera.toggleReplayClickOverlay}
-            onAdjustReplayClickOffset={practiceCamera.adjustReplayClickOffset}
-            onResetReplayClickOffset={practiceCamera.resetReplayClickOffset}
           />
         </View>
       )}
@@ -1369,16 +1398,13 @@ export function MetronomeScreenUI(props: Props) {
         )}
 
       <CameraAnglePreviewModal
-        visible={practiceCamera.status === "preview" || practiceCamera.status === "error"}
+        visible={(practiceCamera.status === "preview" && practiceCamera.owner === "note_normal") || practiceCamera.status === "error"}
         stream={practiceCamera.liveStream}
         facing={practiceCameraSettings.facing}
         micEnabled={practiceCameraSettings.micEnabled}
         nativeCameraRef={practiceCamera.nativeCameraRef}
         errorMessage={practiceCamera.errorMessage}
-        onStart={() => {
-          if (practiceCamera.owner === "note_normal") practiceCamera.startNoteRecording();
-          else practiceCamera.startBeatTimelapse();
-        }}
+        onStart={practiceCamera.startNoteRecording}
         onCancel={practiceCamera.cancelPreview}
       />
 
@@ -1863,6 +1889,10 @@ export function MetronomeScreenUI(props: Props) {
               : (insets.bottom || webBottomInset) + (isLandscape ? 8 : 12),
           },
           isLandscape && noteMode && { paddingHorizontal: Spacing.sm },
+          isLandscape && !isDesktopWeb && !barMode && !noteMode && {
+            paddingLeft: beatLandscapeLeft,
+            paddingRight: Math.max(beatLandscapeGutter, insets.right),
+          },
           noteMode && { justifyContent: "flex-start" as const },
           notePlaybackActive && {
             // Reclaim the header and web preview gutters, not the cutout or
@@ -2159,37 +2189,18 @@ export function MetronomeScreenUI(props: Props) {
             onEasterEggTrigger={lessonMode ? undefined : handleEasterEggTrigger}
             easterEggEnabled={!usesSharedEasterEggGesture(currentMode, showPolygon)}
           />
-          {practiceCamera.owner === "beat_timelapse" && practiceCamera.status === "paused_replay" && (
-            <Pressable
-              testID="replay-tap-beat-to-save"
-              accessibilityRole="button"
-              accessibilityLabel={t("practiceCamera", "replayTapBeatToExit")}
-              onPress={() => practiceCamera.setReplaySavePromptVisible(true)}
-              style={[
-                StyleSheet.absoluteFillObject,
-                {
-                  backgroundColor: "rgba(10,12,16,0.38)",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  zIndex: 40,
-                },
-              ]}
-            >
-              <View
-                style={{
-                  backgroundColor: C.surface,
-                  borderColor: C.accent,
-                  borderWidth: 1,
-                  borderRadius: 12,
-                  paddingHorizontal: 14,
-                  paddingVertical: 10,
-                }}
-              >
-                <Text style={{ color: C.text, fontSize: 12, fontWeight: "700" }}>
-                  {t("practiceCamera", "replayTapBeatToExit")}
-                </Text>
-              </View>
-            </Pressable>
+          {beatReplay && (
+            <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && (landscapeReversed ? { paddingLeft: 12 } : { paddingLeft: beatTimerTabGap, paddingRight: 12 })]}>
+              <BeatReplayVideo
+                replaySelection={beatReplay}
+                replayClipUrl={practiceCamera.replayClipUrl}
+                replayTrimRange={practiceCamera.replayTrimRange}
+                replayUnavailable={practiceCamera.replayUnavailable}
+                getReplayClickEvents={practiceCamera.getReplayClickEvents}
+                onPress={() => practiceCamera.setReplaySavePromptVisible(true)}
+              />
+              {!beatReplayControlsBeside && beatReplayControls}
+            </View>
           )}
         </View>
 
@@ -2253,6 +2264,7 @@ export function MetronomeScreenUI(props: Props) {
                 alignItems: "center" as const,
                 gap: isDesktopWeb ? 14 : 6,
               },
+              landscapeReversed && { paddingLeft: beatTimerTabGap },
               S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
             ]}
           >
@@ -2261,13 +2273,14 @@ export function MetronomeScreenUI(props: Props) {
                 {showLandscapeImage && (
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
-                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : 0.8, minHeight: 112, maxHeight: isDesktopWeb ? 260 : undefined }}
+                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: isDesktopWeb ? 260 : undefined }}
                   >
                     {landscapeMediaPanel}
                   </View>
                 )}
               </>
             )}
+            {!beatReplay && <>
             <SubdivisionBar
               pattern={subdivisionPattern}
               staffNotation={!barMode && beatStaffNotation}
@@ -2283,7 +2296,7 @@ export function MetronomeScreenUI(props: Props) {
               activeBeatPattern={isPlaying && currentBeat >= 0 ? (beatSubdivisions[String(currentBeat)] || null) : null}
                 currentBeatType={isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] ?? "normal") : null}
             />
-            {showSubdivisionLongPressHint && (
+            {showSubdivisionLongPressHint && !shortLandscape && (
               <Pressable
                 onPress={() => {
                   setShowSubdivisionLongPressHint(false);
@@ -2313,12 +2326,14 @@ export function MetronomeScreenUI(props: Props) {
               <BpmSlider
                 bpm={bpm}
                 frameless
+                compact={shortLandscape}
                 onBpmChange={guardedBpmChange}
                 onTapTempo={guardedTapTempo}
                 onDenominatorCycle={guardedDenominatorCycle}
                 isLandscape={true}
               />
             )}
+            </>}
           </View>
         )}
         {!isLandscape && !barMode && (
