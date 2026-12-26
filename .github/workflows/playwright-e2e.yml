@@ -15,7 +15,8 @@ jobs:
   playwright:
     name: Chromium 웹 E2E
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # 298개 Playwright 테스트(실패 시 재시도 포함)는 20분 안에 끝나지 않는다.
+    timeout-minutes: 90
 
     steps:
       - name: 코드 체크아웃
