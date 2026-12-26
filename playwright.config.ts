@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const seen = { contentVersion: 2, status: "skipped", completedSteps: [] };
+
 export default defineConfig({
   testDir: "./e2e",
   // Expo 웹의 첫 Metro 번들은 CI의 깨끗한 캐시에서 30초를 넘길 수 있다.
@@ -14,6 +16,14 @@ export default defineConfig({
     locale: "en-US",
     timezoneId: "UTC",
     baseURL: "http://localhost:8081",
+    // Mode lessons open on first entry; only e2e/mode-lessons.spec.ts wants them.
+    storageState: {
+      cookies: [],
+      origins: [{
+        origin: "http://localhost:8081",
+        localStorage: [{ name: "metronome_tutorial_state_v1", value: JSON.stringify({ beat: seen, bar: seen, note: seen, practice: seen }) }],
+      }],
+    },
     trace: process.env.CI ? "retain-on-failure" : "on-first-retry",
     video: process.env.CI ? "retain-on-failure" : "off",
     screenshot: process.env.CI ? "only-on-failure" : "off",

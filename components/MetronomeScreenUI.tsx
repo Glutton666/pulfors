@@ -58,7 +58,8 @@ import { GoalCompletePopup } from "@/components/GoalCompletePopup";
 import { NoteRecorderModal } from "@/components/NoteRecorderModal";
 import { NoteNextHoldGauge } from "@/components/NoteNextHoldGauge";
 import { NoteModeView } from "@/components/NoteModeView";
-import { ModeTutorialModal } from "@/components/ModeTutorialModal";
+import { LessonLayer } from "@/components/tutorial/LessonLayer";
+import { ModeLesson } from "@/components/tutorial/ModeLesson";
 import { KeyboardShortcutsModal } from "@/components/KeyboardShortcutsModal";
 import { NativeKeyboardHintOverlay } from "@/components/NativeKeyboardHintOverlay";
 import {
@@ -95,7 +96,8 @@ import * as Haptics from "expo-haptics";
 import { useEasterEggGesture } from "@/hooks/useEasterEggGesture";
 import { usesSharedEasterEggGesture } from "@/lib/easter-egg-gesture";
 import { saveModeKeyBindings } from "@/lib/keyboard-bindings";
-import { MODE_TUTORIALS_ENABLED } from "@/lib/tutorial-config";
+import { tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
+import type { LessonMode } from "@/lib/tutorial/lesson";
 import type { PracticeBookMode } from "@/lib/practice-book-filter";
 import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
@@ -161,8 +163,7 @@ export function MetronomeScreenUI(props: Props) {
     showWorkUp, showOnboarding, showDrumKit, showScheduledStart,
      labUnlocked, unlockLab,
     showFadeOut, showPolygon,
-    tutorialState, tutorialMode, tutorialLastAction,
-    recordTutorialAction, completeTutorialStep, finishModeTutorial, skipModeTutorial,
+    tutorialMode, openModeTutorial,
     volume, updateVolume, tonePosition, updateTonePosition, sampleVolume, updateSampleVolume,
     voiceCountLanguage, updateVoiceCountLanguage, soundSetOverlays, updateSoundSetOverlays,
     voiceCountOutput, updateVoiceCountOutput, voiceCountSpeaker, updateVoiceCountSpeaker,
@@ -197,7 +198,7 @@ export function MetronomeScreenUI(props: Props) {
     handleAddBar, handleDeleteBar, handleCopyBar, handleReorderBar, handleInsertBarAfter,
     barCellOpacity, setBarCellOpacity, barRowHeight, setBarRowHeight,
     barStaffNotation, setBarStaffNotation,
-    beatStaffNotation, updateBeatStaffNotation,
+    beatStaffNotation: savedBeatStaffNotation, updateBeatStaffNotation,
     barMetronomeChannel, setBarMetronomeChannel, barMetronomeChannelRef,
     currentBarConfig,
     noteMode, handleEnterNoteMode, handleExitNoteMode,
@@ -294,8 +295,19 @@ export function MetronomeScreenUI(props: Props) {
     return engine?.getIsRunning() ? { startMs: engine.getMeasureStartTime(), elapsedMs: engine.getMeasureElapsedMs() } : null;
   }, [props.engineRef]);
 
+  // The lesson waits for onboarding, dialogs and the notebook to be out of the way.
+  const lessonMode: LessonMode | null = tutorialMode !== null && tutorialMode !== "practice"
+    && activeModal === null && labScoreTab === null ? tutorialMode : null;
+  // The beat lesson teaches on the ring and its cells.
+  const beatStaffNotation = savedBeatStaffNotation && lessonMode !== "beat";
+  const replayLesson = (mode: LessonMode) => {
+    settingsReturnModalRef.current = null;
+    setActiveModal(null);
+    void Promise.resolve(switchToMode(mode, "right")).then(() => openModeTutorial(mode, true));
+  };
+
   const { nativeGestureHandlers: easterEggGestureHandlers } = useEasterEggGesture({
-    enabled: !easterEggActive && usesSharedEasterEggGesture(currentMode, showPolygon),
+    enabled: lessonMode === null && !easterEggActive && usesSharedEasterEggGesture(currentMode, showPolygon),
     resetKey: currentMode,
     onTrigger: handleEasterEggTrigger,
   });
@@ -303,16 +315,15 @@ export function MetronomeScreenUI(props: Props) {
     && usesSharedEasterEggGesture(currentMode, showPolygon);
 
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
-  const tutorialBpmChange = useCallback((value: number) => {
+  const guardedBpmChange = useCallback((value: number) => {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     updateBpm(value);
-    if (value !== bpm) recordTutorialAction("bpm_change");
-  }, [bpm, isPlaying, isPreparing, noteIsPlaying, recordTutorialAction, updateBpm]);
-  const tutorialTapTempo = useCallback(() => {
+  }, [isPlaying, isPreparing, noteIsPlaying, updateBpm]);
+  const guardedTapTempo = useCallback(() => {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     handleTapTempo();
-    recordTutorialAction("tap_tempo");
-  }, [handleTapTempo, isPlaying, isPreparing, noteIsPlaying, recordTutorialAction]);
+    if (lessonMode) tutorialUi.taps.push(Date.now());
+  }, [handleTapTempo, isPlaying, isPreparing, lessonMode, noteIsPlaying]);
   const guardedTimeSignatureChange = useCallback((value: number) => {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     updateTimeSignature(value);
@@ -329,10 +340,6 @@ export function MetronomeScreenUI(props: Props) {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     handleEasterEggGuess(guess);
   }, [handleEasterEggGuess, isPlaying, isPreparing, noteIsPlaying]);
-  const tutorialTogglePlay = useCallback(() => {
-    togglePlayPause();
-    recordTutorialAction("toggle_play");
-  }, [recordTutorialAction, togglePlayPause]);
   const { hasPremium, getAccess, requirePremium } = usePremium();
   const notebookAccess = getAccess("staffNotebook");
   const labAccess = getAccess("lab");
@@ -351,14 +358,15 @@ export function MetronomeScreenUI(props: Props) {
   const adSuppressed = isAdSuppressed({
     hasPremium,
     isPlaying,
-    isPreparing,
     noteIsPlaying,
     isAudioRecovering: audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing",
     hasActiveVideoSession: noteVideoSession !== null,
     hasActiveCameraSession: practiceCamera.status !== "idle" && practiceCamera.status !== "error",
     isPreviewAudioActive: showSignalGen || showDrumKit || recorderTarget !== null,
     isKeyboardVisible,
-    hasBlockingModal: activeModal !== null && activeModal !== "menu",
+    // Full-screen pages cover the banner too, and a covered ad must not show.
+    hasBlockingModal: activeModal !== null || lessonMode !== null || showLabMenu
+      || labScoreTab !== null || scoreMode !== null,
   });
   const adLayout = computeAdLayout({
     platformOS: Platform.OS,
@@ -368,11 +376,11 @@ export function MetronomeScreenUI(props: Props) {
     consentGranted: true,
     slotAvailable: true,
   });
+  // The banner owns a strip right below the status bar. Everything placed from
+  // the top of the screen moves down by this much, so nothing covers the ad.
+  const [topAdHeight, setTopAdHeight] = useState(0);
+  const adOffset = adLayout.mode === "top" ? topAdHeight : 0;
 
-  const tutorialNotePlay = useCallback(() => {
-    handleNoteTogglePlay();
-    recordTutorialAction("note_play");
-  }, [handleNoteTogglePlay, recordTutorialAction]);
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
       if (labScoreTab === "notebook" || isPlaying || isPreparing || noteIsPlaying) return;
@@ -472,11 +480,11 @@ export function MetronomeScreenUI(props: Props) {
   };
 
   const openScopedSettings = useCallback((scope: SettingsScope) => {
-    if (isPlaying || isPreparing || noteIsPlaying) return;
+    if (isPlaying || isPreparing || noteIsPlaying || lessonMode) return;
     settingsReturnModalRef.current = null;
     setSettingsScope(scope);
     openExclusive("settings");
-  }, [isPlaying, isPreparing, noteIsPlaying, openExclusive, settingsReturnModalRef]);
+  }, [isPlaying, isPreparing, lessonMode, noteIsPlaying, openExclusive, settingsReturnModalRef]);
 
   const openMenuSettings = useCallback(() => {
     if (isPlaying || isPreparing || noteIsPlaying) return;
@@ -507,7 +515,7 @@ export function MetronomeScreenUI(props: Props) {
     modeSwitcherDialRef.current?.open();
   };
   const handleNativeModeNavigation = useModeNavigationShortcuts({
-    blocked: isPreparing || (activeModal !== null && !["menu", "practiceBook"].includes(activeModal)),
+    blocked: lessonMode !== null || isPreparing || (activeModal !== null && !["menu", "practiceBook"].includes(activeModal)),
     openDial: openModeDial,
     selectMode: (mode) => tutorialSwitchToMode(mode, "right"),
   });
@@ -562,7 +570,7 @@ export function MetronomeScreenUI(props: Props) {
       ref={modeSwitcherDialRef}
       currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
       onSelectMode={tutorialSwitchToMode}
-      topInset={Platform.OS === "web" ? webTopInset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
+      topInset={Platform.OS === "web" ? webTopInset + adOffset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
       isLandscape={isLandscape}
       isPlaying={isPlaying}
       hideHandle
@@ -860,7 +868,7 @@ export function MetronomeScreenUI(props: Props) {
           onStartMetronome={startMetronome}
           isMetronomePlaying={isPlaying}
           currentBeat={currentBeat}
-          topInset={insets.top || webTopInset}
+          topInset={(insets.top || webTopInset) + adOffset}
           leftInset={insets.left}
           isLandscape
         />
@@ -895,7 +903,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="storage-save-status"
           style={{
             position: "absolute",
-            top: insets.top + 12,
+            top: insets.top + adOffset + 12,
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -950,7 +958,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: insets.top + (saveFailureBannerKey ? 60 : 12),
+            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -976,7 +984,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="audio-lifecycle-status"
           style={{
             position: "absolute",
-            top: insets.top + (saveFailureBannerKey ? 60 : 12),
+            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
             left: 16,
             right: 16,
             zIndex: 10000,
@@ -1029,7 +1037,12 @@ export function MetronomeScreenUI(props: Props) {
         ]}
       />
 
-        <AdBannerSlot placement="top" visible={adLayout.mode === "top"} />
+        <View
+          pointerEvents="box-none"
+          style={{ position: "absolute", top: insets.top, left: insets.left, right: insets.right, zIndex: 10 }}
+        >
+          <AdBannerSlot placement="top" visible={adLayout.mode === "top"} onHeightChange={setTopAdHeight} />
+        </View>
         {adLayout.mode === "sides" && (
           <>
             <View
@@ -1052,7 +1065,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute" as const,
-            top: insets.top + (Platform.OS === "web" ? 67 : 8),
+            top: insets.top + adOffset + (Platform.OS === "web" ? 67 : 8),
             alignSelf: "center" as const,
             backgroundColor: fadeOutPhase === "muted" ? "rgba(0,0,0,0.7)" : C.accent,
             paddingHorizontal: 12,
@@ -1100,7 +1113,7 @@ export function MetronomeScreenUI(props: Props) {
           onLayout={({ nativeEvent: { layout } }) => setMainHeaderHeight(layout.height)}
           style={{
             position: "absolute", top: 0, left: 0, right: 0,
-            paddingTop: MODE_HEADER_TOP_PADDING, paddingHorizontal: MODE_HEADER_BASE_HORIZONTAL_PADDING, zIndex: 99999,
+            paddingTop: MODE_HEADER_TOP_PADDING + adOffset, paddingHorizontal: MODE_HEADER_BASE_HORIZONTAL_PADDING, zIndex: 99999,
           }}
         >
         <View pointerEvents="box-none" style={{ height: mainHeaderRowHeight }}>
@@ -1276,7 +1289,7 @@ export function MetronomeScreenUI(props: Props) {
             onTogglePlay={() => void togglePlayPauseRef.current?.()}
             bpm={bpm}
             beatsPerMeasure={Math.max(1, Math.min(16, Math.floor(beatsPerMeasure || 4)))}
-            onBpmChange={tutorialBpmChange}
+            onBpmChange={guardedBpmChange}
           />
         </View>
       )}
@@ -1568,7 +1581,6 @@ export function MetronomeScreenUI(props: Props) {
           } else {
             handleLoadPracticeEntry(entry);
           }
-          recordTutorialAction("practice_load");
         }}
         onSetGoal={handleSetPracticeNoteGoal}
         onOpenNotebook={(notebook) => {
@@ -1588,7 +1600,6 @@ export function MetronomeScreenUI(props: Props) {
           setLabNotebookDocument(notebook);
           setLabScoreTab("notebook");
           setActiveModal(null);
-          recordTutorialAction("practice_load");
         }}
         currentConfig={currentBarConfig}
         username={username}
@@ -1616,15 +1627,8 @@ export function MetronomeScreenUI(props: Props) {
       />
       )}
 
-      <ModeTutorialModal
-        visible={MODE_TUTORIALS_ENABLED && tutorialMode !== null && !showOnboarding}
-        mode={tutorialMode ?? "beat"}
-        completedSteps={tutorialMode ? tutorialState[tutorialMode].completedSteps : []}
-        lastAction={tutorialLastAction}
-        onStepComplete={completeTutorialStep}
-        onSkip={skipModeTutorial}
-        onComplete={finishModeTutorial}
-      />
+      <ModeLesson app={props} mode={lessonMode} />
+      <LessonLayer />
 
       <Animated.View
         pointerEvents="none"
@@ -1682,7 +1686,7 @@ export function MetronomeScreenUI(props: Props) {
         visible={showSettings}
         scope={settingsScope}
         profileContent={settingsScope === "global"
-          ? <AppMaintenance onResetApp={handleResetApp} onShowOnboarding={() => openExclusive("onboarding")} />
+          ? <AppMaintenance onResetApp={handleResetApp} onShowOnboarding={() => openExclusive("onboarding")} onShowLesson={replayLesson} />
           : undefined}
         practiceBookContent={
           settingsScope === "beat" || settingsScope === "bar" || settingsScope === "note"
@@ -1694,7 +1698,6 @@ export function MetronomeScreenUI(props: Props) {
                 onClose={closeSettings}
                 onLoad={(entry) => {
                   handleLoadPracticeEntry(entry);
-                  recordTutorialAction("practice_load");
                 }}
                 onSetGoal={handleSetPracticeNoteGoal}
                 currentConfig={currentBarConfig}
@@ -1841,7 +1844,7 @@ export function MetronomeScreenUI(props: Props) {
       {!showMenu && !showSignalGen && !showPracticeBook && !showWorkUp && !showSettings && !noteMode && (
         <GoalCompletePopup
           popups={completedGoalPopups}
-          topOffset={(insets.top || webTopInset) + 8}
+          topOffset={(insets.top || webTopInset) + adOffset + 8}
           onDismiss={dismissGoalPopup}
         />
       )}
@@ -1858,8 +1861,8 @@ export function MetronomeScreenUI(props: Props) {
               : styles.content,
           {
             paddingTop: showMainModeHeader
-              ? modeHeaderBodyTop(insets.top, mainHeaderHeight)
-              : insets.top,
+              ? modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight)
+              : insets.top + adOffset,
             paddingBottom: isDesktopWeb
               ? 24
               : noteMode
@@ -1871,7 +1874,7 @@ export function MetronomeScreenUI(props: Props) {
           notePlaybackActive && {
             // Reclaim the header and web preview gutters, not the cutout or
             // the system navigation area on devices that still need insets.
-            paddingTop: insets.top,
+            paddingTop: insets.top + adOffset,
             paddingBottom: Math.max(4, insets.bottom),
             paddingLeft: insets.left,
             paddingRight: insets.right,
@@ -1882,7 +1885,7 @@ export function MetronomeScreenUI(props: Props) {
         ]}
       >
         {noteMode ? (
-          <View style={{ flex: 1, minHeight: 0 }}>
+          <View ref={tutorialTarget("note-stage")} collapsable={false} style={{ flex: 1, minHeight: 0 }}>
           {noteNextPending && <Text testID="note-next-pending" accessibilityLiveRegion="polite"
             style={{ color: C.accent, textAlign: "center", paddingVertical: 6 }}>
             {language === "ko" ? "마디 끝에 이동" : "Next at measure end"}
@@ -1903,11 +1906,8 @@ export function MetronomeScreenUI(props: Props) {
             onReorderQueue={handleNoteReorderQueue}
             onInsertNext={handleNoteInsertNext}
             onPlayModeChange={setNotePlayMode}
-            onTogglePlay={tutorialNotePlay}
-            onAddToQueue={(entry) => {
-              handleNoteAddToQueue(entry);
-              recordTutorialAction("note_queue");
-            }}
+            onTogglePlay={handleNoteTogglePlay}
+            onAddToQueue={handleNoteAddToQueue}
             nextButtonProps={{ ...noteNextButtonProps,
               accessibilityHint: t("noteMode", noteNextSwapped ? "nextBeatHintSwapped" : "nextBeatHint") }}
             onSave={handleNoteSave}
@@ -1981,13 +1981,12 @@ export function MetronomeScreenUI(props: Props) {
             isPlaying={isPlaying}
             isPreparing={isPreparing}
             onBeatsChange={guardedTimeSignatureChange}
-            onTogglePlay={tutorialTogglePlay}
+            onTogglePlay={togglePlayPause}
             onPlayLongPress={scoreMode === null && !barMode ? handleBeatQuickSaveOpen : undefined}
             beatTypes={beatTypes}
             onBeatTypeChange={(index, type) => {
               if (playbackEditsLocked) return;
               handleBeatTypeChange(index, type);
-              recordTutorialAction("bar_edit");
             }}
             dropTargetBeat={dropTargetBeat}
             isPatternDragging={isDragging}
@@ -2008,7 +2007,6 @@ export function MetronomeScreenUI(props: Props) {
             onBarRepeatChange={(beat, repeat) => {
               if (playbackEditsLocked) return;
               handleBarRepeatChange(beat, repeat);
-              recordTutorialAction("bar_edit");
             }}
             onBarMeterChange={(...args) => {
               if (playbackEditsLocked) return;
@@ -2040,7 +2038,7 @@ export function MetronomeScreenUI(props: Props) {
             noteSamples={noteSamples}
             noteSampleNames={noteSampleNames}
             noteSampleSources={noteSampleSources}
-            onNoteRecordRequest={handleNoteRecordRequest}
+            onNoteRecordRequest={lessonMode ? undefined : handleNoteRecordRequest}
             bpm={bpm}
             barBpm={barBpm}
             onBarBpmChange={guardedBarBpmChange}
@@ -2108,8 +2106,8 @@ export function MetronomeScreenUI(props: Props) {
                 <BpmSlider
                   bpm={bpm}
                   frameless
-            onBpmChange={tutorialBpmChange}
-            onTapTempo={tutorialTapTempo}
+            onBpmChange={guardedBpmChange}
+            onTapTempo={guardedTapTempo}
                   onDenominatorCycle={guardedDenominatorCycle}
                   isLandscape={true}
                 />
@@ -2119,7 +2117,6 @@ export function MetronomeScreenUI(props: Props) {
             onAddBar={(draft) => {
               if (playbackEditsLocked) return;
               handleAddBar(draft);
-              recordTutorialAction("bar_add");
             }}
             onDeleteBar={(...args) => {
               if (!playbackEditsLocked) handleDeleteBar(...args);
@@ -2166,7 +2163,7 @@ export function MetronomeScreenUI(props: Props) {
             onBeatStaffDelete={(...args) => {
               if (!playbackEditsLocked) handleBeatStaffDelete(...args);
             }}
-            onEasterEggTrigger={handleEasterEggTrigger}
+            onEasterEggTrigger={lessonMode ? undefined : handleEasterEggTrigger}
             easterEggEnabled={!usesSharedEasterEggGesture(currentMode, showPolygon)}
           />
           {practiceCamera.owner === "beat_timelapse" && practiceCamera.status === "paused_replay" && (
@@ -2323,8 +2320,8 @@ export function MetronomeScreenUI(props: Props) {
               <BpmSlider
                 bpm={bpm}
                 frameless
-                onBpmChange={tutorialBpmChange}
-                onTapTempo={tutorialTapTempo}
+                onBpmChange={guardedBpmChange}
+                onTapTempo={guardedTapTempo}
                 onDenominatorCycle={guardedDenominatorCycle}
                 isLandscape={true}
               />
@@ -2357,8 +2354,8 @@ export function MetronomeScreenUI(props: Props) {
               bpm={bpm}
               frameless
               compact={Boolean(S.isCompactPortrait)}
-              onBpmChange={tutorialBpmChange}
-              onTapTempo={tutorialTapTempo}
+              onBpmChange={guardedBpmChange}
+              onTapTempo={guardedTapTempo}
               onDenominatorCycle={guardedDenominatorCycle}
               isLandscape={false}
             />
@@ -2382,7 +2379,7 @@ export function MetronomeScreenUI(props: Props) {
           onStartMetronome={startMetronome}
           isMetronomePlaying={isPlaying}
           currentBeat={currentBeat}
-          topInset={insets.top || webTopInset}
+          topInset={(insets.top || webTopInset) + adOffset}
         />
       )}
 
@@ -2484,6 +2481,7 @@ export function MetronomeScreenUI(props: Props) {
                   </Text>
                 </Pressable>
                 <Pressable
+                  ref={tutorialTarget("quick-save")}
                   onPress={() => void handleBeatQuickSaveConfirm(beatQuickSaveName)}
                   style={{
                     flex: 1,
@@ -2501,6 +2499,7 @@ export function MetronomeScreenUI(props: Props) {
             </Pressable>
           </KeyboardAvoidingView>
         </Pressable>
+        {beatQuickSaveModalVisible && <LessonLayer />}
       </Modal>
 
       {/* Beat quick-save success toast */}

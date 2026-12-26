@@ -7,6 +7,7 @@
  *   3. BarEditorPanel (repeat / layer / BPM editor + sound-set picker)
  *   4. BarVoltaModal / BarBlockEditModal (overlays)
  */
+import { tutorialActions, tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
 import React, {
   useState, useRef, useCallback, useMemo, useEffect,
 } from "react";
@@ -276,6 +277,24 @@ export function BarModeView({
   // ─── Block edit modal state ────────────────────────────────────────────────
 
   const [blockEditingIdx, setBlockEditingIdx] = useState<number | null>(null);
+
+  // The bar lesson watches the symbol tools and can put them away.
+  useEffect(() => {
+    tutorialUi.bar = {
+      drawerOpen: symbolDrawerOpen, placing: placingSymbol,
+      blockFirst: blockSelectFirst, blockEditing: blockEditingIdx !== null,
+    };
+  }, [symbolDrawerOpen, placingSymbol, blockSelectFirst, blockEditingIdx]);
+  useEffect(() => {
+    tutorialActions.openBarSymbols = () => setSymbolDrawerOpen(true);
+    tutorialActions.closeBarSymbols = () => {
+      setSymbolDrawerOpen(false);
+      setPlacingSymbol(null);
+      setBlockSelectFirst(null);
+      setBlockEditingIdx(null);
+    };
+    return () => { delete tutorialActions.openBarSymbols; delete tutorialActions.closeBarSymbols; };
+  }, []);
 
   // ─── Scroll state ─────────────────────────────────────────────────────────
 
@@ -584,7 +603,10 @@ export function BarModeView({
 
       {/* ── Bar list ── */}
       <View
-        ref={barAreaRef}
+        ref={(view) => {
+          if (barAreaRef) barAreaRef.current = view;
+          tutorialTarget("bar-list")(view);
+        }}
         collapsable={false}
         testID="bar-mode-drop-area"
         style={{ flex: 1, minHeight: 0 }}
@@ -771,6 +793,7 @@ export function BarModeView({
             </View>
           )}
           <Pressable
+            ref={tutorialTarget("bar-random-return")}
             testID="bar-random-return-original"
             onPress={onReturnToOriginalBarList}
             style={{

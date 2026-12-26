@@ -477,3 +477,36 @@ test("expoAudioNativeAvailable 캐시: 두 번째 probe 시작에서도 네이�
     mock.cleanup();
   }
 });
+
+test("재생·정지를 반복해도 무음 프로브 플레이어가 남지 않는다", async () => {
+  resetAll("android");
+  const created: { player: MockPlayer; calls: string[] }[] = [];
+  const patched = expoAudioStub.createAudioPlayer;
+  expoAudioStub.createAudioPlayer = () => {
+    const player = origCreateAudioPlayer(null) as MockPlayer & { pause(): void; release(): void };
+    const calls: string[] = [];
+    player.pause = () => { calls.push("pause"); };
+    player.remove = () => { calls.push("remove"); };
+    player.release = () => { calls.push("release"); };
+    created.push({ player, calls });
+    return player;
+  };
+  try {
+    for (let i = 0; i < 5; i += 1) {
+      await startAndroidFocusProbe();
+      await stopAndroidFocusProbe();
+    }
+    assert.equal(created.length, 5);
+    for (const { calls } of created) assert.deepEqual(calls, ["pause", "remove", "release"]);
+  } finally {
+    expoAudioStub.createAudioPlayer = patched;
+  }
+});
+
+test("시작 준비 중에 정지하면 프로브를 만들지 않는다", async () => {
+  resetAll("android");
+  const starting = startAndroidFocusProbe();
+  await stopAndroidFocusProbe();
+  await starting;
+  assert.equal(lastPlayer, null);
+});

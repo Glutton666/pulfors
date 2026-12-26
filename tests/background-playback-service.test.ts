@@ -36,7 +36,7 @@ test("background ownership waits for native acknowledgement and passes the exact
   expect(mockNative.releaseBackgroundPlayback).toHaveBeenCalledWith("owned-token");
 });
 
-test("older native builds fail explicitly instead of restoring the media-card backend", async () => {
+test("older native builds fail explicitly instead of losing background playback silently", async () => {
   mockNative = {};
   const service = loadService();
   await expect(service.acquire("token")).rejects.toThrow("Rebuild the Android app");
@@ -48,14 +48,17 @@ test("unsupported runtimes cannot silently acquire a foreground hold", async () 
   await expect(loadService().acquire("token")).rejects.toThrow("unavailable");
 });
 
-test("Android foreground hold is a plain service notification, not a MediaSession", () => {
+test("the media card shows the metronome, never a helper player", () => {
   const nativeDir = resolve(__dirname, "../modules/sparse-metronome/android/src/main");
   const source = readFileSync(resolve(nativeDir, "java/expo/modules/sparsemetronome/BackgroundPlaybackService.kt"), "utf8");
   const manifest = readFileSync(resolve(nativeDir, "AndroidManifest.xml"), "utf8");
   expect(source).toContain("class BackgroundPlaybackService : Service()");
+  // Without media controls it is still a plain service notification.
   expect(source).toContain("Notification.CATEGORY_SERVICE");
   expect(source).toContain("PowerManager.PARTIAL_WAKE_LOCK");
-  expect(source).not.toMatch(/import .*MediaSession|import .*MediaStyle|\.setStyle\(/);
+  // The session is ours, not one that Expo Audio attaches to a silent player.
+  expect(source).toContain("import android.media.session.MediaSession");
+  expect(source).not.toMatch(/import (androidx\.media3|expo\.modules\.audio)/);
   expect(manifest).toContain('android:name="expo.modules.sparsemetronome.BackgroundPlaybackService"');
   const lease = readFileSync(resolve(__dirname, "../lib/background-playback-lease.ts"), "utf8");
   expect(lease).toContain('require("@/assets/sounds/silence.wav")');

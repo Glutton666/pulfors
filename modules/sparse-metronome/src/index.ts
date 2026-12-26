@@ -56,10 +56,24 @@ export type SparseMetronomeTimingOverrunEvent = {
   sessionId: string;
 };
 
+export type MediaControl = 'PLAY' | 'PAUSE' | 'BPM_DOWN' | 'BPM_UP' | 'DISMISS';
+
+export interface MediaControls {
+  title: string;
+  subtitle: string;
+  playing: boolean;
+  canAdjustBpm: boolean;
+  playLabel: string;
+  pauseLabel: string;
+  slowerLabel: string;
+  fasterLabel: string;
+}
+
 type NativeSparseMetronome = {
   acquireBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
   releaseBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
   setNotificationTimersEnabled?(enabled: boolean): Promise<void>;
+  setMediaControls?(controls: MediaControls | null): Promise<void>;
   prepare(
     sessionId: string,
     clipDescriptors: SparseClipDescriptor[],
@@ -84,6 +98,10 @@ type NativeSparseMetronome = {
     eventName: 'onTimingOverrun',
     listener: (event: SparseMetronomeTimingOverrunEvent) => void,
   ): { remove(): void };
+  addListener(
+    eventName: 'onMediaControl',
+    listener: (event: { control: MediaControl }) => void,
+  ): { remove(): void };
 };
 
 const nativeModule = requireOptionalNativeModule<NativeSparseMetronome>('SparseMetronome');
@@ -91,17 +109,17 @@ const nativeModule = requireOptionalNativeModule<NativeSparseMetronome>('SparseM
 /** True when this runtime includes the Android native module (false in Expo Go without a custom native build). */
 export const isSparseMetronomeAvailable = nativeModule !== null;
 
-/** Independent of sparse scheduling: holds the existing audio with no media card. */
+/** Independent of sparse scheduling: keeps the existing audio alive in the background. */
 export const BackgroundPlaybackService = {
   async acquire(owner: string): Promise<void> {
     if (!nativeModule?.acquireBackgroundPlayback) {
-      throw new Error('No-MediaSession background service is unavailable. Rebuild the Android app with the updated native module.');
+      throw new Error('Background playback service is unavailable. Rebuild the Android app with the updated native module.');
     }
     await nativeModule.acquireBackgroundPlayback(owner);
   },
   async release(owner: string): Promise<void> {
     if (!nativeModule?.releaseBackgroundPlayback) {
-      throw new Error('No-MediaSession background service is unavailable in this Android build.');
+      throw new Error('Background playback service is unavailable in this Android build.');
     }
     await nativeModule.releaseBackgroundPlayback(owner);
   },
@@ -110,6 +128,24 @@ export const BackgroundPlaybackService = {
 /** Keeps JS timers running in the background. A no-op on builds without it. */
 export async function setNotificationTimersEnabled(enabled: boolean): Promise<void> {
   await nativeModule?.setNotificationTimersEnabled?.(enabled);
+}
+
+/** False on builds made before the media card existed, and outside Android. */
+export const isMediaCardSupported = typeof nativeModule?.setMediaControls === 'function';
+
+/**
+ * Turns the background service's notification into the system media card, or
+ * back into a plain notification with null. Shown while the service runs.
+ */
+export async function setMediaControls(controls: MediaControls | null): Promise<void> {
+  await nativeModule?.setMediaControls?.(controls);
+}
+
+/** Commands from the card, the lock screen and headset buttons. */
+export function addMediaControlListener(
+  listener: (control: MediaControl) => void,
+): { remove(): void } | undefined {
+  return nativeModule?.addListener('onMediaControl', (event) => listener(event.control));
 }
 
 const unsupported = async (): Promise<never> => {
