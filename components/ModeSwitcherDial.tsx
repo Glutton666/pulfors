@@ -959,8 +959,8 @@ function ModeSwitcherDial({
   const TOP_CENTER_WP: WallPos = { wall: "top", t: 0.5 };
   const activeWP               = hideHandle ? TOP_CENTER_WP : wallPos;
   // hideHandle: bypass anchorPos — its safeT camera-safe zone shoves t=0.5 to 0.75.
-  // Resting icons stay below the hardware cutout; the fan's body then extends
-  // straight up from the anchor to topEdge so no gap is left above it. Web's topInset is a body-layout reserve, not a hardware inset.
+  // Resting icons stay below the hardware cutout; the fan is a full circle
+  // around the anchor, cut by topEdge, so no gap is left above it. Web's topInset is a body-layout reserve, not a hardware inset.
   const anchor = hideHandle
     ? fixedModeDialAnchor(winW, topInset, Platform.OS === "web", safeInsets)
     : anchorPos(activeWP, winW, winH, topInset);
@@ -975,8 +975,8 @@ function ModeSwitcherDial({
   // Give the fixed fan real native hit-test bounds, from topEdge down.
   const frameLeft = hideHandle ? bgLayout.left : 0;
   const frameTop = hideHandle ? topEdge - anchor.y : 0;
-  // Straight section joining the semicircle to topEdge.
-  const stem = Math.max(0, -frameTop);
+  // How much of the circle shows above its centre before topEdge cuts it.
+  const aboveCentre = Math.max(0, -frameTop);
   const holeLayout = holeClipLayout(wall);
 
   // Inner ring corner radii (rim inset by RIM_INSET)
@@ -1110,13 +1110,14 @@ function ModeSwitcherDial({
           <View
             style={{
               position: "absolute",
-              left: bgLayout.left - frameLeft, top: bgLayout.top - stem - frameTop,
-              width: bgLayout.w,   height: bgLayout.h + stem,
+              left: bgLayout.left - frameLeft,
+              top: (hideHandle ? -FAN_R / 2 : bgLayout.top) - frameTop,
+              width: bgLayout.w,   height: hideHandle ? FAN_R : bgLayout.h,
               backgroundColor: C.surface,
-              ...bgCorner,
+              ...(hideHandle ? { borderRadius: FAN_R / 2 } : bgCorner),
               borderWidth: 3,
               borderColor: rimColor,
-              ...wallEdgeBorder(wall),
+              ...(hideHandle ? null : wallEdgeBorder(wall)),
               overflow: "hidden" as const,
               pointerEvents: "none" as const,
             }}
@@ -1126,11 +1127,12 @@ function ModeSwitcherDial({
               pointerEvents="none"
               style={{
                 position: "absolute",
-                ...innerRingInset(wall),
-                ...innerBgCorners,
+                ...(hideHandle
+                  ? { top: RIM_INSET, right: RIM_INSET, bottom: RIM_INSET, left: RIM_INSET, borderRadius: FAN_R / 2 - RIM_INSET }
+                  : { ...innerRingInset(wall), ...innerBgCorners }),
                 borderWidth: 1.5,
                 borderColor: rimColorDim,
-                ...wallEdgeBorder(wall),
+                ...(hideHandle ? null : wallEdgeBorder(wall)),
               }}
             />
           </View>
@@ -1144,8 +1146,8 @@ function ModeSwitcherDial({
               position: "absolute",
               ...holeLayout,
               left: holeLayout.left - frameLeft,
-              top: holeLayout.top - stem - frameTop,
-              height: holeLayout.height + stem,
+              top: holeLayout.top - aboveCentre - frameTop,
+              height: holeLayout.height + aboveCentre,
               overflow: "hidden" as const,
             }}
           >
@@ -1153,7 +1155,8 @@ function ModeSwitcherDial({
               style={{
                 position: "absolute",
                 ...holeCircleOffset(wall),
-                width: HOLE_R * 2, height: HOLE_R * 2 + stem,
+                ...(hideHandle ? { top: aboveCentre - HOLE_R } : null),
+                width: HOLE_R * 2, height: HOLE_R * 2,
                 borderRadius: HOLE_R,
                 backgroundColor: C.background,
                 borderWidth: 2.5,
