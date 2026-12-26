@@ -610,7 +610,11 @@ export function MetronomeScreenUI(props: Props) {
       ref={modeSwitcherDialRef}
       currentMode={showPracticeBook ? "practice" : labScoreTab === "notebook" ? "notebook" : currentMode}
       onSelectMode={tutorialSwitchToMode}
-      topInset={Platform.OS === "web" ? webTopInset + adOffset : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
+      topInset={Platform.OS === "web"
+        ? webTopInset + adOffset
+        : showPracticeBook ? insets.top : Math.max(insets.top, mainHeaderHeight - mainHeaderRowHeight - MODE_HEADER_TOP_PADDING)}
+      // Attach to the screen edge, or below a top banner so it stays uncovered.
+      topEdge={Platform.OS !== "web" && !showPracticeBook && adOffset > 0 ? insets.top + adOffset : 0}
       isLandscape={isLandscape}
       isPlaying={isPlaying}
       hideHandle
