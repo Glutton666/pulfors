@@ -241,7 +241,7 @@ export function LandscapeMediaView({
               onReading={onReading}
             />
           </View>
-          {isLoading && !showError && (
+          {isLoading && !showError && attachment.source.kind === "file" && (
             <View pointerEvents="none" style={styles.loadingBadge} accessibilityRole="progressbar">
               <Text style={[styles.statusText, { color: "#f1f1f1" }]}>{label("loading")}</Text>
             </View>
@@ -273,7 +273,7 @@ export function LandscapeMediaView({
               <Ionicons name="musical-notes" size={14} color={C.accent} />
             )}
             <Text numberOfLines={1} style={[styles.sourceTitle, { color: C.textSecondary }]}>
-              {sourceTitle}
+              {isLoading && !showError && attachment.source.kind === "youtube" ? label("loading") : sourceTitle}
             </Text>
             {mediaRate !== 1 && (
               <Text style={[styles.rateBadge, { color: C.accent }]}>

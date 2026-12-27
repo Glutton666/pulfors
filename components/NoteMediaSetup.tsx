@@ -7,7 +7,7 @@ import { useMediaSetupPreview } from "@/hooks/useMediaSetupPreview";
 import { activeStorageProfile } from "@/lib/profile-storage";
 import { discardUncommittedNoteVideo, pickNoteMedia } from "@/lib/note-video-files";
 import { formatVideoPosition, getNoteMediaVolume, INITIAL_VIDEO_READING, isNoteAudioSource, isNoteVideoAssetId,
-  parseVideoPosition, parseYouTubeVideo, readNoteVideo, type NoteVideoAttachment, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
+  MIN_YOUTUBE_PLAYER_SIZE, parseVideoPosition, parseYouTubeVideo, readNoteVideo, type NoteVideoAttachment, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import type { PracticeEntry } from "@/lib/storage";
 import { SetupWizard } from "./setup/SetupWizard";
 import { SettingsGroup } from "./setup/SettingsGroup";
@@ -47,7 +47,9 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   onClose: () => void; onSave: (video?: NoteVideoAttachment) => void;
 }) {
   const tr = useVideoText(), { colors: C } = useTheme();
-  const { height } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  // A phone on its side is too short to stack the player above the form.
+  const beside = width > height && height < 560;
   const [draft, setDraft] = useState<MediaDraft>(() => ({
     source: video?.source, link: video?.source.kind === "youtube" ? `https://www.youtube.com/watch?v=${video.source.videoId}` : "",
     start: formatVideoPosition(video?.startSeconds ?? 0), first: formatVideoPosition(video?.firstBeatSeconds ?? 0),
@@ -205,7 +207,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
   return <Modal visible transparent animationType="fade" onRequestClose={close}>
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
       style={{ flex: 1, backgroundColor: "#0009", padding: 12, justifyContent: "center", alignItems: "center" }}>
-      <View style={{ height: "96%", width: "100%", maxWidth: 560, minHeight: 0, backgroundColor: C.background,
+      <View style={{ height: "96%", width: "100%", maxWidth: beside ? 900 : 560, minHeight: 0, backgroundColor: C.background,
         borderColor: C.border, borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <View style={{ flex: 1 }}>
@@ -218,7 +220,9 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
           </Pressable>
         </View>
         {source?.kind === "file" && !isNoteAudioSource(source) && <Text numberOfLines={1} style={{ color: C.textSecondary }}>{source.name}</Text>}
-        {source && <View style={{ height: isNoteAudioSource(source) ? 65 : Math.min(180, height * 0.22) }}>
+        <View style={{ flex: 1, minHeight: 0, flexDirection: beside ? "row" : "column", gap: 10 }}>
+        {source && <View style={{ ...(beside ? { width: "42%" } : null),
+          height: isNoteAudioSource(source) ? 65 : source.kind === "youtube" ? MIN_YOUTUBE_PLAYER_SIZE : Math.min(180, height * 0.22) }}>
           <NoteVideoPlayer source={source} volume={draft.volume} playbackRate={mediaRate ?? 1} onDriver={onDriver} onReading={onReading} />
         </View>}
         <SetupWizard testID="note-media-setup" step={draft.step}
@@ -235,34 +239,18 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
           steps={[
             { id: "positions", title: tr("미디어와 시작 위치", "Media and positions"), valid: positionValid,
                summary: `${source?.kind === "file" ? source.name : draft.link}\n${draft.start} → ${draft.first} · ${draft.end || tr("미디어 끝", "media end")}`, content: <>
-                <TextInput testID="note-video-link" accessibilityLabel={tr("유튜브 링크", "YouTube link")} value={draft.link}
+                <TextInput testID="note-video-link" accessibilityLabel={tr("유튜브 영상 링크", "YouTube video link")} value={draft.link}
                   onChangeText={link => change({ link })} editable={persistence.ready} autoCapitalize="none" autoCorrect={false}
-                  placeholder={tr("유튜브 링크", "YouTube link")} placeholderTextColor={C.textTertiary} style={input} />
+                  placeholder={tr("유튜브 영상 링크", "YouTube video link")} placeholderTextColor={C.textTertiary} style={input} />
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                  <Button text={tr("링크 미리보기", "Preview link")} testID="note-video-preview-link" disabled={!persistence.ready}
+                  <Button text={tr("유튜브 영상 불러오기", "Load YouTube video")} testID="note-video-preview-link" disabled={!persistence.ready}
                     onPress={() => {
                       if (linkId) {
-                        const keepAudioOnly = source?.kind === "youtube" && source.audioOnly === true;
-                        changeSource({ kind: "youtube", videoId: linkId, ...(keepAudioOnly ? { audioOnly: true } : {}) });
+                        changeSource({ kind: "youtube", videoId: linkId });
                       } else {
                         setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link."));
                       }
                     }} />
-                  <Button
-                    text={tr("유튜브 음원만", "YouTube audio only")}
-                    testID="note-video-youtube-audio-only"
-                    selected={source?.kind === "youtube" && source.audioOnly === true}
-                    disabled={!persistence.ready || (!linkId && source?.kind !== "youtube")}
-                    onPress={() => {
-                      const targetId = linkId ?? (source?.kind === "youtube" ? source.videoId : null);
-                      if (!targetId) {
-                        setError(tr("유효한 유튜브 링크를 입력하세요.", "Enter a valid YouTube link."));
-                        return;
-                      }
-                      const nextAudioOnly = !(source?.kind === "youtube" && source.audioOnly === true);
-                      changeSource({ kind: "youtube", videoId: targetId, ...(nextAudioOnly ? { audioOnly: true } : {}) });
-                    }}
-                  />
                   <Button text={tr("영상 파일 선택", "Choose video file")} testID="note-video-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("video"); }} />
                   <Button text={tr("음원 파일 선택", "Choose audio file")} testID="note-audio-pick" disabled={!persistence.ready || picking} onPress={() => { void pick("audio"); }} />
                 </View>
@@ -405,6 +393,7 @@ export function NoteMediaSetup({ label, video, entry, draftId, soundSet = "class
                 </SettingsGroup>
               </> },
           ]} />
+        </View>
       </View>
     </KeyboardAvoidingView>
   </Modal>;

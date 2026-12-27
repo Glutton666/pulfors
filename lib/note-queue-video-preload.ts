@@ -12,7 +12,7 @@ export interface NoteVideoPreloadSlot {
 
 export function noteVideoSlotKey(entryId: string, video: NoteVideoAttachment): string {
   const sourceKey = video.source.kind === "youtube"
-    ? `yt:${video.source.videoId}:${video.source.audioOnly ? "a" : "v"}`
+    ? `yt:${video.source.videoId}`
     : `file:${video.source.assetId}`;
   return `${entryId}:${sourceKey}`;
 }

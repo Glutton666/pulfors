@@ -97,21 +97,15 @@ export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, on
   };
   return <View style={[styles.frame, audioOnly && { backgroundColor: C.surface }]} testID="note-video-player">
     {html && id ? (
-      audioOnly ? (
-        <View style={styles.hiddenYoutubeFrame} pointerEvents="none" testID="note-youtube-hidden-frame">
-          <NoteVideoFrame key={id} html={html} origin={origin} volume={volume} onDriver={onDriver} onMessage={receive} />
-        </View>
-      ) : (
-        <NoteVideoFrame key={id} html={html} origin={origin} volume={volume} onDriver={onDriver} onMessage={receive} />
-      )
+      <NoteVideoFrame key={id} html={html} origin={origin} volume={volume} onDriver={onDriver} onMessage={receive} />
     )
       : resolved && assetId === resolved.id
         ? <NoteVideoLocal key={assetId} uri={resolved.uri} volume={volume} playbackRate={playbackRate} audioOnly={audioOnly} onDriver={onDriver} onReading={onReading} />
         : null}
-    {audioOnly && <View style={styles.audioCard} testID="note-audio-card">
+    {source.kind === "file" && audioOnly && <View style={styles.audioCard} testID="note-audio-card">
       <Ionicons name="musical-notes" size={30} color={C.accent} />
       <Text style={{ color: C.text, fontWeight: "600", textAlign: "center" }} numberOfLines={1}>
-        {source.kind === "file" ? source.name : "YouTube"}
+        {source.name}
       </Text>
     </View>}
   </View>;
@@ -119,6 +113,5 @@ export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, on
 
 const styles = StyleSheet.create({
   frame: { backgroundColor: "#080a0e", minHeight: 0, borderRadius: 12, overflow: "hidden", width: "100%", flex: 1 },
-  hiddenYoutubeFrame: { position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" },
   audioCard: { flex: 1, minHeight: 0, justifyContent: "center", alignItems: "center", gap: 6, paddingHorizontal: 12 },
 });

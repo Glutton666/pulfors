@@ -1,7 +1,7 @@
 import { isNoteMediaRate } from "./note-media-speed";
 
 export type NoteVideoSource =
-  | { kind: "youtube"; videoId: string; audioOnly?: boolean }
+  | { kind: "youtube"; videoId: string }
   | { kind: "file"; assetId: string; name: string };
 
 export interface NoteVideoAttachment {
@@ -25,6 +25,8 @@ export interface NoteVideoAttachment {
   syncRates?: boolean;
 }
 
+/** YouTube requires embedded players to be at least 200 x 200. */
+export const MIN_YOUTUBE_PLAYER_SIZE = 200;
 export const MAX_NOTE_VIDEO_SECONDS = 24 * 60 * 60;
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 const ASSET_ID = /^[a-f0-9-]{36}\.(mp4|webm|mov|m4v|mp3|m4a|wav)$/i;
@@ -57,10 +59,7 @@ export function isNoteMediaFileName(name: string, kind: "audio" | "video"): bool
 }
 
 export function isNoteAudioSource(source: NoteVideoSource): boolean {
-  return (
-    (source.kind === "file" && isNoteMediaFileName(source.assetId, "audio")) ||
-    (source.kind === "youtube" && source.audioOnly === true)
-  );
+  return source.kind === "file" && isNoteMediaFileName(source.assetId, "audio");
 }
 
 export function getNoteMediaVolume(value: unknown): number {
@@ -75,7 +74,8 @@ export function readNoteVideo(raw: unknown, allowFile = true): NoteVideoAttachme
   if (!src || typeof src !== "object") return;
   let source: NoteVideoSource;
   if (src.kind === "youtube" && typeof src.videoId === "string" && VIDEO_ID.test(src.videoId)) {
-    source = { kind: "youtube", videoId: src.videoId, ...(src.audioOnly === true ? { audioOnly: true } : {}) };
+    // Older versions could save `audioOnly` here. It is dropped so those items open as a visible video.
+    source = { kind: "youtube", videoId: src.videoId };
   } else if (allowFile && src.kind === "file" && isNoteVideoAssetId(src.assetId) && typeof src.name === "string") {
     source = { kind: "file", assetId: src.assetId, name: src.name.slice(0, 200) };
   } else return;
