@@ -19,6 +19,7 @@ import {
 import {
   getNoteMediaVolume,
   isNoteAudioSource,
+  type NoteVideoAttachment,
   type VideoDriver,
   type VideoReading,
 } from "@/lib/note-video";
@@ -29,6 +30,8 @@ export interface LandscapeMediaViewProps {
   media: LandscapeMedia | null;
   active: boolean;
   metronomePlaying?: boolean;
+  /** Where the running metronome is in its cycle; null when it is stopped. */
+  getCyclePosition?: () => { elapsedMs: number; remainingMs: number } | null;
   driverRef: React.MutableRefObject<VideoDriver | null>;
   onEdit: () => void;
   error?: string;
@@ -36,6 +39,10 @@ export interface LandscapeMediaViewProps {
 
 const copy = (t: ReturnType<typeof useLanguage>["t"], key: string) =>
   (t as (section: string, key: string) => string)("landscapeMedia", key);
+
+// The end is noticed from polled positions, so a first beat that just passed still counts.
+const CYCLE_LATE_MS = 150;
+const CYCLE_EARLY_MS = 20;
 
 function mediaIdentity(media: LandscapeMedia) {
   if (media.kind === "photo") return `photo:${media.imageUri}`;
@@ -59,6 +66,7 @@ export function LandscapeMediaView({
   media,
   active,
   metronomePlaying = false,
+  getCyclePosition,
   driverRef,
   onEdit,
   error,
@@ -76,6 +84,11 @@ export function LandscapeMediaView({
   const externalDriverRef = useRef(driverRef);
   const metronomeStart = useRef({ playing: metronomePlaying, identity, pending: false });
   const delayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Latest values for the player's callback, which keeps one identity for the player's lifetime.
+  const loop = useRef({ attachment, metronomePlaying, getCyclePosition });
+  loop.current = { attachment, metronomePlaying, getCyclePosition };
+  const lastPhase = useRef<VideoReading["phase"] | null>(null);
+  const restarting = useRef(false);
   activeRef.current = active;
   externalDriverRef.current = driverRef;
 
@@ -100,14 +113,48 @@ export function LandscapeMediaView({
     externalDriverRef.current.current = null;
   }, []);
 
+  /** From the start position again, right away or on the metronome's next first beat. */
+  const restartMedia = useCallback((settings: NoteVideoAttachment) => {
+    const target = driver.current;
+    if (!target) return;
+    const { seekSeconds, mediaDelayMs } = computeBeatMediaSyncStart(settings);
+    const cycle = settings.loopAlignment !== "immediate" ? loop.current.getCyclePosition?.() : null;
+    const onBoundary = !cycle || cycle.elapsedMs < CYCLE_LATE_MS || cycle.remainingMs < CYCLE_EARLY_MS;
+    const waitMs = (onBoundary ? 0 : cycle.remainingMs) + mediaDelayMs;
+    clearDelayTimer();
+    if (waitMs > 0) pauseDriver(target);
+    target.seek(seekSeconds);
+    if (waitMs <= 0) { target.play(); return; }
+    delayTimerRef.current = setTimeout(() => {
+      delayTimerRef.current = null;
+      if (activeRef.current && foreground.current && driver.current === target) target.play();
+    }, waitMs);
+  }, [clearDelayTimer]);
+
   const onReading = useCallback((next: VideoReading) => {
     if ((!activeRef.current || !foreground.current) && next.phase === "playing") {
       pauseDriver(driver.current);
       setReading({ ...next, phase: "paused" });
       return;
     }
+    const before = lastPhase.current;
+    lastPhase.current = next.phase;
     setReading(next);
-  }, []);
+    const { attachment: settings, metronomePlaying: withMetronome } = loop.current;
+    if (!settings) return;
+    const atEnd = next.phase === "playing" && settings.endSeconds !== undefined && next.seconds >= settings.endSeconds;
+    // Old positions can still arrive just after the seek back to the start.
+    if (restarting.current && atEnd) return;
+    if (next.phase !== "ended") restarting.current = false;
+    // A plain link has no end point or repeat choice and still plays once.
+    const finished = next.phase === "ended" && (before === "playing" || before === "buffering") &&
+      settings.loopAlignment !== undefined;
+    if (!atEnd && !finished) return;
+    if (withMetronome) {
+      restarting.current = true;
+      restartMedia(settings);
+    } else if (atEnd) pauseDriver(driver.current);
+  }, [restartMedia]);
 
   useLayoutEffect(() => {
     if (!active) {
@@ -148,6 +195,8 @@ export function LandscapeMediaView({
   useLayoutEffect(() => {
     clearDelayTimer();
     setReading(null);
+    lastPhase.current = null;
+    restarting.current = false;
   }, [identity, clearDelayTimer]);
 
   // A metronome start also starts attached media using startSeconds / firstBeatSeconds /
@@ -255,7 +304,8 @@ export function LandscapeMediaView({
                   if (isPlaying) {
                     driver.current?.pause();
                   } else {
-                    if (reading?.phase === "ended") {
+                    if (reading?.phase === "ended" ||
+                        (reading && attachment.endSeconds !== undefined && reading.seconds >= attachment.endSeconds)) {
                       driver.current?.seek(Math.max(0, attachment.startSeconds || 0));
                     }
                     driver.current?.play();

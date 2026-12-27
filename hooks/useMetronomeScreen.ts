@@ -3073,6 +3073,11 @@ export function useMetronomeScreen() {
     if (usesNotebookAudio(entry)) {
       noteIsPlayingRef.current = shouldPlay;
       setNoteIsPlaying(shouldPlay);
+      const waitMs = startAt === undefined ? 0 : startAt - performance.now();
+      if (shouldPlay && waitMs > 0) {
+        await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+        if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
+      }
       if (shouldPlay) await startQueueNotebook(entry.queueNotebook.document, {
         ownsEntry: () => transitionEpoch === noteEntryTransitionEpochRef.current && noteModeRef.current,
         complete: () => noteAdvanceQueueRef.current(), interrupt: () => finishNoteQueuePlaybackRef.current("manual"),
@@ -3177,6 +3182,7 @@ export function useMetronomeScreen() {
     const effectiveVideo = allowMedia ? video : null;
 
     if (effectiveVideo) return startNoteVideoOutput({
+      startAt,
       begin: beginNoteVideo, releaseOutput: releaseNoteVideoOutput, engine, entry, video: effectiveVideo, repeat: repeatEntry,
       denominator: beatDenominatorRef.current, soundSet: soundSetRef.current,
       isCurrent: () => ownsEntry() && noteModeRef.current,

@@ -128,3 +128,77 @@ test("backgrounding pauses and rejects late play callbacks without resuming on r
   expect(mockDriver.play).not.toHaveBeenCalled();
   view.unmount();
 });
+
+const configured = (loopAlignment: "immediate" | "cycle") => ({ kind: "media" as const, attachment: {
+  source: media.source, startSeconds: 1, firstBeatSeconds: 1, endSeconds: 5, loopAlignment, countInMeasures: 0, offsetMs: 0,
+} });
+const at = (phase: VideoReading["phase"], seconds: number): VideoReading => ({ phase, seconds, duration: 10, rate: 1 });
+function startWithMetronome(loopAlignment: "immediate" | "cycle", cycle: { elapsedMs: number; remainingMs: number }) {
+  const props = { media: configured(loopAlignment), active: true, driverRef: { current: null as VideoDriver | null },
+    onEdit: jest.fn(), getCyclePosition: () => cycle };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  act(() => mockReading(at("playing", 1)));
+  jest.clearAllMocks();
+  return { view, props };
+}
+test("the saved end point restarts the media at once, and late positions do not restart it twice", () => {
+  startWithMetronome("immediate", { elapsedMs: 900, remainingMs: 1100 });
+  act(() => mockReading(at("playing", 4.9)));
+  expect(mockDriver.seek).not.toHaveBeenCalled();
+  act(() => { mockReading(at("playing", 5.02)); mockReading(at("playing", 5.07)); });
+  expect(mockDriver.seek.mock.calls).toEqual([[1]]);
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+  act(() => mockReading(at("playing", 1.1)));
+  act(() => mockReading(at("playing", 5.01)));
+  expect(mockDriver.seek).toHaveBeenCalledTimes(2);
+});
+test("cycle repeat waits for the metronome's next first beat", () => {
+  jest.useFakeTimers();
+  startWithMetronome("cycle", { elapsedMs: 900, remainingMs: 1100 });
+  act(() => mockReading(at("playing", 5.02)));
+  expect(mockDriver.pause).toHaveBeenCalled();
+  expect(mockDriver.seek).toHaveBeenCalledWith(1);
+  act(() => { jest.advanceTimersByTime(1090); });
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  act(() => { jest.advanceTimersByTime(20); });
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+  jest.useRealTimers();
+});
+test("an end point on a first beat that just passed does not wait another cycle", () => {
+  startWithMetronome("cycle", { elapsedMs: 40, remainingMs: 1960 });
+  act(() => mockReading(at("playing", 5.02)));
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+});
+test("stopping the metronome cancels a waiting repeat", () => {
+  jest.useFakeTimers();
+  const { view, props } = startWithMetronome("cycle", { elapsedMs: 900, remainingMs: 1100 });
+  act(() => mockReading(at("playing", 5.02)));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
+test("media played on its own stops at the end point", () => {
+  render(<LandscapeMediaView media={configured("cycle")} active driverRef={{ current: null }} onEdit={jest.fn()} />);
+  jest.clearAllMocks();
+  act(() => mockReading(at("playing", 5.02)));
+  expect(mockDriver.pause).toHaveBeenCalledTimes(1);
+  expect(mockDriver.seek).not.toHaveBeenCalled();
+});
+test("without an end point, configured media repeats at its natural end but a plain link plays once", () => {
+  const { attachment } = configured("immediate");
+  const { endSeconds: _end, ...noEnd } = attachment;
+  const { loopAlignment: _loop, ...plain } = noEnd;
+  for (const [att, plays] of [[noEnd, 1], [plain, 0]] as const) {
+    const props = { media: { kind: "media" as const, attachment: att }, active: true,
+      driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+    const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+    view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+    act(() => mockReading(at("playing", 9.9)));
+    jest.clearAllMocks();
+    act(() => { mockReading(at("ended", 10)); mockReading(at("ended", 10)); });
+    expect(mockDriver.play).toHaveBeenCalledTimes(plays);
+    view.unmount();
+  }
+});

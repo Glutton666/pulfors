@@ -16,6 +16,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BeatIndicator } from "@/components/BeatIndicator";
 import { PlaybackVisualContext } from "@/contexts/PlaybackVisualContext";
+import { getLandscapeMediaAttachment } from "@/lib/landscape-media";
+import { MIN_YOUTUBE_PLAYER_SIZE } from "@/lib/note-video";
 import { BpmSlider } from "@/components/BpmSlider";
 import { EasterEggQuiz } from "@/components/EasterEggQuiz";
 import { PitchQuizModal } from "@/components/PitchQuizModal";
@@ -346,6 +348,16 @@ export function MetronomeScreenUI(props: Props) {
   const beatReplayControlsBeside = isLandscape && !barMode && showLandscapeImage;
   // Phones on their side: the full tool column is taller than the screen.
   const shortLandscape = isLandscape && !isDesktopWeb && windowHeight < 440;
+  // YouTube needs a player of at least 200 x 200 plus the panel's own two rows.
+  const youtubePanelShown = isLandscape && showLandscapeImage && !noteMode && !beatReplay && !beatCameraVisible &&
+    landscapeContentType === "photo" && getLandscapeMediaAttachment(landscapeMedia)?.source.kind === "youtube";
+  const youtubePanelHeight = MIN_YOUTUBE_PLAYER_SIZE + 40 + S.ms(14, 0.3) + 20;
+  // Too short to stack the player above the tempo controls: put them side by side.
+  const youtubeBeside = youtubePanelShown && !barMode && windowHeight < 560;
+  // Bar mode also needs room for its list, so narrower phones keep the stacked panel there.
+  const youtubeBarMin = youtubePanelShown && barMode && (windowHeight >= 560 || windowWidth >= 735)
+    ? { width: MIN_YOUTUBE_PLAYER_SIZE + 2, height: youtubePanelHeight, beside: windowHeight < 560 }
+    : undefined;
   const beatLandscapeGutter = S.ms(16, 0.3);
   const beatLandscapeLeft = Math.max(beatLandscapeGutter, insets.left);
   // Room for the timer tab next to whatever reaches the left edge.
@@ -821,6 +833,7 @@ export function MetronomeScreenUI(props: Props) {
       {beatCameraVisible ? null : landscapeContentType === "photo" ? (
         <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
           metronomePlaying={isPlaying}
+          getCyclePosition={() => engineRef.current?.getCyclePosition() ?? null}
           active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
           onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
       ) : (
@@ -1987,7 +2000,7 @@ export function MetronomeScreenUI(props: Props) {
               ? { flex: 1, justifyContent: "flex-start" as const, alignItems: "stretch" as const }
               : isDesktopWeb
                 ? { flex: 1.2, minWidth: 0, justifyContent: "center" as const, alignItems: "center" as const }
-                : { flex: 5, justifyContent: "center" as const, alignItems: "center" as const, transform: [{ translateY: windowHeight > 400 || S.isTablet ? S.ms(8, 0.3) : 0 }] }
+                : { ...(youtubeBeside ? { width: S.dialSize + 8, flexShrink: 0, marginLeft: landscapeReversed ? 0 : beatTimerTabGap } : { flex: 5 }), justifyContent: "center" as const, alignItems: "center" as const, transform: [{ translateY: windowHeight > 400 || S.isTablet ? S.ms(8, 0.3) : 0 }] }
             : barMode
               ? { flex: 5, justifyContent: "flex-start" as const, alignItems: "stretch" as const }
               : {
@@ -2081,6 +2094,7 @@ export function MetronomeScreenUI(props: Props) {
             isLandscape={isLandscape}
             barLandscapeReversed={barLandscapeReversed}
             landscapeMediaPanel={isLandscape && barMode && showLandscapeImage ? landscapeMediaPanel : undefined}
+            landscapeMediaMin={youtubeBarMin}
             isDesktopWeb={isDesktopWeb}
             beatDirection={beatDirection}
             subdivisionBarElement={barMode ? (
@@ -2263,6 +2277,7 @@ export function MetronomeScreenUI(props: Props) {
                 justifyContent: "center" as const,
                 alignItems: "center" as const,
                 gap: isDesktopWeb ? 14 : 6,
+                ...(youtubeBeside ? { flexDirection: "row" as const } : null),
               },
               landscapeReversed && { paddingLeft: beatTimerTabGap },
               S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
@@ -2273,14 +2288,22 @@ export function MetronomeScreenUI(props: Props) {
                 {showLandscapeImage && (
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
-                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: isDesktopWeb ? 260 : undefined }}
+                    style={youtubeBeside
+                      ? { flex: 1, minWidth: MIN_YOUTUBE_PLAYER_SIZE + 2, alignSelf: "stretch" as const,
+                        // 360px-high phones: borrow a little of the empty strip at the bottom.
+                        marginBottom: windowHeight < 375 ? -14 : 0 }
+                      : { width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8,
+                        minHeight: youtubePanelShown ? youtubePanelHeight : shortLandscape ? 96 : 112,
+                        maxHeight: isDesktopWeb ? Math.max(260, youtubePanelShown ? youtubePanelHeight : 0) : undefined }}
                   >
                     {landscapeMediaPanel}
                   </View>
                 )}
               </>
             )}
-            {!beatReplay && <>
+            {!beatReplay && <View style={youtubeBeside
+              ? { width: Math.max(116, Math.min(210, windowWidth * 0.22)), alignItems: "center" as const, gap: 6 }
+              : { width: "100%" as any, alignItems: "center" as const, gap: isDesktopWeb ? 14 : 6 }}>
             <SubdivisionBar
               pattern={subdivisionPattern}
               staffNotation={!barMode && beatStaffNotation}
@@ -2333,7 +2356,7 @@ export function MetronomeScreenUI(props: Props) {
                 isLandscape={true}
               />
             )}
-            </>}
+            </View>}
           </View>
         )}
         {!isLandscape && !barMode && (

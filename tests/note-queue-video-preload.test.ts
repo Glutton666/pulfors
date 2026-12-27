@@ -1,7 +1,7 @@
 import { selectNoteQueueVideosToPreload } from "@/lib/note-queue-video-preload";
 import type { PracticeEntry } from "@/lib/storage";
 
-function makeEntry(id: string, videoId?: string): PracticeEntry {
+function makeEntry(id: string, videoId?: string, kind: "file" | "youtube" = "file"): PracticeEntry {
   return {
     id,
     label: id,
@@ -16,7 +16,9 @@ function makeEntry(id: string, videoId?: string): PracticeEntry {
     ...(videoId
       ? {
           noteVideo: {
-            source: { kind: "youtube" as const, videoId },
+            source: kind === "youtube"
+              ? { kind, videoId }
+              : { kind, assetId: `${videoId}.mp4`, name: id },
             startSeconds: 5,
             firstBeatSeconds: 5,
             countInMeasures: 0,
@@ -108,5 +110,18 @@ describe("selectNoteQueueVideosToPreload", () => {
       excludeEntryId: "v1",
     });
     expect(slots.map((s) => s.entryId)).toEqual(["v2"]);
+  });
+
+  it("never loads a YouTube video out of sight, and keeps only the one being played", () => {
+    const queue = [
+      makeEntry("y1", "11111111111", "youtube"),
+      makeEntry("y2", "22222222222", "youtube"),
+      makeEntry("f1", "33333333333"),
+    ];
+    const select = (isPlaying: boolean) => selectNoteQueueVideosToPreload({
+      queue, currentIndex: 0, playMode: "loop", isPlaying,
+    }).map((s) => s.entryId);
+    expect(select(false)).toEqual(["f1"]);
+    expect(select(true)).toEqual(["y1", "f1"]);
   });
 });

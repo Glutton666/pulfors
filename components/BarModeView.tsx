@@ -43,6 +43,9 @@ import { BarBlockEditModal } from "./bar-mode/BarBlockEditModal";
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
+/** Narrowest side column in which the bar editor still shows every control. */
+export const BAR_EDITOR_MIN_W = 296;
+
 export interface BarModeViewProps {
   beatsPerMeasure: number;
   onBeatsChange: (beats: number) => void;
@@ -108,6 +111,8 @@ export interface BarModeViewProps {
   isLandscape?: boolean;
   landscapeReversed?: boolean;
   landscapeMediaPanel?: React.ReactNode;
+  /** Set for YouTube, whose player may not get smaller than its minimum size. */
+  landscapeMediaMin?: { width: number; height: number; beside: boolean };
   tempoLabel?: string;
   soundSet?: string;
   onSoundSetChange?: (ss: string) => void;
@@ -145,7 +150,7 @@ export function BarModeView({
   subdivisionBarElement, onBarQuickSave, onBarScrollOffset, barAreaRef,
   onBarAreaLayout, patternDropTargetBeat, patternDragActive = false,
   bpm, onBpmChange, halfTime, beatDenominator = 4, onDenominatorCycle,
-  isLandscape = false, landscapeReversed = false, landscapeMediaPanel,
+  isLandscape = false, landscapeReversed = false, landscapeMediaPanel, landscapeMediaMin,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {} as Record<number, string>,
   onLayerSoundSetsChange, onPreviewSoundSet,
   customSoundSets = {} as Record<string, CustomSoundSetConfig>, onCustomSoundSetsChange,
@@ -876,14 +881,16 @@ export function BarModeView({
           </View>
           <View
             testID="bar-landscape-side-column"
-            style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
+            style={{ flex: landscapeMediaMin?.beside ? 1.9 : 1, minWidth: landscapeMediaMin?.beside ? BAR_EDITOR_MIN_W + landscapeMediaMin.width + Spacing.sm : 0,
+              minHeight: 0, overflow: "hidden", gap: landscapeMediaMin?.beside ? Spacing.sm : Spacing.xs,
+              flexDirection: landscapeMediaMin?.beside ? "row" : "column" }}
           >
             {landscapeMediaPanel ? (
-              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden" }}>
+              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: landscapeMediaMin && !landscapeMediaMin.beside ? landscapeMediaMin.height : 84, minWidth: landscapeMediaMin?.width ?? 0, overflow: "hidden" }}>
                 {landscapeMediaPanel}
               </View>
             ) : null}
-            {editorPanel}
+            <View style={landscapeMediaMin?.beside ? { width: BAR_EDITOR_MIN_W } : { flexShrink: 0 }}>{editorPanel}</View>
           </View>
         </View>
       ) : (

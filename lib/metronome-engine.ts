@@ -415,6 +415,15 @@ export class MetronomeEngine {
   }
 
   /** Sample at the screen frame, not at the earlier timer callback. Audio is untouched. */
+  /** Position in the running cycle, so attached media can restart on the first beat. */
+  getCyclePosition(): { elapsedMs: number; remainingMs: number } | null {
+    if (!this.isRunning || this.measureDurationMs <= 0) return null;
+    const cycle = this.measureDurationMs;
+    // Just before a boundary the next cycle can already be open: elapsed is then negative.
+    const elapsedMs = ((this.getElapsed() % cycle) + cycle) % cycle;
+    return { elapsedMs, remainingMs: cycle - elapsedMs };
+  }
+
   getPlaybackVisual(): PlaybackVisual | null {
     if (!this.isRunning) return null;
     const callbackPosition = () => this.lastVisual && {
