@@ -158,3 +158,51 @@ test("selecting a note in another staff row continues input after that note on i
   expect(rowAt(continued.y, mockPaper.page.staffCount)).toBe(1);
   expect(continued.x).toBeGreaterThan(100);
 });
+
+test("handwriting is written and erased on its own layer; each eraser leaves the other layer alone", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook();
+  mockInitialNote.settings = { ...require("../lib/staff-notebook").DEFAULT_NOTEBOOK_SETTINGS, autoSpacing: true };
+  mockInitialNote.pages[0].stamps = [{ id: "n", glyph: "quarter", x: 200, y: 110, size: 26 }];
+  mockInitialNote.pages[0].strokes = [{ id: "memo", points: [{ x: 100, y: 110 }, { x: 300, y: 110 }], width: 3 }];
+  await mount();
+  const { stamps, anchor, completedRows } = mockPaper.page;
+  const layers = () => mockPaper.page.strokes.map((s: any) => s.layer ?? "score");
+  act(() => mockTools.onHandwriting(true));
+  draw();
+  expect(layers()).toEqual(["score", "handwriting"]);
+  expect(mockPaper.page).toMatchObject({ stamps });
+  expect([mockPaper.page.anchor, mockPaper.page.completedRows]).toEqual([anchor, completedRows]);
+  act(() => { mockTools.onTool("erase"); mockTools.onEraserMode("object"); });
+  touch(200, 110, "start"); touch(200, 110, "end");
+  expect(layers()).toEqual(["score"]);
+  expect(mockPaper.page.stamps).toEqual(stamps);
+  act(() => mockTools.onUndo());
+  act(() => mockTools.onHandwriting(false));
+  touch(200, 110, "start"); touch(200, 110, "end");
+  expect(layers()).toEqual(["handwriting"]);
+  expect(mockPaper.page.stamps).toEqual([]);
+});
+
+test("clearing takes only handwriting in handwriting mode, otherwise the whole page, each as one undo", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook();
+  mockInitialNote.pages[0].stamps = [{ id: "n", glyph: "quarter", x: 400, y: 110, size: 26 }];
+  mockInitialNote.pages.push({ id: "next", staffCount: 7, stamps: [{ id: "later", glyph: "quarter", x: 80, y: 110, size: 26 }],
+    strokes: [{ id: "later-ink", points: [{ x: 1, y: 1 }], width: 2, layer: "handwriting" }] });
+  await mount();
+  act(() => mockTools.onHandwriting(true));
+  act(() => mockTools.onClearPage());
+  expect(mockTools.canUndo).toBe(false); // nothing to clear
+  act(() => mockTools.onHandwriting(false)); draw();
+  act(() => mockTools.onHandwriting(true)); draw(); draw();
+  const full = mockPaper.page;
+  act(() => mockTools.onClearPage());
+  expect(mockPaper.page.strokes).toEqual([full.strokes[0]]);
+  expect(mockPaper.page.stamps).toEqual(full.stamps);
+  act(() => mockTools.onUndo());
+  expect(mockPaper.page).toEqual(full);
+  act(() => mockTools.onHandwriting(false));
+  act(() => mockTools.onClearPage());
+  expect(mockPaper.page).toMatchObject({ strokes: [], stamps: [], staffCount: full.staffCount });
+  act(() => mockTools.onUndo());
+  expect(mockPaper.page).toEqual(full);
+});

@@ -9,7 +9,9 @@ export type StaffPoint = { x: number; y: number };
 /** Erasure coordinates are local to the object (stamp size / ink width units).
  * Visual cuts travel with an object; they never change musical duration. */
 export type StaffErasure = { points: StaffPoint[]; width: number };
-export type StaffStroke = { id: string; points: StaffPoint[]; width: number; color?: string; erasures?: StaffErasure[] };
+export type StaffStroke = { id: string; points: StaffPoint[]; width: number; color?: string; erasures?: StaffErasure[];
+  /** Written with handwriting mode on. Absent means ordinary score ink. */
+  layer?: "handwriting" };
 export type NotebookNoteRole = "normal" | "ghost" | "strong";
 export type NotebookSplit = {
   sourceId: string;
@@ -153,6 +155,7 @@ export function isNotebook(value: unknown): value is StaffNotebook {
           /^(whole|half|quarter|eighth|sixteenth|thirty_second|rest-(whole|half|quarter|eighth|sixteenth|thirty_second))$/.test(stamp.glyph))))) &&
       typeof page.id === "string" && Array.isArray(page.strokes) && page.strokes.every((stroke) => !!stroke && typeof stroke === "object" &&
          typeof stroke.id === "string" && Number.isFinite(stroke.width) && stroke.width > 0 && validErasures(stroke.erasures) &&
+         (stroke.layer === undefined || stroke.layer === "handwriting") &&
          (stroke.color === undefined || typeof stroke.color === "string" && /^#[0-9a-f]{6}$/i.test(stroke.color)) &&
         Array.isArray(stroke.points) && stroke.points.every((point) => !!point && typeof point === "object" && Number.isFinite(point.x) && Number.isFinite(point.y))));
 }

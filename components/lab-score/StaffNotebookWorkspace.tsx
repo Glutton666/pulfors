@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BackHandler, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import { Alert, getWebAlert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
@@ -19,6 +20,7 @@ import { NotebookLibraryContent } from "@/components/lab-score/notebook/Notebook
 import { NotebookPaper } from "@/components/lab-score/notebook/NotebookPaper";
 import { attachedPosition, captureSelection, emptySelection, hitObject, includeAttached, isAttachedMark, isNotebookNote, isNotebookRest, isTupletMember, paginateNotebook, rectangle, removeSelection, reorderNotebookRows, selectRectangle, selectNotebookUnits, selectionBounds, selectionCount, selectionDelta, transformSelection, type NotebookClipboard, type NotebookSelection, type NotebookBounds, type NotebookSelectionUnit } from "@/lib/notebook-editing";
 import { eraseNotebookGesture, type NotebookEraserMode } from "@/lib/notebook-erasing";
+import { clearNotebookPage, scoreStrokes } from "@/lib/notebook-handwriting";
 import { layoutNotebookMusic, measuresInRow, naturalPaperWidth, notebookMeasureRegions, standardTupletRatio, isManualBar, isMusic, measureDuration, musicalDuration } from "@/lib/notebook-music-layout";
 import { prepareNotebookMeasureEdit } from "@/lib/notebook-measure-edit";
 import { deleteNotebookBar, insertNotebookBarline, notebookInkCrossesBoundary, notebookInkWraps } from "@/lib/notebook-measure-actions";
@@ -160,6 +162,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const [lineWidth, setLineWidth] = useState(2.5);
   const [lineColor, setLineColor] = useState("#111111");
   const [eraserMode, setEraserMode] = useState<NotebookEraserMode>("object");
+  const [handwriting, setHandwriting] = useState(false);
   const [toolPopup, setToolPopup] = useState<"pen" | "erase" | null>(null);
   const [eraseDraft, setEraseDraft] = useState<StaffPage | null>(null);
   const [pageIndex, setPageIndex] = useState(0);
@@ -321,7 +324,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       const next = { ...editingNote, settings: { ...DEFAULT_NOTEBOOK_SETTINGS, ...settings, ...patch } };
       if ("measuresPerRow" in patch || "lineUnit" in patch) next.pages = next.pages.map((p) => ({ ...p, measureCounts: undefined }));
       if (next.settings.autoScale && !next.settings.autoSpacing) next.pages = next.pages.map((p) => ({ ...p, layoutScale: Math.max(next.settings.minScale ?? .65,
-        Math.min(1, 824 / Math.max(824, ...(p.stamps ?? []).map((s) => s.x - 38 + s.size), ...p.strokes.flatMap((s) => s.points.map((point) => point.x - 38 + s.width))))) }));
+        Math.min(1, 824 / Math.max(824, ...(p.stamps ?? []).map((s) => s.x - 38 + s.size), ...scoreStrokes(p).flatMap((s) => s.points.map((point) => point.x - 38 + s.width))))) }));
       const needsLayout = ["autoSpacing", "autoScale", "notationMeter", "measuresPerRow", "minScale"].some((key) => key in patch);
       commitDocument(next, needsLayout && !!next.settings.autoSpacing);
     };
@@ -572,6 +575,25 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       { text: ko ? "삭제" : "Delete", style: "destructive", onPress: () => void remove(saved.id) },
     ],
   );
+  const clearPage = () => {
+    if (playback.running || playback.preparing || settings.random) {
+      playback.stop();
+      if (settings.random) updateSettings({ random: false });
+      return;
+    }
+    resetTransient();
+    const cleared = clearNotebookPage(page, handwriting);
+    if (cleared === page) {
+      notify(handwriting ? (ko ? "이 페이지에 지울 필기가 없어요." : "No handwriting on this page.") : (ko ? "이 페이지에 지울 내용이 없어요." : "This page is already empty."));
+      return;
+    }
+    // No spacing pass: music on later pages must not flow into the emptied one.
+    commitDocument(pageDocument(pageIndex, cleared), false, () => {
+      if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => {});
+      notify(handwriting ? (ko ? "이 페이지의 필기를 모두 지웠어요. 실행 취소로 되돌릴 수 있어요." : "Handwriting cleared. Undo brings it back.")
+        : (ko ? "이 페이지를 전부 지웠어요. 실행 취소로 되돌릴 수 있어요." : "Page cleared. Undo brings it back."));
+    });
+  };
   const addPage = () => { playback.stop(); checkpoint(); resetTransient(); const pages = [...editingNote.pages, { id: id("page"), strokes: [], staffCount: settings.rowsPerPage ?? 7, stamps: [] }]; setNote((prev) => ({ ...prev, pages })); setPageIndex(pages.length - 1); };
   const setRows = (count: number) => {
     if (!Number.isInteger(count) || count < 1 || count > 200) return;
@@ -754,7 +776,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       }
     }
     if (inputProjection) {
-      const sectionHit = (tool === "select" && phase === "start" || tool === "erase") ? (inputProjection.page.stamps ?? [])
+      const sectionHit = (tool === "select" && phase === "start" || tool === "erase" && !handwriting) ? (inputProjection.page.stamps ?? [])
         .filter((s) => s.sectionStart && Math.abs(doc.x - s.x) < Math.max(10, s.size * .55) && Math.abs(doc.y - s.y) < 34)
         .sort((a, b) => Math.abs(doc.x - a.x) - Math.abs(doc.x - b.x))[0] : undefined;
       const source = sectionHit && page.stamps?.find((s) => s.id === sectionHit.id);
@@ -782,11 +804,11 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       const gesture = eraseGesture.current;
       if (!gesture) return;
       gesture.points.push(doc);
-      const next = eraseNotebookGesture(gesture.base, gesture.points, eraserMode, 22, settings);
+      const next = eraseNotebookGesture(gesture.base, gesture.points, eraserMode, 22, settings, handwriting);
       if (phase === "end") {
         if (next !== gesture.base) {
           const boundary = gesture.base.stamps?.find((s) => isManualBar(s) && !next.stamps?.some((v) => v.id === s.id));
-          const apply = () => commitDocument(pageDocument(pageIndex, next), !!settings.autoSpacing);
+          const apply = () => commitDocument(pageDocument(pageIndex, next), !handwriting && !!settings.autoSpacing);
           const ordinal = boundary ? boundaryOrdinal(boundary) : -1;
           if (ordinal >= 0) chooseBarToDelete(ordinal);
           else apply();
@@ -877,6 +899,13 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     if (phase === "end" && tool === "pen" && drawingRef.current.length) {
       const points = [...drawingRef.current, doc];
+      if (handwriting) {
+        // The writing position, finished rows and spacing belong to the score.
+        commitDocument(pageDocument(pageIndex, { ...page, strokes: [...page.strokes,
+          { id: id("stroke"), points, width: lineWidth, color: lineColor, layer: "handwriting" }] }), false);
+        drawingRef.current = []; setDrawing([]); editSnapshot.current = null;
+        return;
+      }
       const count = Math.min(200, Math.max(page.staffCount ?? 7, ...points.map((point) => Math.ceil((point.y + 1) / ROW_HEIGHT))));
       const previousRow = page.anchor && rowAt(page.anchor.y, count), nextRow = rowAt(doc.y, count);
       const next = { ...page, staffCount: count, anchor: doc, strokes: [...page.strokes, { id: id("stroke"), points, width: lineWidth, color: lineColor }],
@@ -1300,7 +1329,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const currentId = currentKeyboardCursor?.id ?? selection.stampIds[0] ?? selection.strokeIds[0];
     const objects = [
       ...(editingPaper.stamps ?? []).filter((stamp) => !stamp.generated).map((stamp) => ({ id: stamp.id, kind: "stamp" as const, point: stamp })),
-      ...editingPaper.strokes.flatMap((stroke) => stroke.points[0]
+      ...scoreStrokes(editingPaper).flatMap((stroke) => stroke.points[0]
         ? [{ id: inputProjection?.strokeOwners.get(stroke.id) ?? stroke.id, kind: "stroke" as const, point: stroke.points[0] }] : []),
     ];
     const position = (currentKeyboardCursor && !currentKeyboardCursor.id ? displayWritingCursor : objects.find((item) => item.id === currentId)?.point)
@@ -1468,7 +1497,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             inheritedClefs={projection?.inheritedClefs}
             keyboardCursor={!playback.running && !currentKeyboardCursor?.id ? displayWritingCursor : undefined}
             percussionTarget={sticking?.target} flamDraft={flam.draft}
-            offset={offset} tool={playback.running ? "move" : tool} lineWidth={lineWidth} lineColor={lineColor}
+            offset={offset} tool={playback.running ? "move" : tool} lineWidth={lineWidth} lineColor={lineColor} handwriting={handwriting}
             drawing={drawingPoints} pendingGlyph={null} preview={null}
             selection={playback.running ? undefined : displayedSelection} selectionBox={projection && selectionBox ? (() => {
               const a = projection.forward(selectionBox), b = projection.forward({ x: selectionBox.x + selectionBox.width, y: selectionBox.y + selectionBox.height });
@@ -1496,7 +1525,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         <Pressable ref={rightToggleRef} accessibilityRole="button" accessibilityLabel={panel === "menu" ? t.close : (ko ? "모드와 설정" : "Modes and settings")} accessibilityState={{ expanded: panel === "menu" }} testID="notebook-right-toggle" onPress={() => panel === "menu" ? closePanel() : openPanel("menu")} style={[styles.edgeHandle, styles.rightHandle, { backgroundColor: C.surface, borderColor: C.border }]}>
           <Ionicons name="chevron-back" size={17} color={C.text} />
         </Pressable>
-        {playback.error || randomized.error || feedback || randomized.unchanged ? <View testID="notebook-feedback" accessibilityLiveRegion="polite" style={styles.playbackStatus}><Text style={{ color: C.accent }}>{playback.error || (randomized.error ? (ko ? "반복·이동 기호의 유효한 랜덤 배치를 만들지 못했어요. 기호를 확인하거나 다시 섞어 주세요." : "No valid random navigation. Check the signs or reshuffle.") : feedback || (ko ? "이번 결과는 기존 순서와 같아요. 전체가 기호로 묶였다면 내부 섞기를 켜거나 다시 섞어 주세요." : "This order is unchanged. For one protected section, enable inner shuffle or reshuffle."))}</Text></View> : null}
+        {playback.error || randomized.error || feedback || randomized.unchanged ? <View testID="notebook-feedback" accessibilityLiveRegion="polite" pointerEvents="none" style={[styles.playbackStatus, { backgroundColor: C.surface }]}><Text style={{ color: C.accent }}>{playback.error || (randomized.error ? (ko ? "반복·이동 기호의 유효한 랜덤 배치를 만들지 못했어요. 기호를 확인하거나 다시 섞어 주세요." : "No valid random navigation. Check the signs or reshuffle.") : feedback || (ko ? "이번 결과는 기존 순서와 같아요. 전체가 기호로 묶였다면 내부 섞기를 켜거나 다시 섞어 주세요." : "This order is unchanged. For one protected section, enable inner shuffle or reshuffle."))}</Text></View> : null}
         {playback.running ? <View pointerEvents="none" style={[styles.playbackTag, { backgroundColor: C.surface }]}><Text style={{ color: C.text, fontSize: 11 }}>{settings.source?.label ?? t.click}</Text></View> : null}
         {dragDraft?.awaiting && !panel && <View testID="notebook-drop-actions" style={[styles.previewActions, { backgroundColor: C.surfaceLight, bottom: undefined, left: Math.max(8, Math.min(viewport.width - 315, dragDraft.point.x - paperScrollOffset.current.x)), top: Math.max(8, Math.min(viewport.height - 108, dragDraft.point.y - paperScrollOffset.current.y)), alignSelf: "auto", maxWidth: viewport.width - 16, flexWrap: "wrap" }]}>
           <Pressable testID="notebook-drop-cancel" onPress={cancelDrop} style={[styles.previewButton, { backgroundColor: C.surface }]}><Text style={{ color: C.text }}>{t.cancel}</Text></Pressable>
@@ -1539,6 +1568,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         pickerBottom={paperTop + viewport.height} layoutKey={dockLayoutKey}
         onAutoSpace={autoSpace} autoSpaceDisabled={playback.running || playback.preparing || !!dragDraft}
         lineColor={lineColor} onColor={setLineColor} eraserMode={eraserMode} onEraserMode={setEraserMode}
+        handwriting={handwriting} onHandwriting={setHandwriting} onClearPage={clearPage}
         toolPopup={toolPopup} onToolPopup={(next) => { resetTransient(); setToolPopup(next); }}
         canUndo={undoStack.current.length > 0} canRedo={redoStack.current.length > 0}
         onTool={(next) => { playback.stop(); setDragDraft(null); setTool(next); }} onWidth={setLineWidth}
@@ -1648,7 +1678,7 @@ const styles = StyleSheet.create({
   drawerTitle: { fontSize: 15, fontWeight: "700" },
   closeButton: { padding: 7 },
   playbackTag: { position: "absolute", bottom: 12, alignSelf: "center", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20, elevation: 2 },
-  playbackStatus: { position: "absolute", top: 10, alignSelf: "center", padding: 8 },
+  playbackStatus: { position: "absolute", top: 58, alignSelf: "center", maxWidth: "92%", paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, zIndex: 20 },
   previewActions: { position: "absolute", bottom: 16, alignSelf: "center", flexDirection: "row", gap: 10, padding: 6, borderRadius: 12, backgroundColor: "#ece7de", elevation: 5 },
   previewButton: { paddingHorizontal: 18, paddingVertical: 12, borderRadius: 8, backgroundColor: "#ffffff" },
   tupletStatus: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, backgroundColor: "#f8f1df", minHeight: 30 },

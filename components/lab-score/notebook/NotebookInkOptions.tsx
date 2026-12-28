@@ -9,6 +9,7 @@ export const NOTEBOOK_INK_WIDTHS = [1.4, 2.5, 4, 6];
 type Props = {
   ko: boolean; popup: "pen" | "erase" | null; onClose: () => void;
   color: string; width: number; onColor: (color: string) => void; onWidth: (width: number) => void;
+  handwriting: boolean; onHandwriting: (on: boolean) => void;
   eraserMode: NotebookEraserMode; onEraserMode: (mode: NotebookEraserMode) => void;
 };
 export function NotebookInkOptions(props: Props) {
@@ -31,6 +32,14 @@ export function NotebookInkOptions(props: Props) {
             <Text style={styles.title}>{popup === "pen" ? (ko ? "펜" : "Pen") : (ko ? "지우개" : "Eraser")}</Text>
             <Pressable testID="notebook-ink-options-close" onPress={onClose} style={styles.close}><Text style={{ color: C.text }}>{ko ? "닫기" : "Done"}</Text></Pressable>
           </View>
+          <Pressable testID="notebook-handwriting-toggle" accessibilityRole="switch" accessibilityState={{ checked: props.handwriting }} aria-checked={props.handwriting}
+            accessibilityLabel={ko ? "필기 모드" : "Handwriting mode"} onPress={() => props.onHandwriting(!props.handwriting)} style={styles.toggle}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.toggleTitle}>{ko ? "필기 모드" : "Handwriting mode"}</Text>
+              <Text style={styles.hint}>{ko ? "음표와 기존 메모는 그대로 두고, 따로 쓰고 지워요." : "Write and erase on a separate layer. Notes and earlier ink stay as they are."}</Text>
+            </View>
+            <View style={[styles.switchTrack, props.handwriting && styles.switchOn]}><View style={styles.switchKnob} /></View>
+          </Pressable>
           {popup === "pen" ? <>
             <Text style={styles.label}>{ko ? "색" : "Color"}</Text>
             <View style={styles.row}>{NOTEBOOK_INK_COLORS.map((color, i) => <Pressable key={color}
@@ -50,7 +59,11 @@ export function NotebookInkOptions(props: Props) {
             testID={`notebook-eraser-${value}`} accessibilityRole="radio" accessibilityState={{ checked: props.eraserMode === value }} aria-checked={props.eraserMode === value}
             onPress={() => props.onEraserMode(value)} style={[styles.eraser, props.eraserMode === value && styles.selected]}>
              <Text style={{ color: C.text }}>{props.eraserMode === value ? "●  " : "○  "}{value === "object" ? (ko ? "객체 전체 지우기" : "Erase whole objects") : (ko ? "닿은 부분만 지우기" : "Erase touched areas")}</Text>
-          </Pressable>)}</View>}
+          </Pressable>)}
+            <Text testID="notebook-eraser-shake-hint" style={styles.hint}>{props.handwriting
+              ? (ko ? "도구 목록의 지우개 설정 버튼을 누른 채 좌우로 4번 흔들면 이 페이지의 필기만 모두 지워요." : "Hold the eraser settings button in the tool list and shake it left and right 4 times to clear this page's handwriting only.")
+              : (ko ? "도구 목록의 지우개 설정 버튼을 누른 채 좌우로 4번 흔들면 이 페이지를 전부 지워요." : "Hold the eraser settings button in the tool list and shake it left and right 4 times to clear this whole page.")}</Text>
+          </View>}
         </ScrollView>
       </View>
     </View>
@@ -66,5 +79,11 @@ const baseStyles = StyleSheet.create({
   row: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 12 },
   choice: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "transparent", borderRadius: 9 },
   selected: { borderColor: "#987b52", backgroundColor: "#eee6d9" },
+  toggle: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, marginBottom: 14 },
+  toggleTitle: { color: "#59462e", fontSize: 14, fontWeight: "600" },
+  hint: { color: "#70675a", fontSize: 12, lineHeight: 17, marginTop: 2 },
+  switchTrack: { width: 44, height: 26, borderRadius: 13, padding: 3, alignItems: "flex-start", backgroundColor: "#cfc4b2" },
+  switchOn: { alignItems: "flex-end", backgroundColor: "#987b52" },
+  switchKnob: { width: 20, height: 20, borderRadius: 10, backgroundColor: "#ffffff" },
   eraser: { padding: 14, minHeight: 48, borderWidth: 2, borderColor: "#e8e0d4", borderRadius: 9 },
 });

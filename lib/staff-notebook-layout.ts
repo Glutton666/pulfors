@@ -59,7 +59,7 @@ export function constrainStaffPoint(page: StaffPage, point: StaffPoint, snap: bo
 /** Values and anchors are always paper coordinates, never screen pixels. */
 export function stampPosition(page: StaffPage, settings: NotebookSettings, anchor?: StaffPoint): StaffPoint {
   const last = page.stamps?.at(-1);
-  const stroke = page.strokes.at(-1);
+  const stroke = page.strokes.filter((s) => s.layer !== "handwriting").at(-1);
   const previous = anchor ?? page.anchor ?? (last ? { x: last.x + last.size * 0.8, y: last.y }
     : stroke?.points.at(-1));
   let x = previous ? previous.x + 22 : 55;

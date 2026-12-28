@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import { PanResponder, Platform, StyleSheet, View } from "react-native";
 import Svg, { Circle, Ellipse, G, Line, Path, Rect } from "react-native-svg";
-import type { StaffPage, StaffPoint, NotebookSettings } from "@/lib/staff-notebook";
+import type { StaffPage, StaffPoint, StaffStroke, NotebookSettings } from "@/lib/staff-notebook";
 import { ROW_HEIGHT, STAFF_GAP, STAFF_TOP } from "@/lib/staff-notebook-layout";
 import { NotebookGlyph } from "./NotebookGlyph";
 import { NotebookTupletGlyph } from "./NotebookTupletGlyph";
@@ -12,6 +12,7 @@ import type { NotebookBounds, NotebookSelection } from "@/lib/notebook-editing";
 import { isNotebookNote } from "@/lib/notebook-editing";
 import { paperErasures } from "@/lib/notebook-erasing";
 import { createNotebookPaperGesture } from "@/lib/notebook-paper-gesture";
+import { isHandwriting, scoreStrokes } from "@/lib/notebook-handwriting";
 import { NotebookObjectMask } from "./NotebookObjectMask";
 import { naturalPaperWidth, notebookMeasureRegions } from "@/lib/notebook-music-layout";
 import type { NotebookMeasureRegion } from "@/lib/notebook-measures";
@@ -34,6 +35,8 @@ type Props = {
   settings?: Partial<NotebookSettings>;
   externalTieIds?: ReadonlySet<string>;
   lineColor?: string;
+  /** The stroke being written goes on the handwriting layer, above the notes. */
+  handwriting?: boolean;
   onPan?: (delta: StaffPoint) => void;
   onZoomBy?: (ratio: number) => void;
   layoutScaleOverride?: number;
@@ -45,7 +48,7 @@ type Props = {
   onTouch?: (point: StaffPoint, phase: "start" | "move" | "end" | "cancel") => void;
 };
 
-export function NotebookPaper({ page, width, height, paperScale, zoom, offset, tool, lineWidth, lineColor = "#111111", drawing, pendingGlyph, preview, selectedStampId, selection, selectionBox, mergedNoteIds, openTupletIds, pendingRole, pendingDotted, settings, externalTieIds, onTouch, onPan, onZoomBy, layoutScaleOverride, displayRegions, inheritedClefs, keyboardCursor, percussionTarget, flamDraft }: Props) {
+export function NotebookPaper({ page, width, height, paperScale, zoom, offset, tool, lineWidth, lineColor = "#111111", handwriting = false, drawing, pendingGlyph, preview, selectedStampId, selection, selectionBox, mergedNoteIds, openTupletIds, pendingRole, pendingDotted, settings, externalTieIds, onTouch, onPan, onZoomBy, layoutScaleOverride, displayRegions, inheritedClefs, keyboardCursor, percussionTarget, flamDraft }: Props) {
   const surface = useRef<View>(null);
   const zoomCallback = useRef({ tool, onZoomBy });
   zoomCallback.current = { tool, onZoomBy };
@@ -95,6 +98,13 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
   const staffCount = page.staffCount ?? 7;
   const byId = useMemo(() => new Map((page.stamps ?? []).map((s) => [s.id, s])), [page.stamps]);
   const ledgerLines = useMemo(() => notebookLedgerLines(page.stamps ?? [], STAFF_TOP, STAFF_GAP, ROW_HEIGHT, staffCount), [page.stamps, staffCount]);
+  const ink = (stroke: StaffStroke) => <G key={stroke.id} testID={`notebook-ink-${stroke.id}`}>
+    <NotebookObjectMask cuts={paperErasures(stroke)}>
+      {selection?.strokeIds.includes(stroke.id) && <Path d={path(stroke.points)} fill="none" stroke="#d69e37" opacity={0.45} strokeWidth={stroke.width + 9} strokeLinecap="round" />}
+      <Path d={path(stroke.points)} fill="none" stroke={stroke.color ?? "#111111"} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
+    </NotebookObjectMask>
+  </G>;
+  const liveInk = drawing.length > 0 && <Path testID="notebook-live-ink" d={path(drawing)} fill="none" stroke={lineColor} strokeWidth={lineWidth} strokeLinecap="round" strokeLinejoin="round" />;
   return (
     <View
       ref={surface}
@@ -113,13 +123,8 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
            {inheritedClefs?.map((mark) => <G key={`header:${mark.glyph}:${mark.x}:${mark.y}`} testID={mark.glyph.startsWith("time-") ? "notebook-inherited-meter" : "notebook-inherited-clef"}><NotebookGlyph {...mark} /></G>)}
           {keyboardCursor && <Rect testID="notebook-writing-cursor" x={keyboardCursor.x - 1} y={keyboardCursor.y - 23}
             width={2} height={46} fill="#9b6e33" />}
-          {(page.strokes ?? []).map((stroke) => <G key={stroke.id} testID={`notebook-ink-${stroke.id}`}>
-            <NotebookObjectMask cuts={paperErasures(stroke)}>
-            {selection?.strokeIds.includes(stroke.id) && <Path d={path(stroke.points)} fill="none" stroke="#d69e37" opacity={0.45} strokeWidth={stroke.width + 9} strokeLinecap="round" />}
-            <Path d={path(stroke.points)} fill="none" stroke={stroke.color ?? "#111111"} strokeWidth={stroke.width} strokeLinecap="round" strokeLinejoin="round" />
-            </NotebookObjectMask>
-          </G>)}
-          {drawing.length > 0 && <Path testID="notebook-live-ink" d={path(drawing)} fill="none" stroke={lineColor} strokeWidth={lineWidth} strokeLinecap="round" strokeLinejoin="round" />}
+          {scoreStrokes(page).map(ink)}
+          {!handwriting && liveInk}
           {ledgerLines.map((line, i) => <NotebookLedgerLayer key={`ledger:${i}`} line={line}
             owners={line.ownerIds.flatMap((id) => { const owner = byId.get(id); return owner ? [owner] : []; })} />)}
            {(displayedPage.stamps ?? []).filter((stamp) => settings?.showBarlines ||
@@ -179,6 +184,8 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
           {tuplets.map((span) => <NotebookObjectMask key={`${span.id}:${span.row}`} cuts={(page.stamps ?? []).filter((s) => page.tuplets?.find((t) => t.id === span.id)?.stampIds.includes(s.id)).flatMap(paperErasures)}>
             <NotebookTupletGlyph {...span} />
           </NotebookObjectMask>)}
+          {page.strokes.filter(isHandwriting).map(ink)}
+          {handwriting && liveInk}
           {pendingGlyph && preview && <G opacity={0.52}>
             {notebookLedgerLines([{ id: "preview", glyph: pendingGlyph, ...preview, size: 26 }], STAFF_TOP, STAFF_GAP, ROW_HEIGHT, staffCount).map((line, i) =>
               <Line key={i} x1={line.x1} x2={line.x2} y1={line.y} y2={line.y} stroke="#141414" strokeWidth={1.1} />)}
