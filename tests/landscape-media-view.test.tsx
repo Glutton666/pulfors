@@ -216,3 +216,42 @@ test("covering the dial, its button drives the metronome and the media stops wit
   view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
   expect(mockDriver.pause).toHaveBeenCalledTimes(1);
 });
+
+test("covering the dial, media opened or brought back while the metronome runs joins on the next first beat", () => {
+  jest.useFakeTimers();
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn(),
+    onToggleMetronome: jest.fn(), getCyclePosition: () => ({ elapsedMs: 900, remainingMs: 1100 }) };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying />);
+  const joins = () => {
+    act(() => { jest.advanceTimersByTime(1090); });
+    expect(mockDriver.play).not.toHaveBeenCalled();
+    act(() => { jest.advanceTimersByTime(20); mockReading(reading("playing")); mockReading(reading("playing")); });
+    act(() => { jest.advanceTimersByTime(3000); });
+    expect(mockDriver.play).toHaveBeenCalledTimes(1);
+    mockDriver.play.mockClear();
+  };
+  joins();
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying active={false} />);
+  act(() => mockReading(reading("paused")));
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  joins();
+  act(() => { mockAppStateChange("background"); mockReading(reading("paused")); });
+  act(() => mockAppStateChange("active"));
+  joins();
+  // Paused in the player itself: that choice stays.
+  act(() => mockReading(reading("paused")));
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
+test("stopping the metronome before the first beat cancels the join", () => {
+  jest.useFakeTimers();
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn(),
+    onToggleMetronome: jest.fn(), getCyclePosition: () => ({ elapsedMs: 900, remainingMs: 1100 }) };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying />);
+  act(() => { jest.advanceTimersByTime(500); });
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  act(() => { jest.advanceTimersByTime(3000); });
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
