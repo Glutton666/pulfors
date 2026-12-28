@@ -43,6 +43,8 @@ import { useScale } from "@/lib/scale";
 import { scaleToDial, type BeatSlotSize } from "@/lib/beat-slot-layout";
 import type { ScaleValues } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
+import { useMediaCountInBeat } from "@/lib/media-count-in";
+import { CountInNumber } from "./CountInNumber";
 import { make_styles } from "./BeatIndicator.styles";
 import { DialBeatDot } from "./DialBeatDot";
 import { useCircularSubdivision } from "@/hooks/useCircularSubdivision";
@@ -285,6 +287,9 @@ export function BeatIndicator({
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
   const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource, hubSizeRatio } = useTheme();
   const { t } = useLanguage();
+  const countInBeat = useMediaCountInBeat();
+  // A running count-in can be cancelled with the same button.
+  const startBusy = isPreparing && countInBeat === null;
   const screenScale = useScale();
   const slotDial = slotSize?.dial;
   const S = useMemo(() => slotDial ? scaleToDial(screenScale, slotDial) : screenScale, [screenScale, slotDial]);
@@ -1591,17 +1596,19 @@ export function BeatIndicator({
             style={({ pressed }) => [
               styles.playButton,
               pressed && styles.playButtonPressed,
-              isPreparing && { opacity: 0.5 },
+              startBusy && { opacity: 0.5 },
             ]}
             testID="play-button"
             {...(Platform.OS === "web" ? { "aria-pressed": isPlaying } as any : {})}
-            disabled={isPreparing}
+            disabled={startBusy}
             accessibilityRole="button"
             accessibilityLabel={t("a11y", "playButton")}
             accessibilityHint={onPlayLongPress ? t("main", "beatQuickSaveTitle") : undefined}
-            accessibilityState={{ selected: isPlaying, disabled: isPreparing }}
+            accessibilityState={{ selected: isPlaying, disabled: startBusy }}
           >
-            {isPreparing ? (
+            {countInBeat !== null ? (
+              <CountInNumber beat={countInBeat} size={S.ms(56, 0.4)} color={C.accent} />
+            ) : isPreparing ? (
               <ActivityIndicator size="large" color={C.accent} />
             ) : (
               <Ionicons

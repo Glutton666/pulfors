@@ -33,6 +33,7 @@ import { WorkUpOverviewModal } from "@/components/WorkUpOverviewModal";
 import PracticeStatsGraph from "@/components/PracticeStatsGraph";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
+import { useIsMediaCountIn } from "@/lib/media-count-in";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePremium } from "@/contexts/PremiumContext";
 import { AdBannerSlot } from "@/components/AdBannerSlot";
@@ -317,6 +318,7 @@ export function MetronomeScreenUI(props: Props) {
   const showSharedEasterEggQuiz = easterEggActive
     && usesSharedEasterEggGesture(currentMode, showPolygon);
 
+  const isMediaCountIn = useIsMediaCountIn();
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
   const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
@@ -1238,7 +1240,7 @@ export function MetronomeScreenUI(props: Props) {
           </Text>
         </View>
       ) : null}
-      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" ? (
+      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !(isMediaCountIn && audioLifecycle.phase === "preparing") ? (
         <View
           pointerEvents={audioLifecycle.phase === "recoveryFailed" ? "auto" : "none"}
           accessibilityRole="alert"

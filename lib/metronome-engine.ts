@@ -23,6 +23,7 @@ import {
   pureProcessBlock,
   pureProcessOuterCached,
   pureEmitStackedBlockTicks,
+  toEngineBpm,
 } from "./metronome-engine-pure";
 
 // ── 순수 스케줄링 함수·타입은 metronome-engine-pure.ts에서 가져와 re-export ──
@@ -765,6 +766,11 @@ export class MetronomeEngine {
     const strong = tick.type === "strong";
     this.playTickAudio(tick.beat, tick.subBeat, strong, strong || tick.type === "accent",
       tick.type === "mute", tick.layerIndex, tick.blockIndex, tick.layerSoundSet);
+  }
+
+  /** Length of one displayed beat at the given tempo, including the half-time setting. */
+  getDisplayBeatMs(displayBpm: number, denominator: 2 | 4 | 8): number {
+    return 60000 / (toEngineBpm(displayBpm, denominator) * (this.halfTime ? 0.5 : 1));
   }
 
   emitVideoCountIn(beat: number) {

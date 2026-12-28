@@ -4,6 +4,8 @@ import { View, Pressable, Platform, ActivityIndicator, PanResponder, Animated, t
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { Spacing } from "@/constants/tokens";
+import { useMediaCountInBeat } from "@/lib/media-count-in";
+import { CountInNumber } from "./CountInNumber";
 import type { TranslationFn } from "@/lib/i18n";
 import {
   createBarPlayGestureState,
@@ -65,6 +67,9 @@ export function BarPlayButton({
   testID = "bar-play-button",
   t,
 }: BarPlayButtonProps) {
+  const countInBeat = useMediaCountInBeat();
+  // A running count-in can be cancelled with the same button.
+  const startBusy = isPreparing && countInBeat === null;
   const gestureStateRef = useRef<BarPlayGestureState>(
     createBarPlayGestureState(),
   );
@@ -174,22 +179,24 @@ export function BarPlayButton({
           baseStyle,
           sizeOverride,
           pressed && { opacity: 0.7 },
-          (isPreparing || disabled) && { opacity: 0.5 },
+          (startBusy || disabled) && { opacity: 0.5 },
           barLoopMode === "loop" && { borderWidth: 1.5, borderColor: accentColor },
         ]}
         testID={testID}
-        disabled={isPreparing || disabled}
+        disabled={startBusy || disabled}
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? labels?.stop ?? t("barModeView", "stopLabel") : labels?.play ?? t("barModeView", "playLabel")}
         accessibilityValue={{ text: accessibilityValueText }}
-        accessibilityState={{ busy: isPreparing, disabled: isPreparing || disabled }}
+        accessibilityState={{ busy: isPreparing, disabled: startBusy || disabled }}
         accessibilityHint={
           barLoopMode === "loop"
             ? labels?.switchToOnce ?? t("barModeView", "hintSwitchToOnce")
             : labels?.switchToLoop ?? t("barModeView", "hintSwitchToLoop")
         }
       >
-        {isPreparing ? (
+        {countInBeat !== null ? (
+          <CountInNumber beat={countInBeat} size={iconSize} color={accentColor} />
+        ) : isPreparing ? (
           <ActivityIndicator size="small" color={accentColor} />
         ) : (
           <Ionicons

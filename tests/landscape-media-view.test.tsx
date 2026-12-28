@@ -3,6 +3,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
+import { startMediaCountIn } from "@/lib/media-count-in";
 import type { VideoDriver, VideoReading } from "@/lib/note-video";
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 let mockAppStateChange: (state: string) => void;
@@ -69,7 +70,7 @@ test("picker remains cancellable while import is pending", () => {
   fireEvent.click(view.getByTestId("landscape-media-close"));
   expect(onClose).toHaveBeenCalledTimes(1);
 });
-test("metronome start plays media once; independent media pause and metronome stop do not toggle it", () => {
+test("metronome start plays media once; a media pause of its own is kept and a metronome stop pauses it", () => {
   const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
   const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
   expect(mockDriver.play).not.toHaveBeenCalled();
@@ -81,7 +82,7 @@ test("metronome start plays media once; independent media pause and metronome st
   act(() => mockReading(reading("paused")));
   expect(mockDriver.play).toHaveBeenCalledTimes(1);
   view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
-  expect(mockDriver.pause).toHaveBeenCalledTimes(1);
+  expect(mockDriver.pause).toHaveBeenCalledTimes(2);
   view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
   expect(mockDriver.play).toHaveBeenCalledTimes(2);
 });
@@ -211,4 +212,81 @@ test("the media cannot be changed while the metronome plays", () => {
   view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
   fireEvent.click(view.getByTestId("landscape-media-edit"));
   expect(onEdit).toHaveBeenCalledTimes(1);
+});
+
+const countIn = (click = jest.fn(() => jest.fn())) => startMediaCountIn({ beats: 4, beatMs: 500, click });
+function stopAt(seconds: number, cycle: { elapsedMs: number; remainingMs: number }) {
+  const ctx = startWithMetronome("cycle", cycle);
+  act(() => mockReading(at("playing", seconds)));
+  ctx.view.rerender(<LandscapeMediaView {...ctx.props} metronomePlaying={false} />);
+  return ctx;
+}
+test("the first start has no count-in; a restart does", () => {
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn() };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  expect(countIn()).toBeNull();
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  act(() => mockReading(reading("playing")));
+  expect(countIn()).toBeNull();
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
+  const run = countIn();
+  expect(run).not.toBeNull();
+  run!.finish();
+  view.rerender(<LandscapeMediaView {...props} active={false} />);
+  expect(countIn()).toBeNull();
+  view.unmount();
+  expect(countIn()).toBeNull();
+});
+test("stopping pauses the media and a restart continues from the beat one before the stop", () => {
+  const cycle = { elapsedMs: 0, remainingMs: 2000 };
+  const { view, props } = stopAt(3.6, Object.assign(cycle, { elapsedMs: 600 }));
+  expect(mockDriver.pause).toHaveBeenCalled();
+  jest.clearAllMocks();
+  const run = countIn()!;
+  expect(mockDriver.seek.mock.calls).toHaveLength(1);
+  expect(mockDriver.seek.mock.calls[0][0]).toBeCloseTo(3);
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  act(() => mockReading(at("paused", 3)));
+  cycle.elapsedMs = 0;
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
+  run.finish();
+  expect(mockDriver.seek).toHaveBeenCalledTimes(1);
+  expect(mockDriver.play).toHaveBeenCalledTimes(1);
+});
+test("cancelling the count-in keeps the position for the next try", () => {
+  stopAt(3.6, { elapsedMs: 600, remainingMs: 1400 });
+  countIn()!.finish();
+  act(() => mockReading(at("paused", 3)));
+  jest.clearAllMocks();
+  countIn()!.finish();
+  expect(mockDriver.seek.mock.calls[0][0]).toBeCloseTo(3);
+});
+test("a position the user moved to after stopping is kept", () => {
+  stopAt(3.6, { elapsedMs: 600, remainingMs: 1400 });
+  act(() => mockReading(at("paused", 1.5)));
+  jest.clearAllMocks();
+  countIn()!.finish();
+  expect(mockDriver.seek).toHaveBeenCalledWith(1.5);
+});
+test("stopping in the first cycle or changing the start point begins at the set start", () => {
+  const { view, props } = stopAt(1.6, { elapsedMs: 900, remainingMs: 1100 });
+  jest.clearAllMocks();
+  countIn()!.finish();
+  expect(mockDriver.seek).toHaveBeenCalledWith(1);
+  const changed = configured("cycle");
+  changed.attachment.startSeconds = 2;
+  view.rerender(<LandscapeMediaView {...props} media={changed} metronomePlaying={false} />);
+  expect(countIn()).toBeNull();
+});
+test("finishing a count-in cancels only the clicks that have not sounded", () => {
+  jest.useFakeTimers();
+  stopAt(3.6, { elapsedMs: 600, remainingMs: 1400 });
+  const cancels: jest.Mock[] = [];
+  const click = jest.fn(() => { const cancel = jest.fn(); cancels.push(cancel); return cancel; });
+  const run = countIn(click)!;
+  expect(click.mock.calls.map(([first]: any) => first)).toEqual([true, false, false, false]);
+  act(() => { jest.advanceTimersByTime(700); });
+  run.finish();
+  expect(cancels.map((cancel) => cancel.mock.calls.length)).toEqual([0, 0, 1, 1]);
+  jest.useRealTimers();
 });

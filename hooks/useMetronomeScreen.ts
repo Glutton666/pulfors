@@ -260,7 +260,7 @@ export function useMetronomeScreen() {
   const noteMode = coreMode === "note";
   const setBarMode  = useCallback((v: boolean) => setCoreModeAndRef(v ? "bar" : "beat"), [setCoreModeAndRef]);
   const setNoteMode = useCallback((v: boolean) => setCoreModeAndRef(v ? "note" : "beat"), [setCoreModeAndRef]);
-  const landscapePanel = useLandscapePanel({ isLandscape, isPlaying, eligible: coreMode === "beat", t });
+  const landscapePanel = useLandscapePanel({ isLandscape, isPlaying, eligible: coreMode === "beat" || barMode, t });
   const camRef = useRef<ReturnType<typeof useMetronomePracticeCamera>["practiceCamera"] | null>(null);
   const practiceCameraSettingsRef = useRef<PracticeCameraSettings>(DEFAULT_PRACTICE_CAMERA_SETTINGS);
   const {
@@ -2007,6 +2007,7 @@ export function useMetronomeScreen() {
     captureAudioToneSnapshot,
     setActiveAudioToneSnapshot,
     customSoundSetsRef,
+    volumeRef,
     sampleVolumeRef,
     noteSamplesRef,
     noteSampleChannelsRef,

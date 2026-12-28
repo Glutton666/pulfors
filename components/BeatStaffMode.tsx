@@ -8,6 +8,8 @@ import type { BeatType } from "@/lib/metronome-engine";
 import { getBeatStaffCellHeight, getBeatStaffRows, nextBeatCountForStaffAdd, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 import { onAccentColor } from "@/lib/color-contrast";
+import { useMediaCountInBeat } from "@/lib/media-count-in";
+import { CountInNumber } from "@/components/CountInNumber";
 import type { BeatSlotSize } from "@/lib/beat-slot-layout";
 
 interface Props {
@@ -44,6 +46,9 @@ export function BeatStaffMode({
   playText, stopText, beatTypeLabels, onOpenSettings, slotSize,
 }: Props) {
   const { colors: C } = useTheme();
+  const countInBeat = useMediaCountInBeat();
+  // A running count-in can be cancelled with the same button.
+  const startBusy = isPreparing && countInBeat === null;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [paperWidth, setPaperWidth] = useState(0);
   const rows = useMemo(() => getBeatStaffRows(beatsPerMeasure), [beatsPerMeasure]);
@@ -168,7 +173,7 @@ export function BeatStaffMode({
           testID="beat-staff-play-toggle"
           accessibilityRole="button"
           accessibilityLabel={isPlaying ? stopText : playText}
-          disabled={isPreparing}
+          disabled={startBusy}
           onPress={onTogglePlay}
           // Same quick save as the dial's play button; a long press does not also toggle playback.
           onLongPress={onPlayLongPress ? () => {
@@ -177,9 +182,11 @@ export function BeatStaffMode({
           } : undefined}
           delayLongPress={450}
           accessibilityHint={onPlayLongPress ? playLongPressHint : undefined}
-          style={[styles.controlButton, { backgroundColor: C.accent, opacity: isPreparing ? 0.55 : 1 }]}
+          style={[styles.controlButton, { backgroundColor: C.accent, opacity: startBusy ? 0.55 : 1 }]}
         >
-          {isPreparing
+          {countInBeat !== null
+            ? <CountInNumber beat={countInBeat} size={19} color={onAccentColor(C.accent)} />
+            : isPreparing
             ? <ActivityIndicator size="small" color={onAccentColor(C.accent)} />
             : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
