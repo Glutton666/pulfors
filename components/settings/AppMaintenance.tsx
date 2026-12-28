@@ -20,9 +20,8 @@ export function AppMaintenance({ onResetApp, onShowOnboarding, onShowLesson }: {
   const { colors: C } = useTheme();
   const ko = language === "ko";
   const [error, setError] = useState("");
-  const buttonStyle = { padding: 16, minHeight: 48, borderWidth: 1, borderColor: C.border, borderRadius: 10 };
-  return <View style={{ gap: 14 }}>
-    <Text style={{ color: C.text, fontSize: 18 }}>{ko ? "앱 관리" : "App management"}</Text>
+  const buttonStyle = { paddingHorizontal: 14, minHeight: 48, justifyContent: "center" as const, borderWidth: 1, borderColor: C.border, borderRadius: 10 };
+  return <View style={{ gap: 8 }}>
     {error !== "" && <Text accessibilityRole="alert" style={{ color: C.danger }}>{error}</Text>}
     <Pressable testID="settings-restart" accessibilityRole="button" style={buttonStyle} onPress={async () => {
       try { await restartActiveProfile(); }

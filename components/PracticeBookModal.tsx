@@ -758,6 +758,23 @@ export function PracticeBookModal({
           onExport={handleExport} onOpenScore={handleOpenScore} accentColor={C.accent} />
       : renderItem({ item: item.entry });
 
+  const viewToggle = (
+    <Pressable
+      onPress={toggleViewMode}
+      testID="practice-view-toggle"
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={t("practiceBook", "viewToggle")}
+      style={embedded ? [styles.saveButton, { borderColor: C.accentDim, paddingHorizontal: 12 }] : styles.viewToggleBtn}
+    >
+      <Ionicons
+        name={viewMode === "grid" ? "grid" : "list"}
+        size={S.ms(18, 0.4)}
+        color={C.accent}
+      />
+    </Pressable>
+  );
+
   const content = (
       <View
         testID={embedded ? "embedded-practice-book" : "practice-book-screen"}
@@ -766,51 +783,42 @@ export function PracticeBookModal({
           {
             paddingTop: embedded ? 0 : insets.top + MODE_HEADER_TOP_PADDING,
             paddingBottom: embedded ? 0 : insets.bottom + 8,
-            backgroundColor: embedded ? C.surface : C.background,
+            backgroundColor: C.background,
           },
         ]}
       >
-        <View style={styles.header}>
-          <Pressable
-            onPress={onOpenDial}
-            testID="practice-book-mode-dial"
-            disabled={!onOpenDial}
-            style={{ flex: 1, minHeight: MODE_HEADER_ROW_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}
-            accessibilityRole={onOpenDial ? "button" : undefined}
-            accessibilityLabel={t("practiceBook", "title")}
-          >
-            <MaterialCommunityIcons
-              name="notebook-outline"
-              size={S.ms(20, 0.4)}
-              color={C.accent}
-            />
-            <Text style={[styles.title, { color: C.accent, fontSize: S.ms(18, 0.4), fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
-              {t("practiceBook", "title")}
-            </Text>
-          </Pressable>
-          {onOpenDial && <Pressable
-            testID="practice-import"
-            accessibilityRole="button"
-            accessibilityLabel={t("practiceBook", "importEntry")}
-            onPress={handleImportEntry}
-            hitSlop={8}
-            style={styles.viewToggleBtn}
-          >
-            <Ionicons name="download-outline" size={S.ms(20, 0.4)} color={C.accent} />
-          </Pressable>}
-          <Pressable
-            onPress={toggleViewMode}
-            testID="practice-view-toggle"
-            hitSlop={8}
-            style={styles.viewToggleBtn}
-          >
-            <Ionicons
-              name={viewMode === "grid" ? "grid" : "list"}
-              size={S.ms(18, 0.4)}
-              color={C.accent}
-            />
-          </Pressable>
-        </View>
+        {!embedded && (
+          <View style={styles.header}>
+            <Pressable
+              onPress={onOpenDial}
+              testID="practice-book-mode-dial"
+              disabled={!onOpenDial}
+              style={{ flex: 1, minHeight: MODE_HEADER_ROW_HEIGHT, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: Spacing.sm }}
+              accessibilityRole={onOpenDial ? "button" : undefined}
+              accessibilityLabel={t("practiceBook", "title")}
+            >
+              <MaterialCommunityIcons
+                name="notebook-outline"
+                size={S.ms(20, 0.4)}
+                color={C.accent}
+              />
+              <Text style={[styles.title, { color: C.accent, fontSize: S.ms(18, 0.4), fontFamily: "SpaceGrotesk_700Bold", letterSpacing: 1.2 }]}>
+                {t("practiceBook", "title")}
+              </Text>
+            </Pressable>
+            {onOpenDial && <Pressable
+              testID="practice-import"
+              accessibilityRole="button"
+              accessibilityLabel={t("practiceBook", "importEntry")}
+              onPress={handleImportEntry}
+              hitSlop={8}
+              style={styles.viewToggleBtn}
+            >
+              <Ionicons name="download-outline" size={S.ms(20, 0.4)} color={C.accent} />
+            </Pressable>}
+            {viewToggle}
+          </View>
+        )}
 
         {!fixedFilter && (
           <View style={styles.tabBar} accessibilityRole="tablist">
@@ -842,7 +850,7 @@ export function PracticeBookModal({
         )}
 
         {canSaveCurrent && currentConfig && (
-          <View style={styles.saveSection}>
+          <View style={[styles.saveSection, embedded && { paddingHorizontal: 0 }]}>
             {showSaveInput ? (
               <View style={styles.saveInputRow}>
                 <TextInput
@@ -897,9 +905,13 @@ export function PracticeBookModal({
                 >
                   <Ionicons name="download-outline" size={S.ms(18, 0.4)} color={C.accent} />
                 </Pressable>
+                {embedded && viewToggle}
               </View>
             )}
           </View>
+        )}
+        {embedded && !(canSaveCurrent && currentConfig) && (
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", paddingVertical: Spacing.sm }}>{viewToggle}</View>
         )}
         {!canSaveCurrent && !embedded && !onOpenDial && (
           <Pressable testID="practice-import" accessibilityRole="button" accessibilityLabel={t("practiceBook", "importEntry")}

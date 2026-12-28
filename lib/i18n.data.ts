@@ -408,6 +408,9 @@ export const translations = {
     legacyBandClear: { ko: "해제", en: "Clear" },
   },
   settings: {
+    beatTitle: { ko: "비트 설정", en: "Beat settings" },
+    barTitle: { ko: "바 설정", en: "Bar settings" },
+    noteTitle: { ko: "노트 설정", en: "Note settings" },
     title: { ko: "설정", en: "Settings" },
     themeTab: { ko: "테마", en: "Theme" },
     soundTab: { ko: "사운드", en: "Sound" },
@@ -822,6 +825,7 @@ export const translations = {
     prestissimo: { ko: "프레스티시모", en: "Prestissimo" },
   },
   practiceBook: {
+    viewToggle: { ko: "목록·격자 보기 바꾸기", en: "Switch list or grid view" },
     title: { ko: "연습장", en: "Practice Note" },
     continuousPlay: { ko: "연속재생", en: "Loop" },
     singlePlay: { ko: "1회재생", en: "Single" },

@@ -266,7 +266,6 @@ export function SettingsKeyboardTab({
         rows: section.rows.filter((row) => scopedActions.includes(row.action)),
       })).filter((section) => section.rows.length > 0).map((section) => (
         <SettingsGroup key={section.titleKey} title={t("keyboard", section.titleKey)}
-          summary={section.rows.slice(0, 3).map(row => `${t("keyboard", row.labelKey)} ${buildLabel(localKeyBindings[row.action])}`).join(" · ")}
           testID={`settings-keyboard-${section.titleKey}`}>
           {section.rows.map((row) => {
             const binding = localKeyBindings[row.action];

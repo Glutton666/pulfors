@@ -4,6 +4,7 @@ import { act, fireEvent, render } from "@testing-library/react";
 import { Platform } from "react-native";
 import { XYTonePad } from "@/components/settings/XYTonePad";
 
+jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 jest.mock("@/contexts/ThemeContext", () => ({ useTheme: () => ({ colors: {} }) }));
 jest.mock("react-native", () => {
   const native = jest.requireActual("react-native");

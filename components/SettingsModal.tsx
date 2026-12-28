@@ -11,6 +11,7 @@ import {
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { make_styles } from "./SettingsModal.styles";
 import { useScale } from "@/lib/scale";
+import { Spacing } from "@/constants/tokens";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +22,7 @@ import type { BarRandomConfig } from "@/lib/bar-random-session";
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
 import type { PrepareTonePreview } from "@/hooks/useTonePreview";
 import { SoundPreviewPlayers, type SoundPreviewHandle } from "./settings/SoundPreviewPlayers";
+import { SettingsPageHeader } from "./settings/SettingsPageHeader";
 import { SettingsThemeTab } from "./settings/SettingsThemeTab";
 import { SettingsSoundTab } from "./settings/SettingsSoundTab";
 import { CustomSoundSetEditor } from "@/components/CustomSoundSetEditor";
@@ -205,6 +207,7 @@ export function SettingsModal({
   const tabFadeAnim = useRef(new Animated.Value(1)).current;
   const tabSlideAnim = useRef(new Animated.Value(0)).current;
   const soundPreviewRef = useRef<SoundPreviewHandle>(null);
+  const scrollRef = useRef<ScrollView>(null);
 
   useEffect(() => {
     const practiceAvailable = !!practiceBookContent
@@ -233,15 +236,8 @@ export function SettingsModal({
     return soundPreviewRef.current?.playCustomSampleUri(uri, duration) ?? Promise.resolve();
   }, []);
 
-  const webTopInset = Platform.OS === "web" ? 67 : 0;
-  const { width: winW, height: winH } = useWindowDimensions();
+  const { width: winW } = useWindowDimensions();
   const isLandscape = S.isLandscape;
-  const isTablet = S.isTablet;
-  const cardMaxWidth = isTablet ? 600 : (isLandscape ? Math.min(winW * 0.92, 900) : 540);
-  const sheetTopMargin = (insets.top || webTopInset) + 16;
-  const maxSheetHeight = isLandscape
-    ? Math.min(winH * 0.96, Math.max(160, winH - sheetTopMargin - 16))
-    : winH * 0.9;
 
   const switchTab = useCallback((tab: SettingsTab) => {
     if (activeTab === tab) return;
@@ -252,6 +248,7 @@ export function SettingsModal({
     const slideDir = nextIdx > currentIdx ? 1 : -1;
     const nativeDriver = Platform.OS !== "web";
     setActiveTab(tab);
+    scrollRef.current?.scrollTo?.({ y: 0, animated: false });
     // Practice uses a different scroll container. Unmounting its animated view
     // can stop a shared fade at zero, leaving the next tab invisible.
     if (activeTab === "practice" || tab === "practice") {
@@ -382,130 +379,73 @@ export function SettingsModal({
     }
   };
 
-  return (
-    <AnimatedModal
-      visible={visible}
-      transparent
-      onRequestClose={onClose}
-      statusBarTranslucent
-    >
-      <Pressable style={styles.overlay} onPress={onClose}>
-        <ScrollView
-          style={{ marginTop: sheetTopMargin }}
-          contentContainerStyle={[
-            styles.scrollContent,
-            {
-              maxWidth: cardMaxWidth,
-              alignSelf: "center" as const,
-              width: "100%",
-              paddingBottom: isLandscape ? 16 : 80,
-            },
-          ]}
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-          nestedScrollEnabled
-          scrollEnabled={activeTab !== "practice"}
-          onStartShouldSetResponder={() => true}
-        >
-          <Pressable
-            style={[
-              styles.sheet,
-              { backgroundColor: C.surface, borderColor: C.border },
-              isLandscape && { height: maxSheetHeight, maxHeight: maxSheetHeight },
-              activeTab === "practice" && { height: maxSheetHeight, maxHeight: maxSheetHeight },
-            ]}
-            onPress={(e) => e.stopPropagation()}
-          >
-            {isLandscape ? (
-              <View style={{ flexDirection: "row", flex: 1, minHeight: 0 }}>
-                <ScrollView
-                  style={{ width: 120, flexGrow: 0, flexShrink: 0 }}
-                  contentContainerStyle={{ paddingBottom: 12 }}
-                  showsVerticalScrollIndicator={false}
-                  bounces={false}
-                >
-                  <View style={[styles.header, { marginBottom: 12 }]}>
-                    <Text style={[styles.title, { color: C.text }]}>{t("settings", "title")}</Text>
-                    <Pressable onPress={onClose} hitSlop={12} testID="settings-close" accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
-                      <Ionicons name="close" size={S.ms(22, 0.4)} color={C.textSecondary} />
-                    </Pressable>
-                  </View>
-                  <View>
-                    {TAB_ITEMS.map((tab) => (
-                      <Pressable
-                        key={tab.key}
-                        style={[styles.sidebarTab, { borderColor: activeTab === tab.key ? C.accent : C.border, backgroundColor: activeTab === tab.key ? C.accentDim : C.surfaceLight }]}
-                        onPress={() => switchTab(tab.key)}
-                        accessibilityRole="button"
-                        accessibilityLabel={tab.label}
-                        accessibilityState={{ selected: activeTab === tab.key }}
-                      >
-                        <Ionicons name={tab.icon as any} size={S.ms(16, 0.4)} color={activeTab === tab.key ? C.accent : C.textSecondary} />
-                        <Text style={[styles.tabBtnText, { color: activeTab === tab.key ? C.accent : C.textSecondary }]}>{tab.label}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                </ScrollView>
-                <View style={[styles.verticalDivider, { backgroundColor: C.border }]} />
-                {activeTab === "practice" ? (
-                  <View style={{ flex: 1, minHeight: 0 }}>
-                    <Animated.View style={{ flex: 1, minHeight: 0, paddingLeft: 16, paddingBottom: 16, opacity: tabFadeAnim, transform: [{ translateY: tabSlideAnim }] }}>
-                      {renderTabContent()}
-                    </Animated.View>
-                  </View>
-                ) : (
-                  <ScrollView
-                    style={{ flex: 1 }}
-                    contentContainerStyle={{ paddingLeft: 16, paddingBottom: 16 }}
-                    showsVerticalScrollIndicator={false}
-                    bounces={false}
-                    nestedScrollEnabled
-                  >
-                    <Animated.View style={{ opacity: tabFadeAnim, transform: [{ translateY: tabSlideAnim }] }}>
-                      {renderTabContent()}
-                    </Animated.View>
-                  </ScrollView>
-                )}
-              </View>
-            ) : (
-              <>
-                <View style={styles.header}>
-                  <Text style={[styles.title, { color: C.text }]}>{t("settings", "title")}</Text>
-                  <Pressable onPress={onClose} hitSlop={12} testID="settings-close" accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
-                    <Ionicons name="close" size={S.ms(22, 0.4)} color={C.textSecondary} />
-                  </Pressable>
-                </View>
-                <View style={styles.tabBar}>
-                  {TAB_ITEMS.map((tab) => (
-                    <Pressable
-                      key={tab.key}
-                      style={[styles.tabBtn, winW < 420 && TAB_ITEMS.length > 3 && { flexDirection: "column" }, activeTab === tab.key && [styles.tabBtnActive, { borderColor: C.accent }]]}
-                      onPress={() => switchTab(tab.key)}
-                      accessibilityRole="button"
-                      accessibilityLabel={tab.label}
-                      accessibilityState={{ selected: activeTab === tab.key }}
-                    >
-                      <Ionicons
-                        name={tab.icon as any}
-                        size={S.ms(16, 0.4)}
-                        color={activeTab === tab.key ? C.accent : C.textSecondary}
-                      />
-                      <Text style={[styles.tabBtnText, { color: C.textSecondary }, activeTab === tab.key && { color: C.accent }]}>{tab.label}</Text>
-                    </Pressable>
-                  ))}
-                </View>
-                <View style={[styles.divider, { backgroundColor: C.border }]} />
-                <Animated.View style={[
-                  activeTab === "practice" && { flex: 1, minHeight: 0 },
-                  { opacity: tabFadeAnim, transform: [{ translateX: tabSlideAnim }] },
-                ]}>
-                  {renderTabContent()}
-                </Animated.View>
-              </>
-            )}
-          </Pressable>
-        </ScrollView>
+  const pageTitle = scope === "global" ? t("settings", "title") : t("settings", scope === "beat" ? "beatTitle" : scope === "bar" ? "barTitle" : "noteTitle");
+  const wide = isLandscape || winW >= 700;
+  const header = (
+    <SettingsPageHeader title={pageTitle} onBack={onClose} backLabel={t("a11y", "closeModal")} backTestID="settings-close" />
+  );
+  const tabs = TAB_ITEMS.map((tab) => {
+    const active = activeTab === tab.key;
+    return (
+      <Pressable
+        key={tab.key}
+        style={wide
+          ? [styles.sidebarTab, { minHeight: 44, borderColor: active ? C.accent : C.border, backgroundColor: active ? C.accentDim : C.surfaceLight }]
+          : [styles.tabBtn, winW < 420 && TAB_ITEMS.length > 3 && { flexDirection: "column", gap: Spacing.xxs }, active && [styles.tabBtnActive, { borderColor: C.accent }]]}
+        onPress={() => switchTab(tab.key)}
+        accessibilityRole="button"
+        accessibilityLabel={tab.label}
+        accessibilityState={{ selected: active }}
+      >
+        <Ionicons name={tab.icon as any} size={S.ms(16, 0.4)} color={active ? C.accent : C.textSecondary} />
+        <Text numberOfLines={1} style={[styles.tabBtnText, { color: active ? C.accent : C.textSecondary }]}>{tab.label}</Text>
       </Pressable>
+    );
+  });
+  const body = activeTab === "practice" ? (
+    <Animated.View style={{ flex: 1, minHeight: 0, paddingHorizontal: 16, opacity: tabFadeAnim, transform: [{ translateX: tabSlideAnim }] }}>
+      {renderTabContent()}
+    </Animated.View>
+  ) : (
+    <ScrollView
+      ref={scrollRef}
+      testID="settings-scroll"
+      style={{ flex: 1 }}
+      contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingTop: wide ? Spacing.sm : Spacing.md, paddingBottom: Spacing.xxl }}
+      showsVerticalScrollIndicator={false}
+      bounces={false}
+      nestedScrollEnabled
+    >
+      <Animated.View style={{ width: "100%", maxWidth: 640, opacity: tabFadeAnim, transform: [{ translateX: tabSlideAnim }] }}>
+        {renderTabContent()}
+      </Animated.View>
+    </ScrollView>
+  );
+
+  return (
+    <AnimatedModal visible={visible} onRequestClose={onClose} statusBarTranslucent>
+      <View testID="settings-screen" style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>
+        {wide ? (
+          <View style={{ flex: 1, minHeight: 0, flexDirection: "row", width: "100%", maxWidth: 900, alignSelf: "center" }}>
+            <ScrollView
+              style={{ width: 156, flexGrow: 0, flexShrink: 0 }}
+              contentContainerStyle={{ paddingBottom: 12 }}
+              showsVerticalScrollIndicator={false}
+              bounces={false}
+            >
+              {header}
+              <View style={{ paddingLeft: 12, paddingTop: Spacing.xs }}>{tabs}</View>
+            </ScrollView>
+            <View style={{ flex: 1, minWidth: 0, minHeight: 0 }}>{body}</View>
+          </View>
+        ) : (
+          <>
+            {header}
+            <View style={[styles.tabBar, { paddingHorizontal: 16, paddingBottom: 10, gap: Spacing.sm, borderBottomWidth: 1, borderBottomColor: C.border }]}>{tabs}</View>
+            {body}
+          </>
+        )}
+      </View>
 
       {visible && (
         <SoundPreviewPlayers

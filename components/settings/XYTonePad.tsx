@@ -7,6 +7,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { FontSize, Radius, Spacing } from "@/constants/tokens";
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
@@ -183,7 +184,29 @@ export function XYTonePad({
 
   return (
     <View style={styles.container} testID="xy-tone-pad">
-      <Text style={[styles.title, { color: C.text }]}>{labels.title}</Text>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <Ionicons name="options-outline" size={18} color={C.accent} />
+        <Text style={[styles.title, { flex: 1, color: C.text }]}>{labels.title}</Text>
+        <Pressable
+          testID="xy-tone-pad-reset"
+          accessibilityRole="button"
+          accessibilityLabel={labels.reset}
+          style={({ pressed }) => [
+            styles.resetButton,
+            { borderColor: C.border, backgroundColor: C.overlay08 },
+            pressed && { opacity: 0.7 },
+          ]}
+          hitSlop={8}
+          onPress={() => {
+            webCleanupRef.current?.();
+            gestureRef.current = null;
+            lastTapRef.current = null;
+            emitPosition(0, 0);
+          }}
+        >
+          <Text style={[styles.resetText, { color: C.textSecondary }]}>{labels.reset}</Text>
+        </Pressable>
+      </View>
       <View
         ref={padRef}
         testID="xy-tone-pad-control"
@@ -264,24 +287,6 @@ export function XYTonePad({
           ]}
         />
       </View>
-      <Pressable
-        testID="xy-tone-pad-reset"
-        accessibilityRole="button"
-        accessibilityLabel={labels.reset}
-        style={({ pressed }) => [
-          styles.resetButton,
-          { borderColor: C.border, backgroundColor: C.overlay08 },
-          pressed && { opacity: 0.7 },
-        ]}
-        onPress={() => {
-          webCleanupRef.current?.();
-          gestureRef.current = null;
-          lastTapRef.current = null;
-          emitPosition(0, 0);
-        }}
-      >
-        <Text style={[styles.resetText, { color: C.textSecondary }]}>{labels.reset}</Text>
-      </Pressable>
     </View>
   );
 }
@@ -297,9 +302,9 @@ const styles = StyleSheet.create({
   },
   pad: {
     width: "100%",
-    maxWidth: 360,
+    maxWidth: 420,
     alignSelf: "center",
-    aspectRatio: 1,
+    aspectRatio: 1.7,
     overflow: "hidden",
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: Radius.md,
