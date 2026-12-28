@@ -16,7 +16,6 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BeatIndicator } from "@/components/BeatIndicator";
 import { PlaybackVisualContext } from "@/contexts/PlaybackVisualContext";
-import { isLandscapeVideoMedia } from "@/lib/landscape-media";
 import type { BeatSlotSize } from "@/lib/beat-slot-layout";
 import { LandscapeBeatSlot } from "@/components/LandscapeBeatSlot";
 import { BpmSlider } from "@/components/BpmSlider";
@@ -349,12 +348,14 @@ export function MetronomeScreenUI(props: Props) {
   const beatReplayControlsBeside = isLandscape && !barMode && showLandscapeImage;
   // Phones on their side: the full tool column is taller than the screen.
   const shortLandscape = isLandscape && !isDesktopWeb && windowHeight < 440;
-  // A video takes the large area: the beat dial moves to the small media slot, the bar list is
-  // covered, and everything else stays where it is.
-  // Lessons point at the dial, so they keep it in view.
-  const mediaCoversBeats = isLandscape && showLandscapeImage && !noteMode && !beatReplay && !beatCameraVisible &&
-    lessonMode === null && landscapeContentType === "photo" && isLandscapeVideoMedia(landscapeMedia);
-  const [mediaHeader, setMediaHeader] = useState({ height: 0, left: 0, right: 0 });
+  // Swapped, the media has the main area on the left and the beat dial or bar list joins the
+  // controls on the right. Lessons point at the dial and the list, so they keep the default.
+  // A running camera keeps its place: moving it would end the recording.
+  const mediaMainWanted = (barMode ? barLandscapeReversed : landscapeReversed) && lessonMode === null;
+  const mediaMainRef = useRef(mediaMainWanted);
+  if (!beatCameraRunning) mediaMainRef.current = mediaMainWanted;
+  const mediaMain = mediaMainRef.current && isLandscape && showLandscapeImage && !noteMode;
+  const beatMediaMain = mediaMain && !barMode && !beatReplay;
   const beatLandscapeGutter = S.ms(16, 0.3);
   const beatLandscapeLeft = Math.max(beatLandscapeGutter, insets.left);
   // Room for the timer tab next to whatever reaches the left edge.
@@ -429,6 +430,9 @@ export function MetronomeScreenUI(props: Props) {
   // the top of the screen moves down by this much, so nothing covers the ad.
   const [topAdHeight, setTopAdHeight] = useState(0);
   const adOffset = adLayout.mode === "top" ? topAdHeight : 0;
+  // On tall screens the settings button reaches below the header row, onto the media's own buttons.
+  const mediaMainTopGap = Math.max(0, computeBeatSettingsTopInset(S.screenHeight, isLandscape) + adOffset + 46 -
+    modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight));
 
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
@@ -634,7 +638,7 @@ export function MetronomeScreenUI(props: Props) {
     <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
       metronomePlaying={isPlaying}
       getCyclePosition={() => engineRef.current?.getCyclePosition() ?? null}
-      onToggleMetronome={mediaCoversBeats ? togglePlayPause : undefined}
+      editLocked={playbackEditsLocked}
       active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
       onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
   );
@@ -722,9 +726,8 @@ export function MetronomeScreenUI(props: Props) {
       onDenominatorCycle={guardedDenominatorCycle}
       isLandscape={isLandscape}
       slotSize={slotSize}
-      barLandscapeReversed={barLandscapeReversed}
+      landscapeMediaMain={mediaMain}
       landscapeMediaPanel={isLandscape && barMode && showLandscapeImage ? landscapeMediaPanel : undefined}
-      landscapeMediaCover={mediaCoversBeats && barMode ? landscapeMediaView : undefined}
       isDesktopWeb={isDesktopWeb}
       beatDirection={beatDirection}
       subdivisionBarElement={barMode ? (
@@ -848,14 +851,14 @@ export function MetronomeScreenUI(props: Props) {
         }}
       >
         {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
-        <View
-          onLayout={({ nativeEvent: { layout } }) => setMediaHeader((old) => ({ ...old, height: layout.height + 4, left: layout.width }))}
-          style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
+        <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: 6 }}>
           <Pressable
             testID="beat-on-air-button"
             disabled={cameraAccess === "unavailable"}
             onPress={() => {
               if (cameraAccess === "unavailable") return;
+              // While recording this button only switches views, which is locked during play.
+              if (beatCameraRunning && !beatPreviewOpen && playbackEditsLocked) return;
               if (!requirePremium("practiceCamera")) return;
               if (beatPreviewOpen) {
                 practiceCamera.cancelPreview();
@@ -926,7 +929,9 @@ export function MetronomeScreenUI(props: Props) {
               <Pressable
                 testID="beat-camera-view-toggle"
                 onPress={practiceCamera.toggleBeatViewMode}
+                disabled={playbackEditsLocked}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: playbackEditsLocked }}
                 accessibilityLabel={t(
                   "practiceCamera",
                   practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
@@ -934,6 +939,7 @@ export function MetronomeScreenUI(props: Props) {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 4,
+                  opacity: playbackEditsLocked ? 0.4 : 1,
                   borderRadius: 999,
                   backgroundColor: "rgba(0,0,0,0.55)",
                 }}
@@ -948,12 +954,12 @@ export function MetronomeScreenUI(props: Props) {
             )}
         </View>
         <View
-          onLayout={({ nativeEvent: { layout } }) => setMediaHeader((old) => ({ ...old, right: layout.width }))}
           style={{
             flexShrink: 0,
             flexDirection: "row" as const,
             backgroundColor: "rgba(0,0,0,0.55)",
             borderRadius: 999,
+            opacity: playbackEditsLocked ? 0.4 : 1,
             padding: Spacing.xxs,
             gap: Spacing.xxs,
           }}
@@ -963,6 +969,7 @@ export function MetronomeScreenUI(props: Props) {
               setLandscapeContentType("photo");
               persistSettings({ landscapeContentType: "photo" });
             }}
+            disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
               paddingHorizontal: Spacing.sm,
@@ -974,7 +981,7 @@ export function MetronomeScreenUI(props: Props) {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("a11y", "landscapePhotoMode")}
-            accessibilityState={{ selected: landscapeContentType === "photo" }}
+            accessibilityState={{ selected: landscapeContentType === "photo", disabled: playbackEditsLocked }}
           >
             <Ionicons
               name="image-outline"
@@ -987,6 +994,7 @@ export function MetronomeScreenUI(props: Props) {
               setLandscapeContentType("stats");
               persistSettings({ landscapeContentType: "stats" });
             }}
+            disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
               paddingHorizontal: Spacing.sm,
@@ -998,7 +1006,7 @@ export function MetronomeScreenUI(props: Props) {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("a11y", "landscapeStatsMode")}
-            accessibilityState={{ selected: landscapeContentType === "stats" }}
+            accessibilityState={{ selected: landscapeContentType === "stats", disabled: playbackEditsLocked }}
           >
             <Ionicons
               name="stats-chart"
@@ -1035,12 +1043,7 @@ export function MetronomeScreenUI(props: Props) {
           />
         </View>
       )}
-      {mediaCoversBeats && !barMode && (
-        <LandscapeBeatSlot headerHeight={beatStaffNotation ? 0 : mediaHeader.height} headerSideWidth={Math.max(mediaHeader.left, mediaHeader.right)}>
-          {renderBeatIndicator}
-        </LandscapeBeatSlot>
-      )}
-      {beatCameraVisible || mediaCoversBeats ? null : landscapeContentType === "photo" ? landscapeMediaView : (
+      {beatCameraVisible ? null : landscapeContentType === "photo" ? landscapeMediaView : (
         <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
           {!loggingEnabled ? (
             <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
@@ -2193,7 +2196,7 @@ export function MetronomeScreenUI(props: Props) {
           testID={isDesktopWeb && !barMode ? "metronome-desktop-workspace" : undefined}
           style={
           isLandscape && !barMode
-            ? { flexDirection: landscapeReversed ? "row-reverse" as const : "row" as const, flex: 1, ...(isDesktopWeb ? { gap: 28 } : {}) }
+            ? { flexDirection: "row" as const, flex: 1, ...(isDesktopWeb ? { gap: 28 } : {}) }
             : { flex: 1 }
         }>
         <View
@@ -2215,14 +2218,13 @@ export function MetronomeScreenUI(props: Props) {
                   transform: [{ translateY: !S.isCompactPortrait && (windowHeight > 600 || S.isTablet) ? -S.ms(4, 0.3) : 0 }],
                 }
         }>
-          {mediaCoversBeats && !barMode ? null : renderBeatIndicator()}
-          {mediaCoversBeats && !barMode && (
-            <View testID="beat-media-cover" style={[StyleSheet.absoluteFillObject, { zIndex: 40, backgroundColor: C.background }, landscapeReversed ? { paddingLeft: 12 } : { paddingLeft: beatTimerTabGap, paddingRight: 12 }]}>
-              {landscapeMediaView}
+          {beatMediaMain ? (
+            <View testID="beat-media-main" style={{ flex: 1, alignSelf: "stretch" as const, minHeight: 0, paddingTop: mediaMainTopGap, paddingLeft: beatTimerTabGap, paddingRight: 12 }}>
+              {landscapeMediaPanel}
             </View>
-          )}
+          ) : renderBeatIndicator()}
           {beatReplay && (
-            <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && (landscapeReversed ? { paddingLeft: 12 } : { paddingLeft: beatTimerTabGap, paddingRight: 12 })]}>
+            <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && { paddingLeft: beatTimerTabGap, paddingRight: 12 }]}>
               <BeatReplayVideo
                 replaySelection={beatReplay}
                 replayClipUrl={practiceCamera.replayClipUrl}
@@ -2296,7 +2298,6 @@ export function MetronomeScreenUI(props: Props) {
                 alignItems: "center" as const,
                 gap: isDesktopWeb ? 14 : 6,
               },
-              landscapeReversed && { paddingLeft: beatTimerTabGap },
               S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
             ]}
           >
@@ -2307,7 +2308,7 @@ export function MetronomeScreenUI(props: Props) {
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
                     style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: isDesktopWeb ? 260 : undefined }}
                   >
-                    {landscapeMediaPanel}
+                    {beatMediaMain ? <LandscapeBeatSlot>{renderBeatIndicator}</LandscapeBeatSlot> : landscapeMediaPanel}
                   </View>
                 )}
               </>

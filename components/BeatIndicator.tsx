@@ -141,9 +141,8 @@ interface BeatIndicatorProps {
   halfTime?: boolean;
   beatDenominator?: 2 | 4 | 8;
   isLandscape?: boolean;
-  barLandscapeReversed?: boolean;
+  landscapeMediaMain?: boolean;
   landscapeMediaPanel?: React.ReactNode;
-  landscapeMediaCover?: React.ReactNode;
   /** Set when drawn in the small landscape slot instead of the large area. */
   slotSize?: BeatSlotSize;
   isDesktopWeb?: boolean;
@@ -244,9 +243,8 @@ export function BeatIndicator({
   halfTime,
   beatDenominator = 4,
   isLandscape = false,
-  barLandscapeReversed = false,
+  landscapeMediaMain = false,
   landscapeMediaPanel,
-  landscapeMediaCover,
   slotSize,
   isDesktopWeb = false,
   beatDirection = "cw",
@@ -1351,9 +1349,8 @@ export function BeatIndicator({
         beatDenominator={beatDenominator}
         onDenominatorCycle={onDenominatorCycle}
         isLandscape={isLandscape}
-        landscapeReversed={barLandscapeReversed}
+        landscapeMediaMain={landscapeMediaMain}
         landscapeMediaPanel={landscapeMediaPanel}
-        landscapeMediaCover={landscapeMediaCover}
         tempoLabel={tempoLabel}
         colors={{
           background: C.background,

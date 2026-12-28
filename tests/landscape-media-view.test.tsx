@@ -202,17 +202,13 @@ test("without an end point, configured media repeats at its natural end but a pl
     view.unmount();
   }
 });
-test("covering the dial, its button drives the metronome and the media stops with it", () => {
-  const onToggleMetronome = jest.fn();
-  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit: jest.fn(), onToggleMetronome };
-  const view = render(<LandscapeMediaView {...props} metronomePlaying={false} />);
-  fireEvent.click(view.getByTestId("landscape-media-play"));
-  expect(onToggleMetronome).toHaveBeenCalledTimes(1);
-  expect(mockDriver.play).not.toHaveBeenCalled();
-  view.rerender(<LandscapeMediaView {...props} metronomePlaying />);
-  expect(mockDriver.play).toHaveBeenCalledTimes(1);
-  act(() => mockReading(reading("playing")));
-  mockDriver.pause.mockClear();
+test("the media cannot be changed while the metronome plays", () => {
+  const onEdit = jest.fn();
+  const props = { media, active: true, driverRef: { current: null as VideoDriver | null }, onEdit };
+  const view = render(<LandscapeMediaView {...props} metronomePlaying editLocked />);
+  fireEvent.click(view.getByTestId("landscape-media-edit"));
+  expect(onEdit).not.toHaveBeenCalled();
   view.rerender(<LandscapeMediaView {...props} metronomePlaying={false} />);
-  expect(mockDriver.pause).toHaveBeenCalledTimes(1);
+  fireEvent.click(view.getByTestId("landscape-media-edit"));
+  expect(onEdit).toHaveBeenCalledTimes(1);
 });

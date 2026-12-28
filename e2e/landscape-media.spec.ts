@@ -14,7 +14,7 @@ async function start(page: Page) {
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("landscape-media-view")).toBeVisible({ timeout: 90000 });
 }
-test("validated link persists, swaps sides without remount, and is removable", async ({ page }) => {
+test("validated link persists, moves to the main area, and is removable", async ({ page }) => {
   test.setTimeout(120000);
   await start(page);
   await page.getByTestId("landscape-media-edit").click();
@@ -27,17 +27,16 @@ test("validated link persists, swaps sides without remount, and is removable", a
   await expect(page.getByTestId("note-video-player")).toBeVisible();
   const frame = page.locator('iframe[title="YouTube"]');
   await expect(frame).toBeVisible();
-  await frame.evaluate(el => { el.setAttribute("data-identity-check", "same-player"); });
   const before = await page.getByTestId("landscape-media-view").boundingBox();
   await page.getByTestId("open-beat-settings").click();
   await page.getByText(/^(테마|Theme)$/).click();
   await page.getByTestId("settings-landscape-media-swap").scrollIntoViewIfNeeded();
   await page.getByTestId("settings-landscape-media-swap").click();
   await page.getByTestId("settings-close").click();
-  await expect(frame).toHaveAttribute("data-identity-check", "same-player");
   const after = await page.getByTestId("landscape-media-view").boundingBox();
-  // The video covers the beat dial, so it moves with the dial to the other side.
-  expect(after!.x).toBeGreaterThan(before!.x);
+  // Swapped, the media takes the large area on the left.
+  expect(after!.x).toBeLessThan(before!.x);
+  expect(after!.width).toBeGreaterThan(before!.width);
   await expect(page.getByTestId("bpm-display")).toHaveText("80");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("note-video-player")).toBeVisible({ timeout: 60000 });

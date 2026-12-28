@@ -427,7 +427,7 @@ export const translations = {
     openSettings: { ko: "설정 열기", en: "Open Settings" },
     cancel: { ko: "취소", en: "Cancel" },
     landscapeReversed: { ko: "가로 화면 미디어·비트 위치 바꾸기", en: "Swap landscape media and beats" },
-    landscapeReversedHint: { ko: "가로 화면에서 비트 인디케이터와 미디어·BPM 영역의 좌우 위치를 바꿔요.", en: "Swap the beat indicator with the media and BPM area in landscape." },
+    landscapeReversedHint: { ko: "가로 화면에서 미디어를 왼쪽에 크게 두고, 비트 인디케이터나 바 목록은 오른쪽 조작 영역 위로 옮겨요.", en: "In landscape, show the media large on the left and move the beat indicator or bar list above the controls on the right." },
     showLandscapeImage: { ko: "가로모드 이미지", en: "Landscape Image" },
     showLandscapeImageHint: { ko: "가로모드에서 사진을 표시해요", en: "Show a photo in landscape mode" },
     landscapePhoto: { ko: "사진", en: "Photo" },

@@ -33,11 +33,8 @@ export interface LandscapeMediaViewProps {
   /** Where the running metronome is in its cycle; null when it is stopped. */
   getCyclePosition?: () => { elapsedMs: number; remainingMs: number } | null;
   driverRef: React.MutableRefObject<VideoDriver | null>;
-  /**
-   * Given when the media covers the dial and its play button. The panel's button then starts and
-   * stops the metronome, and the media follows both.
-   */
-  onToggleMetronome?: () => void;
+  /** The metronome is playing: the media cannot be changed. */
+  editLocked?: boolean;
   onEdit: () => void;
   error?: string;
 }
@@ -72,7 +69,7 @@ export function LandscapeMediaView({
   active,
   metronomePlaying = false,
   getCyclePosition,
-  onToggleMetronome,
+  editLocked = false,
   driverRef,
   onEdit,
   error,
@@ -243,15 +240,6 @@ export function LandscapeMediaView({
     }
   }, [metronomePlaying, active, identity, attachment, reading, clearDelayTimer]);
 
-  // With one button for both, stopping the metronome has to stop the media as well.
-  const followsMetronome = !!onToggleMetronome;
-  const wasPlaying = useRef(metronomePlaying);
-  useEffect(() => {
-    const stopped = wasPlaying.current && !metronomePlaying;
-    wasPlaying.current = metronomePlaying;
-    if (stopped && followsMetronome) pauseDriver(driver.current);
-  }, [metronomePlaying, followsMetronome]);
-
   const label = (key: string) => copy(t, key);
   const isPlayable = !!attachment;
   const isAudio = isPlayable && isNoteAudioSource(attachment.source);
@@ -285,10 +273,12 @@ export function LandscapeMediaView({
           />
           <Pressable
             onPress={onEdit}
+            disabled={editLocked}
+            accessibilityState={{ disabled: editLocked }}
             accessibilityRole="button"
             accessibilityLabel={label("edit")}
             testID="landscape-media-edit"
-            style={[styles.photoEdit, { backgroundColor: C.surface }]}
+            style={[styles.photoEdit, editLocked && styles.locked, { backgroundColor: C.surface }]}
           >
             <Ionicons name="pencil" size={16} color={C.text} />
           </Pressable>
@@ -312,7 +302,7 @@ export function LandscapeMediaView({
           )}
           <View style={[styles.videoControls, { backgroundColor: C.surface }]}>
             <Pressable
-              onPress={onToggleMetronome ?? (() => {
+              onPress={() => {
                 if (activeRef.current && foreground.current) {
                   clearDelayTimer();
                   metronomeStart.current.pending = false;
@@ -326,15 +316,13 @@ export function LandscapeMediaView({
                     driver.current?.play();
                   }
                 }
-              })}
+              }}
               accessibilityRole="button"
-              accessibilityLabel={onToggleMetronome
-                ? t("barModeView", metronomePlaying ? "stopLabel" : "playLabel")
-                : label(isPlaying ? "pause" : "play")}
+              accessibilityLabel={label(isPlaying ? "pause" : "play")}
               testID="landscape-media-play"
               style={[styles.controlButton, { backgroundColor: C.accent }]}
             >
-              <Ionicons name={(onToggleMetronome ? metronomePlaying : isPlaying) ? "pause" : "play"} size={17} color={C.background} />
+              <Ionicons name={isPlaying ? "pause" : "play"} size={17} color={C.background} />
             </Pressable>
             {isAudio && (
               <Ionicons name="musical-notes" size={14} color={C.accent} />
@@ -349,10 +337,12 @@ export function LandscapeMediaView({
             )}
             <Pressable
               onPress={onEdit}
+              disabled={editLocked}
+              accessibilityState={{ disabled: editLocked }}
               accessibilityRole="button"
               accessibilityLabel={label("edit")}
               testID="landscape-media-edit"
-              style={[styles.controlButton, styles.editButton, { borderColor: C.border }]}
+              style={[styles.controlButton, styles.editButton, editLocked && styles.locked, { borderColor: C.border }]}
             >
               <Ionicons name="pencil" size={15} color={C.textSecondary} />
             </Pressable>
@@ -384,6 +374,8 @@ export function LandscapeMediaView({
         <View testID="landscape-media-photo" style={[styles.empty, { backgroundColor: C.surface }]}>
           <Pressable
             onPress={onEdit}
+            disabled={editLocked}
+            accessibilityState={{ disabled: editLocked }}
             accessibilityRole="button"
             accessibilityLabel={label("empty")}
             style={styles.emptyPrompt}
@@ -395,10 +387,12 @@ export function LandscapeMediaView({
           </Pressable>
           <Pressable
             onPress={onEdit}
+            disabled={editLocked}
+            accessibilityState={{ disabled: editLocked }}
             accessibilityRole="button"
             accessibilityLabel={label("edit")}
             testID="landscape-media-edit"
-            style={[styles.emptyEdit, { backgroundColor: C.background }]}
+            style={[styles.emptyEdit, editLocked && styles.locked, { backgroundColor: C.background }]}
           >
             <Ionicons name="pencil" size={15} color={C.textSecondary} />
           </Pressable>
@@ -420,6 +414,7 @@ export function LandscapeMediaView({
 }
 
 const styles = StyleSheet.create({
+  locked: { opacity: 0.4 },
   shell: {
     width: "100%",
     flex: 1,
