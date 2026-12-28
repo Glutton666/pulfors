@@ -95,8 +95,6 @@ export function LandscapeMediaView({
   loop.current = { attachment, metronomePlaying, getCyclePosition };
   const lastPhase = useRef<VideoReading["phase"] | null>(null);
   const restarting = useRef(false);
-  const joinPending = useRef(false);
-  const [returns, setReturns] = useState(0);
   activeRef.current = active;
   externalDriverRef.current = driverRef;
 
@@ -122,11 +120,11 @@ export function LandscapeMediaView({
   }, []);
 
   /** From the start position again, right away or on the metronome's next first beat. */
-  const restartMedia = useCallback((settings: NoteVideoAttachment, onFirstBeat = settings.loopAlignment !== "immediate") => {
+  const restartMedia = useCallback((settings: NoteVideoAttachment) => {
     const target = driver.current;
     if (!target) return;
     const { seekSeconds, mediaDelayMs } = computeBeatMediaSyncStart(settings);
-    const cycle = onFirstBeat ? loop.current.getCyclePosition?.() : null;
+    const cycle = settings.loopAlignment !== "immediate" ? loop.current.getCyclePosition?.() : null;
     const onBoundary = !cycle || cycle.elapsedMs < CYCLE_LATE_MS || cycle.remainingMs < CYCLE_EARLY_MS;
     const waitMs = (onBoundary ? 0 : cycle.remainingMs) + mediaDelayMs;
     clearDelayTimer();
@@ -180,14 +178,12 @@ export function LandscapeMediaView({
     const subscription = AppState.addEventListener("change", (state) => {
       foreground.current = state === "active";
       if (state !== "active") pause();
-      else setReturns((count) => count + 1);
     });
     let visibilityHandler: (() => void) | undefined;
     if (Platform.OS === "web" && typeof document !== "undefined") {
       visibilityHandler = () => {
         foreground.current = document.visibilityState === "visible";
         if (document.visibilityState !== "visible") pause();
-        else setReturns((count) => count + 1);
       };
       document.addEventListener("visibilitychange", visibilityHandler);
     }
@@ -253,23 +249,8 @@ export function LandscapeMediaView({
   useEffect(() => {
     const stopped = wasPlaying.current && !metronomePlaying;
     wasPlaying.current = metronomePlaying;
-    if (stopped) joinPending.current = false;
     if (stopped && followsMetronome) pauseDriver(driver.current);
   }, [metronomePlaying, followsMetronome]);
-
-  // The shared button cannot start the media alone, so media that appears (or comes back) while
-  // the metronome is running joins it on the next first beat.
-  const running = useRef(false);
-  running.current = followsMetronome && metronomePlaying;
-  useEffect(() => {
-    joinPending.current = active && running.current;
-  }, [active, identity, retryKey, returns]);
-  useEffect(() => {
-    if (!joinPending.current || !active || !foreground.current || !running.current) return;
-    if (!attachment || !driver.current || !reading || !["ready", "paused", "ended"].includes(reading.phase)) return;
-    joinPending.current = false;
-    restartMedia(attachment, true);
-  }, [active, attachment, metronomePlaying, reading, restartMedia, returns]);
 
   const label = (key: string) => copy(t, key);
   const isPlayable = !!attachment;
