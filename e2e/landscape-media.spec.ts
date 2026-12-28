@@ -36,7 +36,8 @@ test("validated link persists, swaps sides without remount, and is removable", a
   await page.getByTestId("settings-close").click();
   await expect(frame).toHaveAttribute("data-identity-check", "same-player");
   const after = await page.getByTestId("landscape-media-view").boundingBox();
-  expect(after!.x).toBeLessThan(before!.x);
+  // The video covers the beat dial, so it moves with the dial to the other side.
+  expect(after!.x).toBeGreaterThan(before!.x);
   await expect(page.getByTestId("bpm-display")).toHaveText("80");
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("note-video-player")).toBeVisible({ timeout: 60000 });
