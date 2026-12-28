@@ -8,11 +8,12 @@ export { paperErasures, inkPath } from "./notebook-ink";
 
 export type NotebookEraserMode = "object" | "partial";
 /** Always derive a gesture from its immutable starting page. One cut per object,
- * not one undo entry (or saved mask) per pointer event. */
+ * not one undo entry (or saved mask) per pointer event. Only the layer being
+ * written on can be erased: handwriting, or the score with its notes. */
 export function eraseNotebookGesture(page: StaffPage, points: StaffPoint[], mode: NotebookEraserMode,
-  width = 22, settings?: Partial<NotebookSettings>): StaffPage {
+  width = 22, settings?: Partial<NotebookSettings>, handwriting = false): StaffPage {
   if (!points.length) return page;
-  const hitStroke = (s: StaffStroke) => strokeTouchesEraser(s, points, width);
+  const hitStroke = (s: StaffStroke) => (s.layer === "handwriting") === handwriting && strokeTouchesEraser(s, points, width);
   const stampAreas = new Map((page.stamps ?? []).map((s) => [s.id, [notebookRestEngraving(s)?.bounds ?? {
     x: s.x - s.size * 0.8, y: s.y - s.size * 2.1, width: s.size * 1.6, height: s.size * 2.8,
   }]]));
@@ -46,7 +47,7 @@ export function eraseNotebookGesture(page: StaffPage, points: StaffPoint[], mode
   }
   const hitStamp = (s: StaffStamp) => stampAreas.get(s.id)!.some((area: NotebookBounds) => strokeIntersects({ id: "eraser", points, width }, area));
   const strokeIds = page.strokes.filter(hitStroke).map((s) => s.id);
-  const stampIds = (page.stamps ?? []).filter(hitStamp).map((s) => s.id);
+  const stampIds = handwriting ? [] : (page.stamps ?? []).filter(hitStamp).map((s) => s.id);
   if (!strokeIds.length && !stampIds.length) return page;
   if (mode === "object") return removeSelection(page, { strokeIds, stampIds }, false);
   const cut = <T extends NotebookInkObject>(object: T): T => {

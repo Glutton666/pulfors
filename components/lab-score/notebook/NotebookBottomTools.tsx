@@ -38,6 +38,9 @@ type Props = {
   onColor: (color: string) => void;
   eraserMode: NotebookEraserMode;
   onEraserMode: (mode: NotebookEraserMode) => void;
+  handwriting: boolean;
+  onHandwriting: (on: boolean) => void;
+  onClearPage: () => void;
   toolPopup: "pen" | "erase" | null;
   onToolPopup: (popup: "pen" | "erase" | null) => void;
   scale: number;
@@ -249,11 +252,14 @@ export function NotebookBottomTools(props: Props) {
       <View style={[styles.dock, styles.wideDock]}>
         <NotebookInkOptions ko={ko} popup={props.toolPopup} onClose={() => props.onToolPopup(null)}
           color={props.lineColor} width={props.lineWidth} onColor={props.onColor} onWidth={props.onWidth}
+          handwriting={props.handwriting} onHandwriting={props.onHandwriting}
           eraserMode={props.eraserMode} onEraserMode={props.onEraserMode} />
         <NotebookInkToolbar
           keyboardRef={inkKeyboard}
           ko={ko}
           tool={props.tool}
+          handwriting={props.handwriting}
+          onClearPage={props.onClearPage}
           scale={props.scale}
           canUndo={props.canUndo}
           canRedo={props.canRedo}

@@ -3,8 +3,8 @@ import React from "react";
 import { act, cleanup, fireEvent, render } from "@testing-library/react";
 import { NotebookInkToolbar } from "@/components/lab-score/notebook/NotebookInkToolbar";
 
-let mockLatestPanConfig: any;
-let mockPanCreateCount = 0;
+// In creation order: the tool button, then the eraser settings button.
+let mockPanConfigs: any[] = [];
 const mockGeometry: Record<string, [number, number, number, number]> = {
   "notebook-ink-toolbar-root": [0, 250, 400, 66],
   "notebook-ink-tool-gesture-owner": [100, 260, 94, 44],
@@ -51,8 +51,7 @@ jest.mock("react-native", () => {
     Pressable: TestPressable,
     PanResponder: {
       create: (config: any) => {
-        mockLatestPanConfig = config;
-        mockPanCreateCount += 1;
+        mockPanConfigs.push(config);
         return { panHandlers: {} };
       },
     },
@@ -64,6 +63,7 @@ function makeProps(tool: "pen" | "erase" | "move" = "pen") {
   return {
     ko: false,
     tool,
+    handwriting: false,
     scale: 1,
     canUndo: true,
     canRedo: true,
@@ -71,6 +71,7 @@ function makeProps(tool: "pen" | "erase" | "move" = "pen") {
     pickerBottom: 844,
     onTool: jest.fn(),
     onToolPopup: jest.fn(),
+    onClearPage: jest.fn(),
     onZoom: jest.fn(),
     onUndo: jest.fn(),
     onRedo: jest.fn(),
@@ -89,7 +90,7 @@ function setup(tool: "pen" | "erase" | "move" = "pen", measureRows = true) {
       act(() => row.__onLayout?.({ nativeEvent: { layout: { width: 190, height: 40 } } }));
     }
   }
-  return { ...view, props, config: mockLatestPanConfig, button };
+  return { ...view, props, config: mockPanConfigs[0], shake: mockPanConfigs[1], button };
 }
 
 const gesture = (x0: number, y0: number, moveX: number, moveY: number) => ({
@@ -98,8 +99,7 @@ const gesture = (x0: number, y0: number, moveX: number, moveY: number) => ({
 
 beforeEach(() => {
   jest.useFakeTimers();
-  mockPanCreateCount = 0;
-  mockLatestPanConfig = null;
+  mockPanConfigs = [];
   (globalThis as any).requestAnimationFrame = (callback: FrameRequestCallback) => {
     callback(0);
     return 1;
@@ -181,7 +181,7 @@ test("PanResponder stays stable across preview renders and continues using curre
   const { props, config, rerender } = setup("pen", false);
   const latest = jest.fn();
   rerender(<NotebookInkToolbar {...props} onTool={latest} />);
-  expect(mockPanCreateCount).toBe(1);
+  expect(mockPanConfigs).toHaveLength(2);
   act(() => {
     config.onPanResponderGrant({}, gesture(147, 300, 147, 300));
     config.onPanResponderMove({}, gesture(147, 300, 147, 250));
@@ -189,4 +189,27 @@ test("PanResponder stays stable across preview renders and continues using curre
   });
   expect(props.onTool).not.toHaveBeenCalled();
   expect(latest).toHaveBeenCalledWith("erase");
+});
+
+test("shaking the eraser settings button clears once with current callbacks and never opens settings", () => {
+  const { props, shake, rerender, queryByTestId } = setup("pen", false);
+  const latest = jest.fn();
+  rerender(<NotebookInkToolbar {...props} onClearPage={latest} />);
+  expect(shake.onMoveShouldSetPanResponderCapture({}, { moveX: 283, dx: 3, dy: 0 })).toBe(false);
+  const begin = () => expect(shake.onMoveShouldSetPanResponderCapture({}, { moveX: 290, dx: 10, dy: 2 })).toBe(true);
+  act(() => {
+    begin();
+    for (const x of [300, 260, 300, 260]) shake.onPanResponderMove({}, gesture(280, 170, x, 170));
+    shake.onPanResponderRelease();
+  });
+  expect(latest).not.toHaveBeenCalled();
+  act(() => {
+    begin();
+    for (const x of [300, 260, 300, 260, 300]) shake.onPanResponderMove({}, gesture(280, 170, x, 170));
+    shake.onPanResponderRelease();
+  });
+  expect(latest).toHaveBeenCalledTimes(1);
+  expect(props.onToolPopup).not.toHaveBeenCalled();
+  expect(props.onTool).not.toHaveBeenCalled();
+  expect(queryByTestId("notebook-ink-tool-menu")).toBeNull();
 });

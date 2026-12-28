@@ -2917,3 +2917,47 @@ for (const change of ["ink", "mark", "rows", "settings"] as const) {
     if (change === "settings") expect(saved.settings).toEqual({ ...DEFAULT_NOTEBOOK_SETTINGS, ...originalNote.settings, follow: true });
   });
 }
+
+test("handwriting mode writes on its own layer and shaking the eraser settings button clears it, then the page", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openNotebook(page);
+  const ink = page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-ink-"]');
+  const shake = async (turns: number) => {
+    await openInkToolMenu(page);
+    const box = (await page.getByTestId("notebook-ink-options-erase").boundingBox())!;
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    for (let i = 0; i <= turns; i++) await page.mouse.move(x + (i % 2 ? -20 : 20), y, { steps: 4 });
+    await page.mouse.up();
+  };
+  await paperDrag(page, { x: 80, y: 100 }, { x: 220, y: 100 });
+  await expect(ink).toHaveCount(1);
+  await holdInkTool(page, "pen");
+  await page.getByTestId("notebook-handwriting-toggle").click();
+  await expect(page.getByTestId("notebook-handwriting-toggle")).toHaveAttribute("aria-checked", "true");
+  await page.screenshot({ path: "generated-artifacts/notebook-handwriting-options.png" });
+  await page.getByTestId("notebook-ink-options-close").click();
+  await expect(page.getByTestId("notebook-handwriting-badge")).toBeVisible();
+  await paperDrag(page, { x: 80, y: 130 }, { x: 220, y: 130 });
+  await expect(ink).toHaveCount(2);
+  await page.screenshot({ path: "generated-artifacts/notebook-handwriting.png" });
+
+  await shake(2); // unfinished: neither clears nor opens the settings
+  await expect(ink).toHaveCount(2);
+  await expect(page.getByTestId("notebook-ink-options")).toHaveCount(0);
+  await page.getByTestId("notebook-ink-tool").click();
+
+  await shake(4);
+  await expect(ink).toHaveCount(1);
+  await expect(page.getByTestId("notebook-feedback")).toBeVisible();
+  await page.screenshot({ path: "generated-artifacts/notebook-handwriting-cleared.png" });
+  await page.getByTestId("notebook-ink-undo").click();
+  await expect(ink).toHaveCount(2);
+
+  await holdInkTool(page, "erase");
+  await page.screenshot({ path: "generated-artifacts/notebook-handwriting-eraser.png" });
+  await page.getByTestId("notebook-handwriting-toggle").click();
+  await page.getByTestId("notebook-ink-options-close").click();
+  await shake(4);
+  await expect(ink).toHaveCount(0);
+});

@@ -79,7 +79,7 @@ export function includeAttached(page: StaffPage, selection: NotebookSelection, i
 }
 export function selectRectangle(page: StaffPage, bounds: NotebookBounds): NotebookSelection {
   return includeAttached(page, {
-    strokeIds: page.strokes.filter((s) => strokeIntersects(s, bounds)).map((s) => s.id),
+    strokeIds: page.strokes.filter((s) => s.layer !== "handwriting" && strokeIntersects(s, bounds)).map((s) => s.id),
     stampIds: (page.stamps ?? []).filter((s) => intersects(stampBounds(s, naturalPaperWidth(page)), bounds)).map((s) => s.id),
   });
 }
@@ -87,7 +87,7 @@ export function hitObject(page: StaffPage, point: StaffPoint): { kind: "stroke" 
   const stamp = [...(page.stamps ?? [])].reverse().filter((s) => !erasedAt(s, point) && pointIn(point, stampBounds(s, naturalPaperWidth(page))))
     .sort((a, b) => Math.hypot(point.x - a.x, point.y - a.y) - Math.hypot(point.x - b.x, point.y - b.y))[0];
   if (stamp) return { kind: "stamp", id: stamp.id };
-  const stroke = [...page.strokes].reverse().find((s) => !erasedAt(s, point) && strokeIntersects(s, { x: point.x - 7, y: point.y - 7, width: 14, height: 14 }));
+  const stroke = [...page.strokes].reverse().find((s) => s.layer !== "handwriting" && !erasedAt(s, point) && strokeIntersects(s, { x: point.x - 7, y: point.y - 7, width: 14, height: 14 }));
   return stroke ? { kind: "stroke", id: stroke.id } : null;
 }
 export function selectionBounds(page: StaffPage, selection: NotebookSelection): NotebookBounds | null {
@@ -183,13 +183,14 @@ export function reorderNotebookRows(page: StaffPage, from: number, to: number, t
   return { ...page,
     stamps: page.stamps?.map((s) => ({ ...s, y: shifted(s.y) })),
     strokes: includeInk ? page.strokes.map((s) => {
+      if (s.layer === "handwriting") return s;
       const r = rowAt(s.points[0]?.y ?? 0, count), dy = (destination.get(r)! - r) * ROW_HEIGHT;
       return { ...s, points: s.points.map((p) => ({ ...p, y: p.y + dy })) };
     }) : page.strokes,
     completedRows: page.completedRows?.map((r) => destination.get(r)!),
     measureCounts: page.measureCounts ? order.map((r) => page.measureCounts![r]) : undefined,
     blankRows: [...new Set([...(page.blankRows ?? []).map((r) => destination.get(r)!),
-      ...moved.filter((r) => !(page.stamps ?? []).some((s) => rowAt(s.y, count) === r) && !page.strokes.some((s) => s.points.some((p) => rowAt(p.y, count) === r))).map((r) => destination.get(r)!)])],
+      ...moved.filter((r) => !(page.stamps ?? []).some((s) => rowAt(s.y, count) === r) && !page.strokes.some((s) => s.layer !== "handwriting" && s.points.some((p) => rowAt(p.y, count) === r))).map((r) => destination.get(r)!)])],
     anchor: page.anchor ? { ...page.anchor, y: shifted(page.anchor.y) } : undefined,
   };
 }

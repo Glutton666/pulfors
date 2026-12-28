@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Ionicons } from "@expo/vector-icons";
 import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
-import { themeNotebookStyles } from "./notebook-theme";
+import { createEraserShake } from "@/lib/notebook-eraser-shake";
+import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
 
 type InkTool = "pen" | "erase" | "move";
 type Props = {
   ko: boolean;
   tool: InkTool | "select";
+  handwriting: boolean;
   scale: number;
   canUndo: boolean;
   canRedo: boolean;
@@ -16,6 +18,8 @@ type Props = {
   layoutKey?: number;
   onTool: (tool: InkTool) => void;
   onToolPopup: (popup: "pen" | "erase" | null) => void;
+  /** The eraser settings button was shaken left and right. */
+  onClearPage: () => void;
   onZoom: (scale: number) => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -239,6 +243,28 @@ export function NotebookInkToolbar(props: Props) {
     </Pressable>
   );
 
+  const clearPage = () => { setPreviewTool(null); setOpen(false); callbacks.current.onClearPage(); };
+  const clearPageCallback = useRef(clearPage); clearPageCallback.current = clearPage;
+  const shake = useRef<ReturnType<typeof createEraserShake> | null>(null);
+  // Taps stay with the settings button. Once the pointer travels sideways this
+  // owner takes over, so an unfinished shake does not open the settings.
+  const shakeResponder = useMemo(() => PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_event, gesture) => {
+      if (Math.abs(gesture.dx) <= 6 || Math.abs(gesture.dx) <= Math.abs(gesture.dy)) return false;
+      // Count from where the finger landed, so the first swing is not lost.
+      shake.current = createEraserShake(gesture.moveX - gesture.dx);
+      return true;
+    },
+    onPanResponderMove: (_event, gesture) => {
+      if (!shake.current?.(gesture.moveX, Date.now())) return;
+      shake.current = null;
+      clearPageCallback.current();
+    },
+    onPanResponderRelease: () => { shake.current = null; },
+    onPanResponderTerminate: () => { shake.current = null; },
+    onPanResponderTerminationRequest: () => false,
+  }), []);
+
   const beginLongPress = () => {
     longPressed.current = false;
     rightSwipeHandled.current = false;
@@ -271,7 +297,7 @@ export function NotebookInkToolbar(props: Props) {
           <Pressable
             testID="notebook-ink-tool"
             accessibilityRole="button"
-            accessibilityLabel={`${props.ko ? "현재 도구" : "Current tool"}: ${toolDetails[currentTool][props.ko ? "ko" : "en"]}. ${props.ko ? "길게 누르고 위아래로 끌어 도구를 고르세요. 오른쪽으로 밀어 설정을 여세요." : "Long press and drag vertically to select a tool. Swipe right for settings."}`}
+            accessibilityLabel={`${props.ko ? "현재 도구" : "Current tool"}: ${toolDetails[currentTool][props.ko ? "ko" : "en"]}${props.handwriting ? (props.ko ? ", 필기 모드 켜짐" : ", handwriting mode on") : ""}. ${props.ko ? "길게 누르고 위아래로 끌어 도구를 고르세요. 오른쪽으로 밀어 설정을 여세요." : "Long press and drag vertically to select a tool. Swipe right for settings."}`}
             accessibilityState={{ expanded: open, selected: true }}
             accessibilityActions={[{ name: "expand", label: props.ko ? "도구 선택기 열기" : "Open tool picker" }]}
             onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "expand") measurePicker(); }}
@@ -289,6 +315,9 @@ export function NotebookInkToolbar(props: Props) {
             {!compact && <Text style={styles.currentToolLabel}>{toolDetails[previewTool ?? currentTool][props.ko ? "ko" : "en"]}</Text>}
             <Ionicons name="chevron-down" size={11} color={C.accent} />
           </Pressable>
+          {props.handwriting && <View pointerEvents="none" testID="notebook-handwriting-badge" style={[styles.badge, { backgroundColor: C.accent }]}>
+            <Text style={[styles.badgeText, { color: notebookAccentContrast(C) }]}>{props.ko ? "필기" : "INK"}</Text>
+          </View>}
         </View>
         <View style={styles.separator} />
         {action("notebook-ink-undo", props.ko ? "실행 취소" : "Undo", "arrow-undo", props.onUndo, !props.canUndo)}
@@ -323,15 +352,21 @@ export function NotebookInkToolbar(props: Props) {
                 <Text style={[styles.choiceLabel, (previewTool ?? currentTool) === tool && styles.choiceLabelSelected]}>{toolDetails[tool][props.ko ? "ko" : "en"]}</Text>
               </Pressable>
               {tool !== "move" ? (
+                <View collapsable={false} testID={`notebook-ink-options-owner-${tool}`} {...(tool === "erase" ? shakeResponder.panHandlers : {})}>
                 <Pressable
                   testID={`notebook-ink-options-${tool}`}
                   accessibilityRole="button"
                   accessibilityLabel={props.ko ? `${toolDetails[tool].ko} 설정` : `${toolDetails[tool].en} settings`}
+                  accessibilityActions={tool === "erase" ? [{ name: "clearPage", label: props.handwriting
+                    ? (props.ko ? "이 페이지의 필기 모두 지우기" : "Clear this page's handwriting")
+                    : (props.ko ? "이 페이지 전부 지우기" : "Clear this page") }] : undefined}
+                  onAccessibilityAction={(event) => { if (event.nativeEvent.actionName === "clearPage") clearPage(); }}
                   onPress={() => openSettings(tool)}
                   style={styles.gear}
                 >
                   <Ionicons name="settings-outline" size={15} color={C.accent} />
                 </Pressable>
+                </View>
               ) : (
                 <View testID="notebook-ink-options-move-unavailable" accessibilityElementsHidden style={styles.gear}>
                   <Ionicons name="remove-circle-outline" size={15} color={C.textTertiary} />
@@ -353,6 +388,8 @@ const baseStyles = StyleSheet.create({
   currentToolCompact: { width: 44, minWidth: 44 },
   currentToolWide: { width: 94, paddingHorizontal: 8 },
   currentToolLabel: { color: "#674f31", fontSize: 10, fontWeight: "700" },
+  badge: { position: "absolute", top: -6, right: -5, paddingHorizontal: 4, height: 14, borderRadius: 7, justifyContent: "center" },
+  badgeText: { fontSize: 8, lineHeight: 11, fontWeight: "700" },
   action: { width: 34, minWidth: 34, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 9, backgroundColor: "#fffdf9", borderWidth: 1, borderColor: "#ebe3d8" },
   disabled: { opacity: 0.5 },
   separator: { width: 1, height: 23, backgroundColor: "#e7ded1", marginHorizontal: 2 },
