@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import * as Haptics from "expo-haptics";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import {
@@ -335,6 +336,21 @@ export function LandscapeMediaView({
     }
   }, [metronomePlaying, active, identity, attachment, reading, getCyclePosition, clearDelayTimer, getResumeSeconds, playFrom]);
 
+  /** Back to the set start, stopped. The next metronome start begins there. */
+  const rewind = () => {
+    const target = driver.current;
+    if (!target || !attachment || !activeRef.current || !foreground.current) return;
+    const { seekSeconds } = computeBeatMediaSyncStart(attachment);
+    if (Platform.OS !== "web") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    clearDelayTimer();
+    target.seek(seekSeconds);
+    // Seeking an ended player can start it again.
+    pauseDriver(target);
+    resume.current = null;
+    parked.current = null;
+    lastSeconds.current = seekSeconds;
+  };
+
   const label = (key: string) => copy(t, key);
   const isPlayable = !!attachment;
   const isAudio = isPlayable && isNoteAudioSource(attachment.source);
@@ -414,6 +430,10 @@ export function LandscapeMediaView({
               }}
               accessibilityRole="button"
               accessibilityLabel={label(isPlaying ? "pause" : "play")}
+              // While the metronome runs or counts in, a long press stays an ordinary press.
+              onLongPress={metronomePlaying || editLocked ? undefined : rewind}
+              delayLongPress={450}
+              accessibilityHint={label("rewindHint")}
               testID="landscape-media-play"
               style={[styles.controlButton, { backgroundColor: C.accent }]}
             >

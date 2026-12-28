@@ -5,6 +5,7 @@ import { LandscapeMediaView } from "@/components/LandscapeMediaView";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { startMediaCountIn } from "@/lib/media-count-in";
 import type { VideoDriver, VideoReading } from "@/lib/note-video";
+jest.mock("expo-haptics", () => ({ impactAsync: jest.fn(), ImpactFeedbackStyle: {} }));
 jest.mock("@expo/vector-icons", () => ({ Ionicons: () => null }));
 let mockAppStateChange: (state: string) => void;
 jest.mock("react-native", () => ({ ...jest.requireActual("react-native"), AppState: {
@@ -289,4 +290,21 @@ test("finishing a count-in cancels only the clicks that have not sounded", () =>
   run.finish();
   expect(cancels.map((cancel) => cancel.mock.calls.length)).toEqual([0, 0, 1, 1]);
   jest.useRealTimers();
+});
+
+// The react-native stub maps a context menu event to onLongPress.
+const longPress = (element: HTMLElement) => fireEvent.contextMenu(element);
+test("a long press on the media's play button goes back to the set start, only while stopped", () => {
+  const { view, props } = stopAt(3.6, { elapsedMs: 600, remainingMs: 1400 });
+  jest.clearAllMocks();
+  longPress(view.getByTestId("landscape-media-play"));
+  expect(mockDriver.seek.mock.calls).toEqual([[1]]);
+  expect(mockDriver.play).not.toHaveBeenCalled();
+  act(() => mockReading(at("paused", 1)));
+  countIn()!.finish();
+  expect(mockDriver.seek.mock.calls).toEqual([[1], [1]]);
+  view.rerender(<LandscapeMediaView {...props} metronomePlaying editLocked />);
+  jest.clearAllMocks();
+  longPress(view.getByTestId("landscape-media-play"));
+  expect(mockDriver.seek).not.toHaveBeenCalled();
 });

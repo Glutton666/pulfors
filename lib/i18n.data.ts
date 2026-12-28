@@ -50,6 +50,7 @@ export const translations = {
     linkError: { ko: "현재 유튜브 영상 주소만 지원해요. 올바른 유튜브 링크를 입력하세요.", en: "Only YouTube video URLs are supported. Enter a valid YouTube link." },
     play: { ko: "영상 재생", en: "Play video" },
     pause: { ko: "영상 일시정지", en: "Pause video" },
+    rewindHint: { ko: "길게 누르면 처음으로 돌아가요", en: "Hold to go back to the start" },
     retry: { ko: "다시 시도", en: "Retry" },
     playbackError: { ko: "영상을 재생할 수 없어요. 파일·연결 상태를 확인하세요. 일부 외부 영상은 올린 사람이 앱 안 재생을 막아 두었을 수 있어요.", en: "Cannot play this video. Check the file and connection. Some online videos are blocked from playing inside other apps by their uploader." },
     blocked: { ko: "재생이 제한됐어요. 플레이어에서 직접 재생하거나 다른 영상을 선택하세요.", en: "Playback was restricted. Play directly in the player or choose another video." },
@@ -58,7 +59,7 @@ export const translations = {
     videoBadge: { ko: "유튜브 영상", en: "YouTube video" },
     audioBadge: { ko: "첨부 음원", en: "Attached audio" },
     mediaSetup: { ko: "영상·음원·링크 설정", en: "Video, audio & link setup" },
-    mediaSetupHint: { ko: "시작 위치·첫 박·배속·음량·클릭 오프셋을 노트 모드와 동일하게 설정해요.", en: "Set start time, first beat, speed, volume, and click offset just like Note mode." },
+    mediaSetupHint: { ko: "시작 위치·첫 박·배속·음량·클릭 오프셋을 노트 모드와 동일하게 설정해요. 영상 아래 재생 버튼을 길게 누르면 처음으로 돌아가요.", en: "Set start time, first beat, speed, volume, and click offset just like Note mode. Hold the play button under the video to go back to the start." },
   },
   premium: {
     badgePro: { ko: "PRO", en: "PRO" },
