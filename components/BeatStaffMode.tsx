@@ -8,6 +8,9 @@ import type { BeatType } from "@/lib/metronome-engine";
 import { getBeatStaffCellHeight, getBeatStaffRows, nextBeatCountForStaffAdd, MIN_BEATS, type BeatStaffCellRects } from "@/lib/beat-staff-logic";
 import { BeatNotebookStaff } from "@/components/BeatNotebookStaff";
 import { onAccentColor } from "@/lib/color-contrast";
+import { useMediaCountInBeat } from "@/lib/media-count-in";
+import { CountInNumber } from "@/components/CountInNumber";
+import type { BeatSlotSize } from "@/lib/beat-slot-layout";
 
 interface Props {
   beatsPerMeasure: number;
@@ -32,21 +35,29 @@ interface Props {
   stopText: string;
   beatTypeLabels: Record<BeatType, string>;
   onOpenSettings?: () => void;
+  /** Set when drawn in the small landscape slot: the play button moves beside the staff. */
+  slotSize?: BeatSlotSize;
 }
 
 export function BeatStaffMode({
   beatsPerMeasure, beatDenominator, beatTypes, beatSubdivisions,
   currentBeat, activeSubNote, isPlaying, isPreparing, onTogglePlay, onPlayLongPress, playLongPressHint, onBeatsChange, onBeatTypeChange,
   onDeleteBeat, cellRectsRef, dropTargetBeat, hintText, settingsText,
-  playText, stopText, beatTypeLabels, onOpenSettings,
+  playText, stopText, beatTypeLabels, onOpenSettings, slotSize,
 }: Props) {
   const { colors: C } = useTheme();
+  const countInBeat = useMediaCountInBeat();
+  // A running count-in can be cancelled with the same button.
+  const startBusy = isPreparing && countInBeat === null;
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const [paperWidth, setPaperWidth] = useState(0);
   const rows = useMemo(() => getBeatStaffRows(beatsPerMeasure), [beatsPerMeasure]);
   const cellHeight = useMemo(
-    () => getBeatStaffCellHeight(windowWidth, windowHeight, rows.length),
-    [rows.length, windowHeight, windowWidth],
+    () => {
+      const height = getBeatStaffCellHeight(windowWidth, windowHeight, rows.length);
+      return slotSize ? Math.min(height, slotSize.height / rows.length) : height;
+    },
+    [rows.length, slotSize, windowHeight, windowWidth],
   );
   const cellRefs = useRef<Record<number, View | null>>({});
   const latest = useRef({ isPlaying, beatsPerMeasure, onBeatsChange, onDeleteBeat });
@@ -104,13 +115,13 @@ export function BeatStaffMode({
   })).current;
 
   return (
-    <View style={styles.root} testID="beat-staff-area">
+    <View style={[styles.root, slotSize && styles.slotRoot]} testID="beat-staff-area">
       {onOpenSettings && <View style={styles.header}>
           <Pressable onPress={onOpenSettings} style={styles.settings} testID="open-beat-settings">
             <Text style={{ color: C.textSecondary }}>{settingsText}</Text>
           </Pressable>
       </View>}
-      <View style={styles.paper} onLayout={({ nativeEvent }) => setPaperWidth(nativeEvent.layout.width)}>
+      <View style={[styles.paper, slotSize && styles.slotPaper]} onLayout={({ nativeEvent }) => setPaperWidth(nativeEvent.layout.width)}>
         {rows.map((row, ri) => (
         <View key={ri} style={[styles.row, { height: cellHeight }]}>
           {paperWidth > 0 && <View pointerEvents="none" style={StyleSheet.absoluteFillObject}>
@@ -149,7 +160,7 @@ export function BeatStaffMode({
         </View>
         ))}
       </View>
-      <View {...pan.panHandlers} style={[styles.controls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
+      <View {...pan.panHandlers} style={[styles.controls, slotSize && styles.slotControls, Platform.OS === "web" && ({ touchAction: "none", userSelect: "none" } as object)]} testID="beat-staff-play-row">
         {/* Index -1 is the "apply to every beat" drop target, as on the dial hub. */}
         <Animated.View style={bounceStyle}>
         <View
@@ -162,7 +173,7 @@ export function BeatStaffMode({
           testID="beat-staff-play-toggle"
           accessibilityRole="button"
           accessibilityLabel={isPlaying ? stopText : playText}
-          disabled={isPreparing}
+          disabled={startBusy}
           onPress={onTogglePlay}
           // Same quick save as the dial's play button; a long press does not also toggle playback.
           onLongPress={onPlayLongPress ? () => {
@@ -171,15 +182,17 @@ export function BeatStaffMode({
           } : undefined}
           delayLongPress={450}
           accessibilityHint={onPlayLongPress ? playLongPressHint : undefined}
-          style={[styles.controlButton, { backgroundColor: C.accent, opacity: isPreparing ? 0.55 : 1 }]}
+          style={[styles.controlButton, { backgroundColor: C.accent, opacity: startBusy ? 0.55 : 1 }]}
         >
-          {isPreparing
+          {countInBeat !== null
+            ? <CountInNumber beat={countInBeat} size={19} color={onAccentColor(C.accent)} />
+            : isPreparing
             ? <ActivityIndicator size="small" color={onAccentColor(C.accent)} />
             : <Ionicons name={isPlaying ? "stop" : "play"} size={19} color={onAccentColor(C.accent)} />}
         </Pressable>
         </View>
         </Animated.View>
-        <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>
+        {!slotSize && <Text style={[styles.hint, { color: C.textTertiary }]}>{hintText}</Text>}
       </View>
     </View>
   );
@@ -187,6 +200,9 @@ export function BeatStaffMode({
 
 const styles = StyleSheet.create({
   root: { width: "100%", maxWidth: 860, alignItems: "center", paddingHorizontal: 12 },
+  slotRoot: { flexDirection: "row", paddingHorizontal: 0, gap: 6 },
+  slotPaper: { flex: 1, width: undefined },
+  slotControls: { alignSelf: "center", paddingTop: 0 },
   header: { width: "100%", flexDirection: "row", justifyContent: "flex-end" },
   paper: { width: "100%", backgroundColor: "#fffcf5", borderRadius: 8, overflow: "hidden" },
   row: { width: "100%", flexDirection: "row" },

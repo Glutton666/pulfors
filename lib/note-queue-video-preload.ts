@@ -12,7 +12,7 @@ export interface NoteVideoPreloadSlot {
 
 export function noteVideoSlotKey(entryId: string, video: NoteVideoAttachment): string {
   const sourceKey = video.source.kind === "youtube"
-    ? `yt:${video.source.videoId}:${video.source.audioOnly ? "a" : "v"}`
+    ? `yt:${video.source.videoId}`
     : `file:${video.source.assetId}`;
   return `${entryId}:${sourceKey}`;
 }
@@ -22,6 +22,8 @@ export function noteVideoSlotKey(entryId: string, video: NoteVideoAttachment): s
  * - Small queues (<= 3 video items): keep all video items warm before and during playback.
  * - Larger queues (> 3 video items): warm up to 2 upcoming items while idle, and keep the
  *   active item plus the next 2 upcoming items (max 3 total) warm during playback.
+ * - YouTube items are never preloaded: its rules do not allow a hidden player. Only the item
+ *   being played keeps its player, which is on screen.
  */
 export function selectNoteQueueVideosToPreload({
   queue,
@@ -41,11 +43,12 @@ export function selectNoteQueueVideosToPreload({
   maxCount?: number;
 }): NoteVideoPreloadSlot[] {
   if (!queue.length || maxCount <= 0) return [];
+  const canLoad = (idx: number) => queue[idx]?.noteVideo?.source.kind === "file" || (isPlaying && idx === currentIndex);
 
   const allVideoIndices: number[] = [];
   for (let i = 0; i < queue.length; i++) {
     const entry = queue[i];
-    if (entry.noteVideo && entry.id !== excludeEntryId) allVideoIndices.push(i);
+    if (entry.noteVideo && entry.id !== excludeEntryId && canLoad(i)) allVideoIndices.push(i);
   }
   if (!allVideoIndices.length) return [];
 
@@ -94,7 +97,7 @@ export function selectNoteQueueVideosToPreload({
   for (const idx of orderedIndices) {
     if (slots.length >= limit) break;
     const entry = queue[idx];
-    if (!entry?.noteVideo || entry.id === excludeEntryId || seenEntryIds.has(entry.id)) continue;
+    if (!entry?.noteVideo || !canLoad(idx) || entry.id === excludeEntryId || seenEntryIds.has(entry.id)) continue;
     seenEntryIds.add(entry.id);
     slots.push({
       key: noteVideoSlotKey(entry.id, entry.noteVideo),

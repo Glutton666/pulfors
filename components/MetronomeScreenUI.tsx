@@ -16,6 +16,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BeatIndicator } from "@/components/BeatIndicator";
 import { PlaybackVisualContext } from "@/contexts/PlaybackVisualContext";
+import type { BeatSlotSize } from "@/lib/beat-slot-layout";
+import { LandscapeBeatSlot } from "@/components/LandscapeBeatSlot";
 import { BpmSlider } from "@/components/BpmSlider";
 import { EasterEggQuiz } from "@/components/EasterEggQuiz";
 import { PitchQuizModal } from "@/components/PitchQuizModal";
@@ -31,6 +33,7 @@ import { WorkUpOverviewModal } from "@/components/WorkUpOverviewModal";
 import PracticeStatsGraph from "@/components/PracticeStatsGraph";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
 import type { BeatType } from "@/lib/metronome-engine";
+import { useIsMediaCountIn } from "@/lib/media-count-in";
 import { useTheme } from "@/contexts/ThemeContext";
 import { usePremium } from "@/contexts/PremiumContext";
 import { AdBannerSlot } from "@/components/AdBannerSlot";
@@ -315,6 +318,7 @@ export function MetronomeScreenUI(props: Props) {
   const showSharedEasterEggQuiz = easterEggActive
     && usesSharedEasterEggGesture(currentMode, showPolygon);
 
+  const isMediaCountIn = useIsMediaCountIn();
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
   const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
@@ -346,6 +350,14 @@ export function MetronomeScreenUI(props: Props) {
   const beatReplayControlsBeside = isLandscape && !barMode && showLandscapeImage;
   // Phones on their side: the full tool column is taller than the screen.
   const shortLandscape = isLandscape && !isDesktopWeb && windowHeight < 440;
+  // Swapped, the media has the main area on the left and the beat dial or bar list joins the
+  // controls on the right. Lessons point at the dial and the list, so they keep the default.
+  // A running camera keeps its place: moving it would end the recording.
+  const mediaMainWanted = (barMode ? barLandscapeReversed : landscapeReversed) && lessonMode === null;
+  const mediaMainRef = useRef(mediaMainWanted);
+  if (!beatCameraRunning) mediaMainRef.current = mediaMainWanted;
+  const mediaMain = mediaMainRef.current && isLandscape && showLandscapeImage && !noteMode;
+  const beatMediaMain = mediaMain && !barMode && !beatReplay;
   const beatLandscapeGutter = S.ms(16, 0.3);
   const beatLandscapeLeft = Math.max(beatLandscapeGutter, insets.left);
   // Room for the timer tab next to whatever reaches the left edge.
@@ -420,6 +432,9 @@ export function MetronomeScreenUI(props: Props) {
   // the top of the screen moves down by this much, so nothing covers the ad.
   const [topAdHeight, setTopAdHeight] = useState(0);
   const adOffset = adLayout.mode === "top" ? topAdHeight : 0;
+  // On tall screens the settings button reaches below the header row, onto the media's own buttons.
+  const mediaMainTopGap = Math.max(0, computeBeatSettingsTopInset(S.screenHeight, isLandscape) + adOffset + 46 -
+    modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight));
 
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
@@ -625,6 +640,210 @@ export function MetronomeScreenUI(props: Props) {
     />
   ) : null;
 
+  const landscapeMediaView = (
+    <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
+      metronomePlaying={isPlaying}
+      getCyclePosition={() => engineRef.current?.getCyclePosition() ?? null}
+      editLocked={playbackEditsLocked}
+      active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
+      onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
+  );
+
+  const renderBeatIndicator = (slotSize?: BeatSlotSize) => (
+    <BeatIndicator
+      beatsPerMeasure={beatsPerMeasure}
+      currentBeat={currentBeat}
+      isPlaying={isPlaying}
+      isPreparing={isPreparing}
+      onBeatsChange={guardedTimeSignatureChange}
+      onTogglePlay={togglePlayPause}
+      onPlayLongPress={scoreMode === null && !barMode ? handleBeatQuickSaveOpen : undefined}
+      beatTypes={beatTypes}
+      onBeatTypeChange={(index, type) => {
+        if (playbackEditsLocked) return;
+        handleBeatTypeChange(index, type);
+      }}
+      dropTargetBeat={dropTargetBeat}
+      isPatternDragging={isDragging}
+      beatSubdivisionCounts={beatSubdivisionCounts}
+      dialRef={dialRef}
+      barMode={barMode}
+      onBarModeChange={handleBarModeChange}
+      onOpenSettings={barMode ? () => openScopedSettings("bar") : undefined}
+      beatSubdivisions={beatSubdivisions}
+      onBeatSubdivisionChange={(...args) => {
+        if (playbackEditsLocked) return;
+        handleBeatSubdivisionChange(...args);
+      }}
+      activeSubNote={activeSubNote}
+      barAreaRef={barAreaRef}
+      onBarAreaLayout={handleBarAreaLayout}
+      barRepeats={barRepeats}
+      onBarRepeatChange={(beat, repeat) => {
+        if (playbackEditsLocked) return;
+        handleBarRepeatChange(beat, repeat);
+      }}
+      onBarMeterChange={(...args) => {
+        if (playbackEditsLocked) return;
+        handleBarMeterChange(...args);
+      }}
+      loopBlocks={loopBlocks}
+      onLoopBlocksChange={(...args) => {
+        if (playbackEditsLocked) return;
+        handleLoopBlocksChange(...args);
+      }}
+      barLoopMode={barLoopMode}
+      onBarLoopModeChange={(value) => {
+        if (!playbackEditsLocked) setBarLoopMode(value);
+      }}
+      blockPlayMode={blockPlayMode}
+      onBlockPlayModeChange={(value) => {
+        if (!playbackEditsLocked) setBlockPlayMode(value);
+      }}
+      onRandomPlayRequest={handleRandomBarPlay}
+      randomBarSession={randomBarSession}
+      onRandomViewportCapacityChange={onRandomViewportCapacityChange}
+      onReplayRandomBarSession={handleReplayRandomBarSession}
+      onSaveRandomBarSession={handleSaveRandomBarSession}
+      onApplyRandomBarSession={(...args) => {
+        if (!playbackEditsLocked) handleApplyRandomBarSession(...args);
+      }}
+      onReturnToOriginalBarList={handleReturnToOriginalBarList}
+      onBarScrollOffset={(offset) => { barScrollOffsetRef.current = offset; }}
+      noteSamples={noteSamples}
+      noteSampleNames={noteSampleNames}
+      noteSampleSources={noteSampleSources}
+      onNoteRecordRequest={lessonMode ? undefined : handleNoteRecordRequest}
+      bpm={bpm}
+      barBpm={barBpm}
+      onBarBpmChange={guardedBarBpmChange}
+      barStartBeat={barStartBeat}
+      onBarStartBeatSelect={setBarStartBeat}
+      progressInfo={progressInfo}
+      layerProgressMap={layerProgressMap}
+      measureCount={measureCount}
+      onBarReset={() => {
+        if (!playbackEditsLocked) handleBarReset();
+      }}
+      onBarQuickSave={handleBarQuickSave}
+      onResetFlash={handleResetFlash}
+      halfTime={halfTime}
+      beatDenominator={beatDenominator}
+      onDenominatorCycle={guardedDenominatorCycle}
+      isLandscape={isLandscape}
+      slotSize={slotSize}
+      landscapeMediaMain={mediaMain}
+      landscapeMediaPanel={isLandscape && barMode && showLandscapeImage ? landscapeMediaPanel : undefined}
+      isDesktopWeb={isDesktopWeb}
+      beatDirection={beatDirection}
+      subdivisionBarElement={barMode ? (
+        <SubdivisionBar
+          pattern={subdivisionPattern}
+          staffNotation={barStaffNotation}
+          beatDenominator={beatDenominator}
+          onPatternChange={(...args) => {
+            if (!playbackEditsLocked) handlePatternChange(...args);
+          }}
+          onDragStart={(...args) => {
+            if (!playbackEditsLocked) handleDragStart(...args);
+          }}
+          onDragMove={(...args) => {
+            if (!playbackEditsLocked) handleDragMove(...args);
+          }}
+          onDragEnd={(...args) => {
+            if (!playbackEditsLocked) handleDragEnd(...args);
+          }}
+          onDragCancel={(...args) => {
+            if (!playbackEditsLocked) handleDragCancel(...args);
+          }}
+          onReset={() => {
+            if (!playbackEditsLocked) handleReset();
+          }}
+          isPlaying={isPlaying}
+          activeSubNote={activeSubNote}
+          activeBeatPattern={isPlaying && currentBeat >= 0 ? (beatSubdivisions[String(currentBeat)] || null) : null}
+          currentBeatType={isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] ?? "normal") : null}
+        />
+      ) : undefined}
+      bpmSliderElement={!barMode && isLandscape ? (
+        easterEggActive ? (
+          <EasterEggQuiz
+            onGuess={guardedEasterEggGuess}
+            revealBpm={easterEggRevealBpm}
+            isGiveUp={easterEggGiveUpMode}
+            shakeCount={easterEggShakeCount}
+            successCount={easterEggSuccessCount}
+            hintDirection={easterEggHintDirection}
+            isLandscape={true}
+            applyBpmSelected={easterEggApplyBpm}
+            onToggleApplyBpm={handleEasterEggToggleApplyBpm}
+          />
+        ) : (
+          <BpmSlider
+            bpm={bpm}
+            frameless
+      onBpmChange={guardedBpmChange}
+      onTapTempo={guardedTapTempo}
+            onDenominatorCycle={guardedDenominatorCycle}
+            isLandscape={true}
+          />
+        )
+      ) : undefined}
+      onEnterNoteMode={() => void handleEnterNoteMode()}
+      onAddBar={(draft) => {
+        if (playbackEditsLocked) return;
+        handleAddBar(draft);
+      }}
+      onDeleteBar={(...args) => {
+        if (!playbackEditsLocked) handleDeleteBar(...args);
+      }}
+      onCopyBar={(...args) => {
+        if (!playbackEditsLocked) handleCopyBar(...args);
+      }}
+      onReorderBar={(...args) => {
+        if (!playbackEditsLocked) handleReorderBar(...args);
+      }}
+      onInsertBarAfter={(...args) => {
+        if (!playbackEditsLocked) handleInsertBarAfter(...args);
+      }}
+      tempoLabel={tempoLabel}
+      soundSet={soundSet}
+      onSoundSetChange={(ss) => {
+        if (!playbackEditsLocked) updateSoundSet(ss as SoundSet);
+      }}
+      onPreviewSoundSet={previewSoundSet}
+      layerSoundSets={layerSoundSets as Record<number, string>}
+      onLayerSoundSetsChange={(val) => {
+        if (playbackEditsLocked) return;
+        const typed = val as Record<number, SoundSet>;
+        for (const ss of Object.values(typed)) invalidatePCMCachePrefix(`click:${ss}:`);
+        setLayerSoundSets(typed);
+        layerSoundSetsRef.current = typed;
+        persistSettings({ layerSoundSets: typed });
+        scheduleReRender();
+      }}
+      customSoundSets={customSoundSets}
+      onCustomSoundSetsChange={(configs) => {
+        if (playbackEditsLocked) return;
+        setCustomSoundSets(configs);
+        invalidatePCMCachePrefix("click:");
+      }}
+      barCellOpacity={barCellOpacity}
+      barRowHeight={barRowHeight}
+      showStaffNotation={barStaffNotation}
+      beatStaffNotation={beatStaffNotation}
+      circularInputEnabled={currentMode === "beat" && activeModal === null && !isModeDialOpen && !showLabMenu}
+      onCircularSubdivisionCommit={handleCircularSubdivisionCommit}
+      subdivisionPattern={subdivisionPattern}
+      beatStaffCellRectsRef={beatStaffCellRectsRef}
+      onBeatStaffDelete={(...args) => {
+        if (!playbackEditsLocked) handleBeatStaffDelete(...args);
+      }}
+      onEasterEggTrigger={lessonMode ? undefined : handleEasterEggTrigger}
+      easterEggEnabled={!usesSharedEasterEggGesture(currentMode, showPolygon)}
+    />
+  );
+
   const landscapeMediaPanel = (
     <View style={{ flex: 1, minHeight: 0, width: "100%" as any }}>
       <View
@@ -644,6 +863,8 @@ export function MetronomeScreenUI(props: Props) {
             disabled={cameraAccess === "unavailable"}
             onPress={() => {
               if (cameraAccess === "unavailable") return;
+              // While recording this button only switches views, which is locked during play.
+              if (beatCameraRunning && !beatPreviewOpen && playbackEditsLocked) return;
               if (!requirePremium("practiceCamera")) return;
               if (beatPreviewOpen) {
                 practiceCamera.cancelPreview();
@@ -714,7 +935,9 @@ export function MetronomeScreenUI(props: Props) {
               <Pressable
                 testID="beat-camera-view-toggle"
                 onPress={practiceCamera.toggleBeatViewMode}
+                disabled={playbackEditsLocked}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: playbackEditsLocked }}
                 accessibilityLabel={t(
                   "practiceCamera",
                   practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
@@ -722,6 +945,7 @@ export function MetronomeScreenUI(props: Props) {
                 style={{
                   paddingHorizontal: 8,
                   paddingVertical: 4,
+                  opacity: playbackEditsLocked ? 0.4 : 1,
                   borderRadius: 999,
                   backgroundColor: "rgba(0,0,0,0.55)",
                 }}
@@ -741,6 +965,7 @@ export function MetronomeScreenUI(props: Props) {
             flexDirection: "row" as const,
             backgroundColor: "rgba(0,0,0,0.55)",
             borderRadius: 999,
+            opacity: playbackEditsLocked ? 0.4 : 1,
             padding: Spacing.xxs,
             gap: Spacing.xxs,
           }}
@@ -750,6 +975,7 @@ export function MetronomeScreenUI(props: Props) {
               setLandscapeContentType("photo");
               persistSettings({ landscapeContentType: "photo" });
             }}
+            disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
               paddingHorizontal: Spacing.sm,
@@ -761,7 +987,7 @@ export function MetronomeScreenUI(props: Props) {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("a11y", "landscapePhotoMode")}
-            accessibilityState={{ selected: landscapeContentType === "photo" }}
+            accessibilityState={{ selected: landscapeContentType === "photo", disabled: playbackEditsLocked }}
           >
             <Ionicons
               name="image-outline"
@@ -774,6 +1000,7 @@ export function MetronomeScreenUI(props: Props) {
               setLandscapeContentType("stats");
               persistSettings({ landscapeContentType: "stats" });
             }}
+            disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
               paddingHorizontal: Spacing.sm,
@@ -785,7 +1012,7 @@ export function MetronomeScreenUI(props: Props) {
             }}
             accessibilityRole="button"
             accessibilityLabel={t("a11y", "landscapeStatsMode")}
-            accessibilityState={{ selected: landscapeContentType === "stats" }}
+            accessibilityState={{ selected: landscapeContentType === "stats", disabled: playbackEditsLocked }}
           >
             <Ionicons
               name="stats-chart"
@@ -822,12 +1049,7 @@ export function MetronomeScreenUI(props: Props) {
           />
         </View>
       )}
-      {beatCameraVisible ? null : landscapeContentType === "photo" ? (
-        <LandscapeMediaView media={landscapeMedia} driverRef={landscapeDriverRef}
-          metronomePlaying={isPlaying}
-          active={(showMainModeHeader || showSettings) && !landscapeImageModalVisible}
-          onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
-      ) : (
+      {beatCameraVisible ? null : landscapeContentType === "photo" ? landscapeMediaView : (
         <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
           {!loggingEnabled ? (
             <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
@@ -1022,7 +1244,7 @@ export function MetronomeScreenUI(props: Props) {
           </Text>
         </View>
       ) : null}
-      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" ? (
+      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !(isMediaCountIn && audioLifecycle.phase === "preparing") ? (
         <View
           pointerEvents={audioLifecycle.phase === "recoveryFailed" ? "auto" : "none"}
           accessibilityRole="alert"
@@ -1376,7 +1598,7 @@ export function MetronomeScreenUI(props: Props) {
       <LandscapeMediaPicker visible={landscapeImageModalVisible} media={landscapeMedia}
         busy={landscapeMediaBusy} ready={landscapeMediaReady} error={landscapeMediaError}
         onClose={() => setLandscapeImageModalVisible(false)} onPhoto={() => void pickLandscapeImage()}
-        onVideo={() => void pickLandscapeVideo()} onLink={(link, audioOnly) => void saveLandscapeLink(link, audioOnly)}
+        onVideo={() => void pickLandscapeVideo()} onLink={(link) => void saveLandscapeLink(link)}
         onSaveAttachment={(att) => void saveLandscapeMediaAttachment(att)}
         bpm={bpm} beatsPerMeasure={beatsPerMeasure} beatTypes={beatTypes}
         soundSet={soundSet} masterVolume={volume} denominator={beatDenominator}
@@ -1980,7 +2202,7 @@ export function MetronomeScreenUI(props: Props) {
           testID={isDesktopWeb && !barMode ? "metronome-desktop-workspace" : undefined}
           style={
           isLandscape && !barMode
-            ? { flexDirection: landscapeReversed ? "row-reverse" as const : "row" as const, flex: 1, ...(isDesktopWeb ? { gap: 28 } : {}) }
+            ? { flexDirection: "row" as const, flex: 1, ...(isDesktopWeb ? { gap: 28 } : {}) }
             : { flex: 1 }
         }>
         <View
@@ -2002,199 +2224,13 @@ export function MetronomeScreenUI(props: Props) {
                   transform: [{ translateY: !S.isCompactPortrait && (windowHeight > 600 || S.isTablet) ? -S.ms(4, 0.3) : 0 }],
                 }
         }>
-          <BeatIndicator
-            beatsPerMeasure={beatsPerMeasure}
-            currentBeat={currentBeat}
-            isPlaying={isPlaying}
-            isPreparing={isPreparing}
-            onBeatsChange={guardedTimeSignatureChange}
-            onTogglePlay={togglePlayPause}
-            onPlayLongPress={scoreMode === null && !barMode ? handleBeatQuickSaveOpen : undefined}
-            beatTypes={beatTypes}
-            onBeatTypeChange={(index, type) => {
-              if (playbackEditsLocked) return;
-              handleBeatTypeChange(index, type);
-            }}
-            dropTargetBeat={dropTargetBeat}
-            isPatternDragging={isDragging}
-            beatSubdivisionCounts={beatSubdivisionCounts}
-            dialRef={dialRef}
-            barMode={barMode}
-            onBarModeChange={handleBarModeChange}
-            onOpenSettings={barMode ? () => openScopedSettings("bar") : undefined}
-            beatSubdivisions={beatSubdivisions}
-            onBeatSubdivisionChange={(...args) => {
-              if (playbackEditsLocked) return;
-              handleBeatSubdivisionChange(...args);
-            }}
-            activeSubNote={activeSubNote}
-            barAreaRef={barAreaRef}
-            onBarAreaLayout={handleBarAreaLayout}
-            barRepeats={barRepeats}
-            onBarRepeatChange={(beat, repeat) => {
-              if (playbackEditsLocked) return;
-              handleBarRepeatChange(beat, repeat);
-            }}
-            onBarMeterChange={(...args) => {
-              if (playbackEditsLocked) return;
-              handleBarMeterChange(...args);
-            }}
-            loopBlocks={loopBlocks}
-            onLoopBlocksChange={(...args) => {
-              if (playbackEditsLocked) return;
-              handleLoopBlocksChange(...args);
-            }}
-            barLoopMode={barLoopMode}
-            onBarLoopModeChange={(value) => {
-              if (!playbackEditsLocked) setBarLoopMode(value);
-            }}
-            blockPlayMode={blockPlayMode}
-            onBlockPlayModeChange={(value) => {
-              if (!playbackEditsLocked) setBlockPlayMode(value);
-            }}
-            onRandomPlayRequest={handleRandomBarPlay}
-            randomBarSession={randomBarSession}
-            onRandomViewportCapacityChange={onRandomViewportCapacityChange}
-            onReplayRandomBarSession={handleReplayRandomBarSession}
-            onSaveRandomBarSession={handleSaveRandomBarSession}
-            onApplyRandomBarSession={(...args) => {
-              if (!playbackEditsLocked) handleApplyRandomBarSession(...args);
-            }}
-            onReturnToOriginalBarList={handleReturnToOriginalBarList}
-            onBarScrollOffset={(offset) => { barScrollOffsetRef.current = offset; }}
-            noteSamples={noteSamples}
-            noteSampleNames={noteSampleNames}
-            noteSampleSources={noteSampleSources}
-            onNoteRecordRequest={lessonMode ? undefined : handleNoteRecordRequest}
-            bpm={bpm}
-            barBpm={barBpm}
-            onBarBpmChange={guardedBarBpmChange}
-            barStartBeat={barStartBeat}
-            onBarStartBeatSelect={setBarStartBeat}
-            progressInfo={progressInfo}
-            layerProgressMap={layerProgressMap}
-            measureCount={measureCount}
-            onBarReset={() => {
-              if (!playbackEditsLocked) handleBarReset();
-            }}
-            onBarQuickSave={handleBarQuickSave}
-            onResetFlash={handleResetFlash}
-            halfTime={halfTime}
-            beatDenominator={beatDenominator}
-            onDenominatorCycle={guardedDenominatorCycle}
-            isLandscape={isLandscape}
-            barLandscapeReversed={barLandscapeReversed}
-            landscapeMediaPanel={isLandscape && barMode && showLandscapeImage ? landscapeMediaPanel : undefined}
-            isDesktopWeb={isDesktopWeb}
-            beatDirection={beatDirection}
-            subdivisionBarElement={barMode ? (
-              <SubdivisionBar
-                pattern={subdivisionPattern}
-                staffNotation={barStaffNotation}
-                beatDenominator={beatDenominator}
-                onPatternChange={(...args) => {
-                  if (!playbackEditsLocked) handlePatternChange(...args);
-                }}
-                onDragStart={(...args) => {
-                  if (!playbackEditsLocked) handleDragStart(...args);
-                }}
-                onDragMove={(...args) => {
-                  if (!playbackEditsLocked) handleDragMove(...args);
-                }}
-                onDragEnd={(...args) => {
-                  if (!playbackEditsLocked) handleDragEnd(...args);
-                }}
-                onDragCancel={(...args) => {
-                  if (!playbackEditsLocked) handleDragCancel(...args);
-                }}
-                onReset={() => {
-                  if (!playbackEditsLocked) handleReset();
-                }}
-                isPlaying={isPlaying}
-                activeSubNote={activeSubNote}
-                activeBeatPattern={isPlaying && currentBeat >= 0 ? (beatSubdivisions[String(currentBeat)] || null) : null}
-                currentBeatType={isPlaying && currentBeat >= 0 ? (beatTypes[currentBeat] ?? "normal") : null}
-              />
-            ) : undefined}
-            bpmSliderElement={!barMode && isLandscape ? (
-              easterEggActive ? (
-                <EasterEggQuiz
-                  onGuess={guardedEasterEggGuess}
-                  revealBpm={easterEggRevealBpm}
-                  isGiveUp={easterEggGiveUpMode}
-                  shakeCount={easterEggShakeCount}
-                  successCount={easterEggSuccessCount}
-                  hintDirection={easterEggHintDirection}
-                  isLandscape={true}
-                  applyBpmSelected={easterEggApplyBpm}
-                  onToggleApplyBpm={handleEasterEggToggleApplyBpm}
-                />
-              ) : (
-                <BpmSlider
-                  bpm={bpm}
-                  frameless
-            onBpmChange={guardedBpmChange}
-            onTapTempo={guardedTapTempo}
-                  onDenominatorCycle={guardedDenominatorCycle}
-                  isLandscape={true}
-                />
-              )
-            ) : undefined}
-            onEnterNoteMode={() => void handleEnterNoteMode()}
-            onAddBar={(draft) => {
-              if (playbackEditsLocked) return;
-              handleAddBar(draft);
-            }}
-            onDeleteBar={(...args) => {
-              if (!playbackEditsLocked) handleDeleteBar(...args);
-            }}
-            onCopyBar={(...args) => {
-              if (!playbackEditsLocked) handleCopyBar(...args);
-            }}
-            onReorderBar={(...args) => {
-              if (!playbackEditsLocked) handleReorderBar(...args);
-            }}
-            onInsertBarAfter={(...args) => {
-              if (!playbackEditsLocked) handleInsertBarAfter(...args);
-            }}
-            tempoLabel={tempoLabel}
-            soundSet={soundSet}
-            onSoundSetChange={(ss) => {
-              if (!playbackEditsLocked) updateSoundSet(ss as SoundSet);
-            }}
-            onPreviewSoundSet={previewSoundSet}
-            layerSoundSets={layerSoundSets as Record<number, string>}
-            onLayerSoundSetsChange={(val) => {
-              if (playbackEditsLocked) return;
-              const typed = val as Record<number, SoundSet>;
-              for (const ss of Object.values(typed)) invalidatePCMCachePrefix(`click:${ss}:`);
-              setLayerSoundSets(typed);
-              layerSoundSetsRef.current = typed;
-              persistSettings({ layerSoundSets: typed });
-              scheduleReRender();
-            }}
-            customSoundSets={customSoundSets}
-            onCustomSoundSetsChange={(configs) => {
-              if (playbackEditsLocked) return;
-              setCustomSoundSets(configs);
-              invalidatePCMCachePrefix("click:");
-            }}
-            barCellOpacity={barCellOpacity}
-            barRowHeight={barRowHeight}
-            showStaffNotation={barStaffNotation}
-            beatStaffNotation={beatStaffNotation}
-            circularInputEnabled={currentMode === "beat" && activeModal === null && !isModeDialOpen && !showLabMenu}
-            onCircularSubdivisionCommit={handleCircularSubdivisionCommit}
-            subdivisionPattern={subdivisionPattern}
-            beatStaffCellRectsRef={beatStaffCellRectsRef}
-            onBeatStaffDelete={(...args) => {
-              if (!playbackEditsLocked) handleBeatStaffDelete(...args);
-            }}
-            onEasterEggTrigger={lessonMode ? undefined : handleEasterEggTrigger}
-            easterEggEnabled={!usesSharedEasterEggGesture(currentMode, showPolygon)}
-          />
+          {beatMediaMain ? (
+            <View testID="beat-media-main" style={{ flex: 1, alignSelf: "stretch" as const, minHeight: 0, paddingTop: mediaMainTopGap, paddingLeft: beatTimerTabGap, paddingRight: 12 }}>
+              {landscapeMediaPanel}
+            </View>
+          ) : renderBeatIndicator()}
           {beatReplay && (
-            <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && (landscapeReversed ? { paddingLeft: 12 } : { paddingLeft: beatTimerTabGap, paddingRight: 12 })]}>
+            <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && { paddingLeft: beatTimerTabGap, paddingRight: 12 }]}>
               <BeatReplayVideo
                 replaySelection={beatReplay}
                 replayClipUrl={practiceCamera.replayClipUrl}
@@ -2268,7 +2304,6 @@ export function MetronomeScreenUI(props: Props) {
                 alignItems: "center" as const,
                 gap: isDesktopWeb ? 14 : 6,
               },
-              landscapeReversed && { paddingLeft: beatTimerTabGap },
               S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
             ]}
           >
@@ -2279,7 +2314,7 @@ export function MetronomeScreenUI(props: Props) {
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
                     style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: isDesktopWeb ? 260 : undefined }}
                   >
-                    {landscapeMediaPanel}
+                    {beatMediaMain ? <LandscapeBeatSlot>{renderBeatIndicator}</LandscapeBeatSlot> : landscapeMediaPanel}
                   </View>
                 )}
               </>

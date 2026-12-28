@@ -42,6 +42,8 @@ import type {
   NoteSampleVolumeMap,
 } from "@/lib/note-samples";
 
+import { BAR_COUNT_IN_BEATS, startMediaCountIn, type MediaCountIn } from "@/lib/media-count-in";
+import { schedulePracticeCameraCountInClick } from "@/lib/practice-camera-web";
 import type { PlaybackContext } from "@/lib/playback-context";
 import type {
   AudioRenderLifecycle,
@@ -140,6 +142,7 @@ export interface UsePlaybackControlParams {
   setActiveAudioToneSnapshot: (snapshot: AudioToneSnapshot) => void;
   customSoundSetsRef?: Ref<Record<string, CustomSoundSetConfig>>;
   sampleVolumeRef: Ref<number>;
+  volumeRef?: Ref<number>;
   noteSamplesRef: Ref<NoteSampleMap>;
   noteSampleChannelsRef: Ref<NoteSampleChannelMap>;
   noteSampleVolumesRef: Ref<NoteSampleVolumeMap>;
@@ -1259,6 +1262,35 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     }
   }, [cancelPlaybackAttempt, disposeSparseSession, p, prepareSparseSchedule, renderWebLoop, startOrResumePracticeSession, silenceSparseNextLoop, stopSparsePlayback, releaseBackgroundLease]);
 
+  const countInRef = useRef<MediaCountIn | null>(null);
+  const finishCountIn = useCallback(() => {
+    countInRef.current?.finish();
+    countInRef.current = null;
+  }, []);
+  // Every way of cancelling a start clears `isPreparing`, and so does the first beat.
+  useEffect(() => { if (!p.isPreparing) finishCountIn(); }, [p.isPreparing, finishCountIn]);
+  useEffect(() => finishCountIn, [finishCountIn]);
+
+  /** Restarting next to landscape media counts one measure first; null when it does not apply. */
+  const beginCountIn = useCallback((engine: MetronomeEngine, startBeat: number | undefined) => {
+    const { mode, bpm } = p.getPlaybackContext({ activeBarIndex: startBeat ?? 0 });
+    if (mode !== "beat" && mode !== "bar") return null;
+    const denominator = (mode === "bar" ? p.barConfigRef.current.barRepeats[startBeat ?? 0]?.meterDenominator : undefined)
+      ?? p.beatDenominatorRef.current;
+    countInRef.current = startMediaCountIn({
+      beats: mode === "bar" ? BAR_COUNT_IN_BEATS : p.dialConfigRef.current.beatsPerMeasure,
+      beatMs: engine.getDisplayBeatMs(bpm, denominator),
+      click: (isFirst, at) => {
+        if (Platform.OS === "web") {
+          return schedulePracticeCameraCountInClick(isFirst, p.volumeRef?.current ?? 1, at);
+        }
+        const timer = setTimeout(() => engine.emitVideoCountIn(isFirst ? 0 : 1), Math.max(0, at - performance.now()));
+        return () => clearTimeout(timer);
+      },
+    });
+    return countInRef.current;
+  }, [p]);
+
   const togglePlayPause = useCallback(async () => {
     const engine = p.engineRef.current;
     if (!engine) return false;
@@ -1311,7 +1343,9 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
 
     const androidProbeReady = p.notifyUserToggle();
     const startBeat = p.barModeRef.current ? p.barStartBeatRef.current : undefined;
-    const started = await startPreparedPlayback(engine, startBeat ?? undefined, androidProbeReady);
+    const countIn = beginCountIn(engine, startBeat ?? undefined);
+    const started = await startPreparedPlayback(engine, startBeat ?? undefined, androidProbeReady, countIn?.firstBeatAt)
+      .finally(() => countIn?.finish());
     if (started) {
       const playback = p.getPlaybackContext();
       trackEvent("metronome_play_started", {
@@ -1322,7 +1356,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       });
     }
     return started;
-  }, [cancelPlaybackAttempt, completePracticeSession, interruptPracticeSession, p, releaseBackgroundLease, seamlessRef, startPreparedPlayback, stopSparsePlayback]);
+  }, [beginCountIn, cancelPlaybackAttempt, completePracticeSession, interruptPracticeSession, p, releaseBackgroundLease, seamlessRef, startPreparedPlayback, stopSparsePlayback]);
 
   useEffect(() => { togglePlayPauseRef.current = togglePlayPause; }, [togglePlayPause]);
 

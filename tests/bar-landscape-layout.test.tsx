@@ -223,7 +223,7 @@ describe("Bar Mode landscape layout & settings", () => {
       <BarModeView
         {...makeBarProps({
           isLandscape: true,
-          landscapeReversed: false,
+          landscapeMediaMain: false,
           landscapeMediaPanel: (
             <View testID="mock-media-panel">
               <Text>Media</Text>
@@ -235,13 +235,12 @@ describe("Bar Mode landscape layout & settings", () => {
 
     const workspace = view.getByTestId("bar-landscape-workspace");
     expect(workspace.style.flexDirection).toBe("row");
-    expect(workspace.getAttribute("data-landscape-direction")).toBe("row");
 
-    const listCol = view.getByTestId("bar-landscape-list-column");
+    const listCol = view.getByTestId("bar-landscape-main-column");
     expect(listCol.contains(view.getByTestId("bar-mode-drop-area"))).toBe(true);
 
     const sideCol = view.getByTestId("bar-landscape-side-column");
-    const mediaSlot = view.getByTestId("bar-landscape-media-slot");
+    const mediaSlot = view.getByTestId("bar-landscape-slot");
     const editorPanel = view.getByTestId("mock-bar-editor-panel");
     expect(sideCol.contains(mediaSlot)).toBe(true);
     expect(mediaSlot.contains(view.getByTestId("mock-media-panel"))).toBe(true);
@@ -250,20 +249,19 @@ describe("Bar Mode landscape layout & settings", () => {
     expect(mediaSlot.compareDocumentPosition(editorPanel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("reverses left and right columns when landscapeReversed is enabled", () => {
-    const view = render(
-      <BarModeView
-        {...makeBarProps({
-          isLandscape: true,
-          landscapeReversed: true,
-          landscapeMediaPanel: <View testID="mock-media-panel" />,
-        })}
-      />,
-    );
-
-    const workspace = view.getByTestId("bar-landscape-workspace");
-    expect(workspace.style.flexDirection).toBe("row-reverse");
-    expect(workspace.getAttribute("data-landscape-direction")).toBe("row-reverse");
+  it("swapped: the media is main on the left, the list sits above the editor, and play shows one row", () => {
+    const props = makeBarProps({
+      isLandscape: true,
+      landscapeMediaMain: true,
+      landscapeMediaPanel: <View testID="mock-media-panel" />,
+    });
+    const view = render(<BarModeView {...props} />);
+    const list = () => view.getByTestId("bar-mode-drop-area");
+    expect(view.getByTestId("bar-landscape-main-column").contains(view.getByTestId("mock-media-panel"))).toBe(true);
+    expect(view.getByTestId("bar-landscape-slot").contains(list())).toBe(true);
+    expect(list().style.height).toBe("");
+    view.rerender(<BarModeView {...props} isPlaying />);
+    expect(list().style.height).toBe("44px");
   });
 
   it("keeps portrait vertical stacking when isLandscape is false", () => {

@@ -21,7 +21,7 @@ export function useSubdivisionEditor({
   beatStaffCellRectsRef,
 }: UseSubdivisionEditorParams) {
   const barAreaLayoutRef = useRef({ y: 0, height: 0 });
-  const dialCenterRef = useRef({ x: 0, y: 0 });
+  const dialCenterRef = useRef({ x: 0, y: 0, scale: 1 });
   const barScrollOffsetRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
   const [dragPos, setDragPos] = useState({ x: 0, y: 0 });

@@ -30,6 +30,8 @@ interface Active extends Request {
   cursor: number | null;
   seekTo: number | null;
   outputReady: boolean;
+  /** Reserved start on the performance clock; media stays paused at its start until then. */
+  startAt?: number;
   bufferWaitUntil: number | null;
   deadline: number;
   observedAt: number;
@@ -108,7 +110,9 @@ export function resumeNoteVideoAudio() {
 
 export async function startNoteVideoOutput(options: {
   begin: (request: Request) => number;
-  releaseOutput: (key: number) => void;
+  releaseOutput: (key: number, startAt?: number) => void;
+  /** Reserved start time (performance clock). */
+  startAt?: number;
   engine: MetronomeEngine;
   entry: PracticeEntry;
   video: NoteVideoAttachment;
@@ -148,6 +152,15 @@ export async function startNoteVideoOutput(options: {
     }
   }
   if (!isCurrent()) return;
+  const { startAt } = options;
+  const waitMs = startAt === undefined ? 0 : startAt - performance.now();
+  if (waitMs > 0) {
+    // Load and seek now, but keep the "preparing" state (and its cancel path) until the reserved time.
+    releaseOutput(key, startAt);
+    await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
+    if (isCurrent()) onReady();
+    return;
+  }
   onReady();
   releaseOutput(key);
 }
@@ -179,6 +192,7 @@ export function useNoteVideoPlayback() {
       (item.reading.bufferedAheadSeconds ?? 0) >= MIN_START_BUFFER_SECONDS ||
       now >= item.bufferWaitUntil;
     if (!bufferReady) return;
+    if (item.startAt !== undefined && now < item.startAt) return;
     item.bufferWaitUntil = null;
     item.phase = "media";
     item.driver.play();
@@ -349,12 +363,13 @@ export function useNoteVideoPlayback() {
     }
   }, [maybeStartAfterBuffer, stop]);
 
-  const releaseOutput = useCallback((key: number) => {
+  const releaseOutput = useCallback((key: number, startAt?: number) => {
     const item = active.current;
     if (!item || item.key !== key) return;
     item.outputReady = true;
     const now = performance.now();
-    item.deadline = now + 20000;
+    item.startAt = startAt;
+    item.deadline = Math.max(now, startAt ?? now) + 20000;
     item.bufferWaitUntil = now + MAX_START_BUFFER_WAIT_MS;
     setSession((state) => state?.key === key ? { ...state, preparingBuffer: true } : state);
     maybeStartAfterBuffer(item, now);

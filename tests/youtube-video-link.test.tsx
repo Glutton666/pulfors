@@ -55,7 +55,8 @@ jest.mock("@/components/NoteVideoPlatform", () => {
   };
 });
 
-import { isNoteAudioSource, readNoteVideo } from "@/lib/note-video";
+import { isNoteAudioSource, readNoteVideo, type NoteVideoSource } from "@/lib/note-video";
+import { sanitizeBackupData } from "@/lib/backup/shared";
 import { isLandscapeAudioMedia, readLandscapeMedia } from "@/lib/landscape-media";
 import { NoteVideoPlayer } from "@/components/NoteVideoPlayer";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
@@ -64,64 +65,52 @@ afterEach(() => {
   cleanup();
 });
 
-describe("YouTube audio-only mode for Media and Queue", () => {
-  it("parses and preserves audioOnly on YouTube sources in note and landscape media", () => {
-    const audioAttachment = readNoteVideo({
-      source: { kind: "youtube", videoId: "dQw4w9WgXcQ", audioOnly: true },
-      startSeconds: 0,
-      firstBeatSeconds: 0,
-      countInMeasures: 0,
-      offsetMs: 0,
-    });
-    expect(audioAttachment?.source).toEqual({
-      kind: "youtube",
-      videoId: "dQw4w9WgXcQ",
-      audioOnly: true,
-    });
-    expect(isNoteAudioSource(audioAttachment!.source)).toBe(true);
+const OLD_AUDIO_ONLY = {
+  source: { kind: "youtube", videoId: "dQw4w9WgXcQ", audioOnly: true },
+  startSeconds: 12,
+  firstBeatSeconds: 13,
+  countInMeasures: 0,
+  offsetMs: 40,
+  volume: 0.5,
+};
+const VIDEO_SOURCE = { kind: "youtube", videoId: "dQw4w9WgXcQ" };
 
-    const landscape = readLandscapeMedia({ kind: "media", attachment: audioAttachment });
-    expect(isLandscapeAudioMedia(landscape)).toBe(true);
+describe("YouTube links always show the video", () => {
+  it("opens items saved as audio-only as a video and keeps their other settings", () => {
+    const note = readNoteVideo(OLD_AUDIO_ONLY);
+    expect(note).toEqual({ ...OLD_AUDIO_ONLY, source: VIDEO_SOURCE });
+    expect(isNoteAudioSource(note!.source)).toBe(false);
 
-    const videoAttachment = readNoteVideo({
-      source: { kind: "youtube", videoId: "dQw4w9WgXcQ" },
-      startSeconds: 0,
-      firstBeatSeconds: 0,
-      countInMeasures: 0,
-      offsetMs: 0,
-    });
-    expect(isNoteAudioSource(videoAttachment!.source)).toBe(false);
+    const landscape = readLandscapeMedia({ kind: "media", attachment: OLD_AUDIO_ONLY });
+    expect(landscape).toEqual({ kind: "media", attachment: { ...OLD_AUDIO_ONLY, source: VIDEO_SOURCE } });
+    expect(isLandscapeAudioMedia(landscape)).toBe(false);
   });
 
-  it("hides the YouTube video screen behind an audio card when audioOnly is true", () => {
-    const audioView = render(
+  it("drops the audio-only flag when restoring a backup", () => {
+    const restored = sanitizeBackupData({
+      metronome_hub_media: JSON.stringify({ source: OLD_AUDIO_ONLY.source, volume: 0.5, syncWithMetronome: true }),
+    });
+    expect(JSON.parse(restored.metronome_hub_media!)).toEqual({
+      source: VIDEO_SOURCE,
+      volume: 0.5,
+      syncWithMetronome: true,
+    });
+  });
+
+  it("shows the player even if an audio-only source reaches it unread", () => {
+    const view = render(
       <NoteVideoPlayer
-        source={{ kind: "youtube", videoId: "dQw4w9WgXcQ", audioOnly: true }}
+        source={OLD_AUDIO_ONLY.source as NoteVideoSource}
         volume={1}
         onDriver={jest.fn()}
         onReading={jest.fn()}
       />,
     );
-    expect(audioView.getByTestId("note-youtube-hidden-frame")).toBeTruthy();
-    expect(audioView.getByTestId("note-audio-card")).toBeTruthy();
-    expect(audioView.getByTestId("mock-youtube-frame")).toBeTruthy();
-
-    cleanup();
-
-    const videoView = render(
-      <NoteVideoPlayer
-        source={{ kind: "youtube", videoId: "dQw4w9WgXcQ" }}
-        volume={1}
-        onDriver={jest.fn()}
-        onReading={jest.fn()}
-      />,
-    );
-    expect(videoView.queryByTestId("note-youtube-hidden-frame")).toBeNull();
-    expect(videoView.queryByTestId("note-audio-card")).toBeNull();
-    expect(videoView.getByTestId("mock-youtube-frame")).toBeTruthy();
+    expect(view.getByTestId("mock-youtube-frame").parentElement).toBe(view.getByTestId("note-video-player"));
+    expect(view.queryByTestId("note-audio-card")).toBeNull();
   });
 
-  it("passes audioOnly=true from LandscapeMediaPicker when toggled before saving a YouTube link", () => {
+  it("applies a link from the picker without an audio-only choice", () => {
     const onLink = jest.fn();
     const view = render(
       <LandscapeMediaPicker
@@ -137,12 +126,9 @@ describe("YouTube audio-only mode for Media and Queue", () => {
         onRemove={jest.fn()}
       />,
     );
-
-    const input = view.getByTestId("landscape-media-link");
-    fireEvent.change(input, { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
-    fireEvent.click(view.getByTestId("landscape-media-youtube-audio-only"));
+    expect(view.queryByTestId("landscape-media-youtube-audio-only")).toBeNull();
+    fireEvent.change(view.getByTestId("landscape-media-link"), { target: { value: "https://youtu.be/dQw4w9WgXcQ" } });
     fireEvent.click(view.getByTestId("landscape-media-save-link"));
-
-    expect(onLink).toHaveBeenCalledWith("https://youtu.be/dQw4w9WgXcQ", true);
+    expect(onLink).toHaveBeenCalledWith("https://youtu.be/dQw4w9WgXcQ");
   });
 });

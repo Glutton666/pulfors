@@ -39,6 +39,10 @@ for (const reversed of [false, true]) {
     const onAir = page.getByRole("button", { name: "ON AIR" });
     const air = (await onAir.boundingBox())!;
     const slider = await box(page, "bpm-slider");
+    // Swapped, the media is on the left and the dial is on the right with the controls.
+    const dial = await box(page, "circular-subdivision-dial");
+    const media = await box(page, "landscape-media-view");
+    expect(reversed ? media.x + media.width <= dial.x : dial.x + dial.width <= media.x).toBe(true);
     expect(tab.x).toBeLessThanOrEqual(0);
     expect(drawer.x + drawer.width).toBeLessThanOrEqual(0);
     expect(air.y).toBeGreaterThanOrEqual(settings.y + settings.height);
@@ -50,6 +54,9 @@ for (const reversed of [false, true]) {
     await page.getByTestId("beat-live-camera-view").click();
     await expect(page.getByTestId("beat-live-camera-view")).toContainText("촬영 중");
     await page.waitForTimeout(3500);
+    await expect(page.getByTestId("beat-camera-view-toggle")).toBeDisabled();
+    await onAir.click();
+    await expect(page.getByTestId("beat-live-camera-view")).toBeVisible();
     const live = await box(page, "beat-live-camera-view");
     const x = live.x + live.width / 2, y = live.y + live.height / 2;
     await page.mouse.move(x + 30, y);
@@ -62,7 +69,7 @@ for (const reversed of [false, true]) {
     expect(replay.height).toBeGreaterThan(230);
     expect(replay.x).toBeGreaterThanOrEqual(tab.x + tab.width);
     const controls = await box(page, "beat-replay-controls");
-    expect(reversed ? controls.x + controls.width <= replay.x : replay.x + replay.width <= controls.x).toBe(true);
+    expect(replay.x + replay.width).toBeLessThanOrEqual(controls.x);
     await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.currentTime)).toBeGreaterThan(0.2);
 
     await page.getByTestId("replay-tap-beat-to-save").click();

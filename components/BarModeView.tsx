@@ -106,7 +106,8 @@ export interface BarModeViewProps {
   beatDenominator?: 2 | 4 | 8;
   onDenominatorCycle?: () => void;
   isLandscape?: boolean;
-  landscapeReversed?: boolean;
+  /** The media has the main area on the left and the bar list sits above the controls. */
+  landscapeMediaMain?: boolean;
   landscapeMediaPanel?: React.ReactNode;
   tempoLabel?: string;
   soundSet?: string;
@@ -145,7 +146,7 @@ export function BarModeView({
   subdivisionBarElement, onBarQuickSave, onBarScrollOffset, barAreaRef,
   onBarAreaLayout, patternDropTargetBeat, patternDragActive = false,
   bpm, onBpmChange, halfTime, beatDenominator = 4, onDenominatorCycle,
-  isLandscape = false, landscapeReversed = false, landscapeMediaPanel,
+  isLandscape = false, landscapeMediaMain = false, landscapeMediaPanel,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {} as Record<number, string>,
   onLayerSoundSetsChange, onPreviewSoundSet,
   customSoundSets = {} as Record<string, CustomSoundSetConfig>, onCustomSoundSetsChange,
@@ -157,11 +158,15 @@ export function BarModeView({
   onReturnToOriginalBarList,
   onOpenSettings,
 }: BarModeViewProps) {
-  const rowHeight = showStaffNotation
+  const S = useScale();
+  const listInSlot = isLandscape && landscapeMediaMain && !!landscapeMediaPanel;
+  // On phones the slot is about one row high, so during play it shows just the bar being played.
+  const singleRow = listInSlot && isPlaying && !S.isTablet;
+  // Next to the symbol drawer the slot has no room for a full staff row.
+  const rowHeight = showStaffNotation && !(listInSlot && !isPlaying && !S.isTablet)
     ? Math.max(72, configuredRowHeight ?? BAR_ROW_H)
     : configuredRowHeight;
   const { t } = useLanguage();
-  const S = useScale();
   const sampleCoverage = useMemo(() => getSampleCellCoverage({
     bpm,
     beatsPerMeasure,
@@ -581,7 +586,7 @@ export function BarModeView({
   const barListSection = (
     <>
       {/* ── Symbol drawer ── */}
-      <BarSymbolDrawer
+      {!singleRow && <BarSymbolDrawer
         open={symbolDrawerOpen}
         onToggle={() => setSymbolDrawerOpen(v => !v)}
         placingSymbol={placingSymbol}
@@ -599,7 +604,7 @@ export function BarModeView({
         ms={ms}
         t={t}
         drawerAnim={drawerAnim}
-      />
+      />}
 
       {/* ── Bar list ── */}
       <View
@@ -609,11 +614,11 @@ export function BarModeView({
         }}
         collapsable={false}
         testID="bar-mode-drop-area"
-        style={{ flex: 1, minHeight: 0 }}
+        style={singleRow ? { height: rowH, flexShrink: 1 } : { flex: 1, minHeight: 0 }}
         onLayout={e => {
           const height = e.nativeEvent.layout.height;
           setBarContainerHeight(height);
-          onRandomViewportCapacityChange?.(Math.max(1, Math.ceil(height / rowH)));
+          if (!singleRow) onRandomViewportCapacityChange?.(Math.max(1, Math.ceil(height / rowH)));
           requestAnimationFrame(() => reportBarAreaLayout(height));
         }}
       >
@@ -749,19 +754,20 @@ export function BarModeView({
         />
       </View>
 
-      {randomBarSession?.order.length ? (
+      {randomBarSession?.order.length && !singleRow ? (
         <View
           testID="bar-random-session-actions"
           style={{
             borderTopWidth: 1,
             borderTopColor: C.overlay08,
             paddingHorizontal: Spacing.sm,
-            paddingVertical: 6,
+            paddingVertical: listInSlot ? 2 : 6,
             gap: 6,
+            flexDirection: listInSlot ? "row" : "column",
           }}
         >
           {!randomBarSession.active && (
-            <View style={{ flexDirection: "row", gap: 6 }}>
+            <View style={{ flexDirection: "row", gap: 6, flex: listInSlot ? 3 : undefined }}>
               {[
                 { key: "save", label: t("barModeView", "randomSave"), action: onSaveRandomBarSession },
                 { key: "replay", label: t("barModeView", "randomReplay"), action: onReplayRandomBarSession },
@@ -797,6 +803,7 @@ export function BarModeView({
             testID="bar-random-return-original"
             onPress={onReturnToOriginalBarList}
             style={{
+              flex: listInSlot ? 1 : undefined,
               paddingVertical: 8,
               borderRadius: 8,
               borderWidth: 1,
@@ -863,24 +870,18 @@ export function BarModeView({
       {isLandscape ? (
         <View
           testID="bar-landscape-workspace"
-          dataSet={{ landscapeDirection: landscapeReversed ? "row-reverse" : "row" }}
-          style={{
-            flex: 1,
-            minHeight: 0,
-            flexDirection: landscapeReversed ? "row-reverse" : "row",
-            gap: Spacing.sm,
-          }}
+          style={{ flex: 1, minHeight: 0, flexDirection: "row", gap: Spacing.sm }}
         >
-          <View testID="bar-landscape-list-column" style={{ flex: 1.15, minWidth: 0, minHeight: 0 }}>
-            {barListSection}
+          <View testID="bar-landscape-main-column" style={{ flex: 1.15, minWidth: 0, minHeight: 0 }}>
+            {listInSlot ? landscapeMediaPanel : barListSection}
           </View>
           <View
             testID="bar-landscape-side-column"
             style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
           >
             {landscapeMediaPanel ? (
-              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden" }}>
-                {landscapeMediaPanel}
+              <View testID="bar-landscape-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden", justifyContent: "center" }}>
+                {listInSlot ? barListSection : landscapeMediaPanel}
               </View>
             ) : null}
             {editorPanel}
