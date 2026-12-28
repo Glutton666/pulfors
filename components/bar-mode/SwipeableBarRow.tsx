@@ -68,8 +68,14 @@ export function getBarRightRailLayout(blockEnd: boolean, blockRepeatText?: strin
     blockEndWidth,
     blockRepeatWidth,
     blockRightInset: blockEndWidth + blockRepeatWidth,
-    infoRight: 2 + blockEndWidth + blockRepeatWidth,
   };
+}
+
+/** The info line under the cells, so the bar itself can use the full row width. */
+const BAR_INFO_H = 14;
+
+export function getBarCellsHeight(rowHeight: number): number {
+  return Math.max(14, rowHeight - BAR_INFO_H - 6);
 }
 
 export const BAR_SAMPLE_COVERAGE_LAYOUT = {
@@ -157,8 +163,19 @@ export function SwipeableBarRow({
     blockEndWidth,
     blockRepeatWidth,
     blockRightInset,
-    infoRight,
   } = getBarRightRailLayout(blockEnd, blockRepeatText);
+
+  const rowH = rowHeight ?? BAR_ROW_H;
+  const highlighted = isPatternDropTarget || isCurrentBeat;
+  const cellGap = showStaffNotation ? 0 : 3;
+  const [tempoText, repeatText] = (
+    formatBarCenterInfo(repeat, bpm, meterNumerator, meterDenominator) ?? String(Math.round(bpm))
+  ).split(" / ");
+  const progressText = isPlaying && progressTotal && progressTotal > 1 && progressCurrent !== undefined
+    ? `${progressCurrent + 1}/${progressTotal}`
+    : null;
+  const extraInfo = [repeatText, progressText, ...symbolBadges].filter(Boolean).join(" ");
+  const infoTextStyle = [styles.barInfoText, { fontSize: ms(11, 0.3), color: isCurrentBeat ? C.accent : C.textSecondary }];
 
   const rowTransform = dragTranslateY
     ? [{ translateX }, { translateY: dragTranslateY }]
@@ -194,23 +211,22 @@ export function SwipeableBarRow({
           onLongPress={() => { if (!isPlaying) onLongPress(beat); }}
           delayLongPress={500}
           accessibilityLabel={rowAccessibilityLabel}
-          style={[
-            styles.barRow,
-            {
-              height: rowHeight ?? BAR_ROW_H,
-              backgroundColor: isPatternDropTarget
-                ? C.accent + "22"
-                : isCurrentBeat
-                ? C.accent + "18"
-                : isEditingBeat
-                ? C.backgroundSecondary
-                : "transparent",
-              borderBottomColor: C.overlay06,
-               borderLeftWidth: isPatternDropTarget || isCurrentBeat ? 3 : isEditingBeat ? 2 : 0,
-                borderLeftColor: isPatternDropTarget || isCurrentBeat ? C.accent : isEditingBeat ? C.textSecondary : "transparent",
-            },
-          ]}
+          style={[styles.barRow, { height: rowH }]}
         >
+          <View
+            pointerEvents="none"
+            style={[
+              styles.barCard,
+              {
+                backgroundColor: isPatternDropTarget
+                  ? C.accent + "22"
+                  : isCurrentBeat
+                  ? C.accent + "18"
+                  : C.overlay06,
+                borderColor: highlighted ? C.accent : isEditingBeat ? C.textSecondary : "transparent",
+              },
+            ]}
+          />
           {/* 바 번호 + 드래그 핸들 */}
           <View
             ref={tutorialTarget(`bar-number-${beat}`)}
@@ -232,7 +248,7 @@ export function SwipeableBarRow({
                     : beatType === "mute" ? C.textTertiary
                     : C.textSecondary,
                   fontFamily: isDragging || isCurrentBeat ? "SpaceGrotesk_700Bold" : "SpaceGrotesk_500Medium",
-                  opacity: isDragging ? 0.9 : 0.2,
+                  opacity: isDragging ? 0.9 : 1,
                 },
               ]}
               numberOfLines={1}
@@ -241,7 +257,7 @@ export function SwipeableBarRow({
             >
               {beat + 1}
             </Text>
-            <View style={{ flexDirection: "column", gap: 2, marginLeft: 1, opacity: isDragging ? 0.7 : 0.2 }}>
+            <View style={{ flexDirection: "column", gap: 2, marginLeft: 1, opacity: isDragging ? 0.7 : 0.6 }}>
               {[0, 1, 2].map(i => (
                 <View key={i} style={{ width: 10, height: 1.5, borderRadius: 1, backgroundColor: isDragging ? "#5b9cf6" : C.textTertiary }} />
               ))}
@@ -249,7 +265,8 @@ export function SwipeableBarRow({
           </View>
 
           {/* 중앙: 비트 셀 */}
-           <View style={[styles.barRowCells, { height: rowHeight != null ? Math.max(20, rowHeight - 16) : 28 }]}>
+          <View style={styles.barRowBody}>
+           <View style={[styles.barRowCells, { height: getBarCellsHeight(rowH), gap: cellGap, borderWidth: showStaffNotation ? 1 : 0 }]}>
               {showStaffNotation && (
                 <SimplifiedStaffNotation
                   beat={beat}
@@ -258,7 +275,7 @@ export function SwipeableBarRow({
                   isCurrentBeat={isCurrentBeat}
                   colors={C}
                   meterDenominator={meterDenominator}
-                  rightInset={54 + blockRightInset}
+                  rightInset={blockRightInset}
                 />
               )}
             {cells.map((ct, ci) => {
@@ -288,7 +305,7 @@ export function SwipeableBarRow({
                   }
                   style={[
                     styles.barMiniCell,
-                    !isLast && { borderRightWidth: 1, borderRightColor: C.overlay10 },
+                    showStaffNotation ? !isLast && { borderRightWidth: 1, borderRightColor: C.overlay10 } : styles.barColorCell,
                     {
                       backgroundColor: isActiveCell ? C.accent + "12" : "transparent",
                       borderTopWidth: isActiveCell ? 2 : 0,
@@ -351,7 +368,7 @@ export function SwipeableBarRow({
             {sampleCellCoverage.some(Boolean) && <View
               testID={`bar-sample-coverage-overlay-${beat}`}
               pointerEvents="none"
-              style={styles.barSampleCoverageOverlay}
+              style={[styles.barSampleCoverageOverlay, { gap: cellGap }]}
             >
               {cells.map((_, ci) => {
                 const coverage = sampleCellCoverage[ci];
@@ -377,38 +394,6 @@ export function SwipeableBarRow({
                 );
               })}
             </View>}
-
-            {/* 오른쪽 고정 2단 박자/템포 정보 */}
-            <View style={[styles.barCellOverlay, { right: infoRight }]} pointerEvents="none">
-              <Text
-                style={[styles.barCenterInfo, {
-                  color: isCurrentBeat ? C.accent : C.text,
-                  fontSize: ms(8, 0.35),
-                  textShadowColor: "rgba(0,0,0,0.85)",
-                  textShadowOffset: { width: 0, height: 1 },
-                  textShadowRadius: 4,
-                }]}
-                numberOfLines={1}
-              >
-                {`${meterNumerator}/${meterDenominator}`}
-              </Text>
-              <Text
-                style={[styles.barCenterInfo, {
-                  color: isCurrentBeat ? C.accent : C.textSecondary,
-                  fontSize: ms(7.5, 0.35),
-                  textShadowColor: "rgba(0,0,0,0.85)",
-                  textShadowOffset: { width: 0, height: 1 },
-                  textShadowRadius: 4,
-                }]}
-                numberOfLines={1}
-              >
-                {`${formatBarCenterInfo(repeat, bpm, meterNumerator, meterDenominator) ?? String(Math.round(bpm))}${
-                  isPlaying && progressTotal && progressTotal > 1 && progressCurrent !== undefined
-                    ? ` ${progressCurrent + 1}/${progressTotal}`
-                    : ""
-                }${symbolBadges.length > 0 ? ` ${symbolBadges.join(" ")}` : ""}`}
-              </Text>
-            </View>
 
             {/* 좌측 블록 시작 괄호 */}
             {blockStart && (
@@ -452,6 +437,15 @@ export function SwipeableBarRow({
             )}
           </View>
 
+          {/* 바 아래 한 줄: 박자·반복은 왼쪽, 템포는 오른쪽 */}
+          <View style={styles.barInfoRow} pointerEvents="none">
+            <Text style={infoTextStyle} numberOfLines={1}>{`${meterNumerator}/${meterDenominator}`}</Text>
+            <Text style={[infoTextStyle, styles.barInfoExtra]} numberOfLines={1}>{extraInfo}</Text>
+            <Text style={infoTextStyle} numberOfLines={1}>{tempoText}</Text>
+            <Text style={infoTextStyle} numberOfLines={1}>BPM</Text>
+          </View>
+          </View>
+
           {blockEditIndex !== undefined && !isPlaying && (
             <Pressable
               testID={`bar-block-edit-${beat}`}
@@ -479,8 +473,37 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     height: BAR_ROW_H,
-    paddingHorizontal: 4,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingLeft: 4,
+    paddingRight: 8,
+  },
+  barCard: {
+    position: "absolute",
+    top: 1,
+    bottom: 1,
+    left: 2,
+    right: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  barRowBody: {
+    flex: 1,
+    minWidth: 0,
+    marginHorizontal: 2,
+  },
+  barInfoRow: {
+    height: BAR_INFO_H,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  barInfoText: {
+    fontFamily: "SpaceGrotesk_500Medium",
+    lineHeight: BAR_INFO_H,
+    includeFontPadding: false,
+  },
+  barInfoExtra: {
+    flex: 1,
+    minWidth: 0,
   },
   barRowNumber: {
     width: 22,
@@ -491,15 +514,10 @@ const styles = StyleSheet.create({
     fontSize: FontSize.caption,
   },
   barRowCells: {
-    flex: 1,
-    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    marginHorizontal: 2,
-    height: 28,
     borderRadius: 2,
     overflow: "visible",
-    borderWidth: 1,
     borderColor: "rgba(255,255,255,0.16)",
   },
   blockEditButton: {
@@ -518,6 +536,10 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     paddingBottom: 2,
     position: "relative",
+  },
+  barColorCell: {
+    borderRadius: 4,
+    overflow: "hidden",
   },
   barSampleStartMarker: {
     position: "absolute",
@@ -555,22 +577,5 @@ const styles = StyleSheet.create({
   barSampleCoverageSpacer: {
     flex: 1,
     backgroundColor: "transparent",
-  },
-  barCellOverlay: {
-    position: "absolute",
-    top: 0,
-    right: 2,
-    bottom: 0,
-    width: 50,
-    alignItems: "flex-end",
-    justifyContent: "center",
-    gap: 0,
-    paddingHorizontal: 2,
-    backgroundColor: "transparent",
-  },
-  barCenterInfo: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    textAlign: "right",
-    lineHeight: 9,
   },
 });

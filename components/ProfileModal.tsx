@@ -6,7 +6,6 @@ import { type SettingsProfileTabProps } from "@/components/settings/SettingsProf
 import { ProfileManager } from "@/components/ProfileManager";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { useScale } from "@/lib/scale";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { confirmDestructive } from "@/lib/confirm";
 
@@ -29,26 +28,22 @@ export function ProfileModal({ visible, onClose, roomTrackingActive, trackingRoo
       onConfirm: onClose,
     });
   };
-  const S = useScale();
   const insets = useSafeAreaInsets();
 
   return (
     <AnimatedModal visible={visible} onRequestClose={requestClose} statusBarTranslucent>
       <View testID="profile-screen" style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top || (Platform.OS === "web" ? 67 : 0), paddingBottom: insets.bottom || (Platform.OS === "web" ? 34 : 0) }}>
-          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: C.border }}>
-            <Pressable onPress={requestClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")} testID="profile-back">
-              <Ionicons name="arrow-back" size={22} color={C.textSecondary} />
+          <View style={{ flexDirection: "row", alignItems: "center", width: "100%", maxWidth: 716, alignSelf: "center", paddingHorizontal: 8, paddingVertical: 4 }}>
+            <Pressable onPress={requestClose} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")} testID="profile-back"
+              style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center" }}>
+              <Ionicons name="chevron-back" size={24} color={C.textSecondary} />
             </Pressable>
-            <Ionicons name="person-circle-outline" size={S.ms(22, 0.4)} color={C.accent} />
-            <Text style={{ flex: 1, marginLeft: 8, color: C.text, fontFamily: "SpaceGrotesk_700Bold", fontSize: 20 }}>
+            <Text accessibilityRole="header" style={{ flex: 1, color: C.text, fontFamily: "SpaceGrotesk_700Bold", fontSize: 20 }}>
               {t("settings", "profileTab")}
             </Text>
-            <Pressable onPress={requestClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")} testID="profile-close">
-              <Ionicons name="close" size={22} color={C.textSecondary} />
-            </Pressable>
           </View>
           <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined}
-            style={{ flex: 1, minHeight: 0, padding: 18, paddingBottom: 28 }}>
+            style={{ flex: 1, minHeight: 0, padding: 18, paddingTop: 8 }}>
             {visible && <ProfileManager onExitStateChange={onExitStateChange}
               roomTrackingActive={roomTrackingActive} trackingRoomName={trackingRoomName}
               onStartRoomTracking={onStartRoomTracking} onStopRoomTracking={onStopRoomTracking} />}

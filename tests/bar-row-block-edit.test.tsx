@@ -6,6 +6,7 @@ import { fireEvent, render } from "@testing-library/react";
 import {
   BAR_SAMPLE_COVERAGE_LAYOUT,
   getBarSampleCoverageLineWidth,
+  getBarCellsHeight,
   getBarRightRailLayout,
   SwipeableBarRow,
 } from "@/components/bar-mode/SwipeableBarRow";
@@ -545,10 +546,13 @@ describe("SwipeableBarRow block editing", () => {
       blockEndWidth: 10,
       blockRepeatWidth: 28,
       blockRightInset: 38,
-      infoRight: 40,
     });
     expect(getByText("×12")).toBeTruthy();
     expect(getByText("3/4")).toBeTruthy();
     expect(getByText("71")).toBeTruthy();
+    // The info line always fits under the cells.
+    for (const height of [32, 44, 72, 80]) {
+      expect(getBarCellsHeight(height) + 14).toBeLessThanOrEqual(height);
+    }
   });
 });
