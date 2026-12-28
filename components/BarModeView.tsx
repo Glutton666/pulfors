@@ -43,9 +43,6 @@ import { BarBlockEditModal } from "./bar-mode/BarBlockEditModal";
 
 // ─── Props ───────────────────────────────────────────────────────────────────
 
-/** Narrowest side column in which the bar editor still shows every control. */
-export const BAR_EDITOR_MIN_W = 296;
-
 export interface BarModeViewProps {
   beatsPerMeasure: number;
   onBeatsChange: (beats: number) => void;
@@ -111,8 +108,8 @@ export interface BarModeViewProps {
   isLandscape?: boolean;
   landscapeReversed?: boolean;
   landscapeMediaPanel?: React.ReactNode;
-  /** Set for YouTube, whose player may not get smaller than its minimum size. */
-  landscapeMediaMin?: { width: number; height: number; beside: boolean };
+  /** Drawn over the bar list. */
+  landscapeMediaCover?: React.ReactNode;
   tempoLabel?: string;
   soundSet?: string;
   onSoundSetChange?: (ss: string) => void;
@@ -150,7 +147,7 @@ export function BarModeView({
   subdivisionBarElement, onBarQuickSave, onBarScrollOffset, barAreaRef,
   onBarAreaLayout, patternDropTargetBeat, patternDragActive = false,
   bpm, onBpmChange, halfTime, beatDenominator = 4, onDenominatorCycle,
-  isLandscape = false, landscapeReversed = false, landscapeMediaPanel, landscapeMediaMin,
+  isLandscape = false, landscapeReversed = false, landscapeMediaPanel, landscapeMediaCover,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {} as Record<number, string>,
   onLayerSoundSetsChange, onPreviewSoundSet,
   customSoundSets = {} as Record<string, CustomSoundSetConfig>, onCustomSoundSetsChange,
@@ -878,19 +875,22 @@ export function BarModeView({
         >
           <View testID="bar-landscape-list-column" style={{ flex: 1.15, minWidth: 0, minHeight: 0 }}>
             {barListSection}
+            {landscapeMediaCover ? (
+              <View testID="bar-media-cover" style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, zIndex: 40, backgroundColor: C.background }}>
+                {landscapeMediaCover}
+              </View>
+            ) : null}
           </View>
           <View
             testID="bar-landscape-side-column"
-            style={{ flex: landscapeMediaMin?.beside ? 1.9 : 1, minWidth: landscapeMediaMin?.beside ? BAR_EDITOR_MIN_W + landscapeMediaMin.width + Spacing.sm : 0,
-              minHeight: 0, overflow: "hidden", gap: landscapeMediaMin?.beside ? Spacing.sm : Spacing.xs,
-              flexDirection: landscapeMediaMin?.beside ? "row" : "column" }}
+            style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
           >
             {landscapeMediaPanel ? (
-              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: landscapeMediaMin && !landscapeMediaMin.beside ? landscapeMediaMin.height : 84, minWidth: landscapeMediaMin?.width ?? 0, overflow: "hidden" }}>
+              <View testID="bar-landscape-media-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden" }}>
                 {landscapeMediaPanel}
               </View>
             ) : null}
-            <View style={landscapeMediaMin?.beside ? { width: BAR_EDITOR_MIN_W } : { flexShrink: 0 }}>{editorPanel}</View>
+            {editorPanel}
           </View>
         </View>
       ) : (

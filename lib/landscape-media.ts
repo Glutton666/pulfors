@@ -40,6 +40,11 @@ export function isLandscapeAudioMedia(
   return !!attachment && isNoteAudioSource(attachment.source);
 }
 
+/** Media with a picture to show: a video file or a YouTube link, not an audio file. */
+export function isLandscapeVideoMedia(media: LandscapeMedia | null | undefined): boolean {
+  return isLandscapePlayableMedia(media) && !isLandscapeAudioMedia(media);
+}
+
 /**
  * Computes the media seek target (seconds) and optional delay (ms) when the
  * metronome starts alongside Beat-mode attached media.

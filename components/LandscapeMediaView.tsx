@@ -33,6 +33,11 @@ export interface LandscapeMediaViewProps {
   /** Where the running metronome is in its cycle; null when it is stopped. */
   getCyclePosition?: () => { elapsedMs: number; remainingMs: number } | null;
   driverRef: React.MutableRefObject<VideoDriver | null>;
+  /**
+   * Given when the media covers the dial and its play button. The panel's button then starts and
+   * stops the metronome, and the media follows both.
+   */
+  onToggleMetronome?: () => void;
   onEdit: () => void;
   error?: string;
 }
@@ -67,6 +72,7 @@ export function LandscapeMediaView({
   active,
   metronomePlaying = false,
   getCyclePosition,
+  onToggleMetronome,
   driverRef,
   onEdit,
   error,
@@ -237,6 +243,15 @@ export function LandscapeMediaView({
     }
   }, [metronomePlaying, active, identity, attachment, reading, clearDelayTimer]);
 
+  // With one button for both, stopping the metronome has to stop the media as well.
+  const followsMetronome = !!onToggleMetronome;
+  const wasPlaying = useRef(metronomePlaying);
+  useEffect(() => {
+    const stopped = wasPlaying.current && !metronomePlaying;
+    wasPlaying.current = metronomePlaying;
+    if (stopped && followsMetronome) pauseDriver(driver.current);
+  }, [metronomePlaying, followsMetronome]);
+
   const label = (key: string) => copy(t, key);
   const isPlayable = !!attachment;
   const isAudio = isPlayable && isNoteAudioSource(attachment.source);
@@ -297,7 +312,7 @@ export function LandscapeMediaView({
           )}
           <View style={[styles.videoControls, { backgroundColor: C.surface }]}>
             <Pressable
-              onPress={() => {
+              onPress={onToggleMetronome ?? (() => {
                 if (activeRef.current && foreground.current) {
                   clearDelayTimer();
                   metronomeStart.current.pending = false;
@@ -311,13 +326,15 @@ export function LandscapeMediaView({
                     driver.current?.play();
                   }
                 }
-              }}
+              })}
               accessibilityRole="button"
-              accessibilityLabel={label(isPlaying ? "pause" : "play")}
+              accessibilityLabel={onToggleMetronome
+                ? t("barModeView", metronomePlaying ? "stopLabel" : "playLabel")
+                : label(isPlaying ? "pause" : "play")}
               testID="landscape-media-play"
               style={[styles.controlButton, { backgroundColor: C.accent }]}
             >
-              <Ionicons name={isPlaying ? "pause" : "play"} size={17} color={C.background} />
+              <Ionicons name={(onToggleMetronome ? metronomePlaying : isPlaying) ? "pause" : "play"} size={17} color={C.background} />
             </Pressable>
             {isAudio && (
               <Ionicons name="musical-notes" size={14} color={C.accent} />
