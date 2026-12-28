@@ -2773,6 +2773,7 @@ export function useMetronomeScreen() {
         dialCenterRef.current = {
           x: rect.left + rect.width / 2,
           y: rect.top + rect.height / 2,
+          scale: rect.width / S.dialSize,
         };
       }
     } else {
@@ -2781,7 +2782,7 @@ export function useMetronomeScreen() {
         ref.measureInWindow(
           (x: number, y: number, w: number, h: number) => {
             if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: x + w / 2, y: y + h / 2 };
+              dialCenterRef.current = { x: x + w / 2, y: y + h / 2, scale: w / S.dialSize };
             }
           }
         );
@@ -2796,13 +2797,13 @@ export function useMetronomeScreen() {
             pageY: number
           ) => {
             if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: pageX + w / 2, y: pageY + h / 2 };
+              dialCenterRef.current = { x: pageX + w / 2, y: pageY + h / 2, scale: w / S.dialSize };
             }
           }
         );
       }
     }
-  }, []);
+  }, [S.dialSize]);
 
   const CENTER_HUB_RADIUS = S.ms(55, 0.3);
 
@@ -2868,9 +2869,10 @@ export function useMetronomeScreen() {
         beatsPerMeasure,
       ).dotRadiusFromCenter;
 
-      const distToCenter = Math.sqrt(
-        (pageX - center.x) ** 2 + (pageY - center.y) ** 2
-      );
+      // The dial is drawn smaller in the landscape media slot.
+      const dx = (pageX - center.x) / center.scale;
+      const dy = (pageY - center.y) / center.scale;
+      const distToCenter = Math.sqrt(dx ** 2 + dy ** 2);
       if (distToCenter < CENTER_HUB_RADIUS) return -1;
 
       let closestBeat: number | null = null;
@@ -2878,10 +2880,10 @@ export function useMetronomeScreen() {
 
       for (let i = 0; i < beatsPerMeasure; i++) {
         const angle = (beatDirection === "ccw" ? -1 : 1) * i / beatsPerMeasure * 2 * Math.PI - Math.PI / 2;
-        const dotX = center.x + dotRadiusFromCenter * Math.cos(angle);
-        const dotY = center.y + dotRadiusFromCenter * Math.sin(angle);
+        const dotX = dotRadiusFromCenter * Math.cos(angle);
+        const dotY = dotRadiusFromCenter * Math.sin(angle);
 
-        const dist = Math.sqrt((pageX - dotX) ** 2 + (pageY - dotY) ** 2);
+        const dist = Math.sqrt((dx - dotX) ** 2 + (dy - dotY) ** 2);
         if (dist < closestDist) {
           closestDist = dist;
           closestBeat = i;

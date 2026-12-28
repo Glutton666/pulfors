@@ -40,6 +40,7 @@ import { getLayerCountForBeat, formatRepeat, findPillDropTarget as findPillDropT
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
+import { scaleToDial, type BeatSlotSize } from "@/lib/beat-slot-layout";
 import type { ScaleValues } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
 import { make_styles } from "./BeatIndicator.styles";
@@ -143,6 +144,8 @@ interface BeatIndicatorProps {
   barLandscapeReversed?: boolean;
   landscapeMediaPanel?: React.ReactNode;
   landscapeMediaCover?: React.ReactNode;
+  /** Set when drawn in the small landscape slot instead of the large area. */
+  slotSize?: BeatSlotSize;
   isDesktopWeb?: boolean;
   beatDirection?: "cw" | "ccw";
   onEnterNoteMode?: () => void;
@@ -244,6 +247,7 @@ export function BeatIndicator({
   barLandscapeReversed = false,
   landscapeMediaPanel,
   landscapeMediaCover,
+  slotSize,
   isDesktopWeb = false,
   beatDirection = "cw",
   onEnterNoteMode,
@@ -283,7 +287,9 @@ export function BeatIndicator({
   activeSubNote = playbackVisual?.subBeat ?? activeSubNote;
   const { colors: C, getImageForBeatType, hubImages, hubMotionSets, hubDisplaySource, hubSizeRatio } = useTheme();
   const { t } = useLanguage();
-  const S = useScale();
+  const screenScale = useScale();
+  const slotDial = slotSize?.dial;
+  const S = useMemo(() => slotDial ? scaleToDial(screenScale, slotDial) : screenScale, [screenScale, slotDial]);
   const styles = useMemo(() => make_styles(C, S), [C, S]);
   const beatDotLayout = useMemo(
     () => getResponsiveBeatDotLayout(S.dotSize, S.dialRadius, beatsPerMeasure),
@@ -1411,6 +1417,7 @@ export function BeatIndicator({
         }}
         onDeleteBeat={onBeatStaffDelete ?? (() => {})}
         onOpenSettings={onOpenSettings}
+        slotSize={slotSize}
       />
     );
   }
@@ -1624,7 +1631,7 @@ export function BeatIndicator({
         <View
           style={[
             styles.touchArea,
-            { flexDirection: "row" as const, gap: isDesktopWeb ? 20 : 12 },
+            { flexDirection: "row" as const, gap: slotSize ? 0 : isDesktopWeb ? 20 : 12 },
           ]}
           testID="beat-indicator-swipe"
           {...nativePanHandlers}
