@@ -2196,6 +2196,10 @@ export function MetronomeScreenUI(props: Props) {
             currentBeat={currentBeat}
             activeSubNote={activeSubNote}
             playingBarIdx={noteMeasureCount}
+            progressInfo={progressInfo}
+            beatDirection={beatDirection}
+            barRowHeight={barRowHeight}
+            barCellOpacity={barCellOpacity}
             onRemoveFromQueue={handleNoteRemoveFromQueue}
             onReorderQueue={handleNoteReorderQueue}
             onInsertNext={handleNoteInsertNext}

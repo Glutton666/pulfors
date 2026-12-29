@@ -6,9 +6,10 @@ import type { PracticeEntry } from "@/lib/storage";
 
 const BARS_PER_PAGE = 4;
 
-/** Staff view of a queued entry: a beat entry is one measure, a bar entry one staff per bar. */
-export function NoteStaffProgress({ entry, currentBeat, activeSubNote, compact = false, label }: {
-  entry: PracticeEntry; currentBeat: number; activeSubNote: number; compact?: boolean; label: string;
+/** Staff view of a queued entry: a beat entry is one measure, a bar entry one staff per bar.
+ * `maxHeight` lets the staff grow into a stage; without it the rows keep their small fixed size. */
+export function NoteStaffProgress({ entry, currentBeat, activeSubNote, compact = false, maxHeight, label }: {
+  entry: PracticeEntry; currentBeat: number; activeSubNote: number; compact?: boolean; maxHeight?: number; label: string;
 }) {
   const [width, setWidth] = useState(0);
   const denominator = entry.staffNotation?.denominator ?? 4;
@@ -19,7 +20,9 @@ export function NoteStaffProgress({ entry, currentBeat, activeSubNote, compact =
   const rows = isBar
     ? Array.from({ length: Math.min(BARS_PER_PAGE, count - pageStart) }, (_, i) => [pageStart + i])
     : getBeatStaffRows(count);
-  const height = compact ? (rows.length > 2 ? 44 : 60) : (rows.length > 2 ? 60 : 76);
+  const height = maxHeight
+    ? Math.max(44, Math.min(132, maxHeight / rows.length))
+    : compact ? (rows.length > 2 ? 44 : 60) : (rows.length > 2 ? 60 : 76);
   return (
     <View testID="note-staff-progress" accessible accessibilityLabel={label}
       onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
