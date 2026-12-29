@@ -574,6 +574,11 @@ export function MetronomeScreenUI(props: Props) {
     modeSwitcherDialRef.current?.open();
   };
   const labMenuVisible = showMenu && showLabMenu && labScoreTab === null;
+  // A lab tool can close straight to a mode. Left set, this would keep the
+  // whole header (dial, timer handle, settings) hidden until the app restarts.
+  useEffect(() => {
+    if (showLabMenu && activeModal === null && scoreMode === null && labScoreTab === null) setShowLabMenu(false);
+  }, [showLabMenu, activeModal, scoreMode, labScoreTab]);
   useEffect(() => {
     backInterceptorRef.current = () => {
       if (isModeDialOpen) modeSwitcherDialRef.current?.close();
