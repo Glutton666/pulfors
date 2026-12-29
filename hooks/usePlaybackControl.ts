@@ -12,6 +12,8 @@ import {
 } from "@/lib/audio-renderer";
 import type { ClickPCMs, SamplePCMEntry, TickInfo } from "@/lib/audio-renderer";
 import type { NativeOutputResource } from "@/lib/native-audio-output";
+import { createClockedLoopOutput } from "@/lib/sync/clocked-output";
+import { getMatchedPlayback } from "@/lib/sync/matched-start";
 import {
   NATIVE_PREROLL_MIN_MS,
   NATIVE_PREROLL_TARGET_MS,
@@ -740,6 +742,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       !(plan.mode === "beat" && p.forceRenderedBeatPlayback) &&
       !polygonPlayback &&
       !options.volumeSwitched &&
+      !(getMatchedPlayback() && startAtPerformanceTime !== undefined) &&
       (plan.mode === "beat" || plan.mode === "bar") &&
       !Object.values(plan.audio.tone.overlays ?? {}).some(Boolean) &&
       process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO === "1";
@@ -1125,7 +1128,23 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           const committedOutput = output as AudioOutputResource | null;
           let activeOutput: AudioOutputResource | null = committedOutput;
           let usedPreroll = false;
-          if (startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
+          const matched = getMatchedPlayback();
+          let clocked = false;
+          if (matched && startAtPerformanceTime !== undefined && committedOutput?.uri) {
+            // Matched phones must use the output their delay was measured on.
+            const output = await createClockedLoopOutput(
+              committedOutput as unknown as NativeOutputResource, startAtPerformanceTime, matched.soundShiftMs,
+            ).catch((error) => {
+              p.capturePlaybackError("Matched start fell back to the ordinary player", error, "warning");
+              return null;
+            });
+            if (cancelled()) {
+              (output ?? committedOutput).release();
+              return false;
+            }
+            if (output) { activeOutput = output; clocked = true; }
+          }
+          if (!clocked && startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
             const nowMs = () => typeof performance !== "undefined" ? performance.now() : Date.now();
             const leadMs = Math.min(NATIVE_PREROLL_TARGET_MS, startAtPerformanceTime - nowMs());
             if (leadMs >= NATIVE_PREROLL_MIN_MS) {
@@ -1163,7 +1182,15 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             return false;
           }
           engine.setPreRenderedAudio(true);
-          if (usedPreroll) {
+          if (clocked) {
+            const accepted = await p.outputOwner.active()?.playAndConfirm?.("metronome.start.native.matched");
+            if (!accepted) throw new Error("Matched playback was rejected");
+            deadline = Math.max(deadline, Date.now() + startAtPerformanceTime! - performance.now() + 2000);
+            await waitForScheduledStart();
+            if (cancelled()) return false;
+            // A phone that got ready late joins on the shared beat.
+            engine.start({ startFromBeat: startBeat, measureStartAt: startAtPerformanceTime });
+          } else if (usedPreroll) {
             const playConfirmation = p.outputOwner.active()?.playAndConfirm?.("metronome.start.native.preroll")
               ?? Promise.resolve(false);
             const accepted = await awaitWithin(

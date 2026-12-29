@@ -8,6 +8,9 @@ import { onAccentColor } from "@/lib/color-contrast";
 import {
   clampTotSoundOffset, getMeasuredStartLagMs, loadTotSoundOffset, saveTotSoundOffset, TOT_SOUND_OFFSET_LIMIT_MS,
 } from "@/lib/tot-sound-offset";
+import { TotSoundMatch } from "@/components/sync/TotSoundMatch";
+import { getTotMatch, matchedStartAt, setMatchedPlayback } from "@/lib/sync/matched-start";
+import { isSoundMatchSupported } from "@/lib/sync/sync-audio";
 import Colors from "@/constants/colors";
 import type { ScaleValues } from "@/lib/scale";
 
@@ -124,6 +127,7 @@ export function TotCounterControls({
     clearTimers();
     if (reservationActiveRef.current) {
       reservationActiveRef.current = false;
+      setMatchedPlayback(null);
       onCancelScheduledRef.current?.();
     }
     setCounting(false);
@@ -154,6 +158,7 @@ export function TotCounterControls({
       clearTimers();
       if (reservationActiveRef.current) {
         reservationActiveRef.current = false;
+        setMatchedPlayback(null);
         onCancelScheduledRef.current?.();
       }
     };
@@ -227,8 +232,10 @@ export function TotCounterControls({
     }
     setErrorText("");
     const delayMs = fireAt - Date.now();
-    const startAtPerf =
-      typeof performance !== "undefined" && typeof performance.now === "function"
+    const matched = getTotMatch() !== null;
+    const startAtPerf = matched
+      ? matchedStartAt(fireAt)
+      : typeof performance !== "undefined" && typeof performance.now === "function"
         ? performance.now() + delayMs
         : Date.now() + delayMs;
 
@@ -247,6 +254,8 @@ export function TotCounterControls({
 
     const beginPreparation = () => {
       prepareTimerRef.current = null;
+      // Matched phones start on the same precise output the match was made with.
+      setMatchedPlayback(matched ? { soundShiftMs: 0 } : null);
       onScheduledStart(startAtPerf + soundOffset);
     };
     const prepDelay = getScheduledPreparationDelay(delayMs + soundOffset);
@@ -260,6 +269,7 @@ export function TotCounterControls({
       fireTimerRef.current = null;
       clearTimers();
       reservationActiveRef.current = false;
+      setMatchedPlayback(null);
       targetEditedRef.current = false;
       setCounting(false);
       setCountdownMs(0);
@@ -388,6 +398,8 @@ export function TotCounterControls({
                   <Text style={styles.stepBtnText}>+</Text>
                 </Pressable>
               </View>
+
+              {isSoundMatchSupported() && <TotSoundMatch soundOffset={soundOffset} />}
 
               <View style={styles.offsetBox}>
                 <View style={styles.nowRow}>
