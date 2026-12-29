@@ -17,12 +17,11 @@ test("first launch offers Ring and Staff; Staff saves and the existing settings 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByTestId("onboarding-next").click({ timeout: 40_000 });
-  await page.getByTestId("onboarding-next").click();
   await expect(page.getByTestId("onboarding-beat-style-ring")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("onboarding-beat-style-flow")).toHaveCount(0);
   await page.getByTestId("onboarding-beat-style-staff").click();
   await expect(page.getByTestId("onboarding-beat-style-staff")).toHaveAttribute("aria-checked", "true");
-  await page.getByTestId("onboarding-next").click();
+  await page.getByTestId("onboarding-skip").click();
   await expect(page.getByTestId("beat-staff-area")).toBeVisible();
   await expect.poll(() => savedBeatDisplay(page)).toEqual({ staff: true, obsolete: undefined });
   await page.reload({ waitUntil: "domcontentloaded" });

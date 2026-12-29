@@ -312,6 +312,10 @@ export class MetronomeEngine {
     this.hapticMode = mode;
   }
 
+  getHapticMode(): HapticMode {
+    return this.hapticMode;
+  }
+
   setHapticOffsetMs(offset: number) {
     this.hapticOffsetMs = clampHapticOffsetMs(offset);
   }
