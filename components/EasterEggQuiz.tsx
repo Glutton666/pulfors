@@ -19,6 +19,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useTheme } from "@/contexts/ThemeContext";
 import Colors from "@/constants/colors";
 import { useScale } from "@/lib/scale";
+import { useKeyboardLift } from "@/hooks/useKeyboardLift";
 import type { ScaleValues } from "@/lib/scale";
 import { FontSize } from "@/constants/tokens";
 
@@ -52,6 +53,7 @@ export function EasterEggQuiz({
 
   const [input, setInput] = useState("");
   const inputRef = useRef<TextInput>(null);
+  const { ref: liftRef, liftStyle } = useKeyboardLift();
 
   useEffect(() => {
     setInput("");
@@ -121,7 +123,8 @@ export function EasterEggQuiz({
     : "";
 
   return (
-    <View style={styles.wrapper}>
+    <View ref={liftRef} collapsable={false} style={styles.lifted} testID="bpm-easter-egg">
+    <Animated.View style={[styles.wrapper, liftStyle]}>
       <Animated.View style={[styles.card, { backgroundColor: C.surface, borderColor: C.accent + "80" }, bodyStyle, isLandscape && { paddingTop: S.ms(8, 0.3), paddingBottom: S.ms(6, 0.3) }]}>
         <Animated.View style={[styles.flashOverlay, flashStyle, { backgroundColor: C.accent }]} />
         <LinearGradient
@@ -189,6 +192,8 @@ export function EasterEggQuiz({
                 placeholderTextColor={C.textTertiary}
                 returnKeyType="done"
                 onSubmitEditing={handleSubmit}
+                submitBehavior="submit"
+                disableFullscreenUI
                 maxLength={3}
                 testID="bpm-easter-egg-input"
               />
@@ -234,12 +239,18 @@ export function EasterEggQuiz({
       <Text style={[styles.hint, { color: C.textTertiary }]}>
         {revealBpm == null ? (Platform.OS === "web" ? "ENTER↵" : "↵") : " "}
       </Text>
+    </Animated.View>
     </View>
   );
 }
 
 const make_styles = (C: typeof Colors, S: ScaleValues) =>
   StyleSheet.create({
+    lifted: {
+      alignSelf: "stretch",
+      // Raised above the keyboard, the card covers whatever is drawn around it.
+      zIndex: 10,
+    },
     wrapper: {
       alignItems: "center",
       alignSelf: "stretch",
