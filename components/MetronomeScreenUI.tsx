@@ -165,7 +165,7 @@ export function MetronomeScreenUI(props: Props) {
     applyToAllBeats,
     showSubdivisionLongPressHint, setShowSubdivisionLongPressHint,
     activeModal, setActiveModal, openExclusive,
-    markMenuItemReturn, clearMenuItemReturn, closeMenuItem, closeScoreMode,
+    markMenuItemReturn, clearMenuItemReturn, closeMenuItem, closeScoreMode, backInterceptorRef,
      showSettings, showProfile, showAssistant, showMenu, showSignalGen, showTuningGuide, showPracticeBook,
     showWorkUp, showOnboarding, showDrumKit, showScheduledStart,
      labUnlocked, unlockLab,
@@ -437,6 +437,8 @@ export function MetronomeScreenUI(props: Props) {
   // On tall screens the settings button reaches below the header row, onto the media's own buttons.
   const mediaMainTopGap = Math.max(0, computeBeatSettingsTopInset(S.screenHeight, isLandscape) + adOffset + 46 -
     modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight));
+  // Below the header row and its settings button, so a message covers neither.
+  const statusMessageTop = modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight) + mediaMainTopGap;
 
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
     if (mode === "notebook") {
@@ -571,6 +573,16 @@ export function MetronomeScreenUI(props: Props) {
     if (labScoreTab !== "notebook") clearMenuItemReturn();
     modeSwitcherDialRef.current?.open();
   };
+  const labMenuVisible = showMenu && showLabMenu && labScoreTab === null;
+  useEffect(() => {
+    backInterceptorRef.current = () => {
+      if (isModeDialOpen) modeSwitcherDialRef.current?.close();
+      else if (labMenuVisible) setShowLabMenu(false);
+      else return false;
+      return true;
+    };
+    return () => { backInterceptorRef.current = null; };
+  }, [backInterceptorRef, isModeDialOpen, labMenuVisible]);
   const handleNativeModeNavigation = useModeNavigationShortcuts({
     blocked: lessonMode !== null || isPreparing || (activeModal !== null && !["menu", "practiceBook"].includes(activeModal)),
     openDial: openModeDial,
@@ -1173,7 +1185,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="storage-save-status"
           style={{
             position: "absolute",
-            top: insets.top + adOffset + 12,
+            top: statusMessageTop,
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -1228,7 +1240,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute",
-            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
+            top: statusMessageTop + (saveFailureBannerKey ? 48 : 0),
             left: 16,
             right: 16,
             zIndex: 9999,
@@ -1254,7 +1266,7 @@ export function MetronomeScreenUI(props: Props) {
           testID="audio-lifecycle-status"
           style={{
             position: "absolute",
-            top: insets.top + adOffset + (saveFailureBannerKey ? 60 : 12),
+            top: statusMessageTop + (saveFailureBannerKey ? 48 : 0),
             left: 16,
             right: 16,
             zIndex: 10000,

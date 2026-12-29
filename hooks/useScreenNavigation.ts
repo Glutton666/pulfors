@@ -57,6 +57,8 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   const settingsReturnModalRef = useRef<ActiveModal>(null);
   const menuItemReturnRef = useRef(false);
   const menuItemReturnGenerationRef = useRef(0);
+  // The screen sets this for layers only it knows about, such as the open dial.
+  const backInterceptorRef = useRef<(() => boolean) | null>(null);
 
   const markMenuItemReturn = useCallback(() => {
     menuItemReturnGenerationRef.current += 1;
@@ -141,6 +143,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const onBack = () => {
+      if (backInterceptorRef.current?.()) return true;
       if (p.showSettings) { setActiveModal(null); return true; }
       if (p.showProfile || p.showAssistant) { closeMenuItem(); return true; }
       if (p.showTuningGuide) {
@@ -200,7 +203,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   ]);
 
   return {
-    settingsReturnModalRef, menuItemReturnRef, menuItemReturnGenerationRef,
+    settingsReturnModalRef, menuItemReturnRef, menuItemReturnGenerationRef, backInterceptorRef,
     markMenuItemReturn, clearMenuItemReturn, closeMenuItem, closeScoreMode,
     openExclusive, tutorialShouldShow, openModeTutorial,
     completeTutorialStep, finishModeTutorial, skipModeTutorial, resetModeTutorials,

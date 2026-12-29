@@ -51,6 +51,20 @@ it.each([
   expect(params.setActiveModal).toHaveBeenLastCalledWith(null);
 });
 
+it("lets the open dial or lab menu take Android Back before any other surface", () => {
+  const params = { ...makeParams(), showMenu: true };
+  const { result } = renderHook(() => useScreenNavigation(params));
+  const onBack = jest.mocked(BackHandler.addEventListener).mock.calls[0][1];
+  const intercept = jest.fn(() => true);
+  result.current.backInterceptorRef.current = intercept;
+  act(() => { expect(onBack()).toBe(true); });
+  expect(intercept).toHaveBeenCalledTimes(1);
+  expect(params.setActiveModal).not.toHaveBeenCalled();
+  intercept.mockReturnValue(false);
+  act(() => { onBack(); });
+  expect(params.setActiveModal).toHaveBeenLastCalledWith(null);
+});
+
 it("Android Back closes reboot and exits Bar through the profile-aware callback", () => {
   const params = { ...makeParams(), showReboot: true };
   const { rerender } = renderHook(p => useScreenNavigation(p), { initialProps: params });
