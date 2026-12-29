@@ -23,7 +23,7 @@ function makeParams(): UseScreenNavigationParams {
     showSettings: false, showProfile: false, showAssistant: false,
     showTuningGuide: false, showSignalGen: false, showPracticeBook: false,
     showWorkUp: false, showFadeOut: false, showScheduledStart: false,
-    showDrumKit: false, showPolygon: false, showMenu: false,
+    showDrumKit: false, showPolygon: false, showEnsembleRoom: false, showMenu: false,
     showOnboarding: false, showReboot: false,
     setShowReboot: jest.fn(), coreMode: "beat",
     barModeRef: { current: false },
@@ -43,7 +43,7 @@ beforeEach(() => { jest.clearAllMocks(); });
 it.each([
   "showSettings", "showProfile", "showAssistant", "showSignalGen",
   "showPracticeBook", "showWorkUp", "showFadeOut", "showScheduledStart",
-  "showDrumKit", "showPolygon", "showMenu", "showOnboarding",
+  "showDrumKit", "showPolygon", "showEnsembleRoom", "showMenu", "showOnboarding",
 ] as const)("Android Back closes %s through the installed callback", flag => {
   const params = { ...makeParams(), [flag]: true };
   renderHook(() => useScreenNavigation(params));

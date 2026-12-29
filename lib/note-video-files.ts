@@ -69,6 +69,15 @@ export async function resolveNoteVideoFile(assetId: string): Promise<{ uri: stri
   return { uri, release() {} };
 }
 
+/** A place for a media file that arrives from another phone (native only). */
+export async function reserveNoteMediaFile(ext: string): Promise<{ assetId: string; uri: string }> {
+  const assetId = `${Crypto.randomUUID()}.${ext}`;
+  if (Platform.OS === "web" || !isNoteVideoAssetId(assetId)) throw new Error("Unsupported media file");
+  const dir = nativeDirectory(activeStorageProfile());
+  await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+  return { assetId, uri: `${dir}${assetId}` };
+}
+
 /** Delete an asset only after every player and persistent reference has been detached. */
 export async function deleteStoredNoteMedia(assetId: string, profile: string) {
   if (!isNoteVideoAssetId(assetId)) return;

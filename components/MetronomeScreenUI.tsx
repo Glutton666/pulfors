@@ -52,6 +52,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ModeIcon } from "@/components/ModeIcon";
 import { MenuScreen } from "@/components/MenuScreen";
 import { PolygonModeView } from "@/components/PolygonModeView";
+import { EnsembleRoomPill, EnsembleRoomView } from "@/components/room/EnsembleRoomView";
+import { RoomReceivedPrompt } from "@/components/room/RoomReceivedPrompt";
 import { usePolygonMode } from "@/hooks/usePolygonMode";
 import { useModeNavigationShortcuts } from "@/hooks/useModeNavigationShortcuts";
 import { DrumKitModal } from "@/components/DrumKitModal";
@@ -167,7 +169,7 @@ export function MetronomeScreenUI(props: Props) {
      showSettings, showProfile, showAssistant, showMenu, showSignalGen, showTuningGuide, showPracticeBook,
     showWorkUp, showOnboarding, showDrumKit, showScheduledStart,
      labUnlocked, unlockLab,
-    showFadeOut, showPolygon,
+    showFadeOut, showPolygon, showEnsembleRoom,
     tutorialMode, openModeTutorial,
     volume, updateVolume, tonePosition, updateTonePosition, sampleVolume, updateSampleVolume,
     voiceCountLanguage, updateVoiceCountLanguage, soundSetOverlays, updateSoundSetOverlays,
@@ -1527,6 +1529,10 @@ export function MetronomeScreenUI(props: Props) {
               if (!requirePremium("lab")) return;
               openMenuItem(() => openExclusive("drumKit"));
             }}
+            onEnsembleRoom={() => {
+              if (!requirePremium("lab")) return;
+              openMenuItem(() => openExclusive("ensembleRoom"));
+            }}
             labAccess={labAccess}
             onOpenLabLocked={() => requirePremium("lab")}
           />
@@ -1563,6 +1569,15 @@ export function MetronomeScreenUI(props: Props) {
         </View>
       )}
 
+      {showEnsembleRoom && (
+        <EnsembleRoomView username={username} onClose={closeMenuItem} denominator={() => beatDenominatorRef.current} />
+      )}
+      {!showEnsembleRoom && !showMenu && (
+        <EnsembleRoomPill onOpen={() => openExclusive("ensembleRoom")} bottom={insets.bottom + webBottomInset + 84} />
+      )}
+
+      <RoomReceivedPrompt username={username} />
+
       <FadeOutModal
         visible={showFadeOut}
         onClose={() => setActiveModal(null)}
@@ -1578,11 +1593,11 @@ export function MetronomeScreenUI(props: Props) {
           onClose={() => setActiveModal(null)}
           bpm={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].bpm : bpm}
           beatsPerMeasure={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].beatsPerMeasure : beatsPerMeasure}
-          onScheduled={({ startAtPerformanceTime }) => {
+          onScheduled={({ start }) => {
             if (noteMode && noteQueue.length > 0) {
-              handleNoteScheduledStart(startAtPerformanceTime);
+              handleNoteScheduledStart(start);
             } else {
-              void startScheduledMetronome(startAtPerformanceTime);
+              void startScheduledMetronome(start);
             }
           }}
           onCancelScheduled={() => {
@@ -2148,6 +2163,7 @@ export function MetronomeScreenUI(props: Props) {
             playMode={notePlayMode}
             currentIndex={noteCurrentIndex}
             isPlaying={noteIsPlaying}
+            loading={isPreparing || (noteIsPlaying && (queueNotebookView.preparing || !!noteVideoSession?.preparingBuffer))}
             currentBeat={currentBeat}
             activeSubNote={activeSubNote}
             playingBarIdx={noteMeasureCount}

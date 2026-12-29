@@ -127,7 +127,7 @@ export interface VideoReading {
   bufferedAheadSeconds?: number;
 }
 export const INITIAL_VIDEO_READING: VideoReading = { phase: "loading", seconds: 0, duration: 0, rate: 1 };
-export interface VideoDriver { play(): void; pause(): void; seek(seconds: number): void }
+export interface VideoDriver { play(): void; pause(): void; seek(seconds: number): void; /** Silences the media without touching its volume. */ mute?(on: boolean): void }
 
 export function readVideoReading(value: unknown): VideoReading | null {
   if (!value || typeof value !== "object") return null;

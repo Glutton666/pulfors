@@ -34,6 +34,7 @@ interface MenuScreenProps {
   onPolygon: () => void;
   onAssistant: () => void;
   onDrumKit: () => void;
+  onEnsembleRoom: () => void;
   labAccess?: "allowed" | "locked" | "unavailable";
   onOpenLabLocked?: () => void;
 }
@@ -51,6 +52,7 @@ export function MenuScreen({
   onPolygon,
   onAssistant,
   onDrumKit,
+  onEnsembleRoom,
   labAccess = "unavailable",
   onOpenLabLocked,
 }: MenuScreenProps) {
@@ -139,6 +141,12 @@ export function MenuScreen({
       label: t("main", "menuDrumKit"),
       onPress: onDrumKit,
       testID: "menu-drum-kit",
+    },
+    {
+      icon: <Ionicons name="people-outline" size={ICON_SIZE} color={C.accent} />,
+      label: t("main", "menuEnsembleRoom"),
+      onPress: onEnsembleRoom,
+      testID: "menu-ensemble-room",
     },
   ];
   const items = showLab ? labItems : mainItems;

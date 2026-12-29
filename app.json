@@ -30,6 +30,10 @@
         "NSPhotoLibraryAddUsageDescription": "PulFors saves practice timelapses and recorded videos to your photo library.",
         "NSCameraUsageDescription": "PulFors uses the camera for practice timelapses, performance videos and profile photos.",
         "NSUserTrackingUsageDescription": "PulFors uses this permission to measure and deliver ads in the free version.",
+        "NSLocalNetworkUsageDescription": "PulFors connects to other phones on the same Wi-Fi or hotspot in the ensemble room.",
+        "NSBonjourServices": [
+          "_pulforsroom._tcp"
+        ],
         "UIBackgroundModes": [
           "fetch",
           "remote-notification",

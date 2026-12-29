@@ -15,9 +15,12 @@ export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDri
   });
   const receive = useRef(onReading);
   receive.current = onReading;
+  const silent = useRef(false);
+  const held = useRef(false);
   useEffect(() => {
     player.volume = volume;
-    player.muted = volume === 0;
+    silent.current = volume === 0;
+    player.muted = silent.current || held.current;
   }, [player, volume]);
   useEffect(() => {
     player.preservesPitch = true;
@@ -51,6 +54,7 @@ export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDri
       play: () => { ended = false; player.play(); },
       pause: () => player.pause(),
       seek: (seconds) => { ended = false; seekUntil = Date.now() + 150; sample("seeking"); player.currentTime = seconds; },
+      mute: (on) => { held.current = on; player.muted = on || silent.current; },
     });
     void player.replaceAsync(uri).catch(() => sample("error"));
     return () => {
@@ -75,7 +79,7 @@ export function NoteVideoFrame({ html, origin, volume, onDriver, onMessage }: {
   useEffect(() => {
     const send = (cmd: string, seconds?: number) =>
       ref.current?.injectJavaScript(`window.noteVideoCommand?.(${JSON.stringify({ cmd, seconds })}); true;`);
-    onDriver({ play: () => send("play"), pause: () => send("pause"), seek: (seconds) => send("seek", seconds) });
+    onDriver({ play: () => send("play"), pause: () => send("pause"), seek: (seconds) => send("seek", seconds), mute: (on) => send("mute", on ? 1 : 0) });
     return () => onDriver(null);
   }, [onDriver]);
   return <WebView ref={ref} source={source} originWhitelist={[origin, "about:blank", "https://www.youtube.com"]}

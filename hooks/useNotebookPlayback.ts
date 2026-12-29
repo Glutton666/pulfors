@@ -5,6 +5,9 @@ import { type NotebookRow } from "@/lib/staff-notebook-layout";
 import { notebookMeasurePosition } from "@/lib/notebook-playback-plan";
 import { getNotebookPatternSchedule, renderNotebookPatternPCM } from "@/lib/audio-export";
 import { getWebAudioContext, playWebRenderedLoop, releaseRenderedWav, saveRenderedWav } from "@/lib/audio-renderer";
+import { loadClockedSound } from "@/lib/sync/clocked-output";
+import { getMatchedPlayback } from "@/lib/sync/matched-start";
+import { awaitStart, isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { prepareNotebookPatternOutput } from "@/lib/notebook-pattern-output";
 
 let fileId = 0;
@@ -33,6 +36,8 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
     onInterrupt?: () => void;
     mode?: "once" | "repeat" | "reshuffle";
     onNextCycle?: () => StaffNotebook | undefined;
+    /** Rendered beforehand and booked on the audio clock for this moment. */
+    startAt?: StartTime;
   }) => {
     stop(); setError(""); setPreparing(true);
     const mode = options?.mode ?? "once";
@@ -81,7 +86,18 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
       check();
       let getPosition: () => number;
       let ready: () => boolean;
+      const reserved = options?.startAt;
+      let begins = 0;
+      const waitForStart = async (start: StartTime) => {
+        const at = await awaitStart(start);
+        check();
+        if (at === null) throw new Error("CANCELLED");
+        begins = at;
+        return at;
+      };
+      const sleepUntil = (at: number) => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, at - performance.now())));
       if (Platform.OS === "web") {
+        if (reserved !== undefined) { await sleepUntil(await waitForStart(reserved)); check(); }
         if (!ctx || ctx.state !== "running") throw new Error("AUDIO_UNAVAILABLE");
         const player = playWebRenderedLoop(pcm, () => { if (!continuousClick && !loopOutput) complete(); }, "both", 1, undefined, continuousClick || loopOutput);
         own(() => player.stop());
@@ -93,6 +109,20 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
         const uri = await saveRenderedWav(pcm, `notebook_${Date.now()}_${++fileId}.wav`);
         own(() => releaseRenderedWav(uri));
         check();
+        if (reserved !== undefined) {
+          const looping = continuousClick || loopOutput;
+          const sound = await loadClockedSound(uri, { loop: looping });
+          const at = await waitForStart(reserved);
+          const booked = await sound.book(at, getMatchedPlayback()?.soundShiftMs ?? 0);
+          own(() => { booked.stop(); releaseRenderedWav(uri); });
+          check();
+          booked.play();
+          getPosition = () => {
+            const seconds = booked.getPositionSeconds();
+            return (looping && seconds > 0 ? seconds % booked.lengthSeconds : seconds) * 1000;
+          };
+          ready = () => booked.isRunning() && (looping || booked.getPositionSeconds() < booked.lengthSeconds);
+        } else {
         const { createAudioPlayer } = require("expo-audio") as typeof import("expo-audio");
         const player = createAudioPlayer({ uri }, { updateInterval: 25 });
         own(() => { try { player.pause(); player.remove(); } finally { releaseRenderedWav(uri); } });
@@ -101,8 +131,9 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
         check(); player.loop = continuousClick || loopOutput; player.play();
         getPosition = () => player.currentTime * 1000;
         ready = () => player.playing;
+        }
       }
-      const deadline = performance.now() + 5000;
+      const deadline = Math.max(performance.now(), begins) + 5000;
       while (!ready() || getPosition() <= 0) { check(); if (performance.now() > deadline) throw new Error("AUDIO_UNAVAILABLE"); await new Promise((resolve) => setTimeout(resolve, 20)); }
       check();
       const present = (at: number) => {
@@ -149,6 +180,7 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
       return true;
     } catch (e) {
       cleanup();
+      if (isStartGate(options?.startAt)) options.startAt.failed();
       // A cancelled decoder may reject late; only the current owner reports errors.
       if (valid()) {
         setPreparing(false); setRunning(false);

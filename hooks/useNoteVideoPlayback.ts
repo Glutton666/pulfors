@@ -5,6 +5,8 @@ import type { ScheduledTick } from "@/lib/metronome-engine-pure";
 import { soundSets, toEngineBpm, type MetronomeEngine } from "@/lib/metronome-engine";
 import { ensureWebClickBuffers, getWebAudioContext } from "@/lib/audio-renderer";
 import type { PracticeEntry } from "@/lib/storage";
+import { getMatchedPlayback } from "@/lib/sync/matched-start";
+import { isStartGate, type StartGate, type StartTime } from "@/lib/sync/start-gate";
 import { createNoteMediaClock, effectiveNoteMetronomeRate, readNoteMediaClock, type NoteMediaClock } from "@/lib/note-media-speed";
 
 interface Request {
@@ -32,6 +34,11 @@ interface Active extends Request {
   outputReady: boolean;
   /** Reserved start on the performance clock; media stays paused at its start until then. */
   startAt?: number;
+  /** Set until a start shared with other phones, or reserved for a clock time, has happened. */
+  gate?: StartGate;
+  rehearsal?: Rehearsal;
+  /** How long this player takes from play() to moving media. */
+  lagMs?: number;
   bufferWaitUntil: number | null;
   deadline: number;
   observedAt: number;
@@ -54,6 +61,63 @@ export interface NoteVideoPlayback {
   /** Original entry's musical timeline, after independent speed conversion. */
   musicalTimeMs?: number;
   alignmentWaiting?: boolean;
+}
+
+/**
+ * Before a gated start the media is really played twice and rewound. The first
+ * run gets everything a player does only on its first play out of the way: an
+ * advert, which is shown and heard in full, buffering, opening the decoder. The
+ * second one measures how long play() takes, so the start can be asked for earlier.
+ */
+interface Rehearsal { run: 1 | 2; stage: "play" | "rewind"; since: number; lagMs: number }
+const REHEARSAL_MS = 400;
+const REWIND_SETTLE_MS = 350;
+/** Long enough to sit through adverts. */
+const REHEARSAL_LIMIT_MS = 120000;
+const MAX_LAG_MS = 1000;
+
+/** Moves the rehearsal on. True once the media waits at its start with the lag known. */
+function stepRehearsal(item: Active, driver: VideoDriver, now: number): boolean {
+  if (item.lagMs !== undefined) return true;
+  const start = item.video.startSeconds;
+  const { reading } = item;
+  const run = (number: 1 | 2) => {
+    item.rehearsal = { run: number, stage: "play", since: now, lagMs: Infinity };
+    // An advert must stay as it is; the app's own media can rehearse silently.
+    driver.mute?.(number === 2 || item.video.source.kind !== "youtube");
+    driver.play();
+  };
+  const rewind = (state: Rehearsal) => {
+    state.stage = "rewind";
+    state.since = now;
+    driver.pause();
+    driver.seek(start);
+  };
+  const state = item.rehearsal;
+  if (!state) { run(1); return false; }
+  if (state.stage === "play") {
+    if (reading.phase === "ended") { rewind(state); return false; }
+    if (reading.phase !== "playing") return false;
+    const movedMs = (reading.seconds - start) * 1000 / Math.max(0.1, reading.rate);
+    // While an advert runs the media itself stands still.
+    if (movedMs < 20) return false;
+    driver.mute?.(true);
+    state.lagMs = Math.min(state.lagMs, item.observedAt - state.since - movedMs);
+    if (movedMs >= REHEARSAL_MS) rewind(state);
+    return false;
+  }
+  const waited = now - state.since;
+  if (waited < REWIND_SETTLE_MS) return false;
+  if (reading.phase === "playing" || Math.abs(reading.seconds - start) > 0.1) {
+    if (waited > 1500) rewind(state);
+    return false;
+  }
+  if (!["ready", "paused"].includes(reading.phase)) return false;
+  if ((reading.bufferedAheadSeconds ?? 0) < MIN_START_BUFFER_SECONDS && waited < MAX_START_BUFFER_WAIT_MS) return false;
+  if (state.run === 1) { run(2); return false; }
+  driver.mute?.(false);
+  item.lagMs = Number.isFinite(state.lagMs) ? Math.max(0, Math.min(MAX_LAG_MS, state.lagMs)) : 0;
+  return true;
 }
 
 const MIN_START_BUFFER_SECONDS = 0.9;
@@ -110,9 +174,9 @@ export function resumeNoteVideoAudio() {
 
 export async function startNoteVideoOutput(options: {
   begin: (request: Request) => number;
-  releaseOutput: (key: number, startAt?: number) => void;
-  /** Reserved start time (performance clock). */
-  startAt?: number;
+  releaseOutput: (key: number, startAt?: StartTime) => void;
+  /** Reserved start time (performance clock), or one agreed once the media is loaded. */
+  startAt?: StartTime;
   engine: MetronomeEngine;
   entry: PracticeEntry;
   video: NoteVideoAttachment;
@@ -147,12 +211,21 @@ export async function startNoteVideoOutput(options: {
         throw new Error("Click sounds could not load.");
       }
     } catch {
+      if (isStartGate(options.startAt)) options.startAt.failed();
       if (isCurrent()) onFailure();
       return;
     }
   }
   if (!isCurrent()) return;
   const { startAt } = options;
+  if (isStartGate(startAt)) {
+    releaseOutput(key, startAt);
+    const at = await startAt.at;
+    if (at === null || !isCurrent()) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, at - performance.now())));
+    if (isCurrent()) onReady();
+    return;
+  }
   const waitMs = startAt === undefined ? 0 : startAt - performance.now();
   if (waitMs > 0) {
     // Load and seek now, but keep the "preparing" state (and its cancel path) until the reserved time.
@@ -185,8 +258,32 @@ export function useNoteVideoPlayback() {
     clickPlayers.current.clear();
   }, []);
 
+  const startRef = useRef<(item: Active) => void>(() => {});
   const maybeStartAfterBuffer = useCallback((item: Active, now = performance.now()) => {
     if (active.current !== item || item.phase !== "setup" || !item.outputReady || !item.driver || item.seekTo !== null) return;
+    if (item.gate) {
+      if (item.startAt === undefined) {
+        const skipped = item.gate.covered && item.video.source.kind === "youtube";
+        if (item.lagMs === undefined && (skipped || stepRehearsal(item, item.driver, now))) {
+          item.lagMs ??= 0;
+          const { gate } = item;
+          item.deadline = Infinity;
+          gate.ready();
+          void gate.at.then((at) => {
+            if (at === null || active.current !== item || item.phase !== "setup") return;
+            // The sound of a video cannot be moved apart from its picture.
+            item.startAt = at + (getMatchedPlayback()?.soundShiftMs ?? 0) - (item.lagMs ?? 0);
+            item.deadline = at + 20000;
+            setTimeout(() => startRef.current(item), Math.max(0, item.startAt - performance.now()));
+          });
+        }
+        return;
+      }
+      if (now < item.startAt) return;
+      item.gate = undefined;
+      item.cursor = null;
+      item.musicalClock = createNoteMediaClock();
+    }
     if (!["ready", "paused", "playing"].includes(item.reading.phase)) return;
     const bufferReady = item.bufferWaitUntil === null ||
       (item.reading.bufferedAheadSeconds ?? 0) >= MIN_START_BUFFER_SECONDS ||
@@ -199,6 +296,8 @@ export function useNoteVideoPlayback() {
     setSession((state) => state?.key === item.key
       ? { ...state, preparingBuffer: false } : state);
   }, []);
+
+  startRef.current = maybeStartAfterBuffer;
 
   const stop = useCallback(() => {
     const previous = active.current;
@@ -232,6 +331,7 @@ export function useNoteVideoPlayback() {
         item.phase = "paused";
         item.invalidPosition = true;
         item.driver?.pause();
+        item.gate?.failed();
         setSession((state) => state?.key === key
           ? { ...state, paused: true, preparingBuffer: false, reading: { ...state.reading, phase: "error" } } : state);
         return;
@@ -327,6 +427,7 @@ export function useNoteVideoPlayback() {
     });
     if (item.phase !== "tail" && before.phase === "playing" && reading.phase !== "playing") item.silence();
     if (reading.phase === "error" || reading.phase === "blocked") {
+      item.gate?.failed();
       item.phase = "paused";
       setSession((state) => state?.key === key && !state.paused
         ? { ...state, paused: true, countBeat: null, preparingBuffer: false } : state);
@@ -344,6 +445,7 @@ export function useNoteVideoPlayback() {
           item.phase = "paused";
           item.invalidPosition = true;
           item.driver.pause();
+          item.gate?.failed();
           setSession((state) => state?.key === key
             ? { ...state, paused: true, preparingBuffer: false, reading: { ...reading, phase: "error" } } : state);
           return;
@@ -363,13 +465,18 @@ export function useNoteVideoPlayback() {
     }
   }, [maybeStartAfterBuffer, stop]);
 
-  const releaseOutput = useCallback((key: number, startAt?: number) => {
+  const releaseOutput = useCallback((key: number, startAt?: StartTime) => {
     const item = active.current;
     if (!item || item.key !== key) return;
     item.outputReady = true;
     const now = performance.now();
-    item.startAt = startAt;
-    item.deadline = Math.max(now, startAt ?? now) + 20000;
+    if (isStartGate(startAt)) {
+      item.gate = startAt;
+      item.deadline = now + REHEARSAL_LIMIT_MS;
+    } else {
+      item.startAt = startAt;
+      item.deadline = Math.max(now, startAt ?? now) + 20000;
+    }
     item.bufferWaitUntil = now + MAX_START_BUFFER_WAIT_MS;
     setSession((state) => state?.key === key ? { ...state, preparingBuffer: true } : state);
     maybeStartAfterBuffer(item, now);
@@ -378,6 +485,8 @@ export function useNoteVideoPlayback() {
   const toggle = useCallback(() => {
     const item = active.current;
     if (!item) return false;
+    // Pressing play while loading calls the shared start off.
+    if (item.gate) { item.gate.failed(); return false; }
     if (item.invalidPosition || item.reading.phase === "error") return true;
     if (item.phase === "paused") {
       if (item.resumeAfterPause === "tail") {
@@ -434,6 +543,7 @@ export function useNoteVideoPlayback() {
     const pause = () => {
       const item = active.current;
       if (item && item.phase !== "paused") {
+        item.gate?.failed();
         if (item.phase === "tail") {
           item.resumeAfterPause = "tail";
           item.tailPausedAt = performance.now();

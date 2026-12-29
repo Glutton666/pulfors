@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { StaffNotebook } from "@/lib/staff-notebook";
+import type { StartTime } from "@/lib/sync/start-gate";
 import { useNotebookPlayback } from "./useNotebookPlayback";
 
 type QueueNotebookEvents = {
@@ -8,6 +9,7 @@ type QueueNotebookEvents = {
   interrupt: () => void;
   report: (message: string) => void;
   language: string;
+  startAt?: StartTime;
 };
 
 export function useNoteQueueNotebookPlayback(stopVideo: () => void) {
@@ -19,6 +21,7 @@ export function useNoteQueueNotebookPlayback(stopVideo: () => void) {
   }, [stop, stopVideo]);
   const startQueueNotebook = useCallback(async (document: StaffNotebook, events: QueueNotebookEvents) => {
     const started = await start(document, {
+      startAt: events.startAt,
       onComplete: () => { if (events.ownsEntry()) events.complete(); },
       onInterrupt: () => { if (events.ownsEntry()) events.interrupt(); },
     });

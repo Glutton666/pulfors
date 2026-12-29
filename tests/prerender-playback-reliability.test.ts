@@ -13,6 +13,16 @@ import {
 import { createAudioRenderLifecycle } from "@/lib/audio-render-lifecycle";
 import { createAudioOutputOwner } from "@/lib/audio-output-owner";
 import { createAudioToneSnapshot } from "@/lib/audio-tone-snapshot";
+import { setMatchedPlayback } from "@/lib/sync/matched-start";
+import { createStartGate } from "@/lib/sync/start-gate";
+
+const mockBookLoop = jest.fn();
+jest.mock("@/lib/sync/clocked-output", () => ({
+  loadClockedLoop: async (loop: any) => async (startAt: number, shift: number) => {
+    mockBookLoop(startAt, shift);
+    return { ...loop, playAndConfirm: async () => true };
+  },
+}));
 
 const mockPlayer = {
   volume: 1,
@@ -1627,6 +1637,46 @@ describe("pre-rendered playback reliability", () => {
     expect(engine.requestStopAfterMeasure).toHaveBeenCalledTimes(1);
     expect(engine.setRepeatUntilSkipped).toHaveBeenCalledWith(false);
     expect(params.showPlayingNotification).toHaveBeenCalledWith(120, "Note", "en");
+  });
+
+  it("loads a shared start completely before the time is chosen, and books it with the sound shift", async () => {
+    Platform.OS = "android";
+    setMatchedPlayback({ soundShiftMs: -35 });
+    const engine = makeEngine();
+    const player = { ...mockPlayer, play: jest.fn(), release: jest.fn() };
+    const params = makePlaybackParams(engine, player);
+    const render = params.prepareRenderedPlayer.getMockImplementation()!;
+    params.prepareRenderedPlayer.mockImplementation(async (...args: any[]) => {
+      const done = await (render as any)(...args);
+      const commit = done.prepared.commit;
+      done.prepared.commit = (install: any) => commit((output: any) => install({ ...output, uri: "file:///loop.wav" }));
+      return done;
+    });
+    const { result } = renderHook(() => usePlaybackControl(params as any));
+    for (const go of [true, false]) {
+      mockBookLoop.mockClear();
+      engine.start.mockClear();
+      const ready = jest.fn();
+      const held = createStartGate(ready);
+      let started!: Promise<boolean>;
+      act(() => { started = result.current.startConfiguredPlayback(true, held.gate); });
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+      expect(ready).toHaveBeenCalledWith(true);
+      expect(mockBookLoop).not.toHaveBeenCalled();
+      const startAt = performance.now() + 60;
+      if (go) held.open(startAt); else held.cancel();
+      await act(async () => { expect(await started).toBe(go); });
+      if (go) {
+        expect(mockBookLoop).toHaveBeenCalledWith(startAt, -35);
+        expect(engine.start).toHaveBeenCalledWith({ startFromBeat: undefined, measureStartAt: startAt });
+      } else {
+        expect(mockBookLoop).not.toHaveBeenCalled();
+        expect(engine.start).not.toHaveBeenCalled();
+        expect(params.setIsPreparing).toHaveBeenLastCalledWith(false);
+      }
+      expect(player.play).not.toHaveBeenCalled();
+    }
+    setMatchedPlayback(null);
   });
 
   it("starts a repeating Note entry without arming an automatic handoff", async () => {

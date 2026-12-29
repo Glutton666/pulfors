@@ -42,6 +42,7 @@ import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { TempoTrainerControls } from "@/components/TempoTrainerControls";
 import { FadeOutEntryRow } from "@/components/FadeOutEntryRow";
+import type { StartGate } from "@/lib/sync/start-gate";
 import { TotCounterControls } from "@/components/TotCounterControls";
 import { useTempoTrainer } from "@/hooks/useTempoTrainer";
 import type { TempoTrainerBindings } from "@/lib/tempo-trainer";
@@ -78,7 +79,7 @@ function formatCountdown(totalSeconds: number): string {
 
 interface StopwatchTimerProps {
   tempoTrainer?: TempoTrainerBindings;
-  onScheduledStart?: (startAtPerformanceTime: number) => void;
+  onScheduledStart?: (start: StartGate) => void;
   onCancelScheduled?: () => void;
   onOpenFadeOut?: () => void;
   onTimerExpired: () => void;

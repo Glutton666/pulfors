@@ -13,6 +13,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { getScheduledPreparationDelay } from "@/lib/scheduled-start";
+import { reserveStart, type StartGate } from "@/lib/sync/start-gate";
 import { SetupWizard } from "@/components/setup/SetupWizard";
 import { useSetupDraft } from "@/hooks/useSetupDraft";
 
@@ -21,7 +22,7 @@ export interface ScheduledStartModalProps {
   onClose: () => void;
   bpm: number;
   beatsPerMeasure: number;
-  onScheduled: (params: { startAtPerformanceTime: number }) => void;
+  onScheduled: (params: { start: StartGate }) => void;
   onCancelScheduled?: () => void;
 }
 
@@ -153,6 +154,10 @@ export function ScheduledStartModal({
   const [offsetMs, setOffsetMs] = useState(0);
   const [nowStr, setNowStr] = useState("");
   const [pastError, setPastError] = useState(false);
+  /** The last reservation was called off because loading took too long. */
+  const [missed, setMissed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const reservedRef = useRef<ReturnType<typeof reserveStart> | null>(null);
   const [counting, setCounting] = useState(false);
   const [countdownMs, setCountdownMs] = useState(0);
   const [wizardStep, setWizardStep] = useState(0);
@@ -186,6 +191,8 @@ export function ScheduledStartModal({
     if (tickTimerRef.current) { clearInterval(tickTimerRef.current); tickTimerRef.current = null; }
     if (fireTimerRef.current) { clearTimeout(fireTimerRef.current); fireTimerRef.current = null; }
     if (prepareTimerRef.current) { clearTimeout(prepareTimerRef.current); prepareTimerRef.current = null; }
+    reservedRef.current?.cancel();
+    reservedRef.current = null;
   }, []);
 
   const updateNow = useCallback(() => {
@@ -236,6 +243,7 @@ export function ScheduledStartModal({
     };
   }, [clearAll]);
 
+  const cancelRef = useRef<() => void>(() => {});
   const computeFireAt = useCallback((): number | null => {
     const now = new Date();
     const target = new Date(now);
@@ -258,6 +266,8 @@ export function ScheduledStartModal({
       return;
     }
     setPastError(false);
+    setMissed(false);
+    setLoaded(false);
     reservationActiveRef.current = true;
     const delayMs = fireAt - Date.now();
     const startAtPerf =
@@ -279,7 +289,12 @@ export function ScheduledStartModal({
 
     const beginPreparation = () => {
       prepareTimerRef.current = null;
-      onScheduled({ startAtPerformanceTime: startAtPerf });
+      // The sheet covers the player, so only a file can be played ahead of time here.
+      reservedRef.current = reserveStart(startAtPerf, {
+        onReady: () => setLoaded(true),
+        onMissed: () => { reservedRef.current = null; cancelRef.current(); setMissed(true); },
+      }, true);
+      onScheduled({ start: reservedRef.current.gate });
     };
     const prepareDelayMs = getScheduledPreparationDelay(delayMs);
     if (prepareDelayMs === 0) {
@@ -290,6 +305,7 @@ export function ScheduledStartModal({
 
     fireTimerRef.current = setTimeout(() => {
       fireTimerRef.current = null;
+      reservedRef.current = null;
       clearAll();
       setCounting(false);
       reservationActiveRef.current = false;
@@ -306,6 +322,8 @@ export function ScheduledStartModal({
     updateNow();
     clockTimerRef.current = setInterval(updateNow, 1000);
   }, [clearAll, updateNow]);
+
+  cancelRef.current = handleCancel;
 
   const incOffset = useCallback(() => {
     setOffsetMs((v) => Math.min(OFFSET_MAX, v + OFFSET_STEP));
@@ -477,9 +495,9 @@ export function ScheduledStartModal({
                     </Text>
                   </View>
 
-                  {pastError && (
-                    <Text style={[styles.errorText, { color: C.danger }]}>
-                      {t("scheduledStart", "pastTimeError")}
+                  {(pastError || missed) && (
+                    <Text style={[styles.errorText, { color: C.danger }]} testID="scheduled-start-error">
+                      {t("scheduledStart", missed ? "missed" : "pastTimeError")}
                     </Text>
                   )}
 
@@ -505,6 +523,9 @@ export function ScheduledStartModal({
                 </Text>
                 <Text style={[styles.countdown, { color: C.accent }]} testID="scheduled-start-countdown">
                   {formatRemaining(countdownMs)}
+                </Text>
+                <Text style={{ color: C.textSecondary, textAlign: "center" }} testID="scheduled-start-loading">
+                  {t("scheduledStart", loaded ? "loaded" : "loading")}
                 </Text>
                 <Pressable
                   style={({ pressed }) => [styles.secondaryBtn, { borderColor: C.border, backgroundColor: C.surface }, pressed && { opacity: 0.85 }]}

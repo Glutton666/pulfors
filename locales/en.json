@@ -5,6 +5,7 @@
     "NSPhotoLibraryUsageDescription": "PulFors accesses your photo library so you can pick profile photos and photos or videos to attach to notes.",
     "NSPhotoLibraryAddUsageDescription": "PulFors saves practice timelapses and recorded videos to your photo library.",
     "NSLocationWhenInUseUsageDescription": "PulFors uses your location to save practice rooms and show nearby ones. Locations are stored only on this device.",
-    "NSUserTrackingUsageDescription": "PulFors uses this permission to measure and deliver ads in the free version."
+    "NSUserTrackingUsageDescription": "PulFors uses this permission to measure and deliver ads in the free version.",
+    "NSLocalNetworkUsageDescription": "Connects to other phones on the same Wi-Fi or hotspot in the ensemble room."
   }
 }

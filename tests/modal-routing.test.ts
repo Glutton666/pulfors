@@ -104,7 +104,7 @@ test("modal-routing: 어떤 activeModal 값이든 visible 모달은 최대 1개"
   const allValues: ActiveModal[] = [
     "settings", "menu", "signalGen", "tuningGuide", "practiceBook", "workUp",
     "onboarding", "drumKit", "scheduledStart", "fadeOut",
-    "polygon",
+    "polygon", "ensembleRoom",
     null,
   ];
   for (const modal of allValues) {
@@ -169,6 +169,7 @@ test("modal-routing: 각 activeModal 값은 정확히 해당 show* 플래그만 
     ["scheduledStart", "showScheduledStart"],
     ["fadeOut",        "showFadeOut"],
     ["polygon",        "showPolygon"],
+    ["ensembleRoom",   "showEnsembleRoom"],
   ];
   for (const [modal, expectedKey] of cases) {
     const flags = deriveModalFlags(modal);
@@ -426,6 +427,7 @@ test("source: MenuScreen — 실험실에 펄스 폴리곤과 드럼킷을 유�
 
   for (const [testID, handler] of [
     ['testID: "menu-polygon"', "onPolygon"],
+    ['testID: "menu-ensemble-room"', "onEnsembleRoom"],
     ['testID: "menu-drum-kit"', "onDrumKit"],
   ]) {
     assert.ok(labItems.includes(testID), `실험실에 ${testID} 항목이 없다`);
@@ -672,7 +674,7 @@ test("android-appstate: 모든 모달 상태에서 foreground 복귀 → back-pr
     "settings", "menu", "signalGen", "tuningGuide",
     "practiceBook", "workUp", "drumKit",
     "scheduledStart", "fadeOut", "onboarding",
-    "polygon",
+    "polygon", "ensembleRoom",
     null,
   ];
 

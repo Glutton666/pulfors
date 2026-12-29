@@ -3,16 +3,21 @@ import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useScale } from "@/lib/scale";
 import { useLanguage } from "@/contexts/LanguageContext";
-import { getScheduledPreparationDelay } from "@/lib/scheduled-start";
+import { getScheduledPreparationDelay, SCHEDULED_PREPARE_LEAD_MS } from "@/lib/scheduled-start";
 import { onAccentColor } from "@/lib/color-contrast";
 import {
   clampTotSoundOffset, getMeasuredStartLagMs, loadTotSoundOffset, saveTotSoundOffset, TOT_SOUND_OFFSET_LIMIT_MS,
 } from "@/lib/tot-sound-offset";
+import { TotSoundMatch } from "@/components/sync/TotSoundMatch";
+import { getTotMatch, matchedStartAt, setMatchedPlayback } from "@/lib/sync/matched-start";
+import { reserveStart, type StartGate } from "@/lib/sync/start-gate";
+import { isSoundMatchSupported } from "@/lib/sync/sync-audio";
 import Colors from "@/constants/colors";
 import type { ScaleValues } from "@/lib/scale";
 
 export interface TotCounterControlsProps {
-  onScheduledStart?: (startAtPerformanceTime: number) => void;
+  /** Load now and start when the gate opens. */
+  onScheduledStart?: (start: StartGate) => void;
   onCancelScheduled?: () => void;
   onTotFired?: () => void;
   disabled?: boolean;
@@ -77,6 +82,8 @@ export function TotCounterControls({
   const [counting, setCounting] = useState(false);
   const [countdownMs, setCountdownMs] = useState(0);
   const [errorText, setErrorText] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const reservedRef = useRef<ReturnType<typeof reserveStart> | null>(null);
 
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const prepareTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -118,12 +125,15 @@ export function TotCounterControls({
       clearTimeout(fireTimerRef.current);
       fireTimerRef.current = null;
     }
+    reservedRef.current?.cancel();
+    reservedRef.current = null;
   }, []);
 
   const cancelReservation = useCallback(() => {
     clearTimers();
     if (reservationActiveRef.current) {
       reservationActiveRef.current = false;
+      setMatchedPlayback(null);
       onCancelScheduledRef.current?.();
     }
     setCounting(false);
@@ -154,6 +164,7 @@ export function TotCounterControls({
       clearTimers();
       if (reservationActiveRef.current) {
         reservationActiveRef.current = false;
+        setMatchedPlayback(null);
         onCancelScheduledRef.current?.();
       }
     };
@@ -227,12 +238,15 @@ export function TotCounterControls({
     }
     setErrorText("");
     const delayMs = fireAt - Date.now();
-    const startAtPerf =
-      typeof performance !== "undefined" && typeof performance.now === "function"
+    const matched = getTotMatch() !== null;
+    const startAtPerf = matched
+      ? matchedStartAt(fireAt)
+      : typeof performance !== "undefined" && typeof performance.now === "function"
         ? performance.now() + delayMs
         : Date.now() + delayMs;
 
     reservationActiveRef.current = true;
+    setLoaded(false);
     setCounting(true);
     setCountdownMs(delayMs);
 
@@ -247,7 +261,18 @@ export function TotCounterControls({
 
     const beginPreparation = () => {
       prepareTimerRef.current = null;
-      onScheduledStart(startAtPerf + soundOffset);
+      // Matched phones start on the same precise output the match was made with.
+      setMatchedPlayback(matched ? { soundShiftMs: 0 } : null);
+      reservedRef.current = reserveStart(startAtPerf + soundOffset, {
+        onReady: () => setLoaded(true),
+        onMissed: () => {
+          cancelReservation();
+          setErrorText(ko
+            ? "정한 시각까지 로딩이 끝나지 않아 시작하지 않았어요. 시각을 다시 정해 주세요."
+            : "Loading did not finish by the set time, so it did not start. Set a new time.");
+        },
+      });
+      onScheduledStart(reservedRef.current.gate);
     };
     const prepDelay = getScheduledPreparationDelay(delayMs + soundOffset);
     if (prepDelay === 0) {
@@ -258,14 +283,16 @@ export function TotCounterControls({
 
     fireTimerRef.current = setTimeout(() => {
       fireTimerRef.current = null;
+      reservedRef.current = null;
       clearTimers();
       reservationActiveRef.current = false;
+      setMatchedPlayback(null);
       targetEditedRef.current = false;
       setCounting(false);
       setCountdownMs(0);
       onTotFiredRef.current?.();
     }, delayMs);
-  }, [clearTimers, computeFireAt, ko, onScheduledStart, soundOffset]);
+  }, [cancelReservation, clearTimers, computeFireAt, ko, onScheduledStart, soundOffset]);
 
   // Read on render: the clock above refreshes this panel every second.
   const measuredLagMs = getMeasuredStartLagMs();
@@ -305,6 +332,11 @@ export function TotCounterControls({
                 {formatCountdown(countdownMs)}
               </Text>
               <Text style={styles.countdownSub}>{`${hDraft}:${mDraft}:${sDraft}`}</Text>
+              <Text style={styles.countdownSub} testID="tot-counter-loading">
+                {loaded ? (ko ? "로딩 완료" : "Loaded")
+                  : countdownMs > SCHEDULED_PREPARE_LEAD_MS ? (ko ? "시작 1분 전부터 로딩해요" : "Loading begins a minute before")
+                  : (ko ? "로딩 중" : "Loading")}
+              </Text>
               {soundOffset !== 0 && (
                 <Text style={styles.countdownSub} testID="tot-offset-active">
                   {`${ko ? "소리 보정" : "Sound offset"} ${formatOffset(soundOffset)}`}
@@ -388,6 +420,8 @@ export function TotCounterControls({
                   <Text style={styles.stepBtnText}>+</Text>
                 </Pressable>
               </View>
+
+              {isSoundMatchSupported() && <TotSoundMatch soundOffset={soundOffset} />}
 
               <View style={styles.offsetBox}>
                 <View style={styles.nowRow}>

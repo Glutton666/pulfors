@@ -3,6 +3,7 @@ import { NoteStaffProgress } from "@/components/NoteStaffProgress";
 import type { NoteNextButtonProps } from "@/hooks/useNoteNextPress";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -58,6 +59,7 @@ interface NoteModeViewProps {
   playMode: "once" | "loop" | "random";
   currentIndex: number;
   isPlaying: boolean;
+  loading?: boolean;
   currentBeat: number;
   activeSubNote: number;
   /** 현재 재생 중인 엔트리의 완료된 마디 수 (0-based) */
@@ -518,6 +520,7 @@ export function NoteModeView({
   playMode,
   currentIndex,
   isPlaying,
+  loading = false,
   currentBeat,
   activeSubNote,
   playingBarIdx,
@@ -879,7 +882,8 @@ export function NoteModeView({
             <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
               disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}
               style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
-              <Ionicons name={preparing ? "stop" : paused ? "play" : "pause"} size={23} color={C.background} />
+              {preparing ? <ActivityIndicator size="small" color={C.background} />
+                : <Ionicons name={paused ? "play" : "pause"} size={23} color={C.background} />}
             </Pressable>
             {queue.length > 1 && <Pressable testID="note-next-entry" {...nextButtonProps} accessibilityRole="button"
               accessibilityLabel={t("noteMode", "nextBeat")} style={{ padding: 9 }}>
@@ -1405,6 +1409,7 @@ export function NoteModeView({
         <BarPlayButton
           isPlaying={isPlaying}
           isPreparing={false}
+          loading={loading}
           barLoopMode={playMode === "loop" ? "loop" : "once"}
           onTogglePlay={handlePlayButtonPress}
           onBarLoopModeChange={onPlayModeChange}

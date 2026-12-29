@@ -30,6 +30,7 @@ export interface UseScreenNavigationParams {
   showScheduledStart: boolean;
   showDrumKit: boolean;
   showPolygon: boolean;
+  showEnsembleRoom: boolean;
   showMenu: boolean;
   showOnboarding: boolean;
   showReboot: boolean;
@@ -156,7 +157,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
       if (p.showFadeOut) { setActiveModal(null); return true; }
       if (p.showScheduledStart) { setActiveModal(null); return true; }
       if (p.showDrumKit) { closeMenuItem(); return true; }
-      if (p.showPolygon) { closeMenuItem(); return true; }
+      if (p.showPolygon || p.showEnsembleRoom) { closeMenuItem(); return true; }
       if (p.showMenu) { clearMenuItemReturn(); setActiveModal(null); return true; }
       if (p.showOnboarding) { setActiveModal(null); return true; }
       if (p.showReboot) { setShowReboot(false); return true; }
@@ -186,6 +187,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     p.showMenu,
     p.showOnboarding,
     p.showPolygon,
+    p.showEnsembleRoom,
     p.showPracticeBook,
     p.showProfile,
     p.showReboot,

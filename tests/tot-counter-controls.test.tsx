@@ -48,6 +48,7 @@ jest.mock("@/lib/scale", () => ({
   }),
 }));
 
+import type { StartGate } from "@/lib/sync/start-gate";
 import { TotCounterControls } from "@/components/TotCounterControls";
 import Storage from "@/lib/profile-storage";
 import { noteMeasuredStartLag } from "@/lib/tot-sound-offset";
@@ -158,7 +159,7 @@ describe("TotCounterControls", () => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
 
-    const onScheduledStart = jest.fn();
+    const onScheduledStart = jest.fn((start: StartGate) => start.ready());
     const onTotFired = jest.fn();
     const view = render(
       <TotCounterControls
@@ -181,12 +182,29 @@ describe("TotCounterControls", () => {
 
     fireEvent.click(view.getByTestId("tot-counter-start"));
     expect(onTotFired).not.toHaveBeenCalled();
+    expect(view.getByTestId("tot-counter-loading").textContent).toMatch(/로딩 완료|Loaded/);
 
     act(() => {
       jest.advanceTimersByTime(3000);
     });
     expect(onTotFired).toHaveBeenCalledTimes(1);
     expect(view.queryByTestId("tot-counter-countdown")).toBeNull();
+  });
+
+  it("calls the start off instead of starting late when loading is not over in time", async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date("2026-12-11T10:00:00.000Z"));
+    const starts: StartGate[] = [];
+    const onCancelScheduled = jest.fn();
+    const view = render(<TotCounterControls onScheduledStart={(start) => { starts.push(start); }} onCancelScheduled={onCancelScheduled} />);
+    fireEvent.click(view.getByTestId("tot-counter-toggle"));
+    fireEvent.click(view.getByTestId("tot-counter-start"));
+    expect(view.getByTestId("tot-counter-loading").textContent).toMatch(/로딩 중|Loading/);
+    act(() => { jest.advanceTimersByTime(59_400); });
+    expect(onCancelScheduled).toHaveBeenCalledTimes(1);
+    expect(view.getByText(/시각을 다시 정해|Set a new time/)).toBeTruthy();
+    starts[0].ready();
+    await expect(starts[0].at).resolves.toBeNull();
   });
 
   it("keeps an untouched default ahead of the clock instead of reserving tomorrow", () => {
@@ -234,7 +252,7 @@ describe("TotCounterControls", () => {
       expect(view.getByTestId("tot-offset-active").textContent).toContain("-120 ms");
       act(() => { jest.advanceTimersByTime(60_000); });
       expect(onScheduledStart).toHaveBeenCalledTimes(1);
-      expect(onScheduledStart.mock.calls[0][0]).toBeCloseTo(now + 60_000 - 120, 0);
+      expect(onScheduledStart.mock.calls[0][0].expected).toBeCloseTo(now + 60_000 - 120, 0);
     });
 
     it("changes, saves, limits and resets the value", async () => {
