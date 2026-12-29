@@ -1,4 +1,5 @@
 import { muteAtPassEnd } from "@/lib/native-loop-end";
+import { Platform } from "react-native";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer , AudioSource } from "expo-audio";
 import { safePlayAndConfirm, safePlayWithVolume } from "./audio-utils";
@@ -23,6 +24,8 @@ export interface NativeOutputResource {
   setVolume: (volume: number) => void;
   isRunning: () => boolean;
   getPositionSeconds: () => number;
+  /** See lib/output-delay.ts. Only for positions that tell what is being heard. */
+  outputDelay?: "usual" | "aligned";
   endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
@@ -74,6 +77,8 @@ export function createNativeAudioOutput() {
         player.volume = Math.max(0, Math.min(1, nextVolume));
       },
       isRunning: () => player.playing,
+      // Android's player takes the output's delay out of its position; iOS is not known to.
+      outputDelay: Platform.OS === "android" ? "usual" : undefined,
       getPositionSeconds: () => {
         if (stopped || releasedResource) return NaN;
         try {

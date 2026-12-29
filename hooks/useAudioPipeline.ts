@@ -39,6 +39,7 @@ import {
 import type { NativeAudioOutput } from "@/lib/native-audio-output";
 import { createWebVisualTimingProvider, type WebAudioOutput } from "@/lib/web-audio-output";
 import { createNativeVisualTimingProvider } from "@/lib/native-visual-timing";
+import { outputDelay } from "@/lib/output-delay";
 import { isSafeNoteSampleUri } from "@/lib/index.helpers";
 import {
   attachNoteTtsPlayerLease,
@@ -300,6 +301,15 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
           : null,
     );
   }, [engineRef, labUnlockedRef, outputOwner, setPoolsVolume]);
+
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    void outputDelay.load();
+    const engine = engineRef.current;
+    const active = () => outputOwner.active();
+    engine?.setOutputDelayProvider?.(() => outputDelay.current(active(), () => engine.getRenderedClock(), active));
+    return () => { engine?.setOutputDelayProvider?.(null); outputDelay.stop(); };
+  }, [engineRef, outputOwner]);
 
   // ── Audio-session settings (moved from useMetronomeScreen) ─────────────────
   const [backgroundPlay, setBackgroundPlay] = useState(true);

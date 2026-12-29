@@ -494,9 +494,11 @@ export const translations = {
     layerDefault: { ko: "기본 (메인과 동일)", en: "Default (same as main)" },
     audioOffset: { ko: "오디오 오프셋", en: "Audio Offset" },
     audioOffsetHint: { ko: "- = 소리 빨라짐 / + = 소리 느려짐", en: "- = sound earlier / + = sound later" },
+    outputDelayMeasured: { ko: "자동으로 맞춘 소리 지연: %s ms", en: "Sound delay matched automatically: %s ms" },
+    outputDelayUnknown: { ko: "소리 지연은 몇 초 재생하면 자동으로 맞춰져요", en: "The sound delay is matched automatically after a few seconds of playing" },
     audioOffsetHelp: {
-      ko: "기기마다 오디오 출력 지연 시간이 달라 박자가 어긋날 수 있어요. 들리는 소리가 박자보다 늦으면 음수(-)로, 빠르면 양수(+)로 조정해 정확히 맞춰주세요.",
-      en: "Each device has different audio output latency, which can cause beats to drift. If the sound feels late, use a negative (-) value; if early, use a positive (+) value to align perfectly.",
+      ko: "소리가 스피커나 이어폰으로 나오기까지 걸리는 시간은 기기마다 달라요. 안드로이드에서는 이 시간을 자동으로 맞추고, 여기서 정한 값을 그 위에 더해요. 그래도 소리가 화면보다 늦으면 음수(-)로, 빠르면 양수(+)로 조금씩 맞춰 주세요. 블루투스는 자동으로 다 맞지 않을 수 있어요.",
+      en: "The time a sound takes to leave the speaker or earphones differs per device. On Android this is matched automatically, and the value here is added on top. If the sound still feels later than the screen, use a negative (-) value; if earlier, a positive (+) value. Bluetooth may not be matched fully.",
     },
     hapticOffset: { ko: "진동 보정", en: "Vibration Offset" },
     hapticOffsetHint: { ko: "- = 진동 빨라짐 / + = 진동 느려짐", en: "- = vibration earlier / + = vibration later" },
