@@ -68,6 +68,8 @@ interface SettingsModalProps {
   onHapticModeChange: (value: HapticMode) => void;
   audioOffsetMs: number;
   onAudioOffsetChange: (value: number) => void;
+  hapticOffsetMs: number;
+  onHapticOffsetChange: (value: number) => void;
   timerStopMode: "immediate" | "end-of-cycle";
   onTimerStopModeChange: (value: "immediate" | "end-of-cycle") => void;
   loggingEnabled: boolean;
@@ -143,6 +145,8 @@ export function SettingsModal({
   onHapticModeChange,
   audioOffsetMs,
   onAudioOffsetChange,
+  hapticOffsetMs,
+  onHapticOffsetChange,
   timerStopMode,
   onTimerStopModeChange,
   loggingEnabled,
@@ -350,6 +354,8 @@ export function SettingsModal({
             onCustomSoundSetsChange={onCustomSoundSetsChange}
             audioOffsetMs={audioOffsetMs}
             onAudioOffsetChange={onAudioOffsetChange}
+            hapticOffsetMs={hapticOffsetMs}
+            onHapticOffsetChange={onHapticOffsetChange}
             timerStopMode={timerStopMode}
             onTimerStopModeChange={onTimerStopModeChange}
             backgroundPlay={backgroundPlay}

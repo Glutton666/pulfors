@@ -31,6 +31,7 @@ import { clearWebClickBuffers } from "@/lib/audio-renderer";
 import { invalidatePCMCachePrefix } from "@/lib/pcm-cache";
 import { defaultBeatTypes } from "@/lib/index.helpers";
 import type { MetronomeEngine, BeatType } from "@/lib/metronome-engine";
+import { clampHapticOffsetMs } from "@/lib/metronome-engine-pure";
 import type { SampleChannel } from "@/lib/stereo-channel";
 import type { AudioPlayer as ExpoAudioPlayer } from "expo-audio";
 import type { PersistAudioSettingsFn } from "@/hooks/useAudioPipeline";
@@ -146,6 +147,8 @@ export interface UseSettingsResult {
   setHapticMode: React.Dispatch<React.SetStateAction<HapticMode>>;
   audioOffsetMs: number;
   setAudioOffsetMs: React.Dispatch<React.SetStateAction<number>>;
+  hapticOffsetMs: number;
+  setHapticOffsetMs: React.Dispatch<React.SetStateAction<number>>;
   // ── UX / appearance ────────────────────────────────────────────────────────
   timerStopMode: "immediate" | "end-of-cycle";
   setTimerStopMode: React.Dispatch<React.SetStateAction<"immediate" | "end-of-cycle">>;
@@ -211,6 +214,7 @@ export interface UseSettingsResult {
   updateFlashMode: (v: FlashMode) => void;
   updateHapticMode: (v: HapticMode) => void;
   updateAudioOffset: (v: number) => void;
+  updateHapticOffset: (v: number) => void;
   updateBpm: (v: number) => void;
   updateTimerStopMode: (v: "immediate" | "end-of-cycle") => void;
   updateUsername: (v: string) => void;
@@ -283,6 +287,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
 
   const [hapticMode, setHapticMode] = useState<HapticMode>("all");
   const [audioOffsetMs, setAudioOffsetMs] = useState(0);
+  const [hapticOffsetMs, setHapticOffsetMs] = useState(0);
   const [timerStopMode, setTimerStopMode] = useState<"immediate" | "end-of-cycle">("end-of-cycle");
   const [landscapeReversed, setLandscapeReversed] = useState(false);
   const [barLandscapeReversed, setBarLandscapeReversed] = useState(false);
@@ -345,7 +350,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
       },
     },
     ...externalSnapshotRef.current,
-    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped,
+    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped, hapticOffsetMs,
   });
   // Inline update — runs on every render of useMetronomeScreen.
   const modeChangedThisRender = snapshotModeRef.current !== mode;
@@ -378,7 +383,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
         } satisfies ModeSettings,
       },
     ...externalSnapshotRef.current,
-    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped,
+    voiceCountLanguage, voiceCountOutput, voiceCountSpeaker, soundSetOverlays, noteNextSwapped, hapticOffsetMs,
   };
   snapshotModeRef.current = mode;
   if (loadedSettingsRef.current) {
@@ -581,6 +586,8 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
         setAudioOffsetMs(settings.audioOffsetMs);
         engine?.setAudioOffsetMs(settings.audioOffsetMs);
       }
+      setHapticOffsetMs(settings.hapticOffsetMs ?? 0);
+      engine?.setHapticOffsetMs?.(settings.hapticOffsetMs ?? 0);
       if (settings.timerStopMode) {
         setTimerStopMode(settings.timerStopMode);
       }
@@ -815,6 +822,17 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     [persistSettings],
   );
 
+  const updateHapticOffset = useCallback(
+    (value: number) => {
+      const next = clampHapticOffsetMs(value);
+      setHapticOffsetMs(next);
+      engineRef.current?.setHapticOffsetMs(next);
+      persistSettings({ hapticOffsetMs: next });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [persistSettings],
+  );
+
   const updateBpm = useCallback(
     (newBpm: number) => {
       const clampedBpm = Math.max(20, Math.min(300, newBpm));
@@ -906,6 +924,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     flashMode, setFlashMode, flashModeRef,
     hapticMode, setHapticMode,
     audioOffsetMs, setAudioOffsetMs,
+    hapticOffsetMs, setHapticOffsetMs,
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
@@ -931,6 +950,7 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     updateFlashMode,
     updateHapticMode,
     updateAudioOffset,
+    updateHapticOffset,
     updateBpm,
     updateTimerStopMode,
     updateUsername, updatePrimaryInstrumentId,

@@ -18,6 +18,14 @@ export function beatTypeToClickRole(type: BeatType): ClickRole | null {
 export type DurationEndMode = "immediate" | "end-of-cycle";
 export type HapticMode = "all" | "accent" | "off";
 
+export const HAPTIC_OFFSET_LIMIT_MS = 200;
+
+/** Whole milliseconds; anything unreadable means no correction. */
+export function clampHapticOffsetMs(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return 0;
+  return Math.max(-HAPTIC_OFFSET_LIMIT_MS, Math.min(HAPTIC_OFFSET_LIMIT_MS, Math.round(value))) || 0;
+}
+
 export interface ProgressInfo {
   beat: number;
   barRepeatCurrent: number;
