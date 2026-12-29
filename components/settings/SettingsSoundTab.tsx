@@ -34,6 +34,9 @@ import {
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
 import { clampMetronomeVolume, MAX_METRONOME_VOLUME } from "@/lib/metronome-volume";
 
+/** Side padding of the volume track inside its touch area. */
+const TRACK_INSET = 8;
+
 interface SettingsSoundTabProps {
   onEditCustomSoundSet: (slot: string) => void;
   scope: SettingsScope;
@@ -149,7 +152,7 @@ export function SettingsSoundTab({
   onVolumeChangeRef.current = onVolumeChange;
 
   const onTrackLayout = useCallback((e: LayoutChangeEvent) => {
-    trackWidthRef.current = e.nativeEvent.layout.width;
+    trackWidthRef.current = e.nativeEvent.layout.width - 2 * TRACK_INSET;
   }, []);
 
   const updateVolumeFromX = useCallback((pageX: number) => {
@@ -184,7 +187,7 @@ export function SettingsSoundTab({
       onPanResponderGrant: (e) => {
         if (trackRef.current) {
           (trackRef.current as any).measureInWindow?.((x: number) => {
-            trackLeftRef.current = x + 8;
+            trackLeftRef.current = x + TRACK_INSET;
             updateVolumeRef.current(e.nativeEvent.pageX);
           });
         } else {
@@ -202,7 +205,7 @@ export function SettingsSoundTab({
     if (Platform.OS !== "web") return;
     const el = e.currentTarget as HTMLElement;
     const rect = el.getBoundingClientRect();
-    trackLeftRef.current = rect.left;
+    trackLeftRef.current = rect.left + TRACK_INSET;
     const startUpdate = (me: MouseEvent) => { updateVolumeFromX(me.clientX); };
     startUpdate(e.nativeEvent);
     const handleMove = (me: MouseEvent) => { startUpdate(me); };
@@ -279,7 +282,7 @@ export function SettingsSoundTab({
           <View
             style={[
               styles.sliderThumb,
-              { left: `${volumeFraction * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
+              { left: `${volumeFraction * 100}%` as any, marginLeft: -5 - 2 * TRACK_INSET * volumeFraction, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
             ]}
           />
         </View>
