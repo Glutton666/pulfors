@@ -228,6 +228,7 @@ export class MetronomeEngine {
   private hapticIndex = 0;
   /** The same for what the screen shows. */
   private displayIndex = 0;
+  private outputDelayProvider: (() => number) | null = null;
   private onBeatSounded: ((beat: number, isAccent: boolean) => void) | null = null;
   private loopBlocks: { startBeat: number; endBeat: number; type: "count" | "duration"; value: number; jumpToBlock?: number; jumpCount?: number; bpm?: number; soundSet?: string; layerOf?: number; ownBeatTypes?: Record<number, string>; ownSubdivisions?: Record<string, string[]> }[] = [];
   private blockPlayMode: "sequential" | "loop" | "random" = "loop";
@@ -310,6 +311,17 @@ export class MetronomeEngine {
 
   setHapticMode(mode: HapticMode) {
     this.hapticMode = mode;
+  }
+
+  /** How late the rendered output is heard, in ms. Asked on every beat, so keep it cheap. */
+  setOutputDelayProvider(provider: (() => number) | null) {
+    this.outputDelayProvider = provider;
+  }
+
+  /** The running pass on the engine's own time, for comparing with a rendered output. */
+  getRenderedClock(): { startMs: number; durationMs: number } | null {
+    if (!this.isRunning || !this.preRenderedAudio || this.externalBeatClock) return null;
+    return { startMs: this.measureStartTime, durationMs: this.measureDurationMs };
   }
 
   setHapticOffsetMs(offset: number) {
@@ -1358,12 +1370,14 @@ export class MetronomeEngine {
    * Rendered native audio cannot be moved once it plays, so the audio offset
    * moves these instead. The engine itself stays on the audio's own time, which
    * is what decides measure ends, stops and hand-overs.
-   * With a visual timing provider getElapsed() already contains the offset.
+   * With a visual timing provider getElapsed() already contains both the output's
+   * delay and the offset. Otherwise the measured delay comes off here, and the
+   * offset is a fine adjustment on top of it.
    */
   private displayLeadMs(): number {
     if (Platform.OS === "web" || !this.preRenderedAudio) return 0;
     if (this.visualTimingProvider && !this.externalBeatClock) return 0;
-    return this.requestedAudioOffsetMs;
+    return this.requestedAudioOffsetMs - (this.outputDelayProvider?.() ?? 0);
   }
 
   /** How far the haptic sits from the moment fireTick runs for the tick. */
