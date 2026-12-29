@@ -15,6 +15,7 @@ import { normalizeSampleChannel } from "./stereo-channel";
 import { notifyStorageError } from "./storage-notifier";
 import { logger } from "./logger";
 import { sanitizeTonePosition, type TonePosition } from "./metronome-tone-dsp";
+import { clampMetronomeVolume, MAX_METRONOME_VOLUME } from "./metronome-volume";
 import { sanitizeSoundSetOverlays, type SoundSetOverlays } from "./sound-overlays";
 import { sanitizeVoiceCountLanguage, sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "./voice-count";
 import {
@@ -469,14 +470,12 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   practiceCamera: { ...DEFAULT_PRACTICE_CAMERA_SETTINGS },
 };
 
-function clampMetronomeVolume(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(1, value))
-    : undefined;
+function readMetronomeVolume(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? clampMetronomeVolume(value) : undefined;
 }
 
 function isOutOfRangeMetronomeVolume(value: unknown): boolean {
-  return typeof value === "number" && Number.isFinite(value) && (value < 0 || value > 1);
+  return typeof value === "number" && Number.isFinite(value) && (value < 0 || value > MAX_METRONOME_VOLUME);
 }
 
 function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSettings {
@@ -485,13 +484,13 @@ function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSetting
   const normalized: MetronomeSettings = {
     ...current, tempoTrainer: normalizeTempoTrainer(settings.tempoTrainer),
   };
-  const volume = clampMetronomeVolume(settings.volume);
+  const volume = readMetronomeVolume(settings.volume);
   if (volume !== undefined) normalized.volume = volume;
   if (isPlainObject(settings.modeSettings)) {
     normalized.modeSettings = Object.fromEntries(
       Object.entries(settings.modeSettings).map(([mode, value]) => {
         if (!isPlainObject(value)) return [mode, value];
-        const profileVolume = clampMetronomeVolume(value.volume);
+        const profileVolume = readMetronomeVolume(value.volume);
         return [mode, profileVolume === undefined ? value : { ...value, volume: profileVolume }];
       }),
     ) as MetronomeSettings["modeSettings"];
@@ -524,7 +523,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
       const merged = normalizeSettingsVolumes({ ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings);
       merged.tempoTrainer = normalizeTempoTrainer(parsed.tempoTrainer);
       merged.practiceCamera = sanitizePracticeCameraSettings(parsed.practiceCamera);
-      merged.volume = clampMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
+      merged.volume = readMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
       // Ignore legacy opt-out values, including ones restored from old backups.
       merged.circularSubdivisionEnabled = true;
       if (Array.isArray(parsed.beatTypes) && parsed.beatTypes.length === merged.beatsPerMeasure
@@ -572,7 +571,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
           ...legacyProfile, ...saved,
           ...(mode === "beat" && parsed.beatIndicatorStyle === "flow" ? { beatStaffNotation: true } : {}),
         } as ModeSettings;
-        profile.volume = clampMetronomeVolume(profile.volume) ?? merged.volume;
+        profile.volume = readMetronomeVolume(profile.volume) ?? merged.volume;
         profile.soundSetTonePositions = sanitizeTonePositions(profile.soundSetTonePositions);
         profile.barMetronomeChannel = normalizeSampleChannel(profile.barMetronomeChannel);
         if (mode === "stage") {

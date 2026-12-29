@@ -327,13 +327,17 @@ describe("sound settings scope visibility", () => {
     expect(choose).toHaveBeenCalledTimes(sets.length);
   });
 
-  test("built-in volume displays a 0-100% range without boost messaging", () => {
+  test("volume goes past 100% and explains the changed tone only there", () => {
     const view = expandGroups(render(
       <SettingsSoundTab scope="global" {...soundProps} volume={1.5} />,
     ));
 
-    expect(view.getAllByText("100%").length).toBeGreaterThan(0);
-    expect(view.queryByText("volumeBoostWarning")).toBeNull();
+    expect(view.getAllByText("150%").length).toBeGreaterThan(0);
+    expect(view.queryByText("volumeBoostHint")).not.toBeNull();
+    cleanup();
+    expect(expandGroups(render(
+      <SettingsSoundTab scope="global" {...soundProps} volume={1} />,
+    )).queryByText("volumeBoostHint")).toBeNull();
   });
 
   test("playback popup switch appears only in global settings", () => {

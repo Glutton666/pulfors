@@ -186,6 +186,7 @@ jest.mock("@/lib/metronome-engine", () => ({
 }));
 
 jest.mock("@/lib/metronome-tone-dsp", () => ({
+  limitLinkedPCM: (pcm: unknown) => pcm,
   NEUTRAL: { x: 0, y: 0 },
   sanitizeTonePosition: (position?: { x?: number; y?: number }) => ({
     x: Math.max(-1, Math.min(1, Number.isFinite(position?.x) ? position!.x! : 0)),

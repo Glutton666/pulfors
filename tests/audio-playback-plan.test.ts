@@ -78,7 +78,7 @@ describe("audio playback plans", () => {
       audio,
       config: dialConfig as any,
     });
-    const legacyBoost = buildPlaybackPlan({
+    const boosted = buildPlaybackPlan({
       mode: "beat",
       platform: "web",
       bpm: 120,
@@ -108,7 +108,7 @@ describe("audio playback plans", () => {
     });
 
     expect(realtime.output.strategy).toBe("realtime");
-    expect(legacyBoost.output).toMatchObject({ strategy: "realtime", boosted: false });
+    expect(boosted.output).toMatchObject({ strategy: "prerender", boosted: true });
     expect(bar.output.strategy).toBe("prerender");
   });
 

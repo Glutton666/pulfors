@@ -391,3 +391,13 @@ test("unique file names keep disposal of concurrent preparations isolated", asyn
   expect(releaseMock).not.toHaveBeenCalledWith(second.clipDescriptors[0].uri);
   second.dispose();
 });
+test("saved clips stay within full scale when the click gain is above it", async () => {
+  const prepared = await prepareSparseEvents({
+    schedule: [makeTick()], measureDurationMs: 100, clickPCMs: makeClicks(), samplePCMs: new Map(),
+    clickVolume: 9, outputGain: 1, sampleVolume: 0,
+  });
+  const saved = saveMock.mock.calls[0][0] as Float32Array;
+  expect(Math.max(...saved.map(Math.abs))).toBeLessThanOrEqual(1);
+  expect(Math.max(...saved.map(Math.abs))).toBeGreaterThan(0.9);
+  prepared.dispose();
+});

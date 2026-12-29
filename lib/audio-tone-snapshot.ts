@@ -1,8 +1,10 @@
 import type { SoundSet } from "@/lib/storage";
 import type { SoundSetOverlays } from "./sound-overlays";
+import { addClickBody, boostDrive, clampMetronomeVolume, volumeBoost } from "./metronome-volume";
 import { sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "./voice-count";
 import {
   NEUTRAL,
+  limitLinkedPCM,
   processClickPCM,
   sanitizeTonePosition,
   toneEffectIntensity,
@@ -34,6 +36,7 @@ export interface AudioToneSnapshot {
   readonly outputGain: number;
   readonly renderGain: number;
   readonly realtimeGain: number;
+  /** Volume above 100%: only rendered audio can play it. */
   readonly boosted: boolean;
   readonly toneShaped: boolean;
   readonly defaultSoundSet: SoundSet | string;
@@ -52,14 +55,10 @@ export interface AudioToneShape {
   readonly active: boolean;
 }
 
-function finiteNonNegative(value: number): number {
-  return Number.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
-}
-
 export function createAudioToneSnapshot(
   input: AudioToneSnapshotInput,
 ): AudioToneSnapshot {
-  const volume = finiteNonNegative(input.volume);
+  const volume = clampMetronomeVolume(input.volume);
   const makeTone = (position?: Readonly<TonePosition> | null): AudioToneShape => {
     const sanitized = Object.freeze({ ...sanitizeTonePosition(position) });
     const intensity = toneEffectIntensity(sanitized);
@@ -72,7 +71,7 @@ export function createAudioToneSnapshot(
     input.defaultPosition ?? tones[input.defaultSoundSet]?.position ?? NEUTRAL,
   );
   const outputGain = Math.min(1, volume);
-  const renderGain = volume === 0 ? 0 : BUILTIN_CLICK_SOURCE_GAIN;
+  const renderGain = volume === 0 ? 0 : BUILTIN_CLICK_SOURCE_GAIN * boostDrive(volumeBoost(volume));
   const realtimeGain = outputGain * BUILTIN_CLICK_SOURCE_GAIN;
 
   return Object.freeze({
@@ -80,9 +79,7 @@ export function createAudioToneSnapshot(
     outputGain,
     renderGain,
     realtimeGain,
-    // Retained for playback-plan compatibility; built-in volume no longer
-    // supports an above-100% amplification mode.
-    boosted: false,
+    boosted: volume > 1,
     toneShaped: defaultTone.active,
     defaultSoundSet: input.defaultSoundSet,
     defaultTone,
@@ -111,9 +108,20 @@ export function applyAudioToneSnapshot(
   sampleRate = 44_100,
 ): ClickPCM {
   const tone = readAudioToneSnapshot(snapshot, soundSet);
-  return processClickPCM(pcm, {
+  const shaped = processClickPCM(pcm, {
     position: tone.position,
     sampleRate,
     ceiling: snapshot.ceiling,
   });
+  const boost = volumeBoost(snapshot.volume);
+  if (boost === 0) return shaped;
+  return limitLinkedPCM(
+    shaped instanceof Float32Array
+      ? addClickBody(shaped, boost, sampleRate)
+      : {
+          left: addClickBody(shaped.left, boost, sampleRate),
+          right: addClickBody(shaped.right, boost, sampleRate),
+        },
+    snapshot.ceiling,
+  );
 }

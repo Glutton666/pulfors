@@ -32,6 +32,7 @@ import {
   type VoiceCountSpeaker,
 } from "@/components/settings/SoundSetExtras";
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
+import { clampMetronomeVolume, MAX_METRONOME_VOLUME } from "@/lib/metronome-volume";
 
 interface SettingsSoundTabProps {
   onEditCustomSoundSet: (slot: string) => void;
@@ -136,7 +137,8 @@ export function SettingsSoundTab({
   const trackWidthRef = useRef(0);
   const trackLeftRef = useRef(0);
   const lastHapticRef = useRef(volume);
-  const normalizedVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
+  const normalizedVolume = clampMetronomeVolume(volume);
+  const volumeFraction = normalizedVolume / MAX_METRONOME_VOLUME;
 
 
   const [overlayBase, setOverlayBase] = useState<SoundSet | null>(null);
@@ -154,14 +156,15 @@ export function SettingsSoundTab({
     const w = trackWidthRef.current;
     if (w <= 0) return;
     const relX = pageX - trackLeftRef.current;
-    const newVol = Math.max(0, Math.min(1, relX / w));
-    const rounded = Math.round(newVol * 100) / 100;
+    const newVol = clampMetronomeVolume((relX / w) * MAX_METRONOME_VOLUME);
+    // 100% is where boosting starts, so make it easy to land on.
+    const rounded = Math.abs(newVol - 1) < 0.03 ? 1 : Math.round(newVol * 100) / 100;
     const step = Math.round(rounded * 10);
     const lastStep = Math.round(lastHapticRef.current * 10);
     if (step !== lastStep) {
       lastHapticRef.current = rounded;
       if (Platform.OS !== "web") {
-        if (rounded === 0 || rounded === 1) {
+        if (rounded === 0 || rounded === 1 || rounded === MAX_METRONOME_VOLUME) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         } else {
           Haptics.selectionAsync();
@@ -265,19 +268,26 @@ export function SettingsSoundTab({
             <View
               style={[
                 styles.sliderFill,
-                { width: `${normalizedVolume * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
+                { width: `${volumeFraction * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
               ]}
+            />
+            <View
+              testID="volume-100-mark"
+              style={{ position: "absolute", left: `${100 / MAX_METRONOME_VOLUME}%`, top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: C.text, opacity: 0.5 }}
             />
           </View>
           <View
             style={[
               styles.sliderThumb,
-              { left: `${normalizedVolume * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
+              { left: `${volumeFraction * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
             ]}
           />
         </View>
         {normalizedVolume >= 0.8 && (
           <Text style={[styles.volumeWarning]}>{t("settings", "volumeWarning")}</Text>
+        )}
+        {normalizedVolume > 1 && (
+          <Text testID="volume-boost-hint" style={[styles.volumeWarning, { color: C.textSecondary }]}>{t("settings", "volumeBoostHint")}</Text>
         )}
       </View>
 
