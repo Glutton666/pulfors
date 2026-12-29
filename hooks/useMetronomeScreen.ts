@@ -1477,11 +1477,15 @@ export function useMetronomeScreen() {
       commitVisualFrame(flushPendingVisuals);
     });
 
+    // A recording is matched to the sound, not to the screen's offset.
+    engine.setOnBeatSounded((beat: number, isAccent: boolean) => {
+      const beatType = beatTypesRef.current[beat] ?? (isAccent ? "accent" : "normal");
+      camRef.current?.recordBeatClick(beat, beatType, engine.getBpm(), soundSetRef.current);
+    });
+
     engine.setOnBeat((beat: number, isAccent: boolean) => {
       // 폴리곤 모드: 메인 비트에서만 트리거 (서브비트·레이어비트 제외)
       polygonOnBeatRef.current?.();
-      const beatType = beatTypesRef.current[beat] ?? (isAccent ? "accent" : "normal");
-      camRef.current?.recordBeatClick(beat, beatType, engine.getBpm(), soundSetRef.current);
       pendingBeat = beat;
       pendingAccent = isAccent;
       hasBeatUpdate = true;
@@ -1567,6 +1571,7 @@ export function useMetronomeScreen() {
       flushPendingPlaybackVisualsRef.current = () => {};
       discardPendingPlaybackVisualsRef.current = () => {};
       try { engine.setOnBeat(() => {}); } catch {}
+      try { engine.setOnBeatSounded(null); } catch {}
       try { engine.setOnSubBeat(null); } catch {}
       try { engine.setOnProgress(null); } catch {}
       try { engine.setOnScheduleRebuild(null); } catch {}

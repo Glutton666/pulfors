@@ -99,3 +99,70 @@ test("a tempo change right after an early vibration does not repeat it", () => {
 test("vibration turned off stays off with an offset", () => {
   expect(play(e => { e.setHapticMode("off"); e.setHapticOffsetMs(-100); }, 1200).felt).toEqual([]);
 });
+
+describe("audio offset with rendered audio", () => {
+  const rendered = (offset: number, haptic = 0) => (e: MetronomeEngine) => {
+    e.setPreRenderedAudio(true);
+    e.setAudioOffsetMs(offset);
+    e.setHapticOffsetMs(haptic);
+  };
+
+  test("zero changes nothing", () => {
+    const run = play(rendered(0), 2300);
+    near(run.beats, [0, 500, 1000, 1500, 2000]);
+    near(run.felt, run.beats);
+  });
+
+  test("a late sound moves the screen and the vibration later together, over the full range", () => {
+    const run = play(rendered(-180), 2300);
+    near(run.beats, [180, 680, 1180, 1680, 2180]);
+    near(run.felt, run.beats);
+  });
+
+  test("an early sound moves them earlier, across the measure line", () => {
+    const run = play(rendered(150), 4300);
+    near(run.beats, [0, 350, 850, 1350, 1850, 2350, 2850, 3350, 3850]);
+    near(run.felt, run.beats);
+  });
+
+  test("the vibration offset adds to it", () => {
+    const run = play(rendered(-100, -30), 1300);
+    near(run.beats, [100, 600, 1100]);
+    near(run.felt, [70, 570, 1070]);
+  });
+
+  test("the sound's own events stay put: beats sounded, the stop, and the cycle position", () => {
+    for (const offset of [-150, 150]) {
+      const sounded: number[] = [];
+      let stoppedAt = -1;
+      const cycle: number[] = [];
+      const t0 = performance.now();
+      play(e => {
+        rendered(offset)(e);
+        e.setOnBeatSounded(() => sounded.push(Math.round(performance.now() - t0)));
+      }, 2500, (e, at) => {
+        if (at === 100) e.requestStopAfterMeasure();
+        if (at === 700) cycle.push(Math.round(e.getCyclePosition()!.elapsedMs));
+        if (stoppedAt < 0 && !e.getIsRunning()) stoppedAt = at;
+      });
+      near(sounded, [0, 500, 1000, 1500]);
+      near([stoppedAt], [2000]);
+      near(cycle, [700]);
+    }
+  });
+
+  test("the screen frame agrees with the beat it was told about", () => {
+    for (const offset of [-150, 0, 150]) {
+      const wrong: string[] = [];
+      let shown = -1;
+      play(e => { rendered(offset)(e); }, 4300, (e, at) => {
+        const visual = e.getPlaybackVisual();
+        shown = e.getCurrentBeat();
+        // Within a couple of ms of a beat either answer is right.
+        if (visual && (at - Math.max(0, -offset) + 1000 + Math.max(0, offset)) % 500 > 5 &&
+          (at + offset + 1000) % 500 < 495 && visual.beat !== shown) wrong.push(`${offset}@${at}`);
+      });
+      expect(wrong).toEqual([]);
+    }
+  });
+});
