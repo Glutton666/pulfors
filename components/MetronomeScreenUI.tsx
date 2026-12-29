@@ -321,6 +321,12 @@ export function MetronomeScreenUI(props: Props) {
     && usesSharedEasterEggGesture(currentMode, showPolygon);
 
   const isMediaCountIn = useIsMediaCountIn();
+  // The TOT counter shows its own loading state for up to a minute; the banner would cover it.
+  const [totStartPending, setTotStartPending] = useState(false);
+  const startFromTotCounter = (at: Parameters<typeof startScheduledMetronome>[0]) => {
+    setTotStartPending(true);
+    void startScheduledMetronome(at).finally(() => setTotStartPending(false));
+  };
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
   const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
@@ -1147,7 +1153,7 @@ export function MetronomeScreenUI(props: Props) {
           ref={stopwatchTimerLandscapeRef}
           visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
-          onScheduledStart={(at) => void startScheduledMetronome(at)}
+          onScheduledStart={startFromTotCounter}
           onCancelScheduled={cancelScheduledMetronome}
           onOpenFadeOut={() => openExclusive("fadeOut")}
           onTimerExpired={handleTimerExpired}
@@ -1263,7 +1269,7 @@ export function MetronomeScreenUI(props: Props) {
           </Text>
         </View>
       ) : null}
-      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !(isMediaCountIn && audioLifecycle.phase === "preparing") ? (
+      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !((isMediaCountIn || totStartPending) && audioLifecycle.phase === "preparing") ? (
         <View
           pointerEvents={audioLifecycle.phase === "recoveryFailed" ? "auto" : "none"}
           accessibilityRole="alert"
@@ -1352,7 +1358,7 @@ export function MetronomeScreenUI(props: Props) {
           pointerEvents="none"
           style={{
             position: "absolute" as const,
-            top: insets.top + adOffset + (Platform.OS === "web" ? 67 : 8),
+            top: statusMessageTop,
             alignSelf: "center" as const,
             backgroundColor: fadeOutPhase === "muted" ? "rgba(0,0,0,0.7)" : C.accent,
             paddingHorizontal: 12,
@@ -2121,7 +2127,7 @@ export function MetronomeScreenUI(props: Props) {
       {!showMenu && !showSignalGen && !showPracticeBook && !showWorkUp && !showSettings && !noteMode && (
         <GoalCompletePopup
           popups={completedGoalPopups}
-          topOffset={(insets.top || webTopInset) + adOffset + 8}
+          topOffset={statusMessageTop}
           onDismiss={dismissGoalPopup}
         />
       )}
@@ -2452,7 +2458,7 @@ export function MetronomeScreenUI(props: Props) {
           ref={stopwatchTimerRef}
           visible={showBeatTimer}
           tempoTrainer={tempoTrainer}
-          onScheduledStart={(at) => void startScheduledMetronome(at)}
+          onScheduledStart={startFromTotCounter}
           onCancelScheduled={cancelScheduledMetronome}
           onOpenFadeOut={() => openExclusive("fadeOut")}
           onTimerExpired={handleTimerExpired}
