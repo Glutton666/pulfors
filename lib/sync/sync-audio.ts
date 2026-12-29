@@ -1,4 +1,4 @@
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { AudioContext as NativeContext, AudioBuffer as NativeBuffer } from "react-native-audio-api";
 import { createClockMap } from "./clock-map";
 import { MATCH_READINGS, resolveMatch, type MatchResult, type TimedArrival } from "./match";
@@ -12,7 +12,15 @@ const PROBE_COUNT = 60;
 const TONE_GAIN = 0.8;
 const LISTEN_LIMIT_MS = 20000;
 
+/** Long enough to stay open between songs and between matching steps. */
+const IDLE_LIMIT_MS = 30000;
+
 let context: NativeContext | null = null;
+let holders = 0;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+/** Pausing and resuming take turns, so a pause can never land on top of a new use. */
+let turn: Promise<unknown> = Promise.resolve();
+let watchingApp = false;
 let tones: Record<ToneKind, NativeBuffer> | null = null;
 
 export const isSoundMatchSupported = () => Platform.OS === "ios" || Platform.OS === "android";
@@ -30,8 +38,49 @@ export async function getSyncContext(): Promise<NativeContext> {
     const { AudioContext } = require("react-native-audio-api") as typeof import("react-native-audio-api");
     context = new AudioContext({ sampleRate: TONE_SAMPLE_RATE });
   }
-  if (context.state !== "running") await context.resume();
-  return context;
+  const ctx = context;
+  const ready = turn.then(async () => { if (ctx.state !== "running") await ctx.resume(); });
+  turn = ready.catch(() => {});
+  restWhenIdle();
+  await ready;
+  return ctx;
+}
+
+/**
+ * Paused rather than closed: the same output keeps the delay measured on it and
+ * restarts at once. Its clock stands still meanwhile, so every use measures it anew.
+ */
+function rest() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  turn = turn.then(async () => {
+    if (holders === 0 && idleTimer === null && context?.state === "running") await context.suspend();
+  }).catch(() => {});
+}
+
+function restWhenIdle() {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = holders === 0 ? setTimeout(rest, IDLE_LIMIT_MS) : null;
+  if (watchingApp) return;
+  watchingApp = true;
+  // Timers stand still in the background, so an unused output must rest on the way there.
+  AppState.addEventListener("change", (state) => { if (state === "background" && holders === 0) rest(); });
+}
+
+/** Keeps the output running until the returned function is called. */
+export function holdSyncOutput(): () => void {
+  holders += 1;
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+  let held = true;
+  return () => {
+    if (!held) return;
+    held = false;
+    holders -= 1;
+    if (holders > 0) return;
+    if (AppState.currentState === "background") rest();
+    else restWhenIdle();
+  };
 }
 
 /** performance.now() minus the output clock, in ms, measured over a short moment. */
@@ -65,7 +114,17 @@ export async function startTones(
   getShiftMs: () => number = () => 0,
   aheadMs = 250,
 ): Promise<() => void> {
-  const ctx = await getSyncContext();
+  const letGo = holdSyncOutput();
+  try {
+    const end = await soundTones(await getSyncContext(), toReference, getShiftMs, aheadMs);
+    return () => { end(); letGo(); };
+  } catch (error) {
+    letGo();
+    throw error;
+  }
+}
+
+async function soundTones(ctx: NativeContext, toReference: ToReference, getShiftMs: () => number, aheadMs: number) {
   const buffers = toneBuffers(ctx);
   const gain = ctx.createGain();
   gain.gain.value = TONE_GAIN;

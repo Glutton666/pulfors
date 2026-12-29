@@ -1,6 +1,6 @@
 import { File } from "expo-file-system";
 import type { NativeOutputResource } from "@/lib/native-audio-output";
-import { getSyncContext, measureOutputClock } from "./sync-audio";
+import { getSyncContext, holdSyncOutput, measureOutputClock } from "./sync-audio";
 
 export interface WavPcm { channels: Float32Array[]; sampleRate: number; frames: number }
 
@@ -71,9 +71,16 @@ export async function loadClockedSound(uri: string, options: { volume?: number; 
   const lengthSeconds = pcm.frames / pcm.sampleRate;
   return {
     async book(startAt, soundShiftMs = 0) {
-      // The output may have been suspended while the other phones were loading.
-      await getSyncContext();
-      const delta = await measureOutputClock(ctx);
+      const letGo = holdSyncOutput();
+      let delta: number;
+      try {
+        // The output may have been suspended while the other phones were loading.
+        await getSyncContext();
+        delta = await measureOutputClock(ctx);
+      } catch (error) {
+        letGo();
+        throw error;
+      }
       const startSeconds = (startAt + soundShiftMs - delta) / 1000;
       const gain = ctx.createGain();
       gain.gain.value = options.volume ?? 1;
@@ -97,6 +104,7 @@ export async function loadClockedSound(uri: string, options: { volume?: number; 
           stopped = true;
           if (started) { try { source.stop(); } catch {} }
           try { gain.disconnect(); } catch {}
+          letGo();
         },
         endAt: (seconds) => { if (started && !stopped) { try { source.stop(startSeconds + seconds); } catch {} } },
         setVolume: (volume) => { gain.gain.value = Math.max(0, Math.min(1, volume)); },
