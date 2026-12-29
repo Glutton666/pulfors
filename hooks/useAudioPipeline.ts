@@ -184,6 +184,7 @@ export interface UseAudioPipelineResult {
   prepareRenderedPlayer: (
     plan?: MetronomePlaybackPlan,
     toneSnapshotOverride?: AudioToneSnapshot,
+    options?: { clicksOnly?: boolean },
   ) => Promise<
     AudioRenderResult<AudioOutputResource>
   >;
@@ -769,6 +770,8 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
   const prepareRenderedPlayer = useCallback(async (
     plan?: MetronomePlaybackPlan,
     toneSnapshotOverride?: AudioToneSnapshot,
+    /** Leaves out the user's recorded sounds and per-bar left/right/off choices. */
+    { clicksOnly = false }: { clicksOnly?: boolean } = {},
   ): Promise<AudioRenderResult<AudioOutputResource>> => {
     const engine = engineRef.current;
     const session = audioRenderLifecycle.start();
@@ -780,11 +783,11 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
         sampleVolume: sampleVolumeRef.current,
         tone: toneSnapshotOverride ?? captureAudioToneSnapshot(),
         customSoundSets: customSoundSetsRef.current,
-        noteSamples: noteSamplesRef.current,
+        noteSamples: clicksOnly ? {} : noteSamplesRef.current,
         noteSampleChannels: noteSampleChannelsRef.current,
         noteSampleVolumes: noteSampleVolumesRef.current,
         noteSampleSpeeds: noteSampleSpeedsRef.current,
-        metronomeChannel: barModeRef.current ? barMetronomeChannelRef.current : "both" as const,
+        metronomeChannel: barModeRef.current && !clicksOnly ? barMetronomeChannelRef.current : "both" as const,
         noteSampleMetroChannels: noteSampleMetroChannelsRef.current,
         layerSoundSets: layerSoundSetsRef.current,
       };
@@ -833,7 +836,7 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
         metronomeChannel: audio.metronomeChannel,
         metroChannelsByBeat: plan
           ? plan.mode === "bar" ? audio.noteSampleMetroChannels : undefined
-          : barModeRef.current ? audio.noteSampleMetroChannels : undefined,
+          : barModeRef.current && !clicksOnly ? audio.noteSampleMetroChannels : undefined,
         layerClickPCMs,
         ...voiceCount,
         voiceCountOutput: audio.tone.voiceCountOutput,

@@ -507,6 +507,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     plan: MetronomePlaybackPlan,
     atMeasureBoundary: boolean,
     startAtPerformanceTime?: number,
+    startOffsetSeconds = 0,
   ): Promise<
     | { status: "completed" }
     | { status: "cancelled" }
@@ -611,6 +612,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             plan.audio.tone.outputGain,
             "both",
             startAtAudioTime,
+            startOffsetSeconds,
           );
           publishAudioOutput(p.outputOwner, loop);
           p.outputOwner.transition("prerender");
@@ -830,6 +832,11 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       applyMetronomePlaybackPlan(engine, plan);
     }
     engine.setRepeatUntilSkipped(plan.mode === "note" && !plan.unit.stopAfterMeasure);
+    // The rendered file holds every bar, so a later first bar begins inside it.
+    const startOffsetSeconds = startBeat === undefined || startBeat <= 0 ? 0
+      : ((engine.getScheduleInfo().ticks as TickInfo[]).find(
+          (tick) => tick.beat === startBeat && tick.subBeat === 0,
+        )?.time ?? 0) / 1000;
 
     try {
       releaseBackgroundLease();
@@ -934,7 +941,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
 
         if (useRenderedLoop) {
           const webRenderResult = await awaitWithin(
-            renderWebLoop(engine, plan, false, startAtPerformanceTime),
+            renderWebLoop(engine, plan, false, startAtPerformanceTime, startOffsetSeconds),
             "Web rendered loop",
           );
           if (webRenderResult.status === "cancelled" || webRenderResult.status === "superseded") {
@@ -1178,7 +1185,13 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             }
             if (output) { activeOutput = output; clocked = true; }
           }
-          if (!clocked && startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
+          if (!clocked && startOffsetSeconds > 0) {
+            await activeOutput?.startFrom?.(startOffsetSeconds).catch((error) =>
+              p.capturePlaybackError("Could not begin at the selected bar", error, "warning"));
+            if (cancelled()) { activeOutput?.release(); return false; }
+          }
+          // The silent lead-in is put before the first bar only.
+          if (!clocked && startOffsetSeconds === 0 && startAtPerformanceTime !== undefined && committedOutput && "uri" in committedOutput) {
             const nowMs = () => typeof performance !== "undefined" ? performance.now() : Date.now();
             const leadMs = Math.min(NATIVE_PREROLL_TARGET_MS, startAtPerformanceTime - nowMs());
             if (leadMs >= NATIVE_PREROLL_MIN_MS) {
@@ -1224,7 +1237,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             await waitForScheduledStart();
             if (cancelled()) return false;
             // A phone that got ready late joins on the shared beat.
-            engine.start({ startFromBeat: startBeat, measureStartAt: startAtPerformanceTime });
+            // They all play from the first bar, whichever bar is selected on this one.
+            engine.start({ measureStartAt: startAtPerformanceTime });
           } else if (usedPreroll) {
             const playConfirmation = p.outputOwner.active()?.playAndConfirm?.("metronome.start.native.preroll")
               ?? Promise.resolve(false);

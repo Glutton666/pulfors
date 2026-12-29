@@ -14,7 +14,7 @@ function createEngine() {
     beatTypes: any[];
     beatSubdivisions: Record<string, any[]>;
     loopBlocks: { startBeat: number; endBeat: number; type: "count"; value: number }[];
-    blockPlayMode: "loop";
+    blockPlayMode: "loop" | "random";
     barRepeats: Record<number, any>;
     barBpmOverrides: Record<number, number>;
   } = {
@@ -23,7 +23,7 @@ function createEngine() {
     beatTypes: ["strong", "normal", "accent"] as any[],
     beatSubdivisions: { "1": ["normal", "normal"] as any[] },
     loopBlocks: [{ startBeat: 0, endBeat: 2, type: "count" as const, value: 2 }],
-    blockPlayMode: "loop" as const,
+    blockPlayMode: "loop",
     barRepeats: { 1: { type: "count" as const, value: 3, bpm: 150 } },
     barBpmOverrides: { 1: 150 },
   };
@@ -43,7 +43,7 @@ function createEngine() {
     setBeatTypes: (types: any[]) => { state.beatTypes = [...types]; },
     setAllBeatSubdivisions: (subdivisions: Record<string, any[]>) => { state.beatSubdivisions = { ...subdivisions }; },
     setLoopBlocks: (blocks: any[]) => { state.loopBlocks = blocks.map((block) => ({ ...block })); },
-    setBlockPlayMode: (mode: "loop") => { state.blockPlayMode = mode; },
+    setBlockPlayMode: (mode: "loop" | "random") => { state.blockPlayMode = mode; },
     setAllBarRepeats: (repeats: Record<number, any>) => { state.barRepeats = { ...repeats }; },
     setAllBarBpmOverrides: (overrides: Record<number, number>) => { state.barBpmOverrides = { ...overrides }; },
     clearLoopBlocks: () => { state.loopBlocks = []; },
@@ -97,4 +97,14 @@ test("바 모드에서 적용을 선택하면 비트 모드 BPM을 저장하면�
 
   assert.deepEqual(appliedBpms, [88]);
   assert.deepEqual(engine.state, original);
+});
+
+test("마디 무작위 재생 중의 퀴즈는 순서대로 돌리고, 끝나면 무작위로 되돌린다", () => {
+  const engine = createEngine();
+  engine.state.blockPlayMode = "random";
+  const snapshot = prepareEasterEggEngine(engine as any, 88, ["strong"], true);
+  // 무작위로 두면 퀴즈 박마다 소리를 다시 만든다.
+  assert.equal(engine.state.blockPlayMode, "loop");
+  restoreEasterEggBarEngine(engine as any, snapshot!);
+  assert.equal(engine.state.blockPlayMode, "random");
 });

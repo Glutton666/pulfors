@@ -27,6 +27,8 @@ export interface NativeOutputResource {
   /** See lib/output-delay.ts. Only for positions that tell what is being heard. */
   outputDelay?: "usual" | "aligned";
   endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
+  /** Before playing: begin inside the file. Later passes play from its start. */
+  startFrom?: (seconds: number) => Promise<void>;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
 
@@ -102,6 +104,15 @@ export function createNativeAudioOutput() {
           passSeconds,
           mute: () => { if (!stopped) player.volume = 0; },
         });
+      },
+      startFrom: async (seconds) => {
+        // iOS raises an error for a seek on an item that is not ready yet.
+        const deadline = Date.now() + 2000;
+        while (!player.isLoaded) {
+          if (stopped || Date.now() > deadline) throw new Error("Rendered audio did not load in time");
+          await new Promise<void>((resolve) => setTimeout(resolve, 5));
+        }
+        await player.seekTo(seconds, 0, 0);
       },
       playAndConfirm: (label = "native.output") => safePlayAndConfirm(player, label),
     };
