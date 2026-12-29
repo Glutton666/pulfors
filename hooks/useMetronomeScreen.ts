@@ -157,7 +157,6 @@ import {
 } from "@/lib/mode-dial-logic";
 import type { ScoreDocument } from "@/lib/score-types";
 import { nextJumpPairId } from "@/components/bar-mode/BarModeTypes";
-import type { OnboardingResult } from "@/components/OnboardingModal";
 import {
   resolvePlaybackContext,
   type PlaybackContext,
@@ -184,7 +183,7 @@ export function useMetronomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isLandscape = windowWidth > windowHeight;
-  const { setThemeColor, setCustomHex, colors: C, themeMode } = useTheme();
+  const { setThemeColor, colors: C, themeMode } = useTheme();
   const S = useScale();
   const styles = make_styles(C, S);
   const { language, t } = useLanguage();
@@ -415,7 +414,7 @@ export function useMetronomeScreen() {
   // 단일 활성 모달 보장(태스크 #70)을 위해 두 모달의 동시 visible=true를 금지한다.
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
-  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
+  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock } = useLabUnlock();
   const { getAccess: getPremiumAccess } = usePremium();
   // Voice count is free on every platform (not a Premium feature).
   const voiceCountEnabledRef = useRef(true);
@@ -601,7 +600,7 @@ export function useMetronomeScreen() {
     persistAudioSettingsCallbackRef,
     syncExternalSnapshot,
     updateVolume, updateSampleVolume, updateSoundSet, updateTonePosition,
-    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset,
+    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode,
      updateBpm, updateTimerStopMode, updateUsername, updatePrimaryInstrumentId,
   } = useSettings({
     mode: settingsMode,
@@ -1600,44 +1599,23 @@ export function useMetronomeScreen() {
 
   // updateFlashMode / updateHapticMode / updateAudioOffset → useSettings 소유
 
-  const handleOnboardingComplete = useCallback(async (result: OnboardingResult) => {
-    if (result.beatStaffNotation !== undefined) updateBeatStaffNotation(result.beatStaffNotation);
+  // Look, sound and offsets were saved as they were chosen.
+  const handleOnboardingComplete = useCallback(async () => {
     setActiveModal(null);
+    const replayed = await AsyncStorage.getItem("metronome_onboarding_done").catch(() => null);
     AsyncStorage.setItem("metronome_onboarding_done", "1");
     if (tutorialShouldShow("beat")) openModeTutorial("beat");
-
-    setThemeColor(result.themeColor);
-    if (result.themeColor === "custom" && result.customHex) {
-      setCustomHex(result.customHex);
+    // Practice logging starts with the first run; a replay keeps the user's choice.
+    if (!replayed) {
+      setLoggingEnabled(true);
+      saveLoggingEnabled(true);
     }
-    persistSettings({ flashMode: result.flashMode, hapticMode: result.hapticMode });
-    setFlashMode(result.flashMode);
-    flashModeRef.current = result.flashMode;
-    setHapticMode(result.hapticMode);
-    engineRef.current?.setHapticMode(result.hapticMode);
-    setLoggingEnabled(result.loggingEnabled);
-    saveLoggingEnabled(result.loggingEnabled);
     trackEvent("onboarding_completed", {
-      logging_enabled: result.loggingEnabled,
-      flash_mode: result.flashMode,
-      haptic_mode: result.hapticMode,
+      logging_enabled: replayed ? loggingEnabled : true,
+      flash_mode: flashModeRef.current,
+      haptic_mode: hapticMode,
     });
-
-    if (result.username) {
-      setUsername(result.username);
-      persistSettings({ username: result.username });
-    }
-
-    if (result.practiceRoomName) {
-      try {
-        const { getOptionalPracticeRoomLocation, addPracticeRoom } = await import("@/lib/practice-room");
-        const location = await getOptionalPracticeRoomLocation();
-        if (await addPracticeRoom(result.practiceRoomName, location)) await refreshLabUnlock();
-      } catch (e) {
-        captureBreadcrumb({ category: "practice-room", message: "Failed to register practice room", level: "warning", data: { error: String(e) } });
-      }
-    }
-  }, [setThemeColor, setCustomHex, persistSettings, openModeTutorial, tutorialShouldShow, refreshLabUnlock, updateBeatStaffNotation]);
+  }, [openModeTutorial, tutorialShouldShow, loggingEnabled, hapticMode]);
 
   const handleResetApp = useCallback(async () => {
     try {
@@ -1954,7 +1932,7 @@ export function useMetronomeScreen() {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
-    startFadeOutPlayback,
+    startFadeOutPlayback, startOffsetMatch, stopOffsetMatch,
     startConfiguredPlayback,
     startScheduledMetronome,
     cancelScheduledMetronome,
@@ -3943,7 +3921,7 @@ export function useMetronomeScreen() {
     hapticMode,
     updateHapticMode,
     audioOffsetMs,
-    updateAudioOffset,
+    updateAudioOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode, startOffsetMatch, stopOffsetMatch,
     hapticOffsetMs,
     updateHapticOffset,
     timerStopMode,

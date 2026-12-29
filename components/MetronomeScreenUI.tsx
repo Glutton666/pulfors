@@ -181,7 +181,7 @@ export function MetronomeScreenUI(props: Props) {
     layerSoundSets, setLayerSoundSets, layerSoundSetsRef,
     customSoundSets, setCustomSoundSets,
     flashMode, updateFlashMode, hapticMode, updateHapticMode,
-    audioOffsetMs, updateAudioOffset, hapticOffsetMs, updateHapticOffset, timerStopMode, updateTimerStopMode,
+    audioOffsetMs, updateAudioOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode, startOffsetMatch, stopOffsetMatch, hapticOffsetMs, updateHapticOffset, timerStopMode, updateTimerStopMode,
      loggingEnabled, setLoggingEnabled, username, updateUsername, primaryInstrumentId, updatePrimaryInstrumentId,
     roomTrackingActive, trackingRoomName, startRoomTracking, stopRoomTracking, discardRoomTracking,
     handleResetApp, handleOnboardingComplete,
@@ -1910,9 +1910,21 @@ export function MetronomeScreenUI(props: Props) {
 
       {showOnboarding && (
       <OnboardingModal
-        beatStaffNotation={beatStaffNotation}
         visible={showOnboarding}
         onComplete={handleOnboardingComplete}
+        beatStaffNotation={beatStaffNotation}
+        onBeatStaffNotationChange={updateBeatStaffNotation}
+        soundSet={soundSet}
+        onSoundSetChange={updateSoundSetInEveryMode}
+        prepareTonePreview={prepareTonePreview}
+        match={{
+          playing: isPlaying, preparing: isPreparing, beat: currentBeat,
+          start: startOffsetMatch, stop: stopOffsetMatch,
+          audioOffsetMs, hapticOffsetMs,
+          onAudioOffsetChange: updateAudioOffsetInEveryMode,
+          onHapticOffsetChange: updateHapticOffset,
+        }}
+        engineRef={engineRef}
       />
       )}
 

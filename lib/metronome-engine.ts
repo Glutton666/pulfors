@@ -850,6 +850,10 @@ export class MetronomeEngine {
     }
   }
 
+  getHapticMode(): HapticMode {
+    return this.hapticMode;
+  }
+
   getHalfTime() {
     return this.halfTime;
   }
