@@ -34,45 +34,50 @@ export interface ImportPracticeResult {
   validationDetail?: string;
 }
 
+/** Everything another device needs to play `entry`. Strict fails instead of leaving a file out. */
+export async function buildPracticeShare(entry: PracticeEntry, strict = false): Promise<PracticeShareFile> {
+  if (entry.mode === "note" && !entry.noteQueueEntries?.length && entry.noteQueueEntryIds?.length) {
+    const book = await loadPracticeBook();
+    const queueEntries = entry.noteQueueEntryIds
+      .map((id) => book.find((e) => e.id === id))
+      .filter((e): e is PracticeEntry => !!e);
+    entry = { ...entry, noteQueueEntries: queueEntries };
+  }
+
+  const entryUris = collectAudioUrisFromEntry(entry);
+  const audioFiles = await readAllAudioFiles(entryUris, strict);
+  const imageFiles = await readAllImageFiles(collectImageUrisFromEntry(entry), strict);
+
+  // 악보 모드 항목인 경우 연결된 ScoreDocument 도 함께 포함한다.
+  // 수신 기기에 해당 악보가 없어도 import 시 복원할 수 있도록 한다.
+  let scoreDoc: ScoreDocument | undefined;
+  if (entry.scoreId) {
+    try {
+      const loaded = await loadScore(entry.scoreId);
+      if (loaded) {
+        scoreDoc = loaded;
+      }
+    } catch (e) {
+      logger.warn("[Backup] Could not load scoreDoc for entry:", entry.scoreId, e);
+    }
+  }
+
+  return {
+    _meta: {
+      app: "metronome",
+      type: "practice_entry",
+      createdAt: new Date().toISOString(),
+    },
+    entry,
+    ...(Object.keys(audioFiles).length > 0 ? { audioFiles } : {}),
+    ...(Object.keys(imageFiles).length > 0 ? { imageFiles } : {}),
+    ...(scoreDoc ? { scoreDoc } : {}),
+  };
+}
+
 export async function sharePracticeEntry(entry: PracticeEntry): Promise<boolean> {
   try {
-    if (entry.mode === "note" && !entry.noteQueueEntries?.length && entry.noteQueueEntryIds?.length) {
-      const book = await loadPracticeBook();
-      const queueEntries = entry.noteQueueEntryIds
-        .map((id) => book.find((e) => e.id === id))
-        .filter((e): e is PracticeEntry => !!e);
-      entry = { ...entry, noteQueueEntries: queueEntries };
-    }
-
-    const entryUris = collectAudioUrisFromEntry(entry);
-    const audioFiles = await readAllAudioFiles(entryUris);
-    const imageFiles = await readAllImageFiles(collectImageUrisFromEntry(entry));
-
-    // 악보 모드 항목인 경우 연결된 ScoreDocument 도 함께 포함한다.
-    // 수신 기기에 해당 악보가 없어도 import 시 복원할 수 있도록 한다.
-    let scoreDoc: ScoreDocument | undefined;
-    if (entry.scoreId) {
-      try {
-        const loaded = await loadScore(entry.scoreId);
-        if (loaded) {
-          scoreDoc = loaded;
-        }
-      } catch (e) {
-        logger.warn("[Backup] Could not load scoreDoc for entry:", entry.scoreId, e);
-      }
-    }
-
-    const shareData: PracticeShareFile = {
-      _meta: {
-        app: "metronome",
-        type: "practice_entry",
-        createdAt: new Date().toISOString(),
-      },
-      entry,
-      ...(Object.keys(audioFiles).length > 0 ? { audioFiles } : {}),
-      ...(Object.keys(imageFiles).length > 0 ? { imageFiles } : {}),
-      ...(scoreDoc ? { scoreDoc } : {}),
-    };
+    const shareData = await buildPracticeShare(entry);
 
     const json = JSON.stringify(shareData);
     const safeName = (entry.label || "practice").replace(/[^a-zA-Z0-9가-힣_-]/g, "_").slice(0, 30);
@@ -150,57 +155,71 @@ export async function importPracticeEntry(): Promise<ImportPracticeResult> {
   }
 }
 
-async function parsePracticeJson(
-  json: string,
-): Promise<ImportPracticeResult> {
+type SharedEntry =
+  | { success: true; entry: PracticeEntry; scoreDoc?: ScoreDocument; files: string[] }
+  | { success: false; validationDetail?: string };
+
+/** Checks a shared file and stores its samples and pictures, without touching the practice book. */
+export async function restoreSharedEntry(json: string, strict = false): Promise<SharedEntry> {
+  if (typeof json !== "string" || json.length > MAX_IMPORT_JSON_CHARS) {
+    logger.warn("[Backup] Practice JSON too large:", json?.length);
+    return { success: false };
+  }
+  let rawData: unknown;
   try {
-    if (typeof json !== "string" || json.length > MAX_IMPORT_JSON_CHARS) {
-      logger.warn("[Backup] Practice JSON too large:", json?.length);
-      return { success: false };
-    }
-    let rawData: unknown;
-    try {
-      rawData = JSON.parse(json);
-    } catch (e) {
-      logger.warn("[Backup] Practice JSON parse failed:", e);
-      return { success: false };
-    }
-    const parseResult = PracticeShareFileSchema.safeParse(rawData);
-    if (!parseResult.success) {
-      const detail = formatZodError(parseResult.error);
-      logger.warn("[Backup] Practice file structure invalid:", detail);
-      captureBreadcrumb({
-        category: "backup.practice.import",
-        message: "Zod validation failed",
-        level: "warning",
-        data: { detail },
-      });
-      return { success: false, validationDetail: detail };
-    }
-    const data = parseResult.data;
-    const entry = data.entry as unknown as PracticeEntry;
+    rawData = JSON.parse(json);
+  } catch (e) {
+    logger.warn("[Backup] Practice JSON parse failed:", e);
+    return { success: false };
+  }
+  const parseResult = PracticeShareFileSchema.safeParse(rawData);
+  if (!parseResult.success) {
+    const detail = formatZodError(parseResult.error);
+    logger.warn("[Backup] Practice file structure invalid:", detail);
+    captureBreadcrumb({
+      category: "backup.practice.import",
+      message: "Zod validation failed",
+      level: "warning",
+      data: { detail },
+    });
+    return { success: false, validationDetail: detail };
+  }
+  const data = parseResult.data;
+  const entry = data.entry as unknown as PracticeEntry;
 
-    let sanitized = sanitizePracticeEntry(entry);
-    if (sanitized === null) {
-      logger.warn("[Backup] Practice entry failed sanitization, rejecting import");
-      return { success: false };
-    }
+  let sanitized = sanitizePracticeEntry(entry);
+  if (sanitized === null) {
+    logger.warn("[Backup] Practice entry failed sanitization, rejecting import");
+    return { success: false };
+  }
 
-    if (data.audioFiles && Object.keys(data.audioFiles).length > 0) {
-      const uriMapping = await restoreAudioFiles(data.audioFiles);
-      if (uriMapping.size > 0) sanitized = remapEntryAudioUris(sanitized, uriMapping);
-    }
-    if (data.imageFiles && Object.keys(data.imageFiles).length > 0) {
-      const imageMapping = await restoreImageFiles(data.imageFiles);
-      if (imageMapping.size > 0) sanitized = remapEntryImageUris(sanitized, imageMapping);
-    }
+  const files: string[] = [];
+  if (data.audioFiles && Object.keys(data.audioFiles).length > 0) {
+    const uriMapping = await restoreAudioFiles(data.audioFiles, strict);
+    files.push(...uriMapping.values());
+    if (uriMapping.size > 0) sanitized = remapEntryAudioUris(sanitized, uriMapping);
+  }
+  if (data.imageFiles && Object.keys(data.imageFiles).length > 0) {
+    const imageMapping = await restoreImageFiles(data.imageFiles, strict);
+    files.push(...imageMapping.values());
+    if (imageMapping.size > 0) sanitized = remapEntryImageUris(sanitized, imageMapping);
+  }
+
+  return { success: true, entry: sanitized, files, scoreDoc: data.scoreDoc as unknown as ScoreDocument | undefined };
+}
+
+async function parsePracticeJson(json: string): Promise<ImportPracticeResult> {
+  try {
+    const restored = await restoreSharedEntry(json);
+    if (!restored.success) return restored;
+    const { entry: sanitized, scoreDoc } = restored;
 
     // 악보 모드 항목에 scoreDoc 이 포함된 경우, 수신 기기에 해당 악보가 없으면 복원한다.
-    if (data.scoreDoc && sanitized.scoreId) {
+    if (scoreDoc && sanitized.scoreId) {
       try {
         const existingScore = await loadScore(sanitized.scoreId);
         if (!existingScore) {
-          await saveScore(data.scoreDoc as unknown as ScoreDocument);
+          await saveScore(scoreDoc);
           logger.info("[Backup] Restored scoreDoc for imported practice entry:", sanitized.scoreId);
         }
       } catch (e) {

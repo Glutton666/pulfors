@@ -1202,6 +1202,7 @@ export const translations = {
     menuSignalGenerator: { ko: "시그널 제너레이터", en: "Signal Generator" },
     menuPracticeNote: { ko: "연습장", en: "Practice Note" },
     menuLab: { ko: "실험실", en: "Lab" },
+    menuEnsembleRoom: { ko: "합주방", en: "Ensemble Room" },
     menuWorkUp: { ko: "활동 기록", en: "Work Up" },
     menuNoteMode: { ko: "노트 모드", en: "Note Mode" },
     menuSettings: { ko: "설정", en: "Settings" },

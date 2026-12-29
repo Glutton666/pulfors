@@ -52,6 +52,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ModeIcon } from "@/components/ModeIcon";
 import { MenuScreen } from "@/components/MenuScreen";
 import { PolygonModeView } from "@/components/PolygonModeView";
+import { EnsembleRoomPill, EnsembleRoomView } from "@/components/room/EnsembleRoomView";
 import { usePolygonMode } from "@/hooks/usePolygonMode";
 import { useModeNavigationShortcuts } from "@/hooks/useModeNavigationShortcuts";
 import { DrumKitModal } from "@/components/DrumKitModal";
@@ -167,7 +168,7 @@ export function MetronomeScreenUI(props: Props) {
      showSettings, showProfile, showAssistant, showMenu, showSignalGen, showTuningGuide, showPracticeBook,
     showWorkUp, showOnboarding, showDrumKit, showScheduledStart,
      labUnlocked, unlockLab,
-    showFadeOut, showPolygon,
+    showFadeOut, showPolygon, showEnsembleRoom,
     tutorialMode, openModeTutorial,
     volume, updateVolume, tonePosition, updateTonePosition, sampleVolume, updateSampleVolume,
     voiceCountLanguage, updateVoiceCountLanguage, soundSetOverlays, updateSoundSetOverlays,
@@ -1527,6 +1528,10 @@ export function MetronomeScreenUI(props: Props) {
               if (!requirePremium("lab")) return;
               openMenuItem(() => openExclusive("drumKit"));
             }}
+            onEnsembleRoom={() => {
+              if (!requirePremium("lab")) return;
+              openMenuItem(() => openExclusive("ensembleRoom"));
+            }}
             labAccess={labAccess}
             onOpenLabLocked={() => requirePremium("lab")}
           />
@@ -1561,6 +1566,13 @@ export function MetronomeScreenUI(props: Props) {
             onPreviewSoundSet={previewSoundSet}
           />
         </View>
+      )}
+
+      {showEnsembleRoom && (
+        <EnsembleRoomView username={username} onClose={closeMenuItem} denominator={() => beatDenominatorRef.current} />
+      )}
+      {!showEnsembleRoom && !showMenu && (
+        <EnsembleRoomPill onOpen={() => openExclusive("ensembleRoom")} bottom={insets.bottom + webBottomInset + 84} />
       )}
 
       <FadeOutModal

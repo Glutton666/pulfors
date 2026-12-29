@@ -62,6 +62,8 @@ import AsyncStorage from "@/lib/profile-storage";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePremium } from "@/contexts/PremiumContext";
+import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
+import { useRoomPlayer } from "@/hooks/useRoomPlayer";
 import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
@@ -401,6 +403,7 @@ export function useMetronomeScreen() {
     showScheduledStart,
     showFadeOut,
     showPolygon,
+    showEnsembleRoom,
   } = deriveModalFlags(activeModal);
   // soundSet/layerSoundSets/flashMode/hapticMode/audioOffsetMs/timerStopMode/
   // landscapeReversed/beatDirection/username → useSettings 소유
@@ -505,6 +508,7 @@ export function useMetronomeScreen() {
     showScheduledStart,
     showDrumKit,
     showPolygon,
+    showEnsembleRoom,
     showMenu,
     showOnboarding,
     showReboot,
@@ -3249,6 +3253,7 @@ export function useMetronomeScreen() {
     const playback = getPlaybackContext({ mode: "note" });
     showPausedNotification(playback.bpm, playback.modeLabel, languageRef.current);
     camRef.current?.onNoteQueueFinished(endReason);
+    roomPlaybackEnded(endReason);
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, stopMetronome, stopQueueMedia]);
   noteStartPlayingEntryRef.current = noteStartPlayingEntry;
   finishNoteQueuePlaybackRef.current = finishNoteQueuePlayback;
@@ -3469,7 +3474,7 @@ export function useMetronomeScreen() {
     const tutorialTarget = mode === "beat" || mode === "bar" || mode === "note"
       ? mode
       : null;
-    if (tutorialTarget && tutorialShouldShow(tutorialTarget)) {
+    if (tutorialTarget && getRoom() === null && tutorialShouldShow(tutorialTarget)) {
       openModeTutorial(tutorialTarget);
     }
     modeTransitionCoordinatorRef.current.finish(transitionGeneration);
@@ -3778,6 +3783,12 @@ export function useMetronomeScreen() {
   camRef.current = cam.practiceCamera;
   practiceCameraSettingsRef.current = cam.practiceCameraSettings;
 
+  useRoomPlayer({
+    noteModeRef, noteQueueRef, setNoteQueue, notePlayModeRef, handleNotePlayModeChange,
+    beatDenominatorRef, setBeatDenominator, noteIsPlaying, isPreparing, resetNoteQueue,
+    startEntry: noteStartPlayingEntry, finish: finishNoteQueuePlayback, openNoteMode: () => switchToMode("note"),
+  });
+
   const tempoLabel = getTempoLabelI18n(bpm, language);
 
 
@@ -3900,6 +3911,7 @@ export function useMetronomeScreen() {
     showScheduledStart,
     showFadeOut,
     showPolygon,
+    showEnsembleRoom,
     tutorialState,
     tutorialMode,
     completeTutorialStep,
