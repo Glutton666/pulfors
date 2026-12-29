@@ -1,4 +1,4 @@
-import * as Haptics from "expo-haptics";
+import { fireBeatHaptic } from "./beat-haptics";
 import { Platform } from "react-native";
 import { findVisualTick, visualTickInterval, type PlaybackVisual } from "./playback-visual";
 import type {
@@ -1338,15 +1338,7 @@ export class MetronomeEngine {
     if (!isMute && Platform.OS !== "web" && this.hapticMode !== "off") {
       const shouldHaptic = this.hapticMode === "all" || (this.hapticMode === "accent" && isAccent);
       if (shouldHaptic) {
-        try {
-          Haptics.impactAsync(
-            isStrong || isAccent
-              ? Haptics.ImpactFeedbackStyle.Heavy
-              : isMainBeat
-              ? Haptics.ImpactFeedbackStyle.Light
-              : Haptics.ImpactFeedbackStyle.Soft
-          );
-        } catch (e) {}
+        fireBeatHaptic(isStrong || isAccent ? "strong" : isMainBeat ? "normal" : "light");
       }
     }
   }
