@@ -13,7 +13,7 @@ function savedBeatDisplay(page: Page) {
   });
 }
 
-test("first launch offers Ring and Staff; Staff saves and the existing settings toggle returns to Ring", async ({ page }) => {
+test("first launch offers Ring and Staff; Staff saves and the settings choice returns to Ring", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByTestId("onboarding-next").click({ timeout: 40_000 });
@@ -27,9 +27,8 @@ test("first launch offers Ring and Staff; Staff saves and the existing settings 
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("beat-staff-area")).toBeVisible();
   await page.getByTestId("open-beat-settings").click();
-  const switcher = page.getByRole("switch", { name: /Beat staff|비트 오선 표시/, checked: true });
-  await expect(switcher).toBeVisible();
-  await switcher.click();
+  await expect(page.getByTestId("onboarding-beat-style-staff")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("onboarding-beat-style-ring").click();
   await page.getByTestId("settings-close").click();
   await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
   await expect.poll(() => savedBeatDisplay(page)).toEqual({ staff: false, obsolete: undefined });
