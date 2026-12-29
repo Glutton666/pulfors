@@ -16,6 +16,8 @@ import {
 export interface BarPlayButtonProps {
   isPlaying: boolean;
   isPreparing: boolean;
+  /** Shows loading but stays pressable, so it can be called off. */
+  loading?: boolean;
   barLoopMode: "loop" | "once";
   onTogglePlay: () => void;
   onBarLoopModeChange: (mode: "loop" | "once") => void;
@@ -48,6 +50,7 @@ export interface BarPlayButtonProps {
 export function BarPlayButton({
   isPlaying,
   isPreparing,
+  loading = false,
   barLoopMode,
   onTogglePlay,
   onBarLoopModeChange,
@@ -187,7 +190,7 @@ export function BarPlayButton({
         accessibilityRole="button"
         accessibilityLabel={isPlaying ? labels?.stop ?? t("barModeView", "stopLabel") : labels?.play ?? t("barModeView", "playLabel")}
         accessibilityValue={{ text: accessibilityValueText }}
-        accessibilityState={{ busy: isPreparing, disabled: startBusy || disabled }}
+        accessibilityState={{ busy: isPreparing || loading, disabled: startBusy || disabled }}
         accessibilityHint={
           barLoopMode === "loop"
             ? labels?.switchToOnce ?? t("barModeView", "hintSwitchToOnce")
@@ -196,8 +199,8 @@ export function BarPlayButton({
       >
         {countInBeat !== null ? (
           <CountInNumber beat={countInBeat} size={iconSize} color={accentColor} />
-        ) : isPreparing ? (
-          <ActivityIndicator size="small" color={accentColor} />
+        ) : isPreparing || loading ? (
+          <ActivityIndicator size="small" color={loading ? idleIconColor : accentColor} />
         ) : (
           <Ionicons
             name={isPlaying ? "stop" : "play"}

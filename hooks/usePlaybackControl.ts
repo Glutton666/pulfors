@@ -12,8 +12,9 @@ import {
 } from "@/lib/audio-renderer";
 import type { ClickPCMs, SamplePCMEntry, TickInfo } from "@/lib/audio-renderer";
 import type { NativeOutputResource } from "@/lib/native-audio-output";
-import { createClockedLoopOutput } from "@/lib/sync/clocked-output";
+import { loadClockedLoop } from "@/lib/sync/clocked-output";
 import { getMatchedPlayback } from "@/lib/sync/matched-start";
+import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import {
   NATIVE_PREROLL_MIN_MS,
   NATIVE_PREROLL_TARGET_MS,
@@ -670,7 +671,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     engine: MetronomeEngine,
     startBeat: number | undefined,
     androidProbeReady?: Promise<unknown>,
-    startAtPerformanceTime?: number,
+    start?: StartTime,
     options: {
       configureEngine?: boolean;
       stopAfterMeasure?: boolean;
@@ -678,6 +679,9 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       volumeSwitched?: boolean;
     } = {},
   ): Promise<boolean> => {
+    const gate = isStartGate(start) ? start : null;
+    /** Undefined for an ordinary start, and for a shared one until every phone is ready. */
+    let startAtPerformanceTime = isStartGate(start) ? start.expected : start;
     const playbackAtStart = p.getPlaybackContext({ activeBarIndex: startBeat ?? 0 });
     // Polygon supplies its own realtime producer. The ordinary Beat/Bar plan
     // below configures only its engine clock, never its rendered audio output.
@@ -742,7 +746,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       !(plan.mode === "beat" && p.forceRenderedBeatPlayback) &&
       !polygonPlayback &&
       !options.volumeSwitched &&
-      !(getMatchedPlayback() && startAtPerformanceTime !== undefined) &&
+      !(getMatchedPlayback() && start !== undefined) &&
       (plan.mode === "beat" || plan.mode === "bar") &&
       !Object.values(plan.audio.tone.overlays ?? {}).some(Boolean) &&
       process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO === "1";
@@ -753,11 +757,29 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     p.setActiveAudioToneSnapshot(plan.audio.tone);
     const attempt = ++startAttemptRef.current;
     const startupEpoch = p.beginAudioStartupProbe();
-    let deadline = Date.now() + 8000;
+    // A gated start waits for loading, so slow loading is not a failure there.
+    let deadline = Date.now() + (gate ? 60000 : 8000);
+    let calledOff = false;
     const cancelled = () =>
-      attempt !== startAttemptRef.current || p.preparingCancelledRef.current;
+      calledOff || attempt !== startAttemptRef.current || p.preparingCancelledRef.current;
     const remainingMs = () => Math.max(0, deadline - Date.now());
+    let gateOpened = false;
+    /** Everything is loaded: says so, and waits until the start is known. */
+    const openGate = async () => {
+      if (!gate || gateOpened || cancelled()) return;
+      gateOpened = true;
+      gate.ready();
+      const at = await gate.at;
+      if (at === null) {
+        if (!cancelled()) cancelPlaybackAttempt(false);
+        calledOff = true;
+        return;
+      }
+      startAtPerformanceTime = at;
+      deadline = Math.max(deadline, Date.now() + Math.max(0, at - performance.now()) + 2000);
+    };
     const waitForScheduledStart = async () => {
+      await openGate();
       if (startAtPerformanceTime === undefined) return;
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       const delay = startAtPerformanceTime - now;
@@ -1064,6 +1086,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           setTimeout(prepareAfterVisualRollover, 0);
         };
 
+        await openGate();
+        if (cancelled()) return false;
         if (startAtPerformanceTime !== undefined) {
           // Native start reserves its first event 120 ms ahead; submit the
           // command before the requested start rather than 120 ms after it.
@@ -1130,14 +1154,18 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           let usedPreroll = false;
           const matched = getMatchedPlayback();
           let clocked = false;
-          if (matched && startAtPerformanceTime !== undefined && committedOutput?.uri) {
+          if (matched && start !== undefined && committedOutput?.uri) {
             // Matched phones must use the output their delay was measured on.
-            const output = await createClockedLoopOutput(
-              committedOutput as unknown as NativeOutputResource, startAtPerformanceTime, matched.soundShiftMs,
-            ).catch((error) => {
+            const fallBack = (error: unknown) => {
+              // Without a time of its own a start exists only for the shared clock.
+              if (gate && gate.expected === undefined) { committedOutput.release(); throw error; }
               p.capturePlaybackError("Matched start fell back to the ordinary player", error, "warning");
               return null;
-            });
+            };
+            const book = await loadClockedLoop(committedOutput as unknown as NativeOutputResource).catch(fallBack);
+            if (book) await openGate();
+            const output = book && !cancelled() && startAtPerformanceTime !== undefined
+              ? await book(startAtPerformanceTime, matched.soundShiftMs).catch(fallBack) : null;
             if (cancelled()) {
               (output ?? committedOutput).release();
               return false;
@@ -1156,6 +1184,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
                 );
                 if (preroll) {
                   activeOutput = preroll.output;
+                  await openGate();
                   const waitMs = startAtPerformanceTime - preroll.leadInSeconds * 1000 - nowMs();
                   if (waitMs > 0) await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
                   if (cancelled()) {
@@ -1233,6 +1262,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           cancelPlaybackAttempt(false);
           return false;
         } else {
+          if (gate && gate.expected === undefined) throw renderResult.error;
           if (!polygonPlayback && (plan.output.boosted || plan.output.toneShaped)) {
             throw new Error("Boosted or tone-shaped native playback requires rendered audio");
           }
@@ -1283,6 +1313,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       return true;
     } catch (error) {
       if (cancelled()) return false;
+      gate?.failed();
       p.capturePlaybackError("Audio startup failed", error, "warning");
       cancelPlaybackAttempt(true, false, error instanceof Error ? error.message : String(error));
       return false;
@@ -1407,19 +1438,19 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
    * in Note mode, so running configureEngine() here would overwrite the entry
    * with the ordinary Beat-mode dial configuration.
    */
-  const startConfiguredPlayback = useCallback(async (stopAfterMeasure = false, startAtPerformanceTime?: number) => {
+  const startConfiguredPlayback = useCallback(async (stopAfterMeasure = false, start?: StartTime) => {
     const engine = p.engineRef.current;
     if (!engine) return false;
     return startPreparedPlayback(
       engine,
       undefined,
       undefined,
-      startAtPerformanceTime,
+      start,
       { configureEngine: false, stopAfterMeasure },
     );
   }, [p.engineRef, startPreparedPlayback]);
 
-  const startScheduledMetronome = useCallback(async (startAtPerformanceTime: number) => {
+  const startScheduledMetronome = useCallback(async (start: StartTime) => {
     const engine = p.engineRef.current;
     if (!engine || scheduledStartTokenRef.current) return false;
     if (p.isPlayingRef.current) {
@@ -1450,7 +1481,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
         engine,
         startBeat ?? undefined,
         androidProbeReady,
-        startAtPerformanceTime,
+        start,
       );
     } finally {
       if (scheduledStartTokenRef.current === token) {

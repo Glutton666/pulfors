@@ -1,22 +1,23 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { onAccentColor } from "@/lib/color-contrast";
 
-export function RoomButton({ label, onPress, testID, primary, disabled }: {
-  label: string; onPress: () => void; testID: string; primary?: boolean; disabled?: boolean;
+export function RoomButton({ label, onPress, testID, primary, disabled, busy }: {
+  label: string; onPress: () => void; testID: string; primary?: boolean; disabled?: boolean; busy?: boolean;
 }) {
   const { colors: C } = useTheme();
   return (
     <Pressable
       onPress={onPress} disabled={disabled} testID={testID}
-      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled }}
+      accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!disabled, busy: !!busy }}
       style={({ pressed }) => [styles.button, {
         borderColor: primary ? C.accent : C.border, backgroundColor: primary ? C.accent : "transparent",
-        opacity: disabled ? 0.4 : pressed ? 0.7 : 1,
+        opacity: disabled && !busy ? 0.4 : pressed ? 0.7 : 1,
       }]}
     >
+      {busy && <ActivityIndicator size="small" color={primary ? onAccentColor(C.accent) : C.text} />}
       <Text style={[styles.buttonText, { color: primary ? onAccentColor(C.accent) : C.text }]}>{label}</Text>
     </Pressable>
   );
@@ -73,7 +74,7 @@ export const roomStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   button: {
-    flexGrow: 1, flexShrink: 1, minHeight: 48, borderRadius: 10, borderWidth: 1,
+    flexGrow: 1, flexShrink: 1, minHeight: 48, flexDirection: "row", gap: 8, borderRadius: 10, borderWidth: 1,
     alignItems: "center", justifyContent: "center", paddingHorizontal: 12, paddingVertical: 8,
   },
   buttonText: { fontSize: 15, fontWeight: "600", textAlign: "center" },

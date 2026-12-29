@@ -2,6 +2,7 @@ import { useEffect, useRef, type MutableRefObject } from "react";
 import { roomPlaybackEnded, setRoomPlayer, useRoomState } from "@/lib/room/store";
 import { loadOwnDelays, roomShiftMs } from "@/lib/sync/own-delay";
 import { setMatchedPlayback } from "@/lib/sync/matched-start";
+import { createStartGate, type StartGate } from "@/lib/sync/start-gate";
 import type { PracticeEntry } from "@/lib/storage";
 
 type PlayMode = "once" | "loop" | "random";
@@ -18,12 +19,14 @@ interface Params {
   noteIsPlaying: boolean;
   isPreparing: boolean;
   resetNoteQueue: () => void;
-  startEntry: (index: number, shouldPlay: boolean, startAt: number) => Promise<void>;
+  startEntry: (index: number, shouldPlay: boolean, start: StartGate) => Promise<void>;
   finish: (reason: "manual") => void;
   openNoteMode: () => Promise<unknown> | void;
 }
 
 const STOPPED_AFTER_MS = 400;
+/** Longer than the longest advert or render, so a stuck phone still reports itself. */
+const PREPARE_LIMIT_MS = 150000;
 
 /** Plays a room's cues in Note mode, one at a time, and puts the user's own queue back afterwards. */
 export function useRoomPlayer(params: Params) {
@@ -36,10 +39,18 @@ export function useRoomPlayer(params: Params) {
   /** "starting" until playback has visibly begun, so its first frames do not read as a stop. */
   const watch = useRef<"off" | "starting" | "playing">("off");
 
+  /** Holds the start of the item being loaded until the room agrees on it. */
+  const held = useRef<ReturnType<typeof createStartGate> | null>(null);
+  const release = () => { held.current?.cancel(); held.current = null; };
+
   useEffect(() => {
     setRoomPlayer({
-      start: (entry, item, startAt) => void (async () => {
+      prepare: (entry, item, done) => void (async () => {
         const id = ++run.current;
+        release();
+        const start = createStartGate((ok) => { if (id === run.current) done(ok); });
+        held.current = start;
+        setTimeout(() => { if (id === run.current) start.gate.failed(); }, PREPARE_LIMIT_MS);
         watch.current = "off";
         const [delays] = await Promise.all([
           loadOwnDelays(),
@@ -49,6 +60,7 @@ export function useRoomPlayer(params: Params) {
           await new Promise<void>((resolve) => setTimeout(resolve, 25));
         }
         if (id !== run.current) return;
+        if (!latest.current.noteModeRef.current) { start.gate.failed(); return; }
         const p = latest.current;
         saved.current ??= { queue: p.noteQueueRef.current, mode: p.notePlayModeRef.current, denominator: p.beatDenominatorRef.current };
         p.handleNotePlayModeChange("once");
@@ -60,10 +72,17 @@ export function useRoomPlayer(params: Params) {
         const shift = role === "member" ? (roomShiftMs(delays, soundKey) ?? 0) + (delays.fine[delays.output] ?? 0) : 0;
         setMatchedPlayback({ soundShiftMs: shift });
         watch.current = p.noteIsPlaying || p.isPreparing ? "playing" : "starting";
-        await p.startEntry(0, true, startAt);
+        await p.startEntry(0, true, start.gate).catch(() => start.gate.failed());
+        // A start that gave up at once may never have shown as preparing.
+        setTimeout(() => {
+          const { noteIsPlaying, isPreparing } = latest.current;
+          if (id === run.current && !start.isReported() && !noteIsPlaying && !isPreparing) start.gate.failed();
+        }, STOPPED_AFTER_MS);
       })(),
+      start: (startAt) => held.current?.open(startAt),
       stop: () => {
         run.current += 1;
+        release();
         watch.current = "off";
         setMatchedPlayback(null);
         latest.current.finish("manual");
@@ -87,6 +106,8 @@ export function useRoomPlayer(params: Params) {
     const timer = setTimeout(() => {
       if (id !== run.current || watch.current !== "playing") return;
       watch.current = "off";
+      run.current += 1;
+      release();
       setMatchedPlayback(null);
       roomPlaybackEnded("manual");
     }, STOPPED_AFTER_MS);
@@ -96,6 +117,7 @@ export function useRoomPlayer(params: Params) {
   useEffect(() => {
     if (roomOpen) return;
     run.current += 1;
+    release();
     watch.current = "off";
     const before = saved.current;
     if (!before) return;

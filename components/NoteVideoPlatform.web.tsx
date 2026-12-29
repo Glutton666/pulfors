@@ -11,11 +11,12 @@ export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDri
   const setMediaRef = useCallback((element: HTMLMediaElement | null) => { ref.current = element; }, []);
   const reading = useRef(onReading);
   reading.current = onReading;
+  const held = useRef(false);
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
     element.volume = volume;
-    element.muted = volume === 0;
+    element.muted = volume === 0 || held.current;
   }, [uri, volume]);
   useEffect(() => {
     if (ref.current) {
@@ -68,6 +69,7 @@ export function NoteVideoLocal({ uri, volume, playbackRate = 1, audioOnly, onDri
       },
       pause: () => { ++attempt; element.pause(); },
       seek: (seconds) => { element.currentTime = seconds; },
+      mute: (on) => { held.current = on; element.muted = on || element.volume === 0; },
     });
     if (element.readyState >= 1) { phase = "ready"; sample(); }
     return () => {
@@ -102,7 +104,7 @@ export function NoteVideoFrame({ html, origin, volume, onDriver, onMessage }: {
       receive.current(e.data);
     };
     window.addEventListener("message", listener);
-    onDriver({ play: () => send("play"), pause: () => send("pause"), seek: (seconds) => send("seek", seconds) });
+    onDriver({ play: () => send("play"), pause: () => send("pause"), seek: (seconds) => send("seek", seconds), mute: (on) => send("mute", on ? 1 : 0) });
     return () => { window.removeEventListener("message", listener); onDriver(null); };
   }, [onDriver, origin]);
   return <iframe title="YouTube" ref={ref} srcDoc={html} allow="autoplay; encrypted-media; fullscreen" style={{ ...fit, position: "absolute", inset: 0 }} />;

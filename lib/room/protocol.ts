@@ -30,17 +30,28 @@ export type RoomItem = z.infer<typeof itemSchema>;
 const cueSchema = z.object({ id, itemId: id });
 export type RoomCue = z.infer<typeof cueSchema>;
 
-const playSchema = z.object({
-  t: z.literal("play"),
+const cueRun = {
+  /** The same number from preparing a cue to its start. */
   seq: z.number().int(),
   cueId: id,
   itemId: id,
-  /** On the host's link clock. */
-  startAt: z.number().finite(),
   /** The host moved on by hand, so whatever still sounds must stop now. */
   cut: z.boolean(),
+};
+/** Load everything the cue needs, then report. The start is not chosen yet. */
+const prepareSchema = z.object({ t: z.literal("prepare"), ...cueRun });
+export type RoomPrepare = z.infer<typeof prepareSchema>;
+const playSchema = z.object({
+  t: z.literal("play"),
+  ...cueRun,
+  /** On the host's link clock. */
+  startAt: z.number().finite(),
 });
 export type RoomPlay = z.infer<typeof playSchema>;
+
+/** How preparing the cue numbered `seq` ended on a phone. */
+const preparedSchema = z.object({ seq: z.number().int(), ok: z.boolean() }).nullable();
+export type RoomPrepared = z.infer<typeof preparedSchema>;
 
 const memberSchema = z.object({
   id, name,
@@ -50,6 +61,7 @@ const memberSchema = z.object({
   have: z.array(id).max(MAX_POOL_ITEMS),
   failed: z.array(id).max(MAX_POOL_ITEMS),
   matched: z.boolean(),
+  prepared: preparedSchema,
 });
 export type RoomMember = z.infer<typeof memberSchema>;
 
@@ -65,7 +77,10 @@ const hostMessage = z.discriminatedUnion("t", [
     cues: z.array(cueSchema).max(MAX_CUES),
     playingCueId: id.nullable(),
     nextCueId: id.nullable(),
+    /** The playing cue is still loading on some phone. */
+    preparing: z.number().int().nullable(),
   }),
+  prepareSchema,
   playSchema,
   z.object({ t: z.literal("stop"), seq: z.number().int() }),
   z.object({ t: z.literal("closed") }),
@@ -79,6 +94,7 @@ const memberMessage = z.discriminatedUnion("t", [
     have: z.array(id).max(MAX_POOL_ITEMS),
     failed: z.array(id).max(MAX_POOL_ITEMS),
     matched: z.boolean(),
+    prepared: preparedSchema,
   }),
   z.object({ t: z.literal("bye") }),
 ]);

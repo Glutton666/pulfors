@@ -1593,11 +1593,11 @@ export function MetronomeScreenUI(props: Props) {
           onClose={() => setActiveModal(null)}
           bpm={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].bpm : bpm}
           beatsPerMeasure={noteMode && noteQueue[noteCurrentIndex] ? noteQueue[noteCurrentIndex].beatsPerMeasure : beatsPerMeasure}
-          onScheduled={({ startAtPerformanceTime }) => {
+          onScheduled={({ start }) => {
             if (noteMode && noteQueue.length > 0) {
-              handleNoteScheduledStart(startAtPerformanceTime);
+              handleNoteScheduledStart(start);
             } else {
-              void startScheduledMetronome(startAtPerformanceTime);
+              void startScheduledMetronome(start);
             }
           }}
           onCancelScheduled={() => {
@@ -2163,6 +2163,7 @@ export function MetronomeScreenUI(props: Props) {
             playMode={notePlayMode}
             currentIndex={noteCurrentIndex}
             isPlaying={noteIsPlaying}
+            loading={isPreparing || (noteIsPlaying && (queueNotebookView.preparing || !!noteVideoSession?.preparingBuffer))}
             currentBeat={currentBeat}
             activeSubNote={activeSubNote}
             playingBarIdx={noteMeasureCount}

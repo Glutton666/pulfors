@@ -3,7 +3,7 @@ import React from "react";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { TotSoundMatch } from "@/components/sync/TotSoundMatch";
 import { getTotMatch, isTotMatchStale, matchedStartAt, setTotMatch } from "@/lib/sync/matched-start";
-import { createClockedLoopOutput, planClockedStart } from "@/lib/sync/clocked-output";
+import { loadClockedLoop, planClockedStart } from "@/lib/sync/clocked-output";
 import { readOwnDelays } from "@/lib/sync/own-delay";
 
 const mockSource = { start: jest.fn(), stop: jest.fn(), connect: jest.fn(), buffer: null, loop: false };
@@ -101,9 +101,9 @@ it("joins a missed start in phase instead of shifting the beat", () => {
 });
 
 it("keeps the screen on the shared time while only the sound moves", async () => {
-  const output = await createClockedLoopOutput(
-    { uri: "file:///loop.wav", player: { volume: 0.5 }, stop: jest.fn(), release: jest.fn() } as any, 5000, -40,
-  );
+  const output = await (await loadClockedLoop(
+    { uri: "file:///loop.wav", player: { volume: 0.5 }, stop: jest.fn(), release: jest.fn() } as any,
+  ))(5000, -40);
   await output.playAndConfirm();
   expect(mockSource.start.mock.calls[0][0]).toBeCloseTo(4.96);
   mockContext.currentTime = 5.25;

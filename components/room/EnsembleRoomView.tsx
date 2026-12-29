@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -8,7 +8,8 @@ import { showRoomCode } from "@/lib/room/code";
 import { loadRoomName, saveRoomName } from "@/lib/room/items";
 import { getRoomLink } from "@/lib/room/link";
 import type { RoomItem, RoomMember } from "@/lib/room/protocol";
-import type { HostRoom, RoomState } from "@/lib/room/session";
+import { readPlannedStart, suggestPlannedStart } from "@/lib/room/planned-start";
+import { membersPreparing, type HostRoom, type RoomState } from "@/lib/room/session";
 import { getRoom, leaveRoom, useRoomState } from "@/lib/room/store";
 import { onAccentColor } from "@/lib/color-contrast";
 import { RoomButton, RoomIcon, RoomRow, RoomSection, roomStyles } from "./RoomParts";
@@ -31,8 +32,12 @@ function itemDetail(item: RoomItem, tr: Tr) {
   ].filter(Boolean).join(" · ");
 }
 
-function memberDetail(member: RoomMember, pool: RoomItem[], tr: Tr) {
+function memberDetail(member: RoomMember, pool: RoomItem[], preparing: number | null, tr: Tr) {
   if (!member.online) return tr("연결이 끊겼어요", "Disconnected");
+  if (preparing !== null) {
+    return member.prepared?.seq !== preparing ? tr("이 곡 로딩 중", "Loading this song")
+      : member.prepared.ok ? tr("로딩 완료", "Loaded") : tr("이 곡을 불러오지 못했어요", "Could not load this song");
+  }
   const have = pool.filter((item) => member.have.includes(item.id)).length;
   const parts = [
     member.failed.length ? tr(`${member.failed.length}곡을 못 받았어요`, `${member.failed.length} failed`)
@@ -74,7 +79,7 @@ function CueList({ state, host, tr }: { state: RoomState; host: HostRoom | null;
     const near = (by: number) => state.cues[index + by] && state.cues[index + by].id !== state.playingCueId;
     return (
       <RoomRow key={cue.id} marked={playing} title={`${index + 1}. ${item.label}`} testID={`room-cue-${index}`}
-        detail={[playing ? tr("재생 중", "Playing") : next ? tr("다음", "Next") : null, itemDetail(item, tr)].filter(Boolean).join(" · ")}
+        detail={[playing ? (state.preparing !== null ? tr("로딩 중", "Loading") : tr("재생 중", "Playing")) : next ? tr("다음", "Next") : null, itemDetail(item, tr)].filter(Boolean).join(" · ")}
         onPress={host && !state.playingCueId ? () => host.setNext(cue.id) : undefined}>
         {host && !playing && <>
           <RoomIcon name="chevron-up" label={tr("위로", "Move up")} disabled={!near(-1)} onPress={() => host.moveCue(cue.id, -1)} testID={`room-cue-up-${index}`} />
@@ -98,12 +103,23 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
   const [name, setName] = useState("");
   const [picking, setPicking] = useState(false);
   const named = useRef(false);
+  /** The clock time typed for the next start, or null to start as soon as everyone is ready. */
+  const [plan, setPlan] = useState<string | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
     void loadRoomName().then((saved) => { if (mounted && !named.current) setName(saved || username?.slice(0, 20) || ""); });
     return () => { mounted = false; };
   }, [username]);
+
+  // A video, and any advert before it, must be seen while it loads, not lie under this page.
+  const loadingMedia = state?.preparing != null
+    ? state.pool.find((item) => item.id === state.cues.find((cue) => cue.id === state.playingCueId)?.itemId)?.media : undefined;
+  const uncover = loadingMedia === "youtube" || loadingMedia === "file" ? state?.preparing : null;
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => { if (uncover != null) close.current(); }, [uncover]);
 
   const room = getRoom();
   const host = room?.role === "host" ? room.session : null;
@@ -140,9 +156,26 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
   const noticeText = notice === "itemFailed" ? tr("일부 항목을 넣지 못했어요. 파일이 없거나 너무 커요.", "Some items could not be added: a file is missing or too large.")
     : notice === "waitingForMembers" ? tr("다음 곡을 아직 못 받은 폰이 있어 기다리고 있어요.", "Waiting for a phone that has not received the next song.")
     : notice === "missingItem" ? tr("이 곡을 아직 못 받아서 이번에는 쉬어요. 다음 곡부터 함께해요.", "This song has not arrived yet. You will join from the next one.")
-    : notice === "joinedLate" ? tr("이미 시작한 곡이에요. 다음 곡부터 함께해요.", "This song already started. You will join from the next one.") : null;
+    : notice === "joinedLate" ? tr("이미 시작한 곡이에요. 다음 곡부터 함께해요.", "This song already started. You will join from the next one.")
+    : notice === "prepareFailed" ? tr("이 폰에서 이 곡을 불러오지 못했어요.", "This phone could not load the song.")
+    : notice === "notReadyInTime" ? tr("정한 시각까지 로딩이 끝나지 않은 폰이 있어 시작하지 않았어요. 시각을 다시 정해 주세요.",
+      "A phone was still loading at the set time, so nothing started. Set a new time.") : null;
 
-  const blockers = host && state?.nextCueId ? host.blockers(state.nextCueId) : [];
+  const preparing = state?.preparing != null;
+  const blockers = host && state ? (preparing ? membersPreparing(state) : state.nextCueId ? host.blockers(state.nextCueId) : []) : [];
+  const allLoaded = preparing && !!state?.selfPrepared && blockers.length === 0;
+
+  const play = () => {
+    setPlanError(null);
+    if (plan === null) { host?.play(); return; }
+    const at = readPlannedStart(plan);
+    if (typeof at === "string") {
+      setPlanError(at === "past" ? tr("이미 지난 시각이에요.", "That time has passed.") : tr("21:30:00처럼 적어 주세요.", "Write it like 21:30:00."));
+      return;
+    }
+    host?.play(performance.now() + at - Date.now());
+    setPlan(null);
+  };
 
   return (
     <View style={[StyleSheet.absoluteFillObject, styles.page, { backgroundColor: C.background, paddingTop: insets.top }]} testID="ensemble-room">
@@ -183,8 +216,8 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
                 {state.members.length === 0 && note(tr("아직 아무도 없어요.", "Nobody yet."))}
                 {state.members.map((item) => (
                   <RoomRow key={item.id} title={item.id === state.selfId ? `${item.name} (${tr("나", "me")})` : item.name}
-                    detail={item.excluded ? tr("빼고 시작해요", "Not waited for") : memberDetail(item, state.pool, tr)}
-                    detailColor={!item.excluded && (!item.online || item.failed.length) ? C.danger : undefined}>
+                    detail={item.excluded ? tr("빼고 시작해요", "Not waited for") : memberDetail(item, state.pool, state.preparing, tr)}
+                    detailColor={!item.excluded && (!item.online || item.failed.length || (state.preparing !== null && item.prepared?.seq === state.preparing && !item.prepared.ok)) ? C.danger : undefined}>
                     {host && <View style={{ width: 112 }}>
                       <RoomButton testID={`room-exclude-${item.id}`} label={item.excluded ? tr("다시 넣기", "Include") : tr("빼고 시작", "Skip")}
                         onPress={() => host.setExcluded(item.id, !item.excluded)} />
@@ -227,18 +260,33 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
         </ScrollView>
       )}
 
-      {inRoom && !picking && (host || state.startAt !== null || noticeText) && (
+      {inRoom && !picking && (host || preparing || state.startAt !== null || noticeText) && (
         <View style={[styles.footer, { borderTopColor: C.border, paddingBottom: insets.bottom + 10 }]}>
           {!!noticeText && note(noticeText, C.text, "room-notice")}
           {state.startAt !== null && <Countdown startAt={state.startAt} tr={tr} />}
           {host && blockers.length > 0 && note(tr(`기다리는 폰: ${blockers.map((item) => item.name).join(", ")}`,
             `Waiting for: ${blockers.map((item) => item.name).join(", ")}`), C.textSecondary, "room-blockers")}
+          {!host && preparing && note(tr("로딩 중이에요. 모두 끝나면 함께 시작해요.", "Loading. Everyone starts together once all are done."), C.text, "room-loading")}
+          {host && preparing && state.plannedAt !== null && <Countdown startAt={state.plannedAt} tr={tr} />}
+          {host && !preparing && plan !== null && (
+            <View style={roomStyles.line}>
+              <Text style={[roomStyles.note, { color: C.text, flexShrink: 0 }]}>{tr("시작 시각", "Start time")}</Text>
+              <TextInput value={plan} onChangeText={(text) => { setPlan(text); setPlanError(null); }} testID="room-plan-input"
+                accessibilityLabel={tr("시작 시각", "Start time")} keyboardType="numbers-and-punctuation" maxLength={8}
+                style={[roomStyles.input, { flex: 1, minWidth: 0, color: C.text, borderColor: C.border }]} />
+              <RoomIcon name="close" label={tr("시작 시각 지우기", "Clear the start time")} testID="room-plan-clear"
+                onPress={() => { setPlan(null); setPlanError(null); }} />
+            </View>
+          )}
+          {!!planError && note(planError, C.danger, "room-plan-error")}
           {host && (
             <View style={roomStyles.line}>
+              {!state.playingCueId && plan === null
+                && <RoomButton testID="room-plan" label={tr("시작 시각 정하기", "Set a start time")} onPress={() => setPlan(suggestPlannedStart())} />}
               {(state.playingCueId || notice === "waitingForMembers")
                 && <RoomButton testID="room-stop" label={tr("모두 멈추기", "Stop all")} onPress={() => host.stop()} />}
-              <RoomButton primary testID="room-play" disabled={!host.canPlay()} onPress={() => host.play()}
-                label={state.playingCueId ? tr("다음 곡으로", "Next song") : tr("모두 함께 재생", "Play together")} />
+              <RoomButton primary testID="room-play" disabled={!host.canPlay()} busy={preparing && !allLoaded} onPress={play}
+                label={preparing ? (allLoaded ? tr("로딩 완료", "Loaded") : tr("로딩 중", "Loading")) : state.playingCueId ? tr("다음 곡으로", "Next song") : tr("모두 함께 재생", "Play together")} />
             </View>
           )}
         </View>
@@ -257,15 +305,19 @@ export function EnsembleRoomPill({ onOpen, bottom }: { onOpen: () => void; botto
   const host = room?.role === "host" ? room.session : null;
   const label = state.phase === "reconnecting" ? tr("합주방 다시 연결 중", "Reconnecting")
     : tr(`합주방 · ${state.members.length + 1}명`, `Room · ${state.members.length + 1}`);
+  const waiting = state.preparing !== null ? membersPreparing(state).map((item) => item.name) : [];
   const starting = state.startAt !== null && state.startAt > performance.now() ? state.startAt : null;
   return (
     <View style={[styles.pillLine, { bottom }]} pointerEvents="box-none">
       <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} testID="room-pill"
         style={[styles.pill, { backgroundColor: C.surface, borderColor: C.border }]}>
         <Text style={{ color: C.text, fontWeight: "600" }}>{label}</Text>
+        {state.preparing !== null && <Text style={{ color: C.accent, fontWeight: "600", flexShrink: 1 }} numberOfLines={1} testID="room-pill-loading">
+          {host && state.selfPrepared && waiting.length ? tr(`로딩 중: ${waiting.join(", ")}`, `Loading: ${waiting.join(", ")}`) : tr("로딩 중", "Loading")}
+        </Text>}
         {starting !== null && <Countdown startAt={starting} tr={tr} />}
       </Pressable>
-      {host && state.playingCueId && state.nextCueId && (
+      {host && state.playingCueId && state.nextCueId && state.preparing === null && (
         <Pressable onPress={() => host.play()} disabled={!host.canPlay()} accessibilityRole="button" testID="room-pill-next"
           style={[styles.pill, { backgroundColor: C.accent, borderColor: C.accent, opacity: host.canPlay() ? 1 : 0.5 }]}>
           <Text style={{ color: onAccentColor(C.accent), fontWeight: "600" }}>{tr("다음 곡", "Next")}</Text>

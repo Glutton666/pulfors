@@ -63,6 +63,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { usePremium } from "@/contexts/PremiumContext";
 import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
+import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
 import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
@@ -3057,7 +3058,7 @@ export function useMetronomeScreen() {
     );
   }, []);
 
-  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: number) => {
+  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
     const transitionEpoch = ++noteEntryTransitionEpochRef.current;
@@ -3080,15 +3081,10 @@ export function useMetronomeScreen() {
     if (usesNotebookAudio(entry)) {
       noteIsPlayingRef.current = shouldPlay;
       setNoteIsPlaying(shouldPlay);
-      const waitMs = startAt === undefined ? 0 : startAt - performance.now();
-      if (shouldPlay && waitMs > 0) {
-        await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
-        if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
-      }
       if (shouldPlay) await startQueueNotebook(entry.queueNotebook.document, {
         ownsEntry: () => transitionEpoch === noteEntryTransitionEpochRef.current && noteModeRef.current,
         complete: () => noteAdvanceQueueRef.current(), interrupt: () => finishNoteQueuePlaybackRef.current("manual"),
-        report: showRecoveryToast, language: languageRef.current,
+        report: showRecoveryToast, language: languageRef.current, startAt,
       });
       return;
     }
@@ -3126,6 +3122,7 @@ export function useMetronomeScreen() {
         cancelPlaybackAttempt(false);
         noteIsPlayingRef.current = false;
         setNoteIsPlaying(false);
+        if (isStartGate(startAt)) startAt.failed();
       }
       return;
     }
@@ -3548,7 +3545,7 @@ export function useMetronomeScreen() {
     }
   }, [cancelNoteSamplePreload, cancelPlaybackAttempt, noteStartPlayingEntry, createShuffledIndices, togglePlayPause, toggleNoteVideo, stopQueueMedia]);
 
-  const startAllowedNoteQueue = useCallback((forceSkipLocked: boolean, startAt?: number) => {
+  const startAllowedNoteQueue = useCallback((forceSkipLocked: boolean, startAt?: StartTime) => {
     const res = selectInitialAllowedNoteIndex(
       noteQueueRef.current, premiumStaffNotebookRef.current, notePlayModeRef.current, createShuffledIndices,
     );
@@ -3560,7 +3557,7 @@ export function useMetronomeScreen() {
 
   const handleNotePlayFreeOnly = useCallback(() => startAllowedNoteQueue(true), [startAllowedNoteQueue]);
   const handleNoteScheduledStart = useCallback(
-    (startAt: number) => startAllowedNoteQueue(!premiumStaffNotebookRef.current, startAt),
+    (startAt: StartTime) => startAllowedNoteQueue(!premiumStaffNotebookRef.current, startAt),
     [startAllowedNoteQueue],
   );
 

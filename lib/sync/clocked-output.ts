@@ -39,69 +39,109 @@ export function planClockedStart(startSeconds: number, nowSeconds: number, loopS
   return { when: earliest, offset: (earliest - startSeconds) % loopSeconds };
 }
 
+/** A rendered sound held in memory, ready to be booked on the audio output's own clock. */
+export interface ClockedSound {
+  /**
+   * Books the sound at `startAt + soundShiftMs` (performance clock). The reported
+   * position, which the screen follows, stays on `startAt` and never wraps.
+   */
+  book(startAt: number, soundShiftMs?: number): Promise<BookedSound>;
+}
+export interface BookedSound {
+  lengthSeconds: number;
+  play(): void;
+  stop(): void;
+  /** Ends the sound this many seconds after its start. */
+  endAt(seconds: number): void;
+  setVolume(volume: number): void;
+  isRunning(): boolean;
+  /** NaN before play() and after stop(). */
+  getPositionSeconds(): number;
+}
+
 /**
- * Plays a rendered loop on the audio output's own clock, the same output the
- * matching tones were measured on. The sound begins at `startAt + soundShiftMs`;
- * the reported position, which the screen follows, stays on `startAt`.
+ * Does all the slow work of a clocked start: reading, decoding and opening the
+ * output, which is the one the matching tones were measured on.
  */
-export async function createClockedLoopOutput(
-  loop: NativeOutputResource,
-  startAt: number,
-  soundShiftMs = 0,
-): Promise<NativeOutputResource> {
-  const pcm = readPcmWav(await new File(loop.uri.split("#")[0]).bytes());
+export async function loadClockedSound(uri: string, options: { volume?: number; loop: boolean }): Promise<ClockedSound> {
+  const pcm = readPcmWav(await new File(uri.split("#")[0]).bytes());
   const ctx = await getSyncContext();
   const buffer = ctx.createBuffer(pcm.channels.length, pcm.frames, pcm.sampleRate);
   pcm.channels.forEach((samples, index) => buffer.copyToChannel(samples as Float32Array<ArrayBuffer>, index));
-  const delta = await measureOutputClock(ctx);
-  const loopSeconds = pcm.frames / pcm.sampleRate;
-  const startSeconds = (startAt + soundShiftMs - delta) / 1000;
-  const gain = ctx.createGain();
-  gain.gain.value = loop.player.volume;
-  gain.connect(ctx.destination);
-  const source = ctx.createBufferSource();
-  source.buffer = buffer;
-  source.loop = true;
-  source.connect(gain);
-  let started = false;
-  let stopped = false;
-  let released = false;
-  const position = () => ctx.currentTime - startSeconds;
-  const stop = () => {
-    if (stopped) return;
-    stopped = true;
-    if (started) { try { source.stop(); } catch {} }
-    try { gain.disconnect(); } catch {}
-    loop.stop();
-  };
+  const lengthSeconds = pcm.frames / pcm.sampleRate;
   return {
-    player: loop.player,
-    uri: loop.uri,
-    stop,
-    release: () => {
-      if (released) return;
-      released = true;
-      stop();
-      loop.release();
+    async book(startAt, soundShiftMs = 0) {
+      // The output may have been suspended while the other phones were loading.
+      await getSyncContext();
+      const delta = await measureOutputClock(ctx);
+      const startSeconds = (startAt + soundShiftMs - delta) / 1000;
+      const gain = ctx.createGain();
+      gain.gain.value = options.volume ?? 1;
+      gain.connect(ctx.destination);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.loop = options.loop;
+      source.connect(gain);
+      let started = false;
+      let stopped = false;
+      return {
+        lengthSeconds,
+        play() {
+          if (started || stopped) return;
+          const plan = planClockedStart(startSeconds, ctx.currentTime, options.loop ? lengthSeconds : Infinity);
+          started = true;
+          if (plan.offset < lengthSeconds) source.start(plan.when, plan.offset);
+        },
+        stop() {
+          if (stopped) return;
+          stopped = true;
+          if (started) { try { source.stop(); } catch {} }
+          try { gain.disconnect(); } catch {}
+        },
+        endAt: (seconds) => { if (started && !stopped) { try { source.stop(startSeconds + seconds); } catch {} } },
+        setVolume: (volume) => { gain.gain.value = Math.max(0, Math.min(1, volume)); },
+        isRunning: () => started && !stopped && ctx.state === "running",
+        getPositionSeconds: () => started && !stopped ? ctx.currentTime - startSeconds + soundShiftMs / 1000 : NaN,
+      };
     },
-    setVolume: (volume) => { gain.gain.value = Math.max(0, Math.min(1, volume)); },
-    isRunning: () => started && !stopped && ctx.state === "running",
-    getPositionSeconds: () => {
-      if (stopped || !started) return NaN;
-      const at = position() + soundShiftMs / 1000;
-      return at < 0 ? at : at % loopSeconds;
-    },
-    endAtLoopBoundary: (remainingSeconds, passSeconds) => {
-      if (stopped || !started || !(passSeconds > 0)) return;
-      const passes = Math.max(1, Math.round((position() + soundShiftMs / 1000 + remainingSeconds) / passSeconds));
-      try { source.stop(startSeconds + passes * passSeconds); } catch {}
-    },
-    playAndConfirm: async () => {
-      if (stopped || started) return !stopped;
-      const plan = planClockedStart(startSeconds, ctx.currentTime, loopSeconds);
-      source.start(plan.when, plan.offset);
-      started = true;
-      return true;
-    },
+  };
+}
+
+/** Loads a rendered loop; the returned function turns it into the playing output once the start is known. */
+export async function loadClockedLoop(loop: NativeOutputResource) {
+  const sound = await loadClockedSound(loop.uri, { volume: loop.player.volume, loop: true });
+  return async (startAt: number, soundShiftMs = 0): Promise<NativeOutputResource> => {
+    const booked = await sound.book(startAt, soundShiftMs);
+    let stopped = false;
+    let released = false;
+    const stop = () => {
+      if (stopped) return;
+      stopped = true;
+      booked.stop();
+      loop.stop();
+    };
+    return {
+      player: loop.player,
+      uri: loop.uri,
+      stop,
+      release: () => {
+        if (released) return;
+        released = true;
+        stop();
+        loop.release();
+      },
+      setVolume: booked.setVolume,
+      isRunning: booked.isRunning,
+      getPositionSeconds: () => {
+        const at = booked.getPositionSeconds();
+        return at < 0 ? at : at % booked.lengthSeconds;
+      },
+      endAtLoopBoundary: (remainingSeconds, passSeconds) => {
+        const at = booked.getPositionSeconds();
+        if (!(passSeconds > 0) || Number.isNaN(at)) return;
+        booked.endAt(Math.max(1, Math.round((at + remainingSeconds) / passSeconds)) * passSeconds);
+      },
+      playAndConfirm: async () => { booked.play(); return !stopped; },
+    };
   };
 }

@@ -3,11 +3,13 @@ import { ROOM_PORTS, encodeRoomCode, roomServiceName, type RoomAddress } from ".
 import { readLinkOffsetMs, type RoomLinkNative } from "./link";
 import {
   MAX_CUES, MAX_POOL_ITEMS, MAX_ROOM_MEMBERS, ROOM_VERSION, readHostMessage, readMemberMessage,
-  type HostMessage, type MemberMessage, type RoomCue, type RoomItem, type RoomMember, type RoomPlay,
+  type HostMessage, type MemberMessage, type RoomCue, type RoomItem, type RoomMember, type RoomPlay, type RoomPrepare, type RoomPrepared,
 } from "./protocol";
 
-/** Every phone gets this long to load a song before it starts. */
+/** From the moment every phone is ready to the first beat. */
 export const ROOM_LEAD_MS = 3000;
+/** A chosen start with phones still loading this close to it is called off. */
+const PLAN_LIMIT_MS = 1200;
 const RETRY_MS = 2000;
 const CLOCK_WAIT_MS = 100;
 const CLOCK_TRIES = 50;
@@ -17,8 +19,10 @@ const DOWNLOAD_TRIES = 3;
 
 export type PlaybackEnd = "manual" | "measure_complete";
 export interface RoomPlayer {
-  /** `startAt` is on this phone's performance clock. */
-  start(entry: PracticeEntry, item: RoomItem, startAt: number): void;
+  /** Loads everything the item needs and says whether it can play. Nothing sounds yet. */
+  prepare(entry: PracticeEntry, item: RoomItem, done: (ok: boolean) => void): void;
+  /** Starts the prepared item. `startAt` is on this phone's performance clock. */
+  start(startAt: number): void;
   stop(): void;
 }
 
@@ -28,7 +32,7 @@ export const bundleFileId = (itemId: string) => `${itemId}.json`;
 export const mediaFileId = (itemId: string) => `${itemId}.media`;
 
 export type RoomNotice =
-  | "itemFailed" | "waitingForMembers" | "nextStarted" | "missingItem" | "joinedLate" | null;
+  | "itemFailed" | "waitingForMembers" | "nextStarted" | "missingItem" | "joinedLate" | "prepareFailed" | "notReadyInTime" | null;
 
 export interface RoomState {
   role: "host" | "member";
@@ -44,6 +48,12 @@ export interface RoomState {
   cues: RoomCue[];
   playingCueId: string | null;
   nextCueId: string | null;
+  /** Number of the cue being prepared; no start is chosen until every phone has loaded it. */
+  preparing: number | null;
+  /** This phone has loaded the cue being prepared. */
+  selfPrepared: boolean;
+  /** Host: the clock time chosen for this start, on this phone's performance clock. */
+  plannedAt: number | null;
   /** Start of the current cue on this phone's performance clock. */
   startAt: number | null;
   /** Member: items stored here, and bytes received for the one arriving. */
@@ -56,7 +66,7 @@ export interface RoomState {
 
 const emptyState = (role: RoomState["role"], selfId: string, roomName: string): RoomState => ({
   role, selfId, roomName, phase: role === "host" ? "opening" : "joining", endReason: null, codes: [], soundKey: "",
-  members: [], pool: [], cues: [], playingCueId: null, nextCueId: null, startAt: null,
+  members: [], pool: [], cues: [], playingCueId: null, nextCueId: null, preparing: null, selfPrepared: false, plannedAt: null, startAt: null,
   have: [], failed: [], receiving: null, adding: 0, notice: null,
 });
 
@@ -85,6 +95,13 @@ export function membersNotReady(state: Pick<RoomState, "members" | "pool">, item
     && (!member.online || needed.some((id) => !member.have.includes(id))));
 }
 
+/** Members whose phone has not finished loading the cue about to start. */
+export function membersPreparing(state: Pick<RoomState, "members" | "preparing">): RoomMember[] {
+  if (state.preparing === null) return [];
+  return state.members.filter((member) => !member.excluded
+    && (!member.online || member.prepared?.seq !== state.preparing || !member.prepared.ok));
+}
+
 interface CommonDeps {
   link: RoomLinkNative;
   selfId: string;
@@ -105,7 +122,8 @@ export function createHostRoom(deps: HostDeps) {
   const peers = new Map<string, string>();
   let token = "";
   let seq = 0;
-  let play: RoomPlay | null = null;
+  /** The cue in hand: still loading, then with its start. */
+  let current: RoomPrepare | RoomPlay | null = null;
   let started = false;
   let autoNext = false;
   let closed = false;
@@ -114,8 +132,8 @@ export function createHostRoom(deps: HostDeps) {
   const send = (peerId: string, message: HostMessage) => link.sendToPeer(peerId, JSON.stringify(message));
   const broadcast = (message: HostMessage) => { for (const peerId of peers.keys()) send(peerId, message); };
   const stateMessage = (): HostMessage => {
-    const { soundKey, members, pool, cues, playingCueId, nextCueId } = store.get();
-    return { t: "state", soundKey, members, pool, cues, playingCueId, nextCueId };
+    const { soundKey, members, pool, cues, playingCueId, nextCueId, preparing } = store.get();
+    return { t: "state", soundKey, members, pool, cues, playingCueId, nextCueId, preparing };
   };
   const update = (change: Partial<RoomState>) => { store.set(change); broadcast(stateMessage()); };
 
@@ -130,22 +148,65 @@ export function createHostRoom(deps: HostDeps) {
   };
   const canPlay = (cueId = store.get().nextCueId) => {
     const state = store.get();
-    return state.phase === "open" && state.adding === 0
+    return state.phase === "open" && state.preparing === null && state.adding === 0
       && state.cues.some((cue) => cue.id === cueId) && blockers(cueId).length === 0;
   };
 
-  const startCue = (cueId: string, cut: boolean, notice: RoomNotice = null) => {
+  /** Chooses the start once nobody has anything left to load, so loading can never delay it. */
+  const startWhenPrepared = () => {
+    const state = store.get();
+    if (current?.t !== "prepare" || !state.selfPrepared || membersPreparing(state).length > 0) return;
+    const planned = state.plannedAt === null ? null : state.plannedAt - readLinkOffsetMs(link);
+    // The phones' clocks drift apart, so a start far ahead is sent only shortly before it.
+    if (planned !== null && planned - link.nowMs() > ROOM_LEAD_MS + 50) return;
+    const startAt = planned ?? link.nowMs() + ROOM_LEAD_MS;
+    current = { ...current, t: "play", startAt };
+    broadcast(current);
+    const local = startAt + readLinkOffsetMs(link);
+    clearPlan();
+    update({ preparing: null, plannedAt: null, startAt: local });
+    deps.player()?.start(local);
+  };
+
+  const planTimers: ReturnType<typeof setTimeout>[] = [];
+  const clearPlan = () => planTimers.splice(0).forEach(clearTimeout);
+
+  const startCue = (cueId: string, cut: boolean, notice: RoomNotice = null, plannedAt: number | null = null) => {
     const cue = store.get().cues.find((value) => value.id === cueId);
     const own = cue && packed.get(cue.itemId);
     if (!cue || !own) return;
     started = true;
     autoNext = false;
-    const startAt = link.nowMs() + ROOM_LEAD_MS;
-    play = { t: "play", seq: ++seq, cueId, itemId: cue.itemId, startAt, cut };
-    broadcast(play);
-    const local = startAt + readLinkOffsetMs(link);
-    update({ playingCueId: cueId, nextCueId: cueAfter(cueId), startAt: local, notice });
-    deps.player()?.start(own.entry, own.item, local);
+    clearPlan();
+    const run = ++seq;
+    current = { t: "prepare", seq: run, cueId, itemId: cue.itemId, cut };
+    broadcast(current);
+    update({ playingCueId: cueId, nextCueId: cueAfter(cueId), preparing: run, selfPrepared: false, plannedAt, startAt: null, notice });
+    if (plannedAt !== null) {
+      const left = plannedAt - performance.now();
+      planTimers.push(
+        setTimeout(startWhenPrepared, Math.max(0, left - ROOM_LEAD_MS)),
+        // On time or not at all.
+        setTimeout(() => { if (current?.seq === run && current.t === "prepare") stopAll("notReadyInTime"); }, Math.max(0, left - PLAN_LIMIT_MS)),
+      );
+    }
+    deps.player()?.prepare(own.entry, own.item, (ok) => {
+      if (closed || current?.seq !== run) return;
+      if (!ok) { stopAll("prepareFailed"); return; }
+      store.set({ selfPrepared: true });
+      startWhenPrepared();
+    });
+  };
+
+  const stopAll = (notice: RoomNotice = null) => {
+    autoNext = false;
+    clearPlan();
+    if (!current) { store.set({ notice }); return; }
+    current = null;
+    broadcast({ t: "stop", seq: ++seq });
+    const { playingCueId } = store.get();
+    update({ playingCueId: null, nextCueId: playingCueId, preparing: null, plannedAt: null, startAt: null, notice });
+    deps.player()?.stop();
   };
 
   const tryAutoNext = () => {
@@ -158,6 +219,7 @@ export function createHostRoom(deps: HostDeps) {
 
   const changeMember = (memberId: string, change: Partial<RoomMember>) => {
     update({ members: store.get().members.map((member) => member.id === memberId ? { ...member, ...change } : member) });
+    startWhenPrepared();
     tryAutoNext();
   };
 
@@ -175,19 +237,20 @@ export function createHostRoom(deps: HostDeps) {
       send(peerId, { t: "welcome", v: ROOM_VERSION, token, hostId: deps.selfId, roomName: deps.roomName });
       const member: RoomMember = known
         ? { ...known, name: message.name, online: true }
-        : { id: message.id, name: message.name, online: true, excluded: false, have: [], failed: [], matched: false };
+        : { id: message.id, name: message.name, online: true, excluded: false, have: [], failed: [], matched: false, prepared: null };
       update({ members: known
         ? store.get().members.map((value) => value.id === member.id ? member : value)
         : [...store.get().members, member] });
-      if (play) send(peerId, play);
+      if (current) send(peerId, current);
       return;
     }
     const memberId = peers.get(peerId);
     if (!memberId) return;
-    if (message.t === "status") changeMember(memberId, { have: message.have, failed: message.failed, matched: message.matched });
+    if (message.t === "status") changeMember(memberId, { have: message.have, failed: message.failed, matched: message.matched, prepared: message.prepared });
     if (message.t === "bye") {
       peers.delete(peerId);
       update({ members: store.get().members.filter((member) => member.id !== memberId) });
+      startWhenPrepared();
       tryAutoNext();
     }
   };
@@ -289,28 +352,23 @@ export function createHostRoom(deps: HostDeps) {
     },
     setExcluded: (memberId: string, excluded: boolean) => changeMember(memberId, { excluded }),
 
-    /** Starts the next cue, or cuts the current one short to move on. */
-    play() {
+    /**
+     * Loads the next cue on every phone and starts it, or cuts the current one short to move on.
+     * `plannedAt`, on this phone's performance clock, asks for a start at that moment.
+     */
+    play(plannedAt: number | null = null) {
       const { nextCueId, playingCueId } = store.get();
-      if (nextCueId && canPlay(nextCueId)) startCue(nextCueId, playingCueId !== null);
+      if (nextCueId && canPlay(nextCueId)) startCue(nextCueId, playingCueId !== null, null, plannedAt);
     },
-    stop() {
-      autoNext = false;
-      if (!play) { store.set({ notice: null }); return; }
-      play = null;
-      broadcast({ t: "stop", seq: ++seq });
-      const { playingCueId } = store.get();
-      update({ playingCueId: null, nextCueId: playingCueId, startAt: null, notice: null });
-      deps.player()?.stop();
-    },
+    stop: () => stopAll(),
     /** This phone's own playback ended by itself or by its stop button. */
     playbackEnded(reason: PlaybackEnd) {
-      if (!play) return;
-      if (reason === "manual") { this.stop(); return; }
-      play = null;
+      if (!current) return;
+      if (reason === "manual") { stopAll(); return; }
+      current = null;
       const { nextCueId, cues } = store.get();
       autoNext = nextCueId !== null;
-      update({ playingCueId: null, nextCueId: nextCueId ?? cues[0]?.id ?? null, startAt: null });
+      update({ playingCueId: null, nextCueId: nextCueId ?? cues[0]?.id ?? null, preparing: null, plannedAt: null, startAt: null });
       tryAutoNext();
     },
 
@@ -318,12 +376,13 @@ export function createHostRoom(deps: HostDeps) {
       if (closed) return;
       closed = true;
       autoNext = false;
-      if (play) { play = null; deps.player()?.stop(); }
+      clearPlan();
+      if (current) { current = null; deps.player()?.stop(); }
       broadcast({ t: "closed" });
       listeners.splice(0).forEach((listener) => listener.remove());
       packed.forEach(deps.discard);
       packed.clear();
-      store.set({ phase: "ended", playingCueId: null, startAt: null });
+      store.set({ phase: "ended", playingCueId: null, preparing: null, startAt: null });
       // Give the farewell a moment to leave before the connections close.
       await new Promise<void>((resolve) => setTimeout(resolve, 150));
       await link.stopHost().catch(() => {});
@@ -352,12 +411,15 @@ export function createMemberRoom(deps: MemberDeps) {
   let returned = false;
   let loading = false;
   let handled = 0;
+  /** The handled cue has been given its start. */
+  let begun = false;
+  let prepared: RoomPrepared = null;
   let sounding = false;
   let startTimer: ReturnType<typeof setTimeout> | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const send = (message: MemberMessage) => link.sendToHost(JSON.stringify(message));
-  const report = () => { if (welcomed) send({ t: "status", have: store.get().have, failed: store.get().failed, matched }); };
+  const report = () => { if (welcomed) send({ t: "status", have: store.get().have, failed: store.get().failed, matched, prepared }); };
 
   const clearStart = () => { if (startTimer) clearTimeout(startTimer); startTimer = null; };
   const end = (endReason: RoomState["endReason"]) => {
@@ -367,7 +429,7 @@ export function createMemberRoom(deps: MemberDeps) {
     if (retryTimer) clearTimeout(retryTimer);
     listeners.splice(0).forEach((listener) => listener.remove());
     if (sounding) { sounding = false; deps.player()?.stop(); }
-    store.set({ phase: "ended", endReason, playingCueId: null, startAt: null, receiving: null });
+    store.set({ phase: "ended", endReason, playingCueId: null, preparing: null, startAt: null, receiving: null });
     void link.leave().catch(() => {});
   };
 
@@ -405,27 +467,52 @@ export function createMemberRoom(deps: MemberDeps) {
     }
   };
 
-  const startPlay = async (message: RoomPlay) => {
-    const received = performance.now();
-    for (let i = 0; i < CLOCK_TRIES && !link.clock(); i++) await new Promise<void>((resolve) => setTimeout(resolve, CLOCK_WAIT_MS));
-    const clock = link.clock();
-    if (closed || message.seq !== handled || !clock) return;
-    const startAt = message.startAt - clock.offsetMs + readLinkOffsetMs(link);
-    const entry = entries.get(message.itemId);
+  const prepare = (message: RoomPrepare | RoomPlay) => {
+    const found = entries.get(message.itemId);
     const item = store.get().pool.find((value) => value.id === message.itemId);
-    if (!entry || !item) { store.set({ notice: "missingItem", startAt: null }); return; }
-    // Only a plain metronome can enter in the middle and still land on the beat.
-    if (startAt < performance.now() + 500 && item.media !== "none") { store.set({ notice: "joinedLate", startAt: null }); return; }
+    clearStart();
+    store.set({ startAt: null, selfPrepared: false, notice: null });
+    if (!found || !item) {
+      prepared = { seq: message.seq, ok: false };
+      if (sounding && message.cut) { sounding = false; deps.player()?.stop(); }
+      store.set({ notice: "missingItem" });
+      report();
+      return;
+    }
     const begin = () => {
       startTimer = null;
       if (closed || message.seq !== handled) return;
       sounding = true;
-      store.set({ startAt, notice: null });
-      deps.player()?.start(entry, item, startAt);
+      deps.player()?.prepare(found, item, (ok) => {
+        if (closed || message.seq !== handled) return;
+        prepared = { seq: message.seq, ok };
+        store.set({ selfPrepared: ok });
+        if (!ok) { sounding = false; store.set({ startAt: null, notice: "prepareFailed" }); deps.player()?.stop(); }
+        report();
+      });
     };
-    const wait = sounding && !message.cut ? Math.max(0, FINISH_GRACE_MS - (performance.now() - received)) : 0;
-    clearStart();
-    startTimer = setTimeout(begin, wait);
+    if (sounding && !message.cut) startTimer = setTimeout(begin, FINISH_GRACE_MS);
+    else begin();
+  };
+
+  const startPlay = async (message: RoomPlay) => {
+    for (let i = 0; i < CLOCK_TRIES && !link.clock(); i++) await new Promise<void>((resolve) => setTimeout(resolve, CLOCK_WAIT_MS));
+    // Coming back in the middle: the song before may still be ending here.
+    while (startTimer && !closed && message.seq === handled) await new Promise<void>((resolve) => setTimeout(resolve, 20));
+    const clock = link.clock();
+    if (closed || message.seq !== handled || !clock || !sounding) return;
+    const startAt = message.startAt - clock.offsetMs + readLinkOffsetMs(link);
+    const media = store.get().pool.find((value) => value.id === message.itemId)?.media;
+    const loaded = prepared?.seq === message.seq && prepared.ok;
+    // A rendered loop can enter in the middle and still land on the beat. A video cannot, so it sits this one out.
+    if ((media === "file" || media === "youtube") && (!loaded || startAt < performance.now())) {
+      sounding = false;
+      store.set({ notice: "joinedLate", startAt: null });
+      deps.player()?.stop();
+      return;
+    }
+    store.set({ startAt, notice: null });
+    deps.player()?.start(startAt);
   };
 
   const onText = (text: string) => {
@@ -455,11 +542,16 @@ export function createMemberRoom(deps: MemberDeps) {
         void load();
         break;
       }
+      case "prepare":
       case "play":
         // The host repeats the current one after a reconnection.
-        if (message.seq <= handled) break;
-        handled = message.seq;
-        void startPlay(message);
+        if (message.seq < handled || (message.seq === handled && (begun || message.t === "prepare"))) break;
+        if (message.seq > handled) {
+          handled = message.seq;
+          begun = false;
+          prepare(message);
+        }
+        if (message.t === "play") { begun = true; void startPlay(message); }
         break;
       case "stop":
         if (message.seq <= handled) break;
@@ -516,7 +608,13 @@ export function createMemberRoom(deps: MemberDeps) {
     },
     setMatched(next: boolean) { if (next !== matched) { matched = next; report(); } },
     /** Stopping by hand quiets only this phone; the next cue plays again. */
-    playbackEnded(_reason: PlaybackEnd) { sounding = false; store.set({ startAt: null }); },
+    playbackEnded(_reason: PlaybackEnd) {
+      const loading = sounding && !begun && startTimer === null;
+      sounding = false;
+      store.set({ startAt: null });
+      // Stopped while the others wait for this phone: tell the host instead of holding everyone up silently.
+      if (loading && handled) { prepared = { seq: handled, ok: false }; report(); }
+    },
     async close() {
       if (closed) return;
       send({ t: "bye" });

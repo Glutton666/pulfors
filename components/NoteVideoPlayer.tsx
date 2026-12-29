@@ -16,7 +16,7 @@ function frameHtml(id: string, origin: string) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
   <style>html,body,#player,iframe{width:100%;height:100%;margin:0;background:#000;border:0;display:block}</style>
   </head><body><div id="player"></div><script>
-  let p, failed='', ready=false, wasPlaying=false, seeking=false;
+  let p, failed='', ready=false, wasPlaying=false, seeking=false, held=false, silent=false;
   const send=(phase)=>{
     const seconds=Number(p?.getCurrentTime?.())||0;
     const duration=Number(p?.getDuration?.())||0;
@@ -36,8 +36,10 @@ function frameHtml(id: string, origin: string) {
     if(!ready||!msg)return;
     if(msg.cmd==='volume' && Number.isFinite(msg.seconds) && msg.seconds>=0 && msg.seconds<=100){
       p.setVolume(msg.seconds);
-      if(msg.seconds===0)p.mute();else p.unMute();
+      silent=msg.seconds===0;
+      if(silent||held)p.mute();else p.unMute();
     }
+    if(msg.cmd==='mute'){held=msg.seconds===1;if(held||silent)p.mute();else p.unMute()}
     if(msg.cmd==='seek' && Number.isFinite(msg.seconds)){
       seeking=true; send('seeking');
       p.seekTo(msg.seconds,true);
