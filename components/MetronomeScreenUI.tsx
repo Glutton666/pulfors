@@ -1596,7 +1596,13 @@ export function MetronomeScreenUI(props: Props) {
         <EnsembleRoomView username={username} onClose={closeMenuItem} denominator={() => beatDenominatorRef.current} />
       )}
       {!showEnsembleRoom && !showMenu && (
-        <EnsembleRoomPill onOpen={() => openExclusive("ensembleRoom")} bottom={insets.bottom + webBottomInset + 84} />
+        <EnsembleRoomPill
+          onOpen={() => openExclusive("ensembleRoom")}
+          // In beat and bar mode the tempo and play controls fill the bottom of the screen.
+          position={!isLandscape && (currentMode === "beat" || currentMode === "bar")
+            ? { top: statusMessageTop }
+            : { bottom: insets.bottom + webBottomInset + 84 }}
+        />
       )}
 
       <RoomReceivedPrompt username={username} />
