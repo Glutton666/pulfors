@@ -1263,8 +1263,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
           return false;
         } else {
           if (gate && gate.expected === undefined) throw renderResult.error;
-          if (!polygonPlayback && (plan.output.boosted || plan.output.toneShaped)) {
-            throw new Error("Boosted or tone-shaped native playback requires rendered audio");
+          if (!polygonPlayback && plan.output.toneShaped) {
+            throw new Error("Tone-shaped native playback requires rendered audio");
           }
           engine.setPreRenderedAudio(false);
           const ticks = engine.getScheduleInfo().ticks as TickInfo[];

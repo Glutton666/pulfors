@@ -469,6 +469,7 @@ export const translations = {
     activityLogging: { ko: "활동 로깅", en: "Activity Logging" },
     loggingHint: { ko: "연습 기록을 분석하여 실력 향상을 도와줘요", en: "Analyze practice records to help improve your skills" },
     volume: { ko: "볼륨", en: "Volume" },
+    volumeBoostHint: { ko: "100%를 넘기면 소리가 더 크고 길어지며, 음색이 조금 달라져요", en: "Above 100%, clicks get louder and longer, and their tone changes slightly" },
     volumeWarning: { ko: "⚠️ 너무 큰 볼륨은 청력에 손상을 줄 수 있어요", en: "⚠️ High volume may damage your hearing" },
     soundFaderTitle: { ko: "사운드 페이더", en: "Sound Fader" },
     soundFaderHint: { ko: "점을 옮긴 뒤 적용을 누르면 바뀐 소리를 들려주고 저장해요. 전체 크기는 볼륨에서 조절해요", en: "Move the dot, then press Apply to hear and save the new sound. Use Volume for overall loudness" },
