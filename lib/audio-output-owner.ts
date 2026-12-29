@@ -10,6 +10,8 @@ export type AudioOutputResource = {
   setVolume?: (volume: number, atAudioTime?: number) => void;
   isRunning?: () => boolean;
   getPositionSeconds?: () => number;
+  /** See lib/output-delay.ts. */
+  outputDelay?: "usual" | "aligned";
   getPresentedPositionSeconds?: () => number;
   getNextBoundaryTime?: () => number;
   getDurationSeconds?: () => number;

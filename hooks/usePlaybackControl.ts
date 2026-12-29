@@ -48,6 +48,7 @@ import type {
 import { BAR_COUNT_IN_BEATS, startMediaCountIn, type MediaCountIn } from "@/lib/media-count-in";
 import { schedulePracticeCameraCountInClick } from "@/lib/practice-camera-web";
 import type { PlaybackContext } from "@/lib/playback-context";
+import { enterOffsetMatchSchedule, OFFSET_MATCH_BPM, OFFSET_MATCH_CONFIG } from "@/lib/offset-match-schedule";
 import type {
   AudioRenderLifecycle,
   AudioRenderResult,
@@ -677,12 +678,17 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       stopAfterMeasure?: boolean;
       /** One continuous rendered loop whose volume the caller switches. */
       volumeSwitched?: boolean;
+      /** The fixed 4/4 used to match sound and vibration, on this device's ordinary output. */
+      offsetMatch?: boolean;
     } = {},
   ): Promise<boolean> => {
     const gate = isStartGate(start) ? start : null;
     /** Undefined for an ordinary start, and for a shared one until every phone is ready. */
     let startAtPerformanceTime = isStartGate(start) ? start.expected : start;
-    const playbackAtStart = p.getPlaybackContext({ activeBarIndex: startBeat ?? 0 });
+    const offsetMatch = options.offsetMatch === true;
+    const playbackAtStart: PlaybackContext = offsetMatch
+      ? { ...p.getPlaybackContext(), mode: "beat", bpm: OFFSET_MATCH_BPM }
+      : p.getPlaybackContext({ activeBarIndex: startBeat ?? 0 });
     // Polygon supplies its own realtime producer. The ordinary Beat/Bar plan
     // below configures only its engine clock, never its rendered audio output.
     const polygonPlayback = playbackAtStart.mode === "polygon";
@@ -697,11 +703,11 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       sampleVolume: p.sampleVolumeRef.current,
       tone: toneSnapshot,
       customSoundSets: p.customSoundSetsRef?.current ?? {},
-      noteSamples: p.noteSamplesRef.current,
+      noteSamples: offsetMatch ? {} : p.noteSamplesRef.current,
       noteSampleChannels: p.noteSampleChannelsRef.current,
       noteSampleVolumes: p.noteSampleVolumesRef.current,
       noteSampleSpeeds: p.noteSampleSpeedsRef.current,
-      metronomeChannel: p.barModeRef.current ? p.barMetronomeChannelRef.current : "both" as const,
+      metronomeChannel: p.barModeRef.current && !offsetMatch ? p.barMetronomeChannelRef.current : "both" as const,
       noteSampleMetroChannels: p.noteSampleMetroChannelsRef.current,
       layerSoundSets: p.layerSoundSetsRef?.current ?? {},
     };
@@ -714,7 +720,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             audio,
             stopAfterMeasure: options.stopAfterMeasure ?? false,
           }
-        : p.barModeRef.current && !polygonPlayback
+        : p.barModeRef.current && !polygonPlayback && !offsetMatch
         ? {
             mode: "bar",
             platform: Platform.OS === "web" ? "web" : "native",
@@ -738,7 +744,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
               noteSampleNames: {},
               noteSampleSources: {},
               noteSampleChannels: {},
-            } : p.dialConfigRef.current,
+            } : offsetMatch ? OFFSET_MATCH_CONFIG : p.dialConfigRef.current,
           },
     );
     const useSparseAndroid =
@@ -750,7 +756,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       (plan.mode === "beat" || plan.mode === "bar") &&
       !Object.values(plan.audio.tone.overlays ?? {}).some(Boolean) &&
       process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO === "1";
-    const useTrainer = plan.mode === "beat" && !polygonPlayback && !options.volumeSwitched && !!p.trainer?.config.enabled;
+    const useTrainer = plan.mode === "beat" && !polygonPlayback && !options.volumeSwitched && !offsetMatch && !!p.trainer?.config.enabled;
     // Select notification ownership before any preparation/start await.
     // Failed starts must never leave the legacy MediaSession selected.
     setSparseNotificationMode(useSparseAndroid);
@@ -867,7 +873,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       // pools, so native playback always attempts one deterministic rendered loop
       // first. A render failure still falls back to the realtime callbacks below.
       const useRenderedLoop = !polygonPlayback &&
-        (plan.output.strategy === "prerender" || !!options.volumeSwitched);
+        (plan.output.strategy === "prerender" || !!options.volumeSwitched || offsetMatch);
 
       if (useTrainer) {
         const session = p.audioRenderLifecycle.start();
@@ -1297,14 +1303,14 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       // and would falsely declare healthy sparse output stuck.
       if (!useSparseAndroid) p.armAudioWatchdogRef.current();
       p.showPlayingNotification(plan.bpm, playbackAtStart.modeLabel, p.languageRef.current);
-      startOrResumePracticeSession();
+      if (!offsetMatch) startOrResumePracticeSession();
       engine.setOnStopScheduled((remainingMs, passMs) => {
         if (sparseSessionRef.current) void silenceSparseNextLoop();
         else p.outputOwner.active()?.endAtLoopBoundary?.(remainingMs / 1000, passMs / 1000);
       });
       if (
         plan.mode === "note" ? plan.unit.stopAfterMeasure :
-        (!polygonPlayback && p.barModeRef.current && p.barLoopModeRef.current === "once")
+        (!polygonPlayback && !offsetMatch && p.barModeRef.current && p.barLoopModeRef.current === "once")
       ) {
         engine.requestStopAfterMeasure();
       } else {
@@ -1432,6 +1438,24 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     return startPreparedPlayback(engine, undefined, undefined, undefined, { volumeSwitched: true });
   }, [p.engineRef, startPreparedPlayback, stopMetronome]);
 
+  const leaveOffsetMatchRef = useRef<(() => void) | null>(null);
+  /** Plays a plain 80 BPM 4/4 so the offsets can be set by ear, eye and hand. */
+  const startOffsetMatch = useCallback(async () => {
+    const engine = p.engineRef.current;
+    if (!engine) return false;
+    const androidProbeReady = p.notifyUserToggle();
+    stopMetronome();
+    leaveOffsetMatchRef.current ??= enterOffsetMatchSchedule(engine);
+    return startPreparedPlayback(engine, undefined, androidProbeReady, undefined, { offsetMatch: true });
+  }, [p, startPreparedPlayback, stopMetronome]);
+  /** Stops matching and gives the engine back the pattern it had. */
+  const stopOffsetMatch = useCallback(() => {
+    if (!leaveOffsetMatchRef.current) return;
+    stopMetronome();
+    leaveOffsetMatchRef.current();
+    leaveOffsetMatchRef.current = null;
+  }, [stopMetronome]);
+
   /**
    * Starts an engine schedule that the caller already configured. Note queue
    * entries can contain Beat or Bar schedules while the screen itself remains
@@ -1514,6 +1538,8 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     togglePlayPauseRef,
     startMetronome,
     startFadeOutPlayback,
+    startOffsetMatch,
+    stopOffsetMatch,
     startConfiguredPlayback,
     startScheduledMetronome,
     cancelScheduledMetronome,

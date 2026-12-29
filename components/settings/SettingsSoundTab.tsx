@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import { SELECTABLE_SOUND_SETS } from "@/lib/storage";
 import { make_styles } from "@/components/SettingsModal.styles";
 import { HelpIcon } from "@/components/HelpIcon";
 import type { SettingsScope } from "@/components/SettingsModal";
+import { outputDelay } from "@/lib/output-delay";
 import { OffsetButtons } from "@/components/settings/OffsetButtons";
 import { XYTonePad } from "@/components/settings/XYTonePad";
 import {
@@ -124,6 +125,7 @@ export function SettingsSoundTab({
   const styles = make_styles(C);
   const { t, language } = useLanguage();
   const isGlobal = scope === "global";
+  const measuredDelay = useSyncExternalStore(outputDelay.subscribe, outputDelay.getRemembered, outputDelay.getRemembered);
   // The dot moves freely; the sound changes only when Apply is pressed. A
   // position left unapplied belongs to its own sound and is dropped with it.
   const [toneDraft, setToneDraft] = useState<{ set: SoundSet; position: TonePosition } | null>(null);
@@ -313,6 +315,9 @@ export function SettingsSoundTab({
           </View>
           <OffsetButtons value={audioOffsetMs} onChange={onAudioOffsetChange} label={t("settings", "audioOffset")} testID="audio-offset" />
           <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
+          {Platform.OS === "android" && <Text testID="settings-output-delay" style={[styles.offsetHint, { color: C.textTertiary }]}>
+            {measuredDelay === null ? t("settings", "outputDelayUnknown") : t("settings", "outputDelayMeasured").replace("%s", String(measuredDelay))}
+          </Text>}
         </View>
       </SettingsGroup>
       {Platform.OS !== "web" && <>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /**
  * app/index.tsx에서 분리한 "이스터에그"(BPM 맞추기 미니게임) 상태 묶음.
@@ -20,7 +20,17 @@ export function useEasterEggQuiz() {
   useEffect(() => { easterEggActiveRef.current = easterEggActive; }, [easterEggActive]);
   useEffect(() => { easterEggApplyBpmRef.current = easterEggApplyBpm; }, [easterEggApplyBpm]);
 
+  /** Closes the quiz and clears the round. */
+  const closeEasterEgg = useCallback(() => {
+    setEasterEggActive(false);
+    setEasterEggRevealBpm(null);
+    setEasterEggGiveUpMode(false);
+    setEasterEggHintDirection(null);
+    setEasterEggApplyBpm(false);
+  }, []);
+
   return {
+    closeEasterEgg,
     easterEggActive,
     setEasterEggActive,
     easterEggShakeCount,

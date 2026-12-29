@@ -206,6 +206,33 @@ test("voice count choices restore, persist independently, and reset their state 
   expect(result.current.voiceCountSpeakerRef.current).toBe("female");
 });
 
+test("first-run sound and offset reach every mode, but a mode's own sound stays", async () => {
+  const { loadSettings } = require("@/lib/storage");
+  loadSettings.mockResolvedValueOnce({
+    bpm: 120, beatsPerMeasure: 4, subdivisions: 1, soundSet: "classic",
+    modeSettings: {
+      beat: { volume: 0.7, soundSet: "classic", audioOffsetMs: 0 },
+      bar: { volume: 0.6, soundSet: "digital", audioOffsetMs: 10 },
+    },
+  });
+  const params = buildParams();
+  const { result, unmount } = renderHook(() => useSettings({ ...params, mode: "beat" }));
+  await waitFor(() => expect(result.current.volume).toBe(0.7));
+  act(() => result.current.updateSoundSetInEveryMode("clave"));
+  act(() => result.current.updateAudioOffsetInEveryMode(-120));
+  expect(result.current.audioOffsetMs).toBe(-120);
+  expect(savedSettings.at(-1)).toMatchObject({ modeSettings: {
+    beat: { volume: 0.7, soundSet: "clave", audioOffsetMs: -120 },
+    bar: { volume: 0.6, soundSet: "digital", audioOffsetMs: -120 },
+    note: { soundSet: "clave", audioOffsetMs: -120 },
+    stage: { soundSet: "clave", audioOffsetMs: -120 },
+  } });
+  // A later save of another setting keeps the other modes' values.
+  act(() => result.current.updateVolume(0.4));
+  expect(savedSettings.at(-1)).toMatchObject({ modeSettings: { bar: { audioOffsetMs: -120 }, note: { audioOffsetMs: -120 } } });
+  unmount();
+});
+
 test("both tone axes survive sound-set and Beat/Bar/Note profile transitions", async () => {
   const { loadSettings } = require("@/lib/storage");
   loadSettings.mockResolvedValueOnce({

@@ -307,6 +307,49 @@ function makeEngine() {
 }
 
 describe("pre-rendered playback reliability", () => {
+  it.each([["ios", false], ["web", false], ["ios", true]] as const)(
+    "matches offsets on a plain rendered 4/4 without touching saved patterns or logs (%s, bar mode %s)",
+    async (os, barMode) => {
+      (Platform as unknown as { OS: string }).OS = os;
+      const engine = makeEngine();
+      const state = {
+        getBpm: () => 97, getHalfTime: () => false, getHapticMode: () => "off", getBeatsPerMeasure: () => 7,
+        getBeatTypes: () => [], getAllBeatSubdivisions: () => ({}), getAllBarRepeats: () => ({}), getLoopBlocks: () => [],
+        getBlockPlayMode: () => "loop", getBarBpmOverrides: () => ({}),
+        setBpm: jest.fn(), setHalfTime: jest.fn(), setHapticMode: jest.fn(), setBeatsPerMeasure: jest.fn(),
+      };
+      Object.assign(engine, state);
+      const params = makePlaybackParams(engine, os === "web" ? null : mockPlayer);
+      params.barModeRef.current = barMode;
+      (params.barLoopModeRef as { current: string }).current = "once";
+      (params as { loggingEnabled: boolean }).loggingEnabled = true;
+      const { result, unmount } = renderHook(() => usePlaybackControl(params as any));
+      try {
+        await act(async () => { await result.current.startOffsetMatch(); });
+        expect(state.setBpm).toHaveBeenLastCalledWith(80);
+        expect(state.setHapticMode).toHaveBeenLastCalledWith("all");
+        expect(mockApplyDialConfigToEngine).toHaveBeenLastCalledWith(engine, expect.objectContaining({
+          beatsPerMeasure: 4, beatTypes: ["strong", "normal", "accent", "normal"],
+        }));
+        if (os !== "web") {
+          expect(params.prepareRenderedPlayer).toHaveBeenCalledWith(expect.objectContaining({ mode: "beat", bpm: 80 }));
+          expect(engine.start).toHaveBeenCalled();
+        }
+        expect(engine.requestStopAfterMeasure).not.toHaveBeenCalled();
+        expect(params.practiceSessionRef.current).toBeNull();
+
+        act(() => result.current.stopOffsetMatch());
+        expect(state.setBpm).toHaveBeenLastCalledWith(97);
+        expect(state.setHapticMode).toHaveBeenLastCalledWith("off");
+        expect(state.setBeatsPerMeasure).toHaveBeenLastCalledWith(7);
+        const calls = state.setBpm.mock.calls.length;
+        act(() => result.current.stopOffsetMatch());
+        expect(state.setBpm).toHaveBeenCalledTimes(calls);
+      } finally {
+        unmount();
+      }
+    });
+
   it("starts Polygon with its own beat clock after leaving an empty, play-once Bar", async () => {
     Platform.OS = "android";
     const engine = makeEngine();

@@ -239,6 +239,8 @@ export function createScheduledPrerollNativeOutput(
   return {
     player: loopOutput.player,
     uri: loopOutput.uri,
+    // Started early by the measured gap, so beat one is already heard on time.
+    outputDelay: loopOutput.outputDelay && "aligned",
     stop,
     release: () => {
       if (released) return;

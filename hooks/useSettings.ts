@@ -210,10 +210,12 @@ export interface UseSettingsResult {
   updateVolume: (v: number) => void;
   updateSampleVolume: (v: number) => void;
   updateSoundSet: (v: SoundSet) => void;
+  updateSoundSetInEveryMode: (v: SoundSet) => void;
   updateTonePosition: (v: TonePosition) => void;
   updateFlashMode: (v: FlashMode) => void;
   updateHapticMode: (v: HapticMode) => void;
   updateAudioOffset: (v: number) => void;
+  updateAudioOffsetInEveryMode: (v: number) => void;
   updateHapticOffset: (v: number) => void;
   updateBpm: (v: number) => void;
   updateTimerStopMode: (v: "immediate" | "end-of-cycle") => void;
@@ -833,6 +835,31 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     [persistSettings],
   );
 
+  /** Saves what is true of the device, or was chosen for the whole app, in every mode. */
+  const persistInEveryMode = useCallback((patchFor: (saved: ModeSettings | undefined) => Partial<ModeSettings>) => {
+    const profiles = persistSnapshotRef.current.modeSettings;
+    const modeSettings = { ...profiles };
+    for (const name of ["beat", "bar", "note", "stage"] as const) {
+      modeSettings[name] = { ...profiles?.[name], ...patchFor(profiles?.[name]) };
+    }
+    persistSnapshotRef.current = { ...persistSnapshotRef.current, modeSettings };
+    if (loadedSettingsRef.current) loadedSettingsRef.current = { ...loadedSettingsRef.current, modeSettings };
+    persistSettings({ modeSettings });
+  }, [persistSettings]);
+
+  /** The first run matches this phone's sound, so every mode starts from that value. */
+  const updateAudioOffsetInEveryMode = useCallback((value: number) => {
+    updateAudioOffset(value);
+    persistInEveryMode(() => ({ audioOffsetMs: value }));
+  }, [persistInEveryMode, updateAudioOffset]);
+
+  /** A mode that was given its own sound keeps it. */
+  const updateSoundSetInEveryMode = useCallback((value: SoundSet) => {
+    const previous = soundSetRef.current;
+    updateSoundSet(value);
+    persistInEveryMode((saved) => !saved?.soundSet || saved.soundSet === previous ? { soundSet: value } : {});
+  }, [persistInEveryMode, soundSetRef, updateSoundSet]);
+
   const updateBpm = useCallback(
     (newBpm: number) => {
       const clampedBpm = Math.max(20, Math.min(300, newBpm));
@@ -946,10 +973,12 @@ export function useSettings(params: UseSettingsParams): UseSettingsResult {
     updateVolume,
     updateSampleVolume,
     updateSoundSet,
+    updateSoundSetInEveryMode,
     updateTonePosition,
     updateFlashMode,
     updateHapticMode,
     updateAudioOffset,
+    updateAudioOffsetInEveryMode,
     updateHapticOffset,
     updateBpm,
     updateTimerStopMode,

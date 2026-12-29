@@ -27,12 +27,14 @@ jest.mock("expo-file-system", () => ({
   },
 }));
 const mockStop = jest.fn();
+const mockLetGo = jest.fn();
 const mockStart = jest.fn();
 const mockListen = jest.fn();
 const mockOwn = jest.fn();
 jest.mock("@/lib/sync/sync-audio", () => ({
   SoundMatchError: class extends Error { reason: string; constructor(reason: string) { super(reason); this.reason = reason; } },
   getSyncContext: async () => mockContext,
+  holdSyncOutput: () => mockLetGo,
   measureOutputClock: async () => 0,
   startTones: (...args: any[]) => mockStart(...args),
   listenForTones: (...args: any[]) => mockListen(...args),
@@ -110,4 +112,7 @@ it("keeps the screen on the shared time while only the sound moves", async () =>
   expect(output.getPositionSeconds!()).toBeCloseTo(0.25);
   output.endAtLoopBoundary!(0.75, 0.5);
   expect(mockSource.stop.mock.calls[0][0]).toBeCloseTo(5.96);
+  expect(mockLetGo).not.toHaveBeenCalled();
+  output.release();
+  expect(mockLetGo).toHaveBeenCalledTimes(1);
 });

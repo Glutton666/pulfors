@@ -114,6 +114,7 @@ import { useDialConfig } from "@/hooks/useBarDialConfig";
 import { useBarMode } from "@/hooks/useBarMode";
 import { useMetronomeEngine } from "@/hooks/useMetronomeEngine";
 import { useEasterEggQuiz } from "@/hooks/useEasterEggQuiz";
+import { useEasterEggBeatSetup } from "@/hooks/useEasterEggBeatSetup";
 import { playbackFailureText } from "@/lib/playback-failure-text";
 import {
   completeEasterEggBarSession,
@@ -157,7 +158,6 @@ import {
 } from "@/lib/mode-dial-logic";
 import type { ScoreDocument } from "@/lib/score-types";
 import { nextJumpPairId } from "@/components/bar-mode/BarModeTypes";
-import type { OnboardingResult } from "@/components/OnboardingModal";
 import {
   resolvePlaybackContext,
   type PlaybackContext,
@@ -183,7 +183,7 @@ export function useMetronomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isLandscape = windowWidth > windowHeight;
-  const { setThemeColor, setCustomHex, colors: C, themeMode } = useTheme();
+  const { setThemeColor, colors: C, themeMode } = useTheme();
   const S = useScale();
   const styles = make_styles(C, S);
   const { language, t } = useLanguage();
@@ -195,7 +195,7 @@ export function useMetronomeScreen() {
   const baseBpmRef = useRef(120);
   const beatDenominatorRef = useRef<2 | 4 | 8>(4);
   const {
-    easterEggActive, setEasterEggActive,
+    easterEggActive, setEasterEggActive, closeEasterEgg,
     easterEggShakeCount, setEasterEggShakeCount,
     easterEggSuccessCount, setEasterEggSuccessCount,
     easterEggRevealBpm, setEasterEggRevealBpm,
@@ -414,7 +414,7 @@ export function useMetronomeScreen() {
   // 단일 활성 모달 보장(태스크 #70)을 위해 두 모달의 동시 visible=true를 금지한다.
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
-  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
+  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock } = useLabUnlock();
   const { getAccess: getPremiumAccess } = usePremium();
   // Voice count is free on every platform (not a Premium feature).
   const voiceCountEnabledRef = useRef(true);
@@ -600,7 +600,7 @@ export function useMetronomeScreen() {
     persistAudioSettingsCallbackRef,
     syncExternalSnapshot,
     updateVolume, updateSampleVolume, updateSoundSet, updateTonePosition,
-    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset,
+    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode,
      updateBpm, updateTimerStopMode, updateUsername, updatePrimaryInstrumentId,
   } = useSettings({
     mode: settingsMode,
@@ -1599,44 +1599,23 @@ export function useMetronomeScreen() {
 
   // updateFlashMode / updateHapticMode / updateAudioOffset → useSettings 소유
 
-  const handleOnboardingComplete = useCallback(async (result: OnboardingResult) => {
-    if (result.beatStaffNotation !== undefined) updateBeatStaffNotation(result.beatStaffNotation);
+  // Look, sound and offsets were saved as they were chosen.
+  const handleOnboardingComplete = useCallback(async () => {
     setActiveModal(null);
+    const replayed = await AsyncStorage.getItem("metronome_onboarding_done").catch(() => null);
     AsyncStorage.setItem("metronome_onboarding_done", "1");
     if (tutorialShouldShow("beat")) openModeTutorial("beat");
-
-    setThemeColor(result.themeColor);
-    if (result.themeColor === "custom" && result.customHex) {
-      setCustomHex(result.customHex);
+    // Practice logging starts with the first run; a replay keeps the user's choice.
+    if (!replayed) {
+      setLoggingEnabled(true);
+      saveLoggingEnabled(true);
     }
-    persistSettings({ flashMode: result.flashMode, hapticMode: result.hapticMode });
-    setFlashMode(result.flashMode);
-    flashModeRef.current = result.flashMode;
-    setHapticMode(result.hapticMode);
-    engineRef.current?.setHapticMode(result.hapticMode);
-    setLoggingEnabled(result.loggingEnabled);
-    saveLoggingEnabled(result.loggingEnabled);
     trackEvent("onboarding_completed", {
-      logging_enabled: result.loggingEnabled,
-      flash_mode: result.flashMode,
-      haptic_mode: result.hapticMode,
+      logging_enabled: replayed ? loggingEnabled : true,
+      flash_mode: flashModeRef.current,
+      haptic_mode: hapticMode,
     });
-
-    if (result.username) {
-      setUsername(result.username);
-      persistSettings({ username: result.username });
-    }
-
-    if (result.practiceRoomName) {
-      try {
-        const { getOptionalPracticeRoomLocation, addPracticeRoom } = await import("@/lib/practice-room");
-        const location = await getOptionalPracticeRoomLocation();
-        if (await addPracticeRoom(result.practiceRoomName, location)) await refreshLabUnlock();
-      } catch (e) {
-        captureBreadcrumb({ category: "practice-room", message: "Failed to register practice room", level: "warning", data: { error: String(e) } });
-      }
-    }
-  }, [setThemeColor, setCustomHex, persistSettings, openModeTutorial, tutorialShouldShow, refreshLabUnlock, updateBeatStaffNotation]);
+  }, [openModeTutorial, tutorialShouldShow, loggingEnabled, hapticMode]);
 
   const handleResetApp = useCallback(async () => {
     try {
@@ -1793,6 +1772,11 @@ export function useMetronomeScreen() {
 
   // updateBpm → useSettings 소유
 
+  const { showQuizBeat, restoreBeats } = useEasterEggBeatSetup({
+    engineRef, dialConfigRef, barModeRef, beatsPerMeasure, beatTypes, beatSubdivisions,
+    setBeatsPerMeasure, setBeatTypes, setBeatSubdivisions,
+  });
+
   const restoreEasterEggEngine = useCallback((actual: number) => {
     const engine = engineRef.current;
     const barSnapshot = easterEggBarEngineSnapshotRef.current;
@@ -1808,12 +1792,28 @@ export function useMetronomeScreen() {
       return;
     }
 
+    restoreBeats();
     if (easterEggApplyBpmRef.current) {
       updateBpm(actual);
     } else {
       engine?.setBpm(easterEggPrevBpmRef.current);
     }
-  }, [easterEggApplyBpmRef, updateBpm]);
+  }, [easterEggApplyBpmRef, updateBpm, restoreBeats]);
+
+  const finishEasterEgg = useCallback((actual: number) => {
+    setTimeout(() => {
+      restoreEasterEggEngine(actual);
+      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
+      if (!easterEggWasPlayingRef.current) {
+        stopPlaybackAudio();
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        markAudioStopped();
+        resetPlaybackVisuals();
+      }
+      closeEasterEgg();
+    }, 2000);
+  }, [stopPlaybackAudio, resetPlaybackVisuals, restoreEasterEggEngine, closeEasterEgg]);
 
   const handleEasterEggGuess = useCallback((guess: number) => {
     const actual = easterEggActualBpmRef.current;
@@ -1823,27 +1823,13 @@ export function useMetronomeScreen() {
       setEasterEggGiveUpMode(false);
       setEasterEggHintDirection(null);
       setEasterEggRevealBpm(actual);
-      setTimeout(() => {
-        restoreEasterEggEngine(actual);
-        // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-        if (!easterEggWasPlayingRef.current) {
-          stopPlaybackAudio();
-          setIsPlaying(false);
-          isPlayingRef.current = false;
-          resetPlaybackVisuals();
-        }
-        setEasterEggActive(false);
-        setEasterEggRevealBpm(null);
-        setEasterEggGiveUpMode(false);
-        setEasterEggHintDirection(null);
-        setEasterEggApplyBpm(false);
-      }, 2000);
+      finishEasterEgg(actual);
     } else {
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setEasterEggShakeCount(c => c + 1);
       setEasterEggHintDirection(guess < actual ? "up" : "down");
     }
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+  }, [finishEasterEgg, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUp = useCallback((stopEngine = false) => {
     const actual = easterEggActualBpmRef.current;
@@ -1857,24 +1843,11 @@ export function useMetronomeScreen() {
       setIsPlaying(false);
       isPlayingRef.current = false;
       setIsPreparing(false);
+      markAudioStopped();
       resetPlaybackVisuals();
     }
-    setTimeout(() => {
-      restoreEasterEggEngine(actual);
-      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-      if (!easterEggWasPlayingRef.current) {
-        stopPlaybackAudio();
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-        resetPlaybackVisuals();
-      }
-      setEasterEggActive(false);
-      setEasterEggRevealBpm(null);
-      setEasterEggGiveUpMode(false);
-      setEasterEggHintDirection(null);
-      setEasterEggApplyBpm(false);
-    }, 2000);
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+    finishEasterEgg(actual);
+  }, [finishEasterEgg, stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUpRef = useRef(handleEasterEggGiveUp);
   useEffect(() => { handleEasterEggGiveUpRef.current = handleEasterEggGiveUp; }, [handleEasterEggGiveUp]);
@@ -1959,7 +1932,7 @@ export function useMetronomeScreen() {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
-    startFadeOutPlayback,
+    startFadeOutPlayback, startOffsetMatch, stopOffsetMatch,
     startConfiguredPlayback,
     startScheduledMetronome,
     cancelScheduledMetronome,
@@ -2406,6 +2379,7 @@ export function useMetronomeScreen() {
   const handleEasterEggTrigger = useCallback(async (isHighRange: boolean) => {
     const engine = engineRef.current;
     if (!engine) return;
+    if (easterEggActiveRef.current) return; // This round has to end first.
     const isBarMode = barModeRef.current;
 
     // 발동 직전 재생 상태 저장 (종료 시 복원용)
@@ -2434,15 +2408,7 @@ export function useMetronomeScreen() {
       eggBeatTypes,
       isBarMode,
     );
-    if (!isBarMode) {
-      setBeatsPerMeasure(1);
-      setBeatTypes(eggBeatTypes);
-      dialConfigRef.current = {
-        ...dialConfigRef.current,
-        beatTypes: eggBeatTypes,
-        beatSubdivisions: {},
-      };
-    }
+    if (!isBarMode) showQuizBeat(eggBeatTypes);
 
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     // 이전 라운드 잔여 상태 초기화 (2초 타이머가 아직 살아있어도 클린 상태로 시작)
@@ -2474,7 +2440,7 @@ export function useMetronomeScreen() {
     armAudioWatchdogRef.current();
   }, [
     captureAudioToneSnapshot, clearSamplePlayStates, outputOwner, prepareRenderedPlayer, resetPlaybackVisuals,
-    setActiveAudioToneSnapshot, setEasterEggApplyBpm, stopPlaybackAudio,
+    setActiveAudioToneSnapshot, setEasterEggApplyBpm, showQuizBeat, stopPlaybackAudio,
   ]);
 
   useEffect(() => {
@@ -3946,7 +3912,7 @@ export function useMetronomeScreen() {
     hapticMode,
     updateHapticMode,
     audioOffsetMs,
-    updateAudioOffset,
+    updateAudioOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode, startOffsetMatch, stopOffsetMatch,
     hapticOffsetMs,
     updateHapticOffset,
     timerStopMode,
