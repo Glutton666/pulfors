@@ -36,7 +36,7 @@ export async function startEasterEggPlayback({
   engine: Pick<MetronomeEngine, "setPreRenderedAudio" | "start">;
   outputOwner: AudioOutputOwner;
   perTick: boolean;
-  prepareRenderedPlayer: (plan: undefined, tone: AudioToneSnapshot) => Promise<AudioRenderResult<AudioOutputResource>>;
+  prepareRenderedPlayer: (plan: undefined, tone: AudioToneSnapshot, options: { clicksOnly: boolean }) => Promise<AudioRenderResult<AudioOutputResource>>;
   captureAudioToneSnapshot: () => AudioToneSnapshot;
   setActiveAudioToneSnapshot: (tone: AudioToneSnapshot) => void;
   isWanted: () => boolean;
@@ -47,8 +47,9 @@ export async function startEasterEggPlayback({
   }
   const tone = captureAudioToneSnapshot();
   setActiveAudioToneSnapshot(tone);
-  // The quiz is one plain click; a voice would count "one" on every beat.
-  const result = await prepareRenderedPlayer(undefined, { ...tone, voiceCountLanguage: "off" });
+  // The quiz is one plain click. A voice would count "one" on every beat, a sound
+  // recorded on beat one would play along, and a muted first bar would silence it.
+  const result = await prepareRenderedPlayer(undefined, { ...tone, voiceCountLanguage: "off" }, { clicksOnly: true });
   if (result.status === "cancelled" || result.status === "superseded") return false;
   if (!isWanted()) {
     if (result.status === "completed") result.prepared.discard();

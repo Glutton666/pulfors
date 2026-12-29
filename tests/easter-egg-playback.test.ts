@@ -26,6 +26,7 @@ function setup({ accepted = true, wanted = (): boolean => true } = {}) {
   };
   const lifecycle = createAudioRenderLifecycle();
   const voices: unknown[] = [];
+  const options: unknown[] = [];
   const run = (
     prepare: () => Promise<any> = async () => lifecycle.start().complete<any>(loop, (value) => value.release()),
     perTick = false,
@@ -33,16 +34,18 @@ function setup({ accepted = true, wanted = (): boolean => true } = {}) {
     engine, outputOwner: outputOwner as any, perTick, isWanted: wanted,
     captureAudioToneSnapshot: () => ({ voiceCountLanguage: "ko" }) as any,
     setActiveAudioToneSnapshot: () => {},
-    prepareRenderedPlayer: (_plan, tone) => { voices.push(tone.voiceCountLanguage); return prepare(); },
+    prepareRenderedPlayer: (_plan, tone, given) => { voices.push(tone.voiceCountLanguage); options.push(given); return prepare(); },
   });
-  return { calls, run, voices };
+  return { calls, run, voices, options };
 }
 
 test("퀴즈 소리는 렌더링한 루프로 박과 함께 시작한다", async () => {
-  const { calls, run, voices } = setup();
+  const { calls, run, voices, options } = setup();
   assert.equal(await run(), true);
   assert.deepEqual(calls, ["rendered:true", "play", "start"]);
   assert.deepEqual(voices, ["off"]);
+  // 첫 박에 녹음한 소리나 마디별 소리 끄기가 퀴즈에 섞이지 않는다.
+  assert.deepEqual(options, [{ clicksOnly: true }]);
 });
 
 test("웹과 폴리곤에서는 루프를 만들지 않고 바로 시작한다", async () => {

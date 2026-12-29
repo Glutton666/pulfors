@@ -59,6 +59,8 @@ export function prepareEasterEggEngine(
   engine.setAllBeatSubdivisions({});
 
   if (snapshot) {
+    // Random order would make the audio again on every beat of the quiz.
+    engine.setBlockPlayMode("loop");
     engine.clearLoopBlocks();
     engine.clearBarRepeats();
     engine.clearBarBpmOverrides();
