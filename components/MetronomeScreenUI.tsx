@@ -396,10 +396,6 @@ export function MetronomeScreenUI(props: Props) {
     if (isPlaying || isPreparing || noteIsPlaying) return;
     handleBeatDenominatorCycle();
   }, [handleBeatDenominatorCycle, isPlaying, isPreparing, noteIsPlaying]);
-  const guardedEasterEggGuess = useCallback((guess: number) => {
-    if (isPlaying || isPreparing || noteIsPlaying) return;
-    handleEasterEggGuess(guess);
-  }, [handleEasterEggGuess, isPlaying, isPreparing, noteIsPlaying]);
   const { hasPremium, getAccess, requirePremium } = usePremium();
   const notebookAccess = getAccess("staffNotebook");
   const labAccess = getAccess("lab");
@@ -793,7 +789,7 @@ export function MetronomeScreenUI(props: Props) {
       bpmSliderElement={!barMode && isLandscape ? (
         easterEggActive ? (
           <EasterEggQuiz
-            onGuess={guardedEasterEggGuess}
+            onGuess={handleEasterEggGuess}
             revealBpm={easterEggRevealBpm}
             isGiveUp={easterEggGiveUpMode}
             shakeCount={easterEggShakeCount}
@@ -2414,7 +2410,7 @@ export function MetronomeScreenUI(props: Props) {
             <Text style={[styles.tempoLabel, { color: C.accentMuted }]}>{tempoLabel}</Text>
             {easterEggActive ? (
               <EasterEggQuiz
-                onGuess={guardedEasterEggGuess}
+                onGuess={handleEasterEggGuess}
                 revealBpm={easterEggRevealBpm}
                 isGiveUp={easterEggGiveUpMode}
                 shakeCount={easterEggShakeCount}
@@ -2449,7 +2445,7 @@ export function MetronomeScreenUI(props: Props) {
         >
           {easterEggActive ? (
             <EasterEggQuiz
-              onGuess={guardedEasterEggGuess}
+              onGuess={handleEasterEggGuess}
               revealBpm={easterEggRevealBpm}
               isGiveUp={easterEggGiveUpMode}
               shakeCount={easterEggShakeCount}
@@ -2654,7 +2650,7 @@ export function MetronomeScreenUI(props: Props) {
         >
           <View style={{ width: "100%", maxWidth: 440 }}>
             <EasterEggQuiz
-              onGuess={guardedEasterEggGuess}
+              onGuess={handleEasterEggGuess}
               revealBpm={easterEggRevealBpm}
               isGiveUp={easterEggGiveUpMode}
               shakeCount={easterEggShakeCount}

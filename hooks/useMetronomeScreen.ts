@@ -121,6 +121,7 @@ import {
   prepareEasterEggEngine,
   type EasterEggBarEngineSnapshot,
 } from "@/lib/easter-egg-engine-session";
+import { prepareWebQuizClicks, startEasterEggPlayback } from "@/lib/easter-egg-playback";
 import { applyDialConfigToEngine } from "@/lib/dial-engine-boundary";
 import { beatTypeToClickRole } from "@/lib/metronome-engine-pure";
 import { useFadeOutSession } from "@/hooks/useFadeOutSession";
@@ -167,7 +168,6 @@ import { loadNoteSamples, saveNoteSamples, sampleSlotKeys, loadNoteSampleNames, 
 import type { NoteSampleMetroChannelMap } from "@/lib/note-samples";
 import type { SampleChannel } from "@/lib/stereo-channel";
 import {
-  ensureWebClickBuffers,
   getWebAudioContext,
 } from "@/lib/audio-renderer";
 import { invalidatePCMCache } from "@/lib/pcm-cache";
@@ -2420,37 +2420,28 @@ export function useMetronomeScreen() {
     resetPlaybackVisuals();
     clearSamplePlayStates();
 
-    // ③ 오디오 준비 — web은 click buffer 로드 후 per-tick 경로로 직접 시작
+    // ③ 소리를 준비해 시작한다. 준비하는 동안 멈췄으면 시작하지 않는다.
     preparingCancelledRef.current = false;
-    if (Platform.OS === "web") {
-      try {
-        const ctx = getWebAudioContext();
-        if (ctx && ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-        const src = soundSets[soundSetRef.current as keyof typeof soundSets] || soundSets.classic;
-        const webReady = await ensureWebClickBuffers(src as any);
-        if (webReady) webClickReadyRef.current = true;
-        if (ctx && ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-      } catch (_) {}
-    }
-
+    if (Platform.OS === "web" && await prepareWebQuizClicks(soundSetRef.current)) webClickReadyRef.current = true;
     if (preparingCancelledRef.current) {
       markAudioStopped();
       return;
     }
-
-    // ④ pre-rendered loop 없이 per-tick으로 즉시 시작 (AudioContext 상태에 무관)
     engine.setPreRenderedAudio(false);
     engine.buildScheduleOnly();
     setIsPlaying(true);
     isPlayingRef.current = true;
-    engine.start();
+    if (!await startEasterEggPlayback({
+      engine, outputOwner, prepareRenderedPlayer, captureAudioToneSnapshot, setActiveAudioToneSnapshot,
+      perTick: Platform.OS === "web" || polygonOnBeatRef.current !== null,
+      isWanted: () => isPlayingRef.current && !preparingCancelledRef.current,
+    })) return;
     markAudioPlaying();
     armAudioWatchdogRef.current();
-  }, [stopPlaybackAudio, resetPlaybackVisuals, clearSamplePlayStates, setEasterEggApplyBpm, showQuizBeat]);
+  }, [
+    captureAudioToneSnapshot, clearSamplePlayStates, outputOwner, prepareRenderedPlayer, resetPlaybackVisuals,
+    setActiveAudioToneSnapshot, setEasterEggApplyBpm, showQuizBeat, stopPlaybackAudio,
+  ]);
 
   useEffect(() => {
     const engine = engineRef.current;
