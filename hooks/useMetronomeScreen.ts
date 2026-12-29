@@ -579,6 +579,7 @@ export function useMetronomeScreen() {
     flashMode, setFlashMode, flashModeRef,
     hapticMode, setHapticMode,
     audioOffsetMs, setAudioOffsetMs,
+    hapticOffsetMs, setHapticOffsetMs,
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
@@ -599,7 +600,7 @@ export function useMetronomeScreen() {
     persistAudioSettingsCallbackRef,
     syncExternalSnapshot,
     updateVolume, updateSampleVolume, updateSoundSet, updateTonePosition,
-    updateFlashMode, updateHapticMode, updateAudioOffset,
+    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset,
      updateBpm, updateTimerStopMode, updateUsername, updatePrimaryInstrumentId,
   } = useSettings({
     mode: settingsMode,
@@ -1722,6 +1723,7 @@ export function useMetronomeScreen() {
       flashModeRef.current = "accent";
       setHapticMode("all");
       setAudioOffsetMs(0);
+      setHapticOffsetMs(0);
       setTimerStopMode("end-of-cycle");
       setLandscapeReversed(false);
       setNoteNextSwapped(false);
@@ -1758,6 +1760,7 @@ export function useMetronomeScreen() {
         engine.setHalfTime(false);
         engine.setHapticMode("all");
         engine.setAudioOffsetMs(0);
+        engine.setHapticOffsetMs(0);
         applyDialConfigToEngine(engine, dialConfigRef.current);
         engine.flushSchedule();
       }
@@ -3948,6 +3951,8 @@ export function useMetronomeScreen() {
     updateHapticMode,
     audioOffsetMs,
     updateAudioOffset,
+    hapticOffsetMs,
+    updateHapticOffset,
     timerStopMode,
     updateTimerStopMode,
     loggingEnabled,

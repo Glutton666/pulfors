@@ -23,6 +23,7 @@ import { SELECTABLE_SOUND_SETS } from "@/lib/storage";
 import { make_styles } from "@/components/SettingsModal.styles";
 import { HelpIcon } from "@/components/HelpIcon";
 import type { SettingsScope } from "@/components/SettingsModal";
+import { OffsetButtons } from "@/components/settings/OffsetButtons";
 import { XYTonePad } from "@/components/settings/XYTonePad";
 import {
   SoundSetOverlayPicker,
@@ -63,6 +64,8 @@ interface SettingsSoundTabProps {
   onCustomSoundSetsChange: (configs: Record<string, CustomSoundSetConfig>) => void;
   audioOffsetMs: number;
   onAudioOffsetChange: (value: number) => void;
+  hapticOffsetMs: number;
+  onHapticOffsetChange: (value: number) => void;
   timerStopMode: "immediate" | "end-of-cycle";
   onTimerStopModeChange: (value: "immediate" | "end-of-cycle") => void;
   backgroundPlay: boolean;
@@ -103,6 +106,8 @@ export function SettingsSoundTab({
   onEditCustomSoundSet,
   audioOffsetMs,
   onAudioOffsetChange,
+  hapticOffsetMs,
+  onHapticOffsetChange,
   timerStopMode,
   onTimerStopModeChange,
   backgroundPlay,
@@ -306,26 +311,27 @@ export function SettingsSoundTab({
               {audioOffsetMs > 0 ? "+" : ""}{audioOffsetMs}ms
             </Text>
           </View>
-          <View style={styles.offsetRow}>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Ionicons name="remove" size={S.ms(18, 0.4)} color={C.text} />
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Text style={styles.offsetBtnText}>-1</Text>
-            </Pressable>
-            <Pressable style={[styles.offsetBtn, styles.offsetResetBtn]} onPress={() => { onAudioOffsetChange(0); if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
-              <Text style={styles.offsetResetText}>0</Text>
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Text style={styles.offsetBtnText}>+1</Text>
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Ionicons name="add" size={S.ms(18, 0.4)} color={C.text} />
-            </Pressable>
-          </View>
+          <OffsetButtons value={audioOffsetMs} onChange={onAudioOffsetChange} label={t("settings", "audioOffset")} testID="audio-offset" />
           <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
         </View>
       </SettingsGroup>
+      {Platform.OS !== "web" && <>
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={t("settings", "hapticOffset")} summary={`${hapticOffsetMs} ms`} testID="settings-haptic-offset">
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="phone-portrait-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hapticOffset")}</Text>
+            <HelpIcon title={t("settings", "hapticOffset")} message={t("settings", "hapticOffsetHelp")} />
+            <Text style={[styles.sectionValue, { color: C.accent }]}>
+              {hapticOffsetMs > 0 ? "+" : ""}{hapticOffsetMs}ms
+            </Text>
+          </View>
+          <OffsetButtons value={hapticOffsetMs} onChange={onHapticOffsetChange} label={t("settings", "hapticOffset")} testID="haptic-offset" />
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hapticOffsetHint")}</Text>
+        </View>
+      </SettingsGroup>
+      </>}
       <View style={[styles.divider, { backgroundColor: C.border }]} />
       <SettingsGroup bare title={t("settings", "soundFaderTitle")} testID="settings-sound-tone">
        {/* XY tone pad */}

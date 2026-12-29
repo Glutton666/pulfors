@@ -8,6 +8,7 @@ import {
 import { sanitizePracticeCameraSettings } from "./practice-camera-state";
 import * as Crypto from "expo-crypto";
 import type { BeatType } from "./metronome-engine";
+import { clampHapticOffsetMs } from "./metronome-engine-pure";
 import type { ThemeColor } from "@/constants/colors";
 import type { SampleChannel } from "./stereo-channel";
 import type { BarRandomStrategy } from "./bar-random-session";
@@ -335,6 +336,8 @@ export interface MetronomeSettings {
   flashMode?: FlashMode;
   hapticMode?: HapticMode;
   audioOffsetMs?: number;
+  /** Vibration motors lag per device, so this is shared by every mode. */
+  hapticOffsetMs?: number;
   themeColor?: ThemeColor;
   timerStopMode?: "immediate" | "end-of-cycle";
   username?: string;
@@ -450,6 +453,7 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   flashMode: "accent",
   hapticMode: "all",
   audioOffsetMs: 0,
+  hapticOffsetMs: 0,
   themeColor: "gold",
   timerStopMode: "end-of-cycle",
   username: "",
@@ -522,6 +526,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         );
       const merged = normalizeSettingsVolumes({ ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings);
       merged.tempoTrainer = normalizeTempoTrainer(parsed.tempoTrainer);
+      merged.hapticOffsetMs = clampHapticOffsetMs(parsed.hapticOffsetMs);
       merged.practiceCamera = sanitizePracticeCameraSettings(parsed.practiceCamera);
       merged.volume = readMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
       // Ignore legacy opt-out values, including ones restored from old backups.

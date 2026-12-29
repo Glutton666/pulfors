@@ -548,3 +548,21 @@ test("failed persistence is exposed to the UI and clears after the next success"
   expect(result.current.persistStatus.consecutiveFailures).toBe(0);
   expect(result.current.persistStatus.cycleFailed).toBe(false);
 });
+
+test("the vibration offset is one value for every mode", async () => {
+  const setHapticOffsetMs = jest.fn();
+  const params = buildParams();
+  params.engineRef.current = { ...(params.engineRef.current ?? {}), setHapticOffsetMs } as any;
+  const { result, rerender } = renderHook(
+    ({ mode }: { mode: "beat" | "bar" }) => useSettings({ ...params, mode }),
+    { initialProps: { mode: "beat" as "beat" | "bar" } },
+  );
+  await act(async () => {});
+  act(() => result.current.updateHapticOffset(-35));
+  rerender({ mode: "bar" });
+  act(() => result.current.updateVolume(0.4));
+  expect(setHapticOffsetMs).toHaveBeenLastCalledWith(-35);
+  expect(result.current.hapticOffsetMs).toBe(-35);
+  expect(savedSettings.at(-1)?.hapticOffsetMs).toBe(-35);
+  expect(JSON.stringify(savedSettings.at(-1)?.modeSettings)).not.toContain("hapticOffsetMs");
+});

@@ -498,6 +498,12 @@ export const translations = {
       ko: "기기마다 오디오 출력 지연 시간이 달라 박자가 어긋날 수 있어요. 들리는 소리가 박자보다 늦으면 음수(-)로, 빠르면 양수(+)로 조정해 정확히 맞춰주세요.",
       en: "Each device has different audio output latency, which can cause beats to drift. If the sound feels late, use a negative (-) value; if early, use a positive (+) value to align perfectly.",
     },
+    hapticOffset: { ko: "진동 보정", en: "Vibration Offset" },
+    hapticOffsetHint: { ko: "- = 진동 빨라짐 / + = 진동 느려짐", en: "- = vibration earlier / + = vibration later" },
+    hapticOffsetHelp: {
+      ko: "휴대폰마다 진동이 실제로 느껴지기까지 걸리는 시간이 달라요. 메트로놈을 켠 채로 진동이 소리보다 늦으면 음수(-)로, 빠르면 양수(+)로 맞춰 주세요. 진동만 움직이고 소리와 화면은 그대로예요. 모든 모드에 똑같이 적용돼요.",
+      en: "Phones differ in how long a vibration takes to be felt. With the metronome playing, use a negative (-) value if the vibration feels later than the sound, or a positive (+) value if it feels earlier. Only the vibration moves; sound and visuals stay put. It applies to every mode.",
+    },
     screenFlashHelp: {
       ko: "박자에 맞춰 화면이 깜빡여요. '강세만'은 첫 박자에서만, '전체'는 모든 박자에서 깜빡이며, '끄기'는 시각 효과를 꺼요.",
       en: "Screen flashes in time with beats. 'Accent' flashes only on the downbeat, 'All' flashes every beat, and 'Off' disables visual flashes.",

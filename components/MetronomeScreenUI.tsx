@@ -181,7 +181,7 @@ export function MetronomeScreenUI(props: Props) {
     layerSoundSets, setLayerSoundSets, layerSoundSetsRef,
     customSoundSets, setCustomSoundSets,
     flashMode, updateFlashMode, hapticMode, updateHapticMode,
-    audioOffsetMs, updateAudioOffset, timerStopMode, updateTimerStopMode,
+    audioOffsetMs, updateAudioOffset, hapticOffsetMs, updateHapticOffset, timerStopMode, updateTimerStopMode,
      loggingEnabled, setLoggingEnabled, username, updateUsername, primaryInstrumentId, updatePrimaryInstrumentId,
     roomTrackingActive, trackingRoomName, startRoomTracking, stopRoomTracking, discardRoomTracking,
     handleResetApp, handleOnboardingComplete,
@@ -2043,6 +2043,8 @@ export function MetronomeScreenUI(props: Props) {
         onHapticModeChange={updateHapticMode}
         audioOffsetMs={audioOffsetMs}
         onAudioOffsetChange={updateAudioOffset}
+        hapticOffsetMs={hapticOffsetMs}
+        onHapticOffsetChange={updateHapticOffset}
         timerStopMode={timerStopMode}
         onTimerStopModeChange={updateTimerStopMode}
         loggingEnabled={loggingEnabled}
