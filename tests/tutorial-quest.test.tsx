@@ -36,6 +36,7 @@ jest.mock("@/contexts/LanguageContext", () => ({
         showTutorialAgainHint: { en: "Replay the tutorial for the current mode", ko: "현재 화면의 기능 안내를 다시 봐요" },
         resetTutorials: { en: "Reset tutorials", ko: "튜토리얼 초기화" },
         title: { en: "Settings", ko: "설정" },
+        beatTitle: { en: "Beat settings", ko: "비트 설정" },
         themeTab: { en: "Theme", ko: "테마" },
         soundTab: { en: "Sound", ko: "사운드" },
         profileTab: { en: "Profile", ko: "프로필" },
@@ -239,7 +240,7 @@ describe("tutorial replay and reset settings", () => {
     fireEvent.click(view.getByRole("button", { name: "practiceTab" }));
 
     await waitFor(() => expect(view.getByTestId("embedded-book")).toBeTruthy());
-    expect(view.getByText("Settings")).toBeTruthy();
+    expect(view.getByText("Beat settings")).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
 
     view.rerender(

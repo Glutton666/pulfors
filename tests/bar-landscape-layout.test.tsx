@@ -40,7 +40,9 @@ jest.mock("react-native", () => {
           ),
     ),
   );
-  return { ...actual, View, FlatList };
+  const Switch = ({ testID, value, onValueChange }: any) =>
+    ReactMod.createElement("button", { "data-testid": testID, role: "switch", "aria-checked": value, onClick: () => onValueChange(!value) });
+  return { ...actual, View, FlatList, Switch };
 });
 
 jest.mock("expo-haptics", () => ({
@@ -73,6 +75,10 @@ jest.mock("@/components/NoteVideoPlayer", () => ({
 
 jest.mock("@/hooks/useReducedMotion", () => ({
   useReducedMotion: () => true,
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
 jest.mock("@expo/vector-icons", () => ({

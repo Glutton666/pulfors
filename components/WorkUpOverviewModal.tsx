@@ -53,7 +53,12 @@ interface WorkUpOverviewModalProps {
 }
 
 type GoalTypeValue = Goal["type"];
-const GOAL_TYPE_VALUES: GoalTypeValue[] = ["total_play_time", "beat_mode_time", "bar_mode_time", "room_time"];
+const GOAL_TYPES = [
+  { value: "total_play_time", labelKey: "totalShort" },
+  { value: "beat_mode_time", labelKey: "beatShort" },
+  { value: "bar_mode_time", labelKey: "barShort" },
+  { value: "room_time", labelKey: "roomShort" },
+] as const satisfies readonly { value: GoalTypeValue; labelKey: string }[];
 
 const ROOM_COLOR = "#A371F7";
 
@@ -86,7 +91,12 @@ function getStartOfYear(date: Date): number {
   return d.getTime();
 }
 
-type PlayTimePeriod = "today" | "week" | "month";
+const PLAY_TIME_PERIODS = [
+  { value: "today", labelKey: "today" },
+  { value: "week", labelKey: "thisWeek" },
+  { value: "month", labelKey: "thisMonth" },
+] as const;
+type PlayTimePeriod = (typeof PLAY_TIME_PERIODS)[number]["value"];
 
 function formatMinutes(seconds: number): string {
   const mins = Math.round(seconds / 60);
@@ -383,15 +393,6 @@ export function WorkUpOverviewModal({
 
   const periodLabel = playTimePeriod === "today" ? t("workUp", "today") : playTimePeriod === "week" ? t("workUp", "thisWeek") : t("workUp", "thisMonth");
 
-  const cyclePeriod = useCallback((direction: 1 | -1) => {
-    const periods: PlayTimePeriod[] = ["today", "week", "month"];
-    const idx = periods.indexOf(playTimePeriod);
-    const next = idx + direction;
-    if (next >= 0 && next < periods.length) {
-      setPlayTimePeriod(periods[next]);
-    }
-  }, [playTimePeriod]);
-
   const periodSessions = useMemo(() => {
     switch (playTimePeriod) {
       case "today": return todaySessions;
@@ -542,181 +543,204 @@ export function WorkUpOverviewModal({
   const BEAT_COLOR = "#58A6FF";
   const BAR_COLOR = "#F0883E";
 
-  const renderGoals = () => (
-    <View style={s.card}>
-      <View style={s.cardHeader}>
-        <View style={s.cardHeaderLeft}>
-          <Ionicons name="flag" size={16} color={C.accent} />
-          <Text style={[s.cardTitle, { color: C.accent }]}>{t("workUp", "goals")}</Text>
+  const goalColorFor = (goal: Goal): string => {
+    if (goal.type === "beat_mode_time") return BEAT_COLOR;
+    if (goal.type === "bar_mode_time" || goal.type === "session_goal") return BAR_COLOR;
+    if (goal.type === "room_time") return ROOM_COLOR;
+    return C.accent;
+  };
+
+  const renderSummary = () => {
+    const showsHours = Math.round(periodData.total / 60) >= 60;
+    return (
+      <View style={s.section}>
+        <View style={s.segment}>
+          {PLAY_TIME_PERIODS.map(({ value, labelKey }) => {
+            const selected = value === playTimePeriod;
+            return (
+              <Pressable
+                key={value}
+                testID={`work-up-period-${value}`}
+                onPress={() => setPlayTimePeriod(value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                style={[s.segmentItem, selected && { backgroundColor: C.accent }]}
+              >
+                <Text numberOfLines={1} style={[s.segmentText, selected && { color: onAccentColor(C.accent), fontFamily: "SpaceGrotesk_700Bold" }]}>
+                  {t("workUp", labelKey)}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-        <Pressable testID="add-goal-btn" onPress={() => setShowAddGoal(!showAddGoal)} hitSlop={12} style={{ padding: Spacing.xs }}>
-          <Ionicons name={showAddGoal ? "close-circle" : "add-circle"} size={20} color={C.accent} />
-        </Pressable>
+        <View style={[s.group, s.summary]}>
+          <DonutChart
+            size={104}
+            strokeWidth={10}
+            segments={[{ value: periodData.beat, color: BEAT_COLOR }, { value: periodData.bar, color: BAR_COLOR }].filter((segment) => segment.value > 0)}
+            bgColor={C.surfaceLight}
+          >
+            <Text style={[s.summaryValue, showsHours && { fontSize: 16 }]}>{formatMinutes(periodData.total)}</Text>
+            {!showsHours && <Text style={s.summaryUnit}>{t("workUp", "goalUnit")}</Text>}
+          </DonutChart>
+          <View style={s.summaryText}>
+            <Text style={s.summaryTitle}>{periodLabel}</Text>
+            <Text style={s.summaryHint}>
+              {periodData.total > 0 ? formatDurationLocalized(periodData.total, language) : t("workUp", "noPracticeYet")}
+            </Text>
+          </View>
+        </View>
       </View>
-      {showAddGoal && (
-        <View style={[s.addForm, { borderColor: C.accentDim }]}>
-          <View style={s.goalTypeRow}>
-            {GOAL_TYPE_VALUES.map((val) => {
-              const shortMap: Record<GoalTypeValue, string> = {
-                total_play_time: t("workUp", "totalShort"),
-                beat_mode_time: t("workUp", "beatShort"),
-                bar_mode_time: t("workUp", "barShort"),
-                room_time: t("workUp", "roomShort"),
-                session_goal: t("workUp", "sessionShort"),
-              };
-              return (
-                <Pressable key={val} style={[s.goalTypeChip, newGoalType === val && { borderColor: C.accent, backgroundColor: C.accentDim }]} onPress={() => setNewGoalType(val)}>
-                  <Text style={[s.goalTypeChipText, newGoalType === val && { color: C.accent }]} numberOfLines={1}>{shortMap[val]}</Text>
-                </Pressable>
-              );
-            })}
+    );
+  };
+
+  const renderSessionGroup = (
+    title: string,
+    color: string,
+    sessions: { label: string; sublabel?: string; count: number; duration: number }[],
+  ) => sessions.length > 0 && (
+    <View style={s.detailSection}>
+      <Text style={[s.detailSectionTitle, { color }]}>{title}</Text>
+      {sessions.map((sess, i) => (
+        <View key={i} style={s.detailRow}>
+          <View style={s.detailInfo}>
+            <Text style={s.detailMain}>{sess.label}</Text>
+            <Text style={s.detailSub}>
+              {[sess.sublabel, t("workUp", "sessionCount").replace("{0}", String(sess.count))].filter(Boolean).join(" \u00B7 ")}
+            </Text>
           </View>
-          <View style={s.addFormRow}>
-            <TextInput style={[s.formInput, { borderColor: C.accentMuted }]} value={newGoalTarget} onChangeText={setNewGoalTarget} placeholder={t("workUp", "minutesPlaceholder")} placeholderTextColor={C.textTertiary} keyboardType="numeric" />
-            <Pressable style={[s.formSaveBtn, { backgroundColor: C.accent }]} onPress={handleAddGoal}>
-              <Ionicons name="checkmark" size={16} color={onAccentColor(C.accent)} />
-            </Pressable>
-          </View>
+          <Text style={[s.detailTime, { color }]}>{formatDurationLocalized(sess.duration, language)}</Text>
         </View>
-      )}
-      {goals.length === 0 && !showAddGoal ? (
-        <Text style={s.emptyHint}>{t("workUp", "tapToSetGoal")}</Text>
-      ) : (
-        goals.map((goal) => {
+      ))}
+    </View>
+  );
+
+  const renderModes = () => (
+    <View style={s.section}>
+      <Text style={s.sectionTitle}>{t("workUp", "byMode")}</Text>
+      <View style={s.group}>
+        {[
+          { key: "beat", label: t("workUp", "beatMode"), color: BEAT_COLOR, duration: periodData.beat },
+          { key: "bar", label: t("workUp", "barMode"), color: BAR_COLOR, duration: periodData.bar },
+        ].map((mode) => (
+          <View key={mode.key} style={s.row}>
+            <View style={[s.dot, { backgroundColor: mode.color }]} />
+            <Text style={s.rowLabel}>{mode.label}</Text>
+            <Text style={s.rowValue}>{formatDurationLocalized(mode.duration, language)}</Text>
+          </View>
+        ))}
+        <Pressable
+          testID="work-up-session-details"
+          style={[s.row, s.lastRow]}
+          onPress={() => setShowDetails(!showDetails)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showDetails }}
+        >
+          <Text style={s.rowLabel}>{t("workUp", "sessionDetails")}</Text>
+          <Ionicons name={showDetails ? "chevron-up" : "chevron-down"} size={18} color={C.textSecondary} />
+        </Pressable>
+        {showDetails && (
+          <View style={s.detailsWrap}>
+            {renderSessionGroup(t("workUp", "beatModeSessions"), BEAT_COLOR, beatSessionDetails.map((sess) => ({ ...sess, label: `${sess.bpm} BPM` })))}
+            {renderSessionGroup(t("workUp", "barModeSessions"), BAR_COLOR, barSessionDetails)}
+            {beatSessionDetails.length === 0 && barSessionDetails.length === 0 && (
+              <Text style={s.emptyHint}>{t("workUp", "noSessionsRecorded").replace("{0}", periodLabel.toLowerCase())}</Text>
+            )}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderGoals = () => (
+    <View style={s.section}>
+      <Text style={s.sectionTitle}>{t("workUp", "goals")}</Text>
+      <View style={s.group}>
+        {goals.map((goal) => {
           const progress = getGoalProgress(goal);
-          const pct = Math.min(1, progress / goal.target);
-          const goalColor = goal.type === "beat_mode_time" ? BEAT_COLOR : goal.type === "bar_mode_time" ? BAR_COLOR : goal.type === "room_time" ? ROOM_COLOR : goal.type === "session_goal" ? BAR_COLOR : C.accent;
-          const isEditing = editingGoalId === goal.id;
+          const completed = progress >= goal.target;
+          const goalColor = goalColorFor(goal);
           return (
-            <Pressable key={goal.id} style={s.goalRow} onLongPress={() => { setEditingGoalId(goal.id); setEditGoalTarget(String(goal.target)); }} delayLongPress={500}>
-              <CircularProgress size={44} strokeWidth={4} progress={pct} color={goalColor} bgColor={C.surfaceLight}>
-                <Text style={[s.goalPct, { color: goalColor }]}>{Math.round(pct * 100)}%</Text>
-              </CircularProgress>
+            <Pressable key={goal.id} style={[s.row, s.goalRow]} onLongPress={() => { setEditingGoalId(goal.id); setEditGoalTarget(String(goal.target)); }} delayLongPress={500}>
+              {completed ? (
+                <View style={s.completedIcon} accessibilityLabel={t("workUp", "completedGoals")}>
+                  <Ionicons name="checkmark-circle" size={28} color={C.success} />
+                </View>
+              ) : (
+                <CircularProgress size={44} strokeWidth={4} progress={progress / goal.target} color={goalColor} bgColor={C.surfaceLight}>
+                  <Text style={[s.goalPct, { color: goalColor }]}>{Math.round((progress / goal.target) * 100)}%</Text>
+                </CircularProgress>
+              )}
               <View style={s.goalInfo}>
                 <Text style={s.goalLabel}>{goal.label}</Text>
-                {isEditing ? (
+                {editingGoalId === goal.id ? (
                   <View style={s.goalEditRow}>
                     <TextInput style={[s.goalEditInput, { borderColor: goalColor }]} value={editGoalTarget} onChangeText={setEditGoalTarget} keyboardType="numeric" autoFocus selectTextOnFocus onSubmitEditing={handleUpdateGoalTarget} />
-                    <Text style={s.goalEditUnit}>분</Text>
-                    <Pressable style={[s.goalEditSave, { backgroundColor: goalColor }]} onPress={handleUpdateGoalTarget}><Ionicons name="checkmark" size={14} color={onAccentColor(goalColor)} /></Pressable>
-                    <Pressable style={s.goalEditCancel} onPress={() => setEditingGoalId(null)}><Ionicons name="close" size={14} color={C.textTertiary} /></Pressable>
+                    <Text style={s.goalProgress}>{t("workUp", "goalUnit")}</Text>
+                    <Pressable style={[s.goalEditButton, { backgroundColor: goalColor }]} onPress={handleUpdateGoalTarget} accessibilityRole="button" accessibilityLabel={t("workUp", "saveGoal")}><Ionicons name="checkmark" size={18} color={onAccentColor(goalColor)} /></Pressable>
+                    <Pressable style={[s.goalEditButton, { backgroundColor: C.surfaceLight }]} onPress={() => setEditingGoalId(null)} accessibilityRole="button" accessibilityLabel={t("settings", "cancel")}><Ionicons name="close" size={18} color={C.textSecondary} /></Pressable>
                   </View>
                 ) : (
-                  <Text style={s.goalProgress}>{Math.round(progress)}m / {goal.target}m</Text>
+                  <Text style={[s.goalProgress, completed && { color: C.success }]}>
+                    {Math.round(progress)} / {goal.target}{t("workUp", "goalUnit")}{completed ? ` \u00B7 ${t("workUp", "goalDone")}` : ""}
+                  </Text>
                 )}
               </View>
-              <Pressable onPress={() => handleDeleteGoal(goal.id)} hitSlop={8}><Ionicons name="trash-outline" size={14} color={C.textTertiary} /></Pressable>
+              <Pressable style={s.iconButton} onPress={() => handleDeleteGoal(goal.id)} accessibilityRole="button" accessibilityLabel={t("workUp", "deleteGoal")}><Ionicons name="trash-outline" size={18} color={C.textSecondary} /></Pressable>
             </Pressable>
           );
-        })
-      )}
-    </View>
-  );
-
-  const renderPlayTime = () => (
-    <View style={s.card}>
-      <View style={s.cardHeader}>
-        <Pressable onPress={() => cyclePeriod(-1)} hitSlop={12} style={{ opacity: playTimePeriod === "today" ? 0.2 : 1 }}>
-          <Ionicons name="chevron-back" size={18} color={C.accent} />
-        </Pressable>
-        <View style={s.cardHeaderLeft}>
-          <Ionicons name="time-outline" size={16} color={C.accent} />
-          <Text style={[s.cardTitle, { color: C.text }]}>{periodLabel}</Text>
-        </View>
-        <Pressable onPress={() => cyclePeriod(1)} hitSlop={12} style={{ opacity: playTimePeriod === "month" ? 0.2 : 1 }}>
-          <Ionicons name="chevron-forward" size={18} color={C.accent} />
-        </Pressable>
-      </View>
-      <View style={s.periodDots}>
-        {(["today", "week", "month"] as PlayTimePeriod[]).map((p) => (
-          <View key={p} style={[s.periodDot, { backgroundColor: p === playTimePeriod ? C.accent : C.surfaceLight }]} />
-        ))}
-      </View>
-      <View style={s.donutRow}>
-        <DonutChart size={120} strokeWidth={10} segments={[{ value: periodData.beat || 0.01, color: BEAT_COLOR }, { value: periodData.bar || 0.01, color: BAR_COLOR }]} bgColor={C.surfaceLight}>
-          <Text style={[s.donutCenter, { color: C.accent }]}>{formatMinutes(periodData.total)}</Text>
-          <Text style={s.donutUnit}>{t("workUp", "goalUnit")}</Text>
-        </DonutChart>
-        <View style={s.donutLegend}>
-          <View style={s.legendItem}><View style={[s.legendDot, { backgroundColor: BEAT_COLOR }]} /><View><Text style={s.legendLabel}>{t("workUp", "beatMode")}</Text><Text style={[s.legendValue, { color: BEAT_COLOR }]}>{formatDurationLocalized(periodData.beat, language)}</Text></View></View>
-          <View style={s.legendItem}><View style={[s.legendDot, { backgroundColor: BAR_COLOR }]} /><View><Text style={s.legendLabel}>{t("workUp", "barMode")}</Text><Text style={[s.legendValue, { color: BAR_COLOR }]}>{formatDurationLocalized(periodData.bar, language)}</Text></View></View>
-          <View style={s.legendItem}><View style={[s.legendDot, { backgroundColor: C.accent }]} /><View><Text style={s.legendLabel}>{t("workUp", "total")}</Text><Text style={[s.legendValue, { color: C.accent }]}>{formatDurationLocalized(periodData.total, language)}</Text></View></View>
-        </View>
-      </View>
-    </View>
-  );
-
-  const renderCompletedGoals = () => (
-    goals.length > 0 && goals.some(g => getGoalProgress(g) >= g.target) ? (
-      <View style={s.card}>
-        <View style={s.cardHeader}>
-          <View style={s.cardHeaderLeft}>
-            <Ionicons name="checkmark-done" size={16} color="#3fb950" />
-            <Text style={[s.cardTitle, { color: "#3fb950" }]}>{t("workUp", "completedGoals")}</Text>
-          </View>
-        </View>
-        {goals.filter(g => getGoalProgress(g) >= g.target).map((goal) => {
-          const progress = getGoalProgress(goal);
-          return (
-            <View key={goal.id} style={s.goalRow}>
-              <View style={[s.completedIcon, { backgroundColor: "rgba(63, 185, 80, 0.15)" }]}>
-                <Ionicons name="checkmark-circle" size={22} color="#3fb950" />
-              </View>
-              <View style={s.goalInfo}>
-                <Text style={s.goalLabel}>{goal.label}</Text>
-                <Text style={[s.goalProgress, { color: "#3fb950" }]}>{Math.round(progress)}m / {goal.target}m ✓</Text>
-              </View>
-            </View>
-          );
         })}
+        <Pressable
+          testID="add-goal-btn"
+          style={[s.row, s.lastRow]}
+          onPress={() => setShowAddGoal(!showAddGoal)}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: showAddGoal }}
+        >
+          <Text style={[s.rowLabel, { color: C.accent }]}>{showAddGoal ? t("settings", "cancel") : t("workUp", "addGoal")}</Text>
+        </Pressable>
+        {showAddGoal && (
+          <View style={s.addForm}>
+            <View style={s.goalTypeRow}>
+              {GOAL_TYPES.map(({ value, labelKey }) => {
+                const selected = newGoalType === value;
+                return (
+                  <Pressable key={value} style={[s.goalTypeChip, selected && { borderColor: C.accent, backgroundColor: C.accentDim }]} onPress={() => setNewGoalType(value)} accessibilityRole="button" accessibilityState={{ selected }}>
+                    <Text style={[s.goalTypeChipText, selected && { color: C.accent }]} numberOfLines={1}>{t("workUp", labelKey)}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <View style={s.addFormRow}>
+              <TextInput style={s.formInput} value={newGoalTarget} onChangeText={setNewGoalTarget} placeholder={t("workUp", "minutesPlaceholder")} placeholderTextColor={C.textSecondary} keyboardType="numeric" />
+              <Pressable style={[s.formSaveBtn, { backgroundColor: C.accent }]} onPress={handleAddGoal} accessibilityRole="button" accessibilityLabel={t("workUp", "saveGoal")}>
+                <Ionicons name="checkmark" size={20} color={onAccentColor(C.accent)} />
+              </Pressable>
+            </View>
+          </View>
+        )}
       </View>
-    ) : null
+    </View>
   );
 
-  const renderYearReview = () => (
-    hasLastYearData ? (
-      <Pressable style={[s.card, { flexDirection: "row", alignItems: "center", justifyContent: "space-between" }]} onPress={() => setShowYearlySummary(true)}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <Ionicons name="trophy-outline" size={20} color="#FFD700" />
-          <Text style={[s.cardTitle, { color: C.text }]}>{new Date().getFullYear() - 1} {t("workUp", "yearInReview")}</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={18} color={C.textSecondary} />
-      </Pressable>
-    ) : null
-  );
-
-  const renderSessionDetails = () => (
-    <View style={s.card}>
-      <Pressable style={s.cardHeader} onPress={() => setShowDetails(!showDetails)}>
-        <View style={s.cardHeaderLeft}>
-          <MaterialCommunityIcons name="format-list-bulleted" size={16} color={C.accent} />
-          <Text style={[s.cardTitle, { color: C.text }]}>{t("workUp", "sessionDetails")}</Text>
-        </View>
-        <Ionicons name={showDetails ? "chevron-up" : "chevron-down"} size={18} color={C.textSecondary} />
-      </Pressable>
-      {showDetails && (
-        <View style={s.detailsWrap}>
-          {beatSessionDetails.length > 0 && (
-            <View style={s.detailSection}>
-              <View style={s.detailSectionHeader}><View style={[s.legendDot, { backgroundColor: BEAT_COLOR }]} /><Text style={[s.detailSectionTitle, { color: BEAT_COLOR }]}>{t("workUp", "beatModeSessions")}</Text></View>
-              {beatSessionDetails.map((sess, i) => (
-                <View key={i} style={s.detailRow}><View style={s.detailInfo}><Text style={s.detailMain}>{sess.bpm} BPM</Text><Text style={s.detailSub}>{sess.count} session{sess.count > 1 ? "s" : ""}</Text></View><Text style={[s.detailTime, { color: BEAT_COLOR }]}>{formatDurationLocalized(sess.duration, language)}</Text></View>
-              ))}
-            </View>
-          )}
-          {barSessionDetails.length > 0 && (
-            <View style={s.detailSection}>
-              <View style={s.detailSectionHeader}><View style={[s.legendDot, { backgroundColor: BAR_COLOR }]} /><Text style={[s.detailSectionTitle, { color: BAR_COLOR }]}>{t("workUp", "barModeSessions")}</Text></View>
-              {barSessionDetails.map((sess, i) => (
-                <View key={i} style={s.detailRow}><View style={s.detailInfo}><Text style={s.detailMain}>{sess.label}</Text>{sess.sublabel && <Text style={s.detailSub}>{sess.sublabel}</Text>}<Text style={s.detailSub}>{sess.count} session{sess.count > 1 ? "s" : ""}</Text></View><Text style={[s.detailTime, { color: BAR_COLOR }]}>{formatDurationLocalized(sess.duration, language)}</Text></View>
-              ))}
-            </View>
-          )}
-          {beatSessionDetails.length === 0 && barSessionDetails.length === 0 && (
-            <Text style={s.emptyHint}>{t("workUp", "noSessionsRecorded").replace("{0}", periodLabel.toLowerCase())}</Text>
-          )}
-        </View>
-      )}
+  const renderManage = () => (
+    <View style={s.section}>
+      <Text style={s.sectionTitle}>{t("workUp", "manageRecords")}</Text>
+      <View style={s.group}>
+        {hasLastYearData && (
+          <Pressable style={s.row} onPress={() => setShowYearlySummary(true)} accessibilityRole="button">
+            <Text style={s.rowLabel}>{new Date().getFullYear() - 1} {t("workUp", "yearInReview")}</Text>
+            <Ionicons name="chevron-forward" size={18} color={C.textSecondary} />
+          </Pressable>
+        )}
+        <Pressable style={s.row} onPress={() => setShowShareModal(true)} accessibilityRole="button">
+          <Text style={s.rowLabel}>{t("workUp", "shareSummary")}</Text>
+          <Ionicons name="chevron-forward" size={18} color={C.textSecondary} />
+        </Pressable>
+        <Pressable style={[s.row, s.lastRow]} onPress={handleClearActivityData} accessibilityRole="button">
+          <Text style={[s.rowLabel, { color: C.danger }]}>{t("workUp", "clearActivity")}</Text>
+        </Pressable>
+      </View>
     </View>
   );
 
@@ -733,25 +757,13 @@ export function WorkUpOverviewModal({
           showsVerticalScrollIndicator={false}
           bounces={false}
         >
-          <View style={[s.sheet, { backgroundColor: C.background, minHeight: "100%", width: "100%", borderRadius: 0, paddingHorizontal: isTablet ? 24 : 14 }, isTablet && { maxWidth: 1100, alignSelf: "center" as const }]}>
+          <View style={[s.sheet, { paddingHorizontal: isTablet ? 24 : 16, maxWidth: isLandscape ? 1100 : 640 }]}>
 
             <View style={s.header}>
-              <Text style={[s.title, { color: C.text }]}>{t("workUp", "title")}</Text>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-                {loggingEnabled && (
-                  <Pressable onPress={() => setShowShareModal(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("workUp", "share")}>
-                    <Ionicons name="share-outline" size={20} color={C.accent} />
-                  </Pressable>
-                )}
-                {loggingEnabled && (
-                  <Pressable onPress={handleClearActivityData} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("workUp", "clearActivity")}>
-                    <Ionicons name="trash-outline" size={20} color={C.danger} />
-                  </Pressable>
-                )}
-                <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
-                  <Ionicons name="close" size={22} color={C.textSecondary} />
-                </Pressable>
-              </View>
+              <Pressable testID="work-up-close" style={s.iconButton} onPress={onClose} accessibilityRole="button" accessibilityLabel={t("a11y", "closeModal")}>
+                <Ionicons name="chevron-back" size={24} color={C.textSecondary} />
+              </Pressable>
+              <Text style={s.title}>{t("workUp", "title")}</Text>
             </View>
 
             {!loggingEnabled ? (
@@ -760,36 +772,15 @@ export function WorkUpOverviewModal({
                 <Text style={s.disabledText}>{t("workUp", "enableLogging")}</Text>
               </View>
             ) : (
-              <View style={isLandscape ? { flexDirection: "row" as const, gap: 12, flex: 1 } : undefined}>
-
-              {/* ── Left: Play Time summary (landscape: ScrollView, portrait: inline) ── */}
-              {isLandscape ? (
-                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }} showsVerticalScrollIndicator={false} bounces={false} nestedScrollEnabled>
-                  {renderPlayTime()}
-                </ScrollView>
-              ) : (
-                <>
+              <View style={isLandscape ? s.columns : s.column}>
+                <View style={isLandscape ? [s.column, s.columnHalf] : s.column}>
+                  {renderSummary()}
+                  {renderModes()}
+                </View>
+                <View style={isLandscape ? [s.column, s.columnHalf] : s.column}>
                   {renderGoals()}
-                  {renderPlayTime()}
-                </>
-              )}
-
-              {/* ── Right: Goals + Completed + Year + Details (landscape: ScrollView, portrait: inline) ── */}
-              {isLandscape ? (
-                <ScrollView style={{ flex: 1 }} contentContainerStyle={{ gap: 10 }} showsVerticalScrollIndicator={false} bounces={false} nestedScrollEnabled>
-                  {renderGoals()}
-                  {renderCompletedGoals()}
-                  {renderYearReview()}
-                  {renderSessionDetails()}
-                </ScrollView>
-              ) : (
-                <>
-                  {renderCompletedGoals()}
-                  {renderYearReview()}
-                  {renderSessionDetails()}
-                </>
-              )}
-
+                  {renderManage()}
+                </View>
               </View>
             )}
           </View>
@@ -1011,37 +1002,102 @@ export function WorkUpOverviewModal({
 }
 
 const make_s = (C: typeof Colors) => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.65)",
-  },
-  scrollContent: {
-    paddingHorizontal: 14,
-    paddingBottom: 50,
-  },
-  sheet: {
-    borderRadius: 20,
-    padding: 16,
-    gap: 12,
-  },
-  header: {
+  overlay: { flex: 1 },
+  scrollContent: { flexGrow: 1 },
+  sheet: { width: "100%", alignSelf: "center", paddingBottom: 32 },
+  header: { flexDirection: "row", alignItems: "center", height: 60, marginLeft: -12 },
+  title: { fontFamily: "SpaceGrotesk_700Bold", fontSize: 20, color: C.text },
+  iconButton: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  columns: { flexDirection: "row", gap: 20 },
+  column: { gap: 20 },
+  columnHalf: { flex: 1, minWidth: 0 },
+  section: { gap: Spacing.sm },
+  sectionTitle: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.textSecondary, marginLeft: Spacing.xs },
+  group: { backgroundColor: C.surface, borderRadius: Radius.lg, overflow: "hidden" },
+  row: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    marginBottom: Spacing.xs,
+    gap: 12,
+    minHeight: 52,
+    paddingLeft: 16,
+    paddingRight: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: C.border,
   },
-  title: {
-    fontFamily: "SpaceGrotesk_700Bold",
-    fontSize: 20,
+  lastRow: { borderBottomWidth: 0 },
+  rowLabel: { flex: 1, fontFamily: "SpaceGrotesk_500Medium", fontSize: 16, color: C.text },
+  rowValue: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.textSecondary },
+  dot: { width: 10, height: 10, borderRadius: 5 },
+
+  segment: { flexDirection: "row", padding: 3, borderRadius: Radius.lg, backgroundColor: C.surface },
+  segmentItem: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  segmentText: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.text },
+  summary: { flexDirection: "row", alignItems: "center", gap: 20, padding: 16 },
+  summaryValue: { fontFamily: "SpaceGrotesk_700Bold", fontSize: 24, color: C.text },
+  summaryUnit: { fontFamily: "SpaceGrotesk_400Regular", fontSize: 13, color: C.textSecondary },
+  summaryText: { flex: 1, minWidth: 0, gap: Spacing.xs },
+  summaryTitle: { fontFamily: "SpaceGrotesk_700Bold", fontSize: 16, color: C.text },
+  summaryHint: { fontFamily: "SpaceGrotesk_400Regular", fontSize: 14, lineHeight: 20, color: C.textSecondary },
+
+  detailsWrap: { gap: 16, paddingHorizontal: 16, paddingBottom: 16 },
+  detailSection: { gap: Spacing.sm },
+  detailSectionTitle: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: 14 },
+  detailRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  detailInfo: { flex: 1, minWidth: 0 },
+  detailMain: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.text },
+  detailSub: { fontFamily: "SpaceGrotesk_400Regular", fontSize: 13, color: C.textSecondary },
+  detailTime: { fontFamily: "SpaceGrotesk_600SemiBold", fontSize: 14 },
+  emptyHint: { fontFamily: "SpaceGrotesk_400Regular", fontSize: 14, color: C.textSecondary },
+
+  goalRow: { minHeight: 68, paddingRight: Spacing.xs },
+  goalPct: { fontFamily: "SpaceGrotesk_700Bold", fontSize: FontSize.micro },
+  goalInfo: { flex: 1, minWidth: 0, gap: Spacing.xxs },
+  goalLabel: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 16, color: C.text },
+  goalProgress: { fontFamily: "SpaceGrotesk_400Regular", fontSize: 14, color: C.textSecondary },
+  completedIcon: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  goalEditRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm },
+  goalEditInput: {
+    width: 56,
+    height: 36,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    backgroundColor: C.background,
     color: C.text,
-    letterSpacing: 0.3,
+    fontFamily: "SpaceGrotesk_600SemiBold",
+    fontSize: 16,
+    textAlign: "center",
+    paddingVertical: 0,
   },
-  disabledWrap: {
+  goalEditButton: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  addForm: { gap: 12, paddingHorizontal: 16, paddingBottom: 16 },
+  goalTypeRow: { flexDirection: "row", gap: Spacing.sm },
+  goalTypeChip: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: C.border,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 40,
-    gap: 14,
   },
+  goalTypeChipText: { fontFamily: "SpaceGrotesk_500Medium", fontSize: 14, color: C.text },
+  addFormRow: { flexDirection: "row", gap: Spacing.sm },
+  formInput: {
+    flex: 1,
+    minWidth: 0,
+    height: 48,
+    borderWidth: 1,
+    borderRadius: Radius.lg,
+    borderColor: C.border,
+    backgroundColor: C.background,
+    color: C.text,
+    fontFamily: "SpaceGrotesk_500Medium",
+    fontSize: 16,
+    paddingHorizontal: 14,
+  },
+  formSaveBtn: { width: 48, height: 48, borderRadius: Radius.lg, alignItems: "center", justifyContent: "center" },
+
+  disabledWrap: { alignItems: "center", justifyContent: "center", paddingVertical: 40, gap: 14 },
   disabledText: {
     fontFamily: "SpaceGrotesk_400Regular",
     fontSize: 14,
@@ -1049,360 +1105,6 @@ const make_s = (C: typeof Colors) => StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     paddingHorizontal: 20,
-  },
-  card: {
-    backgroundColor: C.surfaceLight,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-  },
-  cardHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-  },
-  cardHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  cardTitle: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: 14,
-    letterSpacing: 0.2,
-    color: C.text,
-  },
-  emptyHint: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.small,
-    color: C.textTertiary,
-    textAlign: "center",
-    paddingVertical: 6,
-  },
-
-  // Goals
-  goalRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: Spacing.xs,
-  },
-  goalPct: {
-    fontFamily: "SpaceGrotesk_700Bold",
-    fontSize: FontSize.micro,
-    color: C.text,
-  },
-  goalInfo: {
-    flex: 1,
-    gap: Spacing.xxs,
-  },
-  goalLabel: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: 13,
-    color: C.text,
-  },
-  goalProgress: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-  completedIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    alignItems: "center" as const,
-    justifyContent: "center" as const,
-  },
-  goalEditRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: Spacing.xxs,
-  },
-  goalEditInput: {
-    width: 56,
-    height: 28,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
-    backgroundColor: C.surfaceLight,
-    color: C.text,
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: 13,
-    textAlign: "center",
-    paddingVertical: 0,
-  },
-  goalEditUnit: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-  goalEditSave: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  goalEditCancel: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: C.surfaceLight,
-  },
-  goalTypeRow: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  goalTypeChip: {
-    flex: 1,
-    paddingVertical: 6,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: "center",
-  },
-  goalTypeChipText: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: FontSize.small,
-    color: C.textSecondary,
-  },
-
-  // Forms
-  addForm: {
-    backgroundColor: C.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    padding: 10,
-    gap: Spacing.sm,
-  },
-  addFormRow: {
-    flexDirection: "row",
-    gap: Spacing.sm,
-    alignItems: "center",
-  },
-  formInput: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: 13,
-    color: C.text,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    flex: 1,
-  },
-  formSaveBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  formHint: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-
-  // Donut
-  donutRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 20,
-    paddingVertical: Spacing.xs,
-  },
-  donutCenter: {
-    fontFamily: "SpaceGrotesk_700Bold",
-    fontSize: 22,
-    color: C.text,
-  },
-  donutUnit: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.micro,
-    color: C.textSecondary,
-    marginTop: -2,
-  },
-  donutLegend: {
-    gap: 10,
-  },
-  legendItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  legendDot: {
-    width: 8,
-    height: 8,
-    borderRadius: Radius.xs,
-  },
-  legendLabel: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-  legendValue: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: 13,
-    color: C.text,
-  },
-
-  // Week
-  weekGrid: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
-    paddingVertical: Spacing.xs,
-  },
-  weekStat: {
-    alignItems: "center",
-    gap: Spacing.xxs,
-    flex: 1,
-  },
-  weekValue: {
-    fontFamily: "SpaceGrotesk_700Bold",
-    fontSize: 15,
-    color: C.text,
-  },
-  weekLabel: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-  weekDivider: {
-    width: 1,
-    height: 28,
-  },
-
-  // Details
-  detailsWrap: {
-    gap: 14,
-  },
-  detailSection: {
-    gap: 6,
-  },
-  detailSectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginBottom: Spacing.xxs,
-  },
-  detailSectionTitle: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: FontSize.small,
-    color: C.text,
-  },
-  detailRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: 3,
-    paddingLeft: 16,
-  },
-  detailInfo: {
-    flex: 1,
-    gap: 1,
-  },
-  detailMain: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: FontSize.small,
-    color: C.text,
-  },
-  detailSub: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.micro,
-    color: C.textTertiary,
-  },
-  detailTime: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: FontSize.small,
-    color: C.text,
-  },
-  detailTimeSec: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: FontSize.small,
-    color: C.textSecondary,
-  },
-
-  // Practice rooms
-  trackingBanner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-    borderWidth: 1,
-    borderRadius: Radius.md,
-    padding: Spacing.sm,
-    backgroundColor: "rgba(63, 185, 80, 0.08)",
-  },
-  trackingDot: {
-    width: 8,
-    height: 8,
-    borderRadius: Radius.xs,
-    backgroundColor: C.success,
-  },
-  trackingText: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: FontSize.small,
-    color: C.text,
-    flex: 1,
-  },
-  trackingStopBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: Spacing.xs,
-    borderRadius: Radius.sm,
-  },
-  trackingStopText: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: FontSize.caption,
-    color: C.white,
-  },
-  roomRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingVertical: Spacing.xs,
-  },
-  roomInfo: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    flex: 1,
-  },
-  roomName: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: 13,
-    color: C.text,
-    flex: 1,
-  },
-  roomActions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: Spacing.sm,
-  },
-  roomStat: {
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
-    color: C.textSecondary,
-  },
-  roomStartBtn: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  periodDots: {
-    flexDirection: "row",
-    justifyContent: "center",
-    gap: 6,
-    marginTop: -4,
-    marginBottom: Spacing.xs,
-  },
-  periodDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
 });
 

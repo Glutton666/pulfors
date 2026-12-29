@@ -62,7 +62,7 @@ for (const viewport of [
 
     await page.getByTestId("menu-profile").click();
     await expectFullScreen(page, "profile-screen");
-    await page.getByTestId("profile-close").click();
+    await page.getByTestId("profile-back").click();
     await expect(page.getByTestId("menu-profile")).toBeVisible();
 
     await page.getByRole("menuitem", { name: /시그널 제너레이터|signal generator/i }).click();

@@ -2,33 +2,6 @@ import { Platform, StyleSheet } from "react-native";
 import Colors from "@/constants/colors";
 
 export const make_styles = (C: typeof Colors) => StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.6)",
-  },
-  scrollContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 80,
-  },
-  sheet: {
-    backgroundColor: C.surface,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 20,
-  },
-  header: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 16,
-  },
-  title: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: 18,
-    color: C.text,
-    letterSpacing: 0.5,
-  },
   usernameSection: {
     gap: 10,
   },
@@ -45,7 +18,6 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
   tabBar: {
     flexDirection: "row",
     gap: 10,
-    marginVertical: 4,
   },
   tabBtn: {
     flex: 1,
@@ -53,7 +25,8 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    paddingVertical: 10,
+    minHeight: 44,
+    paddingVertical: 6,
     borderRadius: 10,
     borderWidth: 1.5,
     borderColor: C.border,
@@ -68,9 +41,10 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     color: C.textSecondary,
   },
   section: {
-    gap: 14,
+    gap: 8,
   },
   sectionHeader: {
+    minHeight: 28,
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
@@ -99,18 +73,13 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     borderColor: C.border,
     marginBottom: 4,
   },
-  verticalDivider: {
-    width: 1,
-    marginHorizontal: 8,
-    backgroundColor: C.border,
-  },
   divider: {
     height: 1,
     backgroundColor: C.border,
-    marginVertical: 20,
+    marginVertical: 12,
   },
   sliderContainer: {
-    height: 48,
+    height: 36,
     justifyContent: "center",
     paddingHorizontal: 8,
   },
@@ -132,7 +101,7 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     borderRadius: 13,
     backgroundColor: C.accent,
     marginLeft: -5,
-    top: 11,
+    top: 5,
     borderWidth: 2,
     borderColor: C.surface,
     ...Platform.select({
@@ -206,7 +175,9 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
   tripleBtn: {
     flex: 1,
     alignItems: "center" as const,
-    paddingVertical: 14,
+    justifyContent: "center" as const,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: C.border,
@@ -228,7 +199,8 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     flexDirection: "row" as const,
     alignItems: "center" as const,
     gap: 10,
-    paddingVertical: 14,
+    minHeight: 44,
+    paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 10,
     borderWidth: 1,
@@ -610,31 +582,12 @@ export const make_styles = (C: typeof Colors) => StyleSheet.create({
     fontSize: 13,
     color: "#fff",
   },
-  loggingInfoContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    paddingHorizontal: 24,
-  },
   loggingInfoSheet: {
-    backgroundColor: C.surface,
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: 24,
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 24,
     width: "100%",
-    maxWidth: 480,
-  },
-  loggingInfoHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginBottom: 6,
-  },
-  loggingInfoTitle: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: 18,
-    color: C.text,
+    maxWidth: 640,
   },
   loggingInfoSubtitle: {
     fontFamily: "SpaceGrotesk_400Regular",

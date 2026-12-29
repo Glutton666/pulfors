@@ -247,7 +247,7 @@ export function SettingsSoundTab({
   return (
     <>
       {/* Volume */}
-      <SettingsGroup title={t("settings", "volume")} summary={`${pct}%`} testID="settings-sound-volume">
+      <SettingsGroup bare title={t("settings", "volume")} summary={`${pct}%`} testID="settings-sound-volume">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name={volumeIcon as any} size={S.ms(18, 0.4)} color={C.accent} />
@@ -282,7 +282,8 @@ export function SettingsSoundTab({
       </View>
 
       </SettingsGroup>
-      <SettingsGroup title={t("settings", "audioOffset")} summary={`${audioOffsetMs} ms`} testID="settings-sound-offset">
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={t("settings", "audioOffset")} summary={`${audioOffsetMs} ms`} testID="settings-sound-offset">
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
             <Ionicons name="timer-outline" size={S.ms(18, 0.4)} color={C.accent} />
@@ -312,7 +313,8 @@ export function SettingsSoundTab({
           <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
         </View>
       </SettingsGroup>
-      <SettingsGroup title={t("settings", "soundFaderTitle")} testID="settings-sound-tone">
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={t("settings", "soundFaderTitle")} testID="settings-sound-tone">
        {/* XY tone pad */}
        <View style={styles.section}>
          <XYTonePad
@@ -329,7 +331,7 @@ export function SettingsSoundTab({
               accessibilityLabel: t("settings", "soundFaderAccessibility" as Parameters<typeof t>[1]),
            }}
          />
-         <Text style={[styles.offsetHint, { color: tonePending ? C.accent : C.textTertiary }]}>{t("settings", tonePending ? "soundFaderPending" : "soundFaderHint")}</Text>
+         {tonePending && <Text style={[styles.offsetHint, { color: C.accent }]}>{t("settings", "soundFaderPending")}</Text>}
          <View style={styles.toneActionRow}>
            {tonePending && (
              <Pressable
@@ -356,10 +358,10 @@ export function SettingsSoundTab({
          </View>
        </View>
 
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       </SettingsGroup>
-      <SettingsGroup title={language === "ko" ? "메트로놈 소리" : "Metronome sound"} summary={String(soundSet)} testID="settings-sound-set">
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={language === "ko" ? "메트로놈 소리" : "Metronome sound"} summary={String(soundSet)} testID="settings-sound-set">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <MaterialCommunityIcons name="music-note-eighth" size={S.ms(18, 0.4)} color={C.accent} />
@@ -371,7 +373,7 @@ export function SettingsSoundTab({
           nestedScrollEnabled
           showsVerticalScrollIndicator
           persistentScrollbar
-          style={{ marginTop: Spacing.sm, maxHeight: SOUND_SET_LIST_MAX_HEIGHT }}
+          style={{ maxHeight: SOUND_SET_LIST_MAX_HEIGHT }}
           contentContainerStyle={{ gap: Spacing.xxs, paddingRight: 4 }}
         >
             {soundOptions.map((opt) => {
@@ -489,22 +491,24 @@ export function SettingsSoundTab({
         />
       </View>
 
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       </SettingsGroup>
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       {labUnlocked && (
         <>
-          <SettingsGroup title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
+          <View style={[styles.divider, { backgroundColor: C.border }]} />
+          <SettingsGroup bare title={language === "ko" ? "음성 카운트" : "Voice count"} testID="settings-sound-voice">
             <View style={styles.section}>
               <View style={styles.sectionHeader}>
                 <Ionicons name="chatbubble-ellipses-outline" size={S.ms(18, 0.4)} color={C.accent} />
                 <Text style={[styles.sectionLabel, { color: C.text, flex: 1 }]}>
                   {language === "ko" ? "음성 카운트" : "Voice count"}
                 </Text>
+                <HelpIcon title={language === "ko" ? "음성 카운트" : "Voice count"} message={language === "ko"
+                  ? "첫 분할은 박 번호, 그 뒤는 분할 번호로 세요. 10은 공, 12는 둘처럼 끝자리만 읽어요. 무음 칸은 건너뛰어도 번호가 밀리지 않아요. 짧은 분할에서는 말소리가 겹칠 수 있어요."
+                  : "The first subdivision says the beat number, later ones the subdivision number. Muted slots never renumber later counts. Speech can overlap in short slots."} />
               </View>
-              <View style={{ marginTop: Spacing.sm }}>
+              <View>
                 <VoiceCountControl
                   labUnlocked={labUnlocked}
                   value={voiceCountLanguage}
@@ -518,16 +522,17 @@ export function SettingsSoundTab({
               </View>
             </View>
           </SettingsGroup>
-          <View style={[styles.divider, { backgroundColor: C.border }]} />
         </>
       )}
 
       {/* Timer stop mode */}
-      <SettingsGroup title={t("settings", "timerStop")} testID="settings-sound-timer">
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={t("settings", "timerStop")} testID="settings-sound-timer">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="stop-circle-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "timerStop")}</Text>
+          <HelpIcon title={t("settings", "timerStop")} message={`${t("settings", "timerStopHintEndCycle")}\n\n${t("settings", "timerStopHintImmediate")}`} />
         </View>
         <View style={styles.tripleRow}>
           {([
@@ -546,20 +551,18 @@ export function SettingsSoundTab({
             );
           })}
         </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>
-          {timerStopMode === "end-of-cycle" ? t("settings", "timerStopHintEndCycle") : t("settings", "timerStopHintImmediate")}
-        </Text>
       </View>
 
-      <View style={[styles.divider, { backgroundColor: C.border }]} />
 
       </SettingsGroup>
-      {isGlobal && <SettingsGroup title={language === "ko" ? "백그라운드·중단 복구" : "Background and recovery"} testID="settings-sound-background">
+      {isGlobal && <View style={[styles.divider, { backgroundColor: C.border }]} />}
+      {isGlobal && <SettingsGroup bare title={language === "ko" ? "백그라운드·중단 복구" : "Background and recovery"} testID="settings-sound-background">
       {/* Background play */}
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name="play-circle-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "backgroundPlay")}</Text>
+          {Platform.OS === "web" && <HelpIcon title={t("settings", "backgroundPlay")} message={t("settings", "webBackgroundHint")} />}
           <Switch
             value={backgroundPlay}
             disabled={Platform.OS === "web"}
@@ -569,7 +572,6 @@ export function SettingsSoundTab({
             style={{ transform: [{ scale: 0.85 }] }}
           />
         </View>
-        {Platform.OS === "web" && <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "webBackgroundHint")}</Text>}
       </View>
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
@@ -579,6 +581,7 @@ export function SettingsSoundTab({
         <View style={styles.sectionHeader}>
           <Ionicons name="notifications-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "playbackNotifications")}</Text>
+          <HelpIcon title={t("settings", "playbackNotifications")} message={t("settings", Platform.OS === "web" ? "webNativeOnly" : "playbackNotificationsHint")} />
           <Switch
             value={playbackNotifications}
             disabled={Platform.OS === "web"}
@@ -588,7 +591,6 @@ export function SettingsSoundTab({
             style={{ transform: [{ scale: 0.85 }] }}
           />
         </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", Platform.OS === "web" ? "webNativeOnly" : "playbackNotificationsHint")}</Text>
       </View>
 
       <View style={[styles.divider, { backgroundColor: C.border }]} />
@@ -598,6 +600,7 @@ export function SettingsSoundTab({
         <View style={styles.sectionHeader}>
           <Ionicons name="call-outline" size={S.ms(18, 0.4)} color={C.accent} />
           <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "autoResumeAfterInterruption")}</Text>
+          <HelpIcon title={t("settings", "autoResumeAfterInterruption")} message={t("settings", "autoResumeAfterInterruptionHint")} />
           <Switch
             value={autoResumeAfterInterruption}
             onValueChange={onAutoResumeAfterInterruptionChange}
@@ -606,7 +609,6 @@ export function SettingsSoundTab({
             style={{ transform: [{ scale: 0.85 }] }}
           />
         </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "autoResumeAfterInterruptionHint")}</Text>
       </View>
       </SettingsGroup>}
     </>

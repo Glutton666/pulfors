@@ -9,6 +9,8 @@ import {
   Switch,
   TextInput,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { SettingsPageHeader } from "@/components/settings/SettingsPageHeader";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -106,6 +108,7 @@ export function SettingsThemeTab({
 }: SettingsThemeTabProps) {
   const { themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors: C, addHubImage } = useTheme();
   const S = useScale();
+  const insets = useSafeAreaInsets();
   const styles = make_styles(C);
   const { language, setLanguage, t } = useLanguage();
   const [showCustomPicker, setShowCustomPicker] = useState(themeColor === "custom");
@@ -220,8 +223,8 @@ export function SettingsThemeTab({
             <Ionicons name="videocam-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("practiceCamera", "settingsTitle")}</Text>
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "facingLabel")}</Text>
-          <View style={{ flexDirection: "row", gap: 8, marginBottom: 10 }}>
+          <Text style={[styles.toggleLabel, { color: C.textSecondary }]}>{t("practiceCamera", "facingLabel")}</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
             {(["front", "back"] as const).map((dir) => {
               const selected = practiceCameraSettings.facing === dir;
               return (
@@ -235,6 +238,7 @@ export function SettingsThemeTab({
                     styles.toggleRow,
                     {
                       flex: 1,
+                      justifyContent: "center",
                       borderColor: selected ? C.accent : C.border,
                       backgroundColor: selected ? C.accentDim : C.surface,
                     },
@@ -248,34 +252,18 @@ export function SettingsThemeTab({
             })}
           </View>
 
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "micDesc")}</Text>
-          <Pressable
-            testID="settings-camera-mic-toggle"
-            accessibilityRole="switch"
-            accessibilityLabel={t("practiceCamera", "micLabel")}
-            accessibilityState={{ checked: practiceCameraSettings.micEnabled }}
-            onPress={() => onPracticeCameraSettingsChange({ micEnabled: !practiceCameraSettings.micEnabled })}
-            style={[
-              styles.toggleRow,
-              {
-                marginBottom: 10,
-                borderColor: practiceCameraSettings.micEnabled ? C.accent : C.border,
-                backgroundColor: practiceCameraSettings.micEnabled ? C.accentDim : C.surface,
-              },
-            ]}
-          >
-            <Ionicons
-              name={practiceCameraSettings.micEnabled ? "mic" : "mic-off-outline"}
-              size={S.ms(18, 0.4)}
-              color={practiceCameraSettings.micEnabled ? C.accent : C.textTertiary}
-            />
-            <Text style={[styles.toggleLabel, { color: practiceCameraSettings.micEnabled ? C.accent : C.textSecondary }]}>
-              {t("practiceCamera", "micLabel")}: {practiceCameraSettings.micEnabled ? "ON" : "OFF"}
-            </Text>
-          </Pressable>
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.toggleLabel, { flex: 1, color: C.textSecondary }]}>{t("practiceCamera", "micLabel")}</Text>
+            <HelpIcon title={t("practiceCamera", "micLabel")} message={t("practiceCamera", "micDesc")} />
+            <Switch testID="settings-camera-mic-toggle" accessibilityLabel={t("practiceCamera", "micLabel")} value={practiceCameraSettings.micEnabled}
+              onValueChange={(micEnabled) => onPracticeCameraSettingsChange({ micEnabled })}
+              trackColor={{ false: C.surfaceLight, true: C.accentMuted }} thumbColor={practiceCameraSettings.micEnabled ? C.accent : C.textSecondary}
+              style={{ transform: [{ scale: 0.85 }] }} />
+          </View>
 
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("practiceCamera", "timelapseIntervalDesc")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Text style={[styles.toggleLabel, { flex: 1, color: C.textSecondary }]}>{language === "ko" ? "타임랩스 간격" : "Timelapse interval"}</Text>
+            <HelpIcon title={language === "ko" ? "타임랩스 간격" : "Timelapse interval"} message={t("practiceCamera", "timelapseIntervalDesc")} />
             <Pressable
               testID="settings-timelapse-interval-minus"
               onPress={() =>
@@ -317,7 +305,7 @@ export function SettingsThemeTab({
             const heavy = memoryMB * 1024 * 1024 >= TIMELAPSE_MEMORY_WARN_BYTES;
             return (
               <>
-                <Text style={[styles.offsetHint, { color: C.textTertiary, marginTop: Spacing.md }]}>{t("practiceCamera", "resolutionLabel")}</Text>
+                <Text style={[styles.toggleLabel, { color: C.textSecondary }]}>{t("practiceCamera", "resolutionLabel")}</Text>
                 <View style={{ flexDirection: "row", gap: Spacing.sm }}>
                   {PRACTICE_CAMERA_RESOLUTIONS.map((resolution) => {
                     const selected = practiceCameraSettings.resolution === resolution;
@@ -328,7 +316,7 @@ export function SettingsThemeTab({
                         accessibilityRole="radio"
                         accessibilityState={{ checked: selected }}
                         onPress={() => onPracticeCameraSettingsChange({ resolution })}
-                        style={[styles.toggleRow, { flex: 1, borderColor: selected ? C.accent : C.border, backgroundColor: selected ? C.accentDim : C.surface }]}
+                        style={[styles.toggleRow, { flex: 1, justifyContent: "center", borderColor: selected ? C.accent : C.border, backgroundColor: selected ? C.accentDim : C.surface }]}
                       >
                         <Text style={[styles.toggleLabel, { color: selected ? C.accent : C.textSecondary }]}>{resolution}</Text>
                       </Pressable>
@@ -410,10 +398,10 @@ export function SettingsThemeTab({
             );
           })}
         </View>
-        <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3) }}>{t("noteMode", "nextButtonKeyHint")}</Text>
+        {Platform.OS === "web" && <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3) }}>{t("noteMode", "nextButtonKeyHint")}</Text>}
       </View>}
       {scope === "note" && onNoteNextSwappedChange && <View style={[styles.divider, { backgroundColor: C.border }]} />}
-      {isGlobal && <SettingsGroup title={language === "ko" ? "테마·언어·색상" : "Theme, language and color"} summary={`${themeMode} · ${language}`} testID="settings-theme-general">
+      {isGlobal && <SettingsGroup bare title={language === "ko" ? "테마·언어·색상" : "Theme, language and color"} summary={`${themeMode} · ${language}`} testID="settings-theme-general">
       <View style={styles.section}>
         <View style={styles.sectionHeader}>
           <Ionicons name={themeMode === "day" ? "sunny" : "moon"} size={S.ms(18, 0.4)} color={C.accent} />
@@ -554,7 +542,7 @@ export function SettingsThemeTab({
 
       </SettingsGroup>}
 
-      {showsBeatControls && <SettingsGroup title={language === "ko" ? "비트 표시·이미지" : "Beat display and images"}
+      {showsBeatControls && <SettingsGroup bare title={language === "ko" ? "비트 표시·이미지" : "Beat display and images"}
         summary={beatStaffNotation ? t("settings", "beatStaff") : (language === "ko" ? "원형 비트 표시" : "Circular beat display")} testID="settings-theme-beat">
         <View testID="settings-beat-display" style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -569,7 +557,6 @@ export function SettingsThemeTab({
             <Ionicons name="refresh-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "beatDirection")}</Text>
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "beatDirectionHint")}</Text>
           <View style={styles.tripleRow}>
             {([
               { value: "cw" as const, label: t("settings", "clockwise"), icon: "arrow-redo-outline" as const },
@@ -605,22 +592,12 @@ export function SettingsThemeTab({
           <View style={styles.sectionHeader}>
             <Ionicons name="swap-horizontal-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "landscapeReversed")}</Text>
+            <HelpIcon title={t("settings", "landscapeReversed")} message={t("settings", "landscapeReversedHint")} />
+            <Switch testID="settings-landscape-media-swap" accessibilityLabel={t("settings", "landscapeReversed")} value={landscapeReversed}
+              onValueChange={(value) => { onLandscapeReversedChange(value); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+              trackColor={{ false: C.surfaceLight, true: C.accentMuted }} thumbColor={landscapeReversed ? C.accent : C.textSecondary}
+              style={{ transform: [{ scale: 0.85 }] }} />
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
-          <Pressable
-            testID="settings-landscape-media-swap"
-            accessibilityRole="switch"
-            accessibilityLabel={t("settings", "landscapeReversed")}
-            accessibilityState={{ checked: landscapeReversed }}
-            onPress={() => {
-              onLandscapeReversedChange(!landscapeReversed);
-              if (Platform.OS !== "web") Haptics.selectionAsync();
-            }}
-            style={[styles.toggleRow, { borderColor: landscapeReversed ? C.accent : C.border, backgroundColor: landscapeReversed ? C.accentDim : C.surface }]}
-          >
-            <Ionicons name={landscapeReversed ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={landscapeReversed ? C.accent : C.textTertiary} />
-            <Text style={[styles.toggleLabel, { color: landscapeReversed ? C.accent : C.textSecondary }]}>{landscapeReversed ? "ON" : "OFF"}</Text>
-          </Pressable>
         </View>
         {renderPracticeCameraControls()}
         <View style={[styles.divider, { backgroundColor: C.border }]} />
@@ -629,7 +606,7 @@ export function SettingsThemeTab({
         </View>
       </SettingsGroup>}
 
-      {showsBarControls && <SettingsGroup title={language === "ko" ? "바 표시·배치" : "Bar display and layout"}
+      {showsBarControls && <SettingsGroup bare title={language === "ko" ? "바 표시·배치" : "Bar display and layout"}
         summary={barStaffNotation ? t("settings", "barStaffNotation") : (language === "ko" ? "기본 표시" : "Default display")} testID="settings-theme-bar">
         <View testID="settings-bar-display" style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -651,7 +628,6 @@ export function SettingsThemeTab({
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barCellOpacity")}</Text>
             <Text style={[styles.sectionValue, { color: C.accent }]}>{Math.round(barCellOpacity * 100)}%</Text>
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barCellOpacityHint")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
             <Pressable
               accessibilityRole="button"
@@ -681,7 +657,6 @@ export function SettingsThemeTab({
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRowHeight")}</Text>
             <Text style={[styles.sectionValue, { color: C.accent }]}>{barRowHeight}px</Text>
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRowHeightHint")}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingTop: Spacing.sm }}>
             <Pressable
               accessibilityRole="button"
@@ -711,8 +686,8 @@ export function SettingsThemeTab({
           <View style={styles.sectionHeader}>
             <Ionicons name="headset-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barMetronomeChannel")}</Text>
+            <HelpIcon title={t("settings", "barMetronomeChannel")} message={t("settings", "barMetronomeChannelHint")} />
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barMetronomeChannelHint")}</Text>
           <View style={styles.tripleRow}>
             {(["both", "left", "right"] as const).map((opt) => {
               const active = barMetronomeChannel === opt;
@@ -735,7 +710,6 @@ export function SettingsThemeTab({
             <Ionicons name="shuffle-outline" size={S.ms(18, 0.4)} color={C.accent} />
             <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "barRandomStrategy")}</Text>
           </View>
-          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "barRandomStrategyHint")}</Text>
           <View style={styles.tripleRow}>
             {(["independent", "no-consecutive", "shuffle-bag"] as const).map((strategy) => {
               const active = randomBarConfig.strategy === strategy;
@@ -765,28 +739,19 @@ export function SettingsThemeTab({
               <View style={styles.sectionHeader}>
                 <Ionicons name="swap-horizontal-outline" size={S.ms(18, 0.4)} color={C.accent} />
                 <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "landscapeReversed")}</Text>
-              </View>
-              <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "landscapeReversedHint")}</Text>
-              <Pressable
-                testID="settings-bar-landscape-swap"
-                accessibilityRole="switch"
-                accessibilityLabel={t("settings", "landscapeReversed")}
-                accessibilityState={{ checked: barLandscapeReversed }}
-                onPress={() => {
-                  onBarLandscapeReversedChange(!barLandscapeReversed);
-                  if (Platform.OS !== "web") Haptics.selectionAsync();
-                }}
-                style={[styles.toggleRow, { borderColor: barLandscapeReversed ? C.accent : C.border, backgroundColor: barLandscapeReversed ? C.accentDim : C.surface }]}
-              >
-                <Ionicons name={barLandscapeReversed ? "checkmark-circle" : "ellipse-outline"} size={S.ms(20, 0.4)} color={barLandscapeReversed ? C.accent : C.textTertiary} />
-                <Text style={[styles.toggleLabel, { color: barLandscapeReversed ? C.accent : C.textSecondary }]}>{barLandscapeReversed ? "ON" : "OFF"}</Text>
-              </Pressable>
+                <HelpIcon title={t("settings", "landscapeReversed")} message={t("settings", "landscapeReversedHint")} />
+              <Switch testID="settings-bar-landscape-swap" accessibilityLabel={t("settings", "landscapeReversed")} value={barLandscapeReversed}
+                onValueChange={(value) => { onBarLandscapeReversedChange(value); if (Platform.OS !== "web") Haptics.selectionAsync(); }}
+                trackColor={{ false: C.surfaceLight, true: C.accentMuted }} thumbColor={barLandscapeReversed ? C.accent : C.textSecondary}
+                style={{ transform: [{ scale: 0.85 }] }} />
+            </View>
             </View>
           </>
         )}
         {renderPracticeCameraControls()}
       </SettingsGroup>}
 
+      {isGlobal && <View style={[styles.divider, { backgroundColor: C.border }]} />}
       {!(showsBeatControls || showsBarControls) && renderFeedbackControls()}
 
       {isGlobal && <>
@@ -810,24 +775,19 @@ export function SettingsThemeTab({
             style={{ transform: [{ scale: 0.85 }] }}
           />
         </View>
-        <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "loggingHint")}</Text>
       </View>
       </>}
 
-      {/* Logging info sub-modal */}
+      {/* Logging info page */}
       <AnimatedModal
         visible={showLoggingInfo}
-        transparent
         onRequestClose={() => setShowLoggingInfo(false)}
         statusBarTranslucent
       >
-        <Pressable style={styles.overlay} onPress={() => setShowLoggingInfo(false)}>
-          <View style={styles.loggingInfoContainer}>
-            <Pressable style={[styles.loggingInfoSheet, { backgroundColor: C.surface, borderColor: C.border }]} onPress={(e) => e.stopPropagation()}>
-              <View style={styles.loggingInfoHeader}>
-                <Ionicons name="analytics-outline" size={S.ms(28, 0.4)} color={C.accent} />
-                <Text style={[styles.loggingInfoTitle, { color: C.text }]}>{t("loggingInfo", "title")}</Text>
-              </View>
+        <View style={{ flex: 1, backgroundColor: C.background, paddingTop: insets.top, paddingBottom: insets.bottom }}>
+          <SettingsPageHeader title={t("loggingInfo", "title")} onBack={() => setShowLoggingInfo(false)} backLabel={t("a11y", "closeModal")} />
+          <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: "center" }} bounces={false}>
+            <View style={styles.loggingInfoSheet}>
               <Text style={[styles.loggingInfoSubtitle, { color: C.textSecondary }]}>{t("loggingInfo", "subtitle")}</Text>
               <View style={[styles.loggingInfoCard, { backgroundColor: C.surfaceLight }]}>
                 {(["row1", "row2", "row3", "row4", "row5", "row6"] as const).map((row, i) => (
@@ -851,9 +811,9 @@ export function SettingsThemeTab({
               >
                 <Text style={[styles.loggingInfoCloseBtnText, { color: onAccentColor(C.accent) }]}>{t("loggingInfo", "close")}</Text>
               </Pressable>
-            </Pressable>
-          </View>
-        </Pressable>
+            </View>
+          </ScrollView>
+        </View>
       </AnimatedModal>
     </>
   );

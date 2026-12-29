@@ -470,7 +470,8 @@ test("source: 모드 설정은 연습장을 내부에 표시하고 악보는 기
   assert.match(settings, /key: "practice" as SettingsTab/);
   assert.match(settings, /case "practice":\s*return practiceBookContent \?\? null;/);
   assert.doesNotMatch(settings, /onOpenPracticeBook/);
-  assert.match(settings, /scrollEnabled=\{activeTab !== "practice"\}/);
+  // The practice list scrolls by itself, so it must sit outside the settings ScrollView.
+  assert.match(settings, /activeTab === "practice" \? \(\s*<Animated\.View/);
   assert.match(ui, /practiceBookContent=\{[\s\S]*?<PracticeBookModal[\s\S]*?embedded[\s\S]*?fixedFilter=\{settingsScope\}/);
   assert.match(ui, /fixedFilter=\{practiceBookFilter\}/);
   const practiceBook = readFileSync(join(process.cwd(), "components/PracticeBookModal.tsx"), "utf-8");
