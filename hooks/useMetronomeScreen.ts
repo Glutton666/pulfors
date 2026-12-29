@@ -114,6 +114,7 @@ import { useDialConfig } from "@/hooks/useBarDialConfig";
 import { useBarMode } from "@/hooks/useBarMode";
 import { useMetronomeEngine } from "@/hooks/useMetronomeEngine";
 import { useEasterEggQuiz } from "@/hooks/useEasterEggQuiz";
+import { useEasterEggBeatSetup } from "@/hooks/useEasterEggBeatSetup";
 import { playbackFailureText } from "@/lib/playback-failure-text";
 import {
   completeEasterEggBarSession,
@@ -195,7 +196,7 @@ export function useMetronomeScreen() {
   const baseBpmRef = useRef(120);
   const beatDenominatorRef = useRef<2 | 4 | 8>(4);
   const {
-    easterEggActive, setEasterEggActive,
+    easterEggActive, setEasterEggActive, closeEasterEgg,
     easterEggShakeCount, setEasterEggShakeCount,
     easterEggSuccessCount, setEasterEggSuccessCount,
     easterEggRevealBpm, setEasterEggRevealBpm,
@@ -1793,6 +1794,11 @@ export function useMetronomeScreen() {
 
   // updateBpm → useSettings 소유
 
+  const { showQuizBeat, restoreBeats } = useEasterEggBeatSetup({
+    engineRef, dialConfigRef, barModeRef, beatsPerMeasure, beatTypes, beatSubdivisions,
+    setBeatsPerMeasure, setBeatTypes, setBeatSubdivisions,
+  });
+
   const restoreEasterEggEngine = useCallback((actual: number) => {
     const engine = engineRef.current;
     const barSnapshot = easterEggBarEngineSnapshotRef.current;
@@ -1808,12 +1814,28 @@ export function useMetronomeScreen() {
       return;
     }
 
+    restoreBeats();
     if (easterEggApplyBpmRef.current) {
       updateBpm(actual);
     } else {
       engine?.setBpm(easterEggPrevBpmRef.current);
     }
-  }, [easterEggApplyBpmRef, updateBpm]);
+  }, [easterEggApplyBpmRef, updateBpm, restoreBeats]);
+
+  const finishEasterEgg = useCallback((actual: number) => {
+    setTimeout(() => {
+      restoreEasterEggEngine(actual);
+      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
+      if (!easterEggWasPlayingRef.current) {
+        stopPlaybackAudio();
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        markAudioStopped();
+        resetPlaybackVisuals();
+      }
+      closeEasterEgg();
+    }, 2000);
+  }, [stopPlaybackAudio, resetPlaybackVisuals, restoreEasterEggEngine, closeEasterEgg]);
 
   const handleEasterEggGuess = useCallback((guess: number) => {
     const actual = easterEggActualBpmRef.current;
@@ -1823,27 +1845,13 @@ export function useMetronomeScreen() {
       setEasterEggGiveUpMode(false);
       setEasterEggHintDirection(null);
       setEasterEggRevealBpm(actual);
-      setTimeout(() => {
-        restoreEasterEggEngine(actual);
-        // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-        if (!easterEggWasPlayingRef.current) {
-          stopPlaybackAudio();
-          setIsPlaying(false);
-          isPlayingRef.current = false;
-          resetPlaybackVisuals();
-        }
-        setEasterEggActive(false);
-        setEasterEggRevealBpm(null);
-        setEasterEggGiveUpMode(false);
-        setEasterEggHintDirection(null);
-        setEasterEggApplyBpm(false);
-      }, 2000);
+      finishEasterEgg(actual);
     } else {
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setEasterEggShakeCount(c => c + 1);
       setEasterEggHintDirection(guess < actual ? "up" : "down");
     }
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+  }, [finishEasterEgg, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUp = useCallback((stopEngine = false) => {
     const actual = easterEggActualBpmRef.current;
@@ -1857,24 +1865,11 @@ export function useMetronomeScreen() {
       setIsPlaying(false);
       isPlayingRef.current = false;
       setIsPreparing(false);
+      markAudioStopped();
       resetPlaybackVisuals();
     }
-    setTimeout(() => {
-      restoreEasterEggEngine(actual);
-      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-      if (!easterEggWasPlayingRef.current) {
-        stopPlaybackAudio();
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-        resetPlaybackVisuals();
-      }
-      setEasterEggActive(false);
-      setEasterEggRevealBpm(null);
-      setEasterEggGiveUpMode(false);
-      setEasterEggHintDirection(null);
-      setEasterEggApplyBpm(false);
-    }, 2000);
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+    finishEasterEgg(actual);
+  }, [finishEasterEgg, stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUpRef = useRef(handleEasterEggGiveUp);
   useEffect(() => { handleEasterEggGiveUpRef.current = handleEasterEggGiveUp; }, [handleEasterEggGiveUp]);
@@ -2406,6 +2401,7 @@ export function useMetronomeScreen() {
   const handleEasterEggTrigger = useCallback(async (isHighRange: boolean) => {
     const engine = engineRef.current;
     if (!engine) return;
+    if (easterEggActiveRef.current) return; // This round has to end first.
     const isBarMode = barModeRef.current;
 
     // 발동 직전 재생 상태 저장 (종료 시 복원용)
@@ -2434,15 +2430,7 @@ export function useMetronomeScreen() {
       eggBeatTypes,
       isBarMode,
     );
-    if (!isBarMode) {
-      setBeatsPerMeasure(1);
-      setBeatTypes(eggBeatTypes);
-      dialConfigRef.current = {
-        ...dialConfigRef.current,
-        beatTypes: eggBeatTypes,
-        beatSubdivisions: {},
-      };
-    }
+    if (!isBarMode) showQuizBeat(eggBeatTypes);
 
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     // 이전 라운드 잔여 상태 초기화 (2초 타이머가 아직 살아있어도 클린 상태로 시작)
@@ -2484,7 +2472,7 @@ export function useMetronomeScreen() {
     engine.start();
     markAudioPlaying();
     armAudioWatchdogRef.current();
-  }, [stopPlaybackAudio, resetPlaybackVisuals, clearSamplePlayStates, setEasterEggApplyBpm]);
+  }, [stopPlaybackAudio, resetPlaybackVisuals, clearSamplePlayStates, setEasterEggApplyBpm, showQuizBeat]);
 
   useEffect(() => {
     const engine = engineRef.current;
