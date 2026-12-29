@@ -53,6 +53,7 @@ import { ModeIcon } from "@/components/ModeIcon";
 import { MenuScreen } from "@/components/MenuScreen";
 import { PolygonModeView } from "@/components/PolygonModeView";
 import { EnsembleRoomPill, EnsembleRoomView } from "@/components/room/EnsembleRoomView";
+import { RoomReceivedPrompt } from "@/components/room/RoomReceivedPrompt";
 import { usePolygonMode } from "@/hooks/usePolygonMode";
 import { useModeNavigationShortcuts } from "@/hooks/useModeNavigationShortcuts";
 import { DrumKitModal } from "@/components/DrumKitModal";
@@ -1574,6 +1575,8 @@ export function MetronomeScreenUI(props: Props) {
       {!showEnsembleRoom && !showMenu && (
         <EnsembleRoomPill onOpen={() => openExclusive("ensembleRoom")} bottom={insets.bottom + webBottomInset + 84} />
       )}
+
+      <RoomReceivedPrompt username={username} />
 
       <FadeOutModal
         visible={showFadeOut}

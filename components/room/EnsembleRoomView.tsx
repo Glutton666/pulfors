@@ -126,7 +126,7 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
 
   const leave = () => confirmDestructive(host
     ? tr("모든 폰의 재생이 멈추고 방이 사라져요.", "Playback stops on every phone and the room is gone.")
-    : tr("이 방에서 받은 곡은 폰에서 지워져요.", "Songs received in this room are removed from this phone."), {
+    : tr("받은 곡을 지울지 연습장에 남길지는 나간 뒤에 물어볼게요.", "You will be asked whether to delete the songs you received."), {
     title: host ? tr("방을 닫을까요?", "Close the room?") : tr("방에서 나갈까요?", "Leave the room?"),
     confirmText: host ? tr("방 닫기", "Close") : tr("나가기", "Leave"),
     cancelText: tr("취소", "Cancel"),

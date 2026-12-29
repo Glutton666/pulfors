@@ -270,7 +270,7 @@ describe("ensemble room", () => {
     expect(b.room.getState().phase).toBe("open");
   });
 
-  it("reports a broken item, ends for everyone and forgets what was received", async () => {
+  it("reports a broken item, ends for everyone and hands over what was received", async () => {
     const { host, join } = setup();
     await host.open();
     const a = await join("a");
@@ -281,6 +281,9 @@ describe("ensemble room", () => {
     await tick(200);
     await closing;
     expect(a.room.getState()).toMatchObject({ phase: "ended", endReason: "closed" });
-    expect(a.forget).toHaveBeenCalledTimes(1);
+    // Kept until this phone's user decides, and handed over only once.
+    expect(a.forget).not.toHaveBeenCalled();
+    expect(a.room.takeReceived().map((item) => item.entry.label)).toEqual(["one"]);
+    expect(a.room.takeReceived()).toEqual([]);
   });
 });

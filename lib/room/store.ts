@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { PracticeEntry } from "@/lib/storage";
 import { loadOwnDelays, roomShiftMs } from "@/lib/sync/own-delay";
 import { decodeRoomCode } from "./code";
 import { getRoomLink } from "./link";
@@ -12,6 +13,9 @@ type Room = { role: "host"; session: HostRoom } | { role: "member"; session: Mem
 let room: Room | null = null;
 let player: RoomPlayer | null = null;
 let opening = false;
+/** Items from a room that ended, until the user keeps or deletes them. */
+export type ReceivedItems = readonly { itemId: string; entry: PracticeEntry }[];
+let received: ReceivedItems | null = null;
 const listeners = new Set<() => void>();
 const changed = () => listeners.forEach((listener) => listener());
 
@@ -33,6 +37,10 @@ function adopt(next: Room) {
   next.session.subscribe(() => {
     const { soundKey } = next.session.getState();
     if (soundKey !== key) { key = soundKey; void refreshRoomMatch(); }
+    if (next.role === "member" && next.session.getState().phase === "ended") {
+      const taken = next.session.takeReceived();
+      if (taken.length) received = taken;
+    }
     changed();
   });
   changed();
@@ -40,7 +48,7 @@ function adopt(next: Room) {
 
 async function prepare() {
   const link = getRoomLink();
-  if (!link || room || opening) return null;
+  if (!link || room || opening || received) return null;
   opening = true;
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports -- File code is only needed once a room opens.
@@ -87,9 +95,23 @@ export async function leaveRoom(): Promise<void> {
   if (room === current) { room = null; changed(); }
 }
 
+/** Keeps the received items in this phone's practice notebook, or deletes them. False if they could not be saved. */
+export async function settleReceived(keep: boolean, username?: string | null): Promise<boolean> {
+  const taken = received;
+  if (!taken) return true;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports -- See prepare().
+  const items = require("./items") as typeof import("./items");
+  if (keep) {
+    try { await items.keepRoomItems(taken, username); } catch { return false; }
+  } else taken.forEach(({ itemId }) => items.forgetRoomItem(itemId));
+  if (received === taken) { received = null; changed(); }
+  return true;
+}
+
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => { listeners.delete(listener); };
 };
 const snapshot = (): RoomState | null => room?.session.getState() ?? null;
+export const useReceivedItems = () => useSyncExternalStore(subscribe, () => received, () => received);
 export const useRoomState = () => useSyncExternalStore(subscribe, snapshot, snapshot);

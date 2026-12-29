@@ -3,12 +3,12 @@ import * as FileSystem from "expo-file-system/legacy";
 import { buildPracticeShare, restoreSharedEntry } from "@/lib/backup/practice";
 import { readStringFromFile, writeStringToFile } from "@/lib/backup/shared";
 import { isNoteSourceEntry } from "@/lib/note-mode-sources";
-import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
+import { buildNotePracticeBookEntry, noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
 import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { readNoteVideo } from "@/lib/note-video";
 import { reserveNoteMediaFile, resolveNoteVideoFile } from "@/lib/note-video-files";
 import Storage from "@/lib/profile-storage";
-import type { PracticeEntry } from "@/lib/storage";
+import { loadPracticeBook, savePracticeBook, type PracticeEntry } from "@/lib/storage";
 import { MAX_BUNDLE_BYTES, MAX_MEDIA_BYTES, type RoomItem } from "./protocol";
 import { bundleFileId, mediaFileId, type PackedItem, type ReceivedItem } from "./session";
 
@@ -137,6 +137,31 @@ export function forgetRoomItem(itemId: string) {
   if (!files) return;
   delete received[itemId];
   void remove(files).then(saveReceived);
+}
+
+/** Saves received items as this phone's own notebook items. Nothing is lost if that fails. */
+export async function keepRoomItems(kept: readonly { itemId: string; entry: PracticeEntry }[], username?: string | null): Promise<void> {
+  const before = received;
+  const ids = new Set(kept.map(({ itemId }) => itemId));
+  const rest = Object.fromEntries(Object.entries(before).filter(([itemId]) => !ids.has(itemId)));
+  await saving;
+  // Let go of the files first: a file still listed here is deleted later, even one in the notebook.
+  await Storage.setItem(RECEIVED_KEY, JSON.stringify(Object.values(rest).flat()));
+  received = rest;
+  try {
+    const own = kept.map(({ entry }): PracticeEntry => {
+      const copy = { ...entry, id: Crypto.randomUUID(), createdAt: Date.now() };
+      // Media and staff notebooks belong to a Note queue, so they are kept inside one.
+      return entry.noteVideo || entry.queueNotebook
+        ? { ...buildNotePracticeBookEntry([copy], "once", username ?? ""), label: entry.label }
+        : copy;
+    });
+    await savePracticeBook([...own, ...await loadPracticeBook()], { throwOnError: true });
+  } catch (error) {
+    received = { ...before, ...received };
+    void saveReceived();
+    throw error;
+  }
 }
 
 /** Files left by a room that ended with the app being closed. */

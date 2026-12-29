@@ -369,8 +369,6 @@ export function createMemberRoom(deps: MemberDeps) {
     if (sounding) { sounding = false; deps.player()?.stop(); }
     store.set({ phase: "ended", endReason, playingCueId: null, startAt: null, receiving: null });
     void link.leave().catch(() => {});
-    entries.forEach((_, itemId) => deps.forget(itemId));
-    entries.clear();
   };
 
   const load = async () => {
@@ -510,6 +508,12 @@ export function createMemberRoom(deps: MemberDeps) {
       await connect();
     },
     retryFailed() { store.set({ failed: [] }); report(); void load(); },
+    /** Hands over what was received, once, so the user can decide what becomes of it. */
+    takeReceived(): { itemId: string; entry: PracticeEntry }[] {
+      const taken = [...entries].map(([itemId, entry]) => ({ itemId, entry }));
+      entries.clear();
+      return taken;
+    },
     setMatched(next: boolean) { if (next !== matched) { matched = next; report(); } },
     /** Stopping by hand quiets only this phone; the next cue plays again. */
     playbackEnded(_reason: PlaybackEnd) { sounding = false; store.set({ startAt: null }); },
