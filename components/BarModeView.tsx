@@ -22,6 +22,7 @@ import {
   type BarRandomDisplayItem,
   type BarRandomSession,
 } from "@/lib/bar-random-session";
+import { getBarBlockRepeatText, getBarBlockSpans, getBarSymbolBadges } from "@/lib/bar-row-info";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import { FontSize, Spacing } from "@/constants/tokens";
@@ -356,33 +357,10 @@ export function BarModeView({
 
   // ─── Memos ────────────────────────────────────────────────────────────────
 
-  const blockForBeat = useMemo(() => {
-    const map = new Map<number, { blockIdx: number; isStart: boolean; isEnd: boolean; depth: number }[]>();
-    const nonLayered = loopBlocks.filter(b => b.layerOf === undefined);
-    const depths = new Map<number, number>();
-    nonLayered.forEach((block, i) => {
-      let depth = 0;
-      nonLayered.forEach((other, j) => {
-        if (i === j) return;
-        if (other.startBeat <= block.startBeat && other.endBeat >= block.endBeat &&
-          (other.endBeat - other.startBeat) > (block.endBeat - block.startBeat)) depth++;
-      });
-      depths.set(i, depth);
-    });
-    loopBlocks.forEach((block, idx) => {
-      if (block.layerOf !== undefined) return;
-      for (let b = block.startBeat; b <= Math.min(block.endBeat, beatsPerMeasure - 1); b++) {
-        const entry = {
-          blockIdx: idx,
-          isStart: b === block.startBeat,
-          isEnd: b === block.endBeat || b === beatsPerMeasure - 1,
-          depth: (depths.get(idx) || 0) + 1,
-        };
-        map.set(b, [...(map.get(b) || []), entry]);
-      }
-    });
-    return map;
-  }, [loopBlocks, beatsPerMeasure]);
+  const blockForBeat = useMemo(
+    () => getBarBlockSpans(loopBlocks, beatsPerMeasure),
+    [loopBlocks, beatsPerMeasure],
+  );
 
   const totalDurationDisplay = useMemo(() => {
     if (!bpm || bpm <= 0 || beatsPerMeasure <= 0) return null;
@@ -401,16 +379,6 @@ export function BarModeView({
     const ss = Math.round(totalSec % 60);
     return `${mm}:${String(ss).padStart(2, "0")}`;
   }, [bpm, beatsPerMeasure, barRepeats]);
-
-  const getSymbolBadges = useCallback((beat: number): string[] => {
-    const badges: string[] = [];
-    const rep = barRepeats[beat];
-    if (rep?.jumpFromId) badges.push(`→${rep.jumpFromId}`);
-    if (rep?.jumpToId) badges.push(`←${rep.jumpToId}`);
-    if (rep?.voltaMax) badges.push(t("barModeView", "voltaBadge").replace("{{n}}", String(rep.voltaMax)));
-    if (rep?.isEnd) badges.push("■");
-    return badges;
-  }, [barRepeats]);
 
   const selectedBarApplied = useMemo<Set<SymbolType>>(() => {
     const s = new Set<SymbolType>();
@@ -655,26 +623,8 @@ export function BarModeView({
           const blockStart = blockEntries.some(e => e.isStart);
           const blockEnd = blockEntries.some(e => e.isEnd);
           const startEntry = blockEntries.find(e => e.isStart);
-          const blockRepeatText = (() => {
-            if (isPlaying && progressInfo && progressInfo.blockIndex >= 0) {
-              const activeEndEntry = blockEntries.find(
-                e => e.isEnd && e.blockIdx === progressInfo.blockIndex,
-              );
-              if (activeEndEntry) {
-                const lb = loopBlocks[activeEndEntry.blockIdx];
-                if (lb?.type === "count" && lb.value > 1) {
-                  const remaining = progressInfo.blockRepeatTotal - progressInfo.blockRepeatCurrent;
-                  return remaining > 0 ? `×${remaining}` : null;
-                }
-              }
-            }
-            if (startEntry) {
-              const lb = loopBlocks[startEntry.blockIdx];
-              if (lb?.type === "count" && lb.value > 1) return `×${lb.value}`;
-            }
-            return null;
-          })();
-          const badges = getSymbolBadges(sourceBeat);
+          const blockRepeatText = getBarBlockRepeatText(blockEntries, loopBlocks, progressInfo, isPlaying);
+          const badges = getBarSymbolBadges(rep, t("barModeView", "voltaBadge"));
           const isCurrent = isPlaying && (
             isRandom
               ? item.randomSequenceIndex === randomBarSession?.cursor && currentBeat === sourceBeat

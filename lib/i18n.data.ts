@@ -1323,6 +1323,7 @@ export const translations = {
     filterAll: { ko: "전체", en: "All" },
     filterBeat: { ko: "비트", en: "Beat" },
     filterBar: { ko: "바", en: "Bar" },
+    barCount: { ko: "바 {{n}}개", en: "{{n}} bars" },
     filterScore: { ko: "악보", en: "Score" },
     noSources: { ko: "조건에 맞는 항목이 없어요", en: "No matching practice entries" },
     loadSelected: { ko: "선택 항목 불러오기", en: "Load selected" },

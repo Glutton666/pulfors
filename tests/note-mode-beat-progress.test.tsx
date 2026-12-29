@@ -64,6 +64,17 @@ jest.mock("@/components/BeatNotebookStaff", () => ({
   BeatNotebookStaff: () => null,
 }));
 
+// Reanimated isn't loaded in Jest; the dot reports what the dial tells it.
+jest.mock("@/components/DialBeatDot", () => ({
+  DialBeatDot: ({ index, isActive, beatType, subdivisionCount }: any) => {
+    const React = require("react");
+    return React.createElement("i", {
+      "data-testid": `dial-beat-${index}`, "data-active": String(isActive),
+      "data-type": beatType, "data-splits": subdivisionCount,
+    });
+  },
+}));
+
 jest.mock("@/components/ScoreRenderer", () => ({
   ScoreRenderer: () => null,
 }));
@@ -188,6 +199,61 @@ describe("Note mode beat progress", () => {
     expect(getByTestId("note-current-beat").textContent).toBe("—");
     expect(getByTestId("note-beat-progress").textContent).toContain("/ 5");
     expect(queryByTestId("note-subdivision-0")).toBeNull();
+  });
+
+  it("draws a beat entry as its dial, with tempo, meter and repeat state", () => {
+    const { getByTestId } = render(
+      <NoteModeView {...handlers} queue={[entry]} barEntries={[]} playMode="once" currentIndex={0} isPlaying
+        currentBeat={1} activeSubNote={0} previewDenominator={8} />,
+    );
+    const dots = [0, 1, 2].map((beat) => getByTestId(`dial-beat-${beat}`));
+    expect(dots.map((dot) => dot.getAttribute("data-type"))).toEqual(["strong", "normal", "accent"]);
+    expect(dots.map((dot) => dot.getAttribute("data-active"))).toEqual(["false", "true", "false"]);
+    expect(dots[1].getAttribute("data-splits")).toBe("3");
+    expect(getByTestId("note-dial-split-1-2")).toBeTruthy();
+    expect(getByTestId("note-entry-status").textContent).toBe("120BPM · 3/8 · repeatUntilNext");
+  });
+
+  const barEntry: PracticeEntry = {
+    ...entry, id: "bars", mode: "bar", bpm: 100, beatsPerMeasure: 3,
+    barRepeats: { 1: { type: "count", value: 3, bpm: 140 }, 2: { type: "count", value: 1, isEnd: true } },
+    loopBlocks: [{ startBeat: 0, endBeat: 1, type: "count", value: 2 }],
+  };
+
+  it("draws a bar entry as its bars and follows the playing bar's tempo and repeats", () => {
+    const { getByTestId, queryByTestId } = render(
+      <NoteModeView {...handlers} queue={[barEntry]} barEntries={[]} playMode="once" currentIndex={0} isPlaying
+        currentBeat={1} activeSubNote={2}
+        progressInfo={{ beat: 1, barRepeatCurrent: 1, barRepeatTotal: 3, blockIndex: 0, blockRepeatCurrent: 0, blockRepeatTotal: 2 }} />,
+    );
+    expect(queryByTestId("dial-beat-0")).toBeNull();
+    expect(getByTestId("bar-active-cell-1-2")).toBeTruthy();
+    expect(getByTestId("bar-row-1").textContent).toContain("2/3");
+    expect(getByTestId("bar-row-1").textContent).toContain("140");
+    expect(getByTestId("bar-row-2").textContent).toContain("■");
+    expect(getByTestId("bar-block-repeat-1").textContent).toBe("×2");
+    expect(getByTestId("note-entry-bpm").textContent).toBe("140");
+  });
+
+  it("lists a saved random run in the order it plays", () => {
+    const { getByTestId, queryByTestId } = render(
+      <NoteModeView {...handlers} queue={[{ ...barEntry, loopBlocks: [], blockPlayMode: "random", randomBarOrder: [2, 1, 2, 0] }]}
+        barEntries={[]} playMode="once" currentIndex={0} isPlaying currentBeat={2} activeSubNote={0}
+        progressInfo={{ beat: 2, barRepeatCurrent: 0, barRepeatTotal: 1, blockIndex: -1, blockRepeatCurrent: 0, blockRepeatTotal: 1, randomSequenceIndex: 2 }} />,
+    );
+    expect(getByTestId("bar-row-3")).toBeTruthy();
+    expect(getByTestId("bar-active-cell-2-0")).toBeTruthy();
+    expect(queryByTestId("bar-active-cell-0-0")).toBeNull();
+  });
+
+  it("shows only the playing bar over a photo", () => {
+    const { getByTestId, queryByTestId } = render(
+      <NoteModeView {...handlers} queue={[{ ...barEntry, imageUri: "file:///practice.jpg" }]} barEntries={[]}
+        playMode="once" currentIndex={0} isPlaying currentBeat={2} activeSubNote={0} />,
+    );
+    expect(getByTestId("note-bar-current")).toBeTruthy();
+    expect(getByTestId("bar-row-2")).toBeTruthy();
+    expect(queryByTestId("bar-row-0")).toBeNull();
   });
 
   it("shows staff notation only for entries saved that way", () => {
