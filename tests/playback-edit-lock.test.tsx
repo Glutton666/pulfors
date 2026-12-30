@@ -55,6 +55,7 @@ function renderLockedKeyboard(state: {
         openAudio: jest.fn(),
       },
     },
+    requireLabRef: { current: () => true },
     noteNextRef: { current: jest.fn() },
     recorderKeyboardActionsRef: { current: null },
     setNoteMode: jest.fn(),
