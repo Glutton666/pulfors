@@ -30,6 +30,7 @@
  */
 
 import { test, expect, type Page } from "@playwright/test";
+import { skipFirstRun } from "./helpers/app";
 
 // ── 상수 ─────────────────────────────────────────────────────────────────────
 
@@ -53,20 +54,6 @@ const CANVAS_NOTE_Y = 78;
 const CANVAS_NOTE_X_RATIO = 0.55;
 
 // ── 헬퍼 ─────────────────────────────────────────────────────────────────────
-
-/**
- * 온보딩이 있으면 모두 건너뛴다 (최대 8회).
- * 주의: 건너뛰기는 accessibilityRole 없는 Pressable+Text 이므로
- * getByRole("button") 이 아닌 getByText 로 찾아야 한다.
- */
-async function skipOnboarding(page: Page) {
-  for (let i = 0; i < 8; i++) {
-    const skip = page.getByText(/건너뛰기|Skip/i);
-    if ((await skip.count()) === 0) break;
-    await skip.first().click();
-    await page.waitForTimeout(400);
-  }
-}
 
 /**
  * 메인 화면 → 모드 다이얼 → 메뉴 Lab → 악보 모드 → 새 악보 생성 → 악보 편집기.
@@ -231,11 +218,11 @@ test.describe.skip("보관된 구형 악보 편집기의 음표 입력 미리 �
 
     // Expo 웹 개발 서버의 load 이벤트는 열린 연결 때문에 끝나지 않을 수 있다.
     // 화면 준비는 아래 testID 대기로 확인한다.
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page
       .locator('[data-testid="mode-cycle-label"]')
       .waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
     await navigateToScoreEditor(page);
   });
 

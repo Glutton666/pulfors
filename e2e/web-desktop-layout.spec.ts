@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { selectMode } from "./helpers/app";
 
 test.use({
   baseURL: process.env.REPLIT_DEV_DOMAIN
@@ -23,16 +24,20 @@ async function start(page: Page, photo: boolean) {
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
 }
 
+/** Inside the window once resizing and mode-change animations have settled. */
 async function reachable(page: Page, id: string) {
   const locator = page.getByTestId(id).first();
-  await expect(locator).toBeVisible();
-  const viewport = page.viewportSize()!;
-  const box = await locator.boundingBox();
-  expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(0);
-  expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
+  let box: { x: number; y: number; width: number; height: number } | null = null;
+  await expect(async () => {
+    await expect(locator).toBeVisible({ timeout: 1000 });
+    const viewport = page.viewportSize()!;
+    box = await locator.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width + 1);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(viewport.height + 1);
+  }).toPass({ timeout: 8000 });
   return box!;
 }
 
@@ -57,13 +62,13 @@ test.describe("web desktop practice layout", () => {
         const secondary = await reachable(page, "metronome-secondary-tools");
         expect(primary.x + primary.width + 20).toBeLessThanOrEqual(secondary.x);
         expect(primary.width).toBeGreaterThan(viewport.width * 0.35);
-        const rail = await reachable(page, "beat-utility-rail");
+        const settings = await reachable(page, "open-beat-settings");
         const dial = await reachable(page, "circular-subdivision-dial");
-        expect(dial.x + dial.width).toBeLessThanOrEqual(rail.x);
-        for (const id of ["open-beat-settings", "open-bar-mode", "open-note-mode", "play-button", "bpm-slider"]) {
+        expect(settings.y + settings.height).toBeLessThanOrEqual(dial.y);
+        for (const id of ["open-beat-settings", "mode-cycle-label", "play-button", "bpm-slider"]) {
           await reachable(page, id);
         }
-        for (const id of ["open-beat-settings", "open-bar-mode", "open-note-mode"]) {
+        for (const id of ["open-beat-settings", "mode-cycle-label"]) {
           const box = await reachable(page, id);
           expect(box.width).toBeGreaterThanOrEqual(44);
           expect(box.height).toBeGreaterThanOrEqual(44);
@@ -116,7 +121,7 @@ test.describe("web desktop practice layout", () => {
       await noOverflow(page);
     }
     await page.setViewportSize(DESKTOPS[1]);
-    await expect(page.getByTestId("beat-utility-rail")).toBeVisible();
+    await expect(page.getByTestId("metronome-desktop-layout")).toBeVisible();
     await reachable(page, "open-beat-settings");
   });
 
@@ -124,15 +129,15 @@ test.describe("web desktop practice layout", () => {
     test.setTimeout(90000);
     await page.setViewportSize(DESKTOPS[0]);
     await start(page, false);
-    await page.getByTestId("open-bar-mode").click();
+    await selectMode(page, "bar");
     await expect(page.getByTestId("beat-indicator-bar-mode")).toBeVisible();
     await reachable(page, "mode-cycle-label");
     await reachable(page, "bar-editor-panel");
     await noOverflow(page);
     // Reload into the default Beat screen without changing saved mode profiles.
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.getByTestId("open-note-mode")).toBeVisible();
-    await page.getByTestId("open-note-mode").click();
+    await expect(page.getByTestId("play-button")).toBeVisible();
+    await selectMode(page, "note");
     for (const id of ["mode-cycle-label", "open-note-settings", "save-note-mode", "reset-note-mode", "note-play-button"]) {
       await reachable(page, id);
     }

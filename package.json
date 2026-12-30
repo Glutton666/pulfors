@@ -20,6 +20,7 @@
     "test": "jest",
     "test:e2e": "playwright test",
     "test:e2e:all": "playwright test",
+    "test:e2e:soak": "node scripts/run-e2e-soak.mjs",
     "typecheck": "tsc --noEmit",
     "typecheck:server": "tsc --noEmit --project tsconfig.server.json",
     "lint": "eslint app components constants contexts hooks lib server types tests e2e eslint.config.js playwright.config.ts",

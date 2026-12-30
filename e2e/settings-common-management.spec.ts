@@ -16,20 +16,6 @@ async function openMenu(page: Page) {
   await expect(page.getByTestId("menu-profile")).toBeVisible();
 }
 
-async function openCommonProfile(page: Page) {
-  await openMenu(page);
-  await page.getByRole("menuitem", { name: /설정|settings/i }).click();
-  await expect(page.getByTestId("settings-close")).toBeVisible();
-  await page.getByRole("button", { name: /^(프로필|Profile)$/ }).click();
-  await expandProfileGroups(page);
-  await expect(page.getByTestId("settings-username")).toBeVisible();
-}
-async function expandProfileGroups(page: Page) {
-  for (const toggle of await page.getByTestId(/^settings-profile-.*-toggle$/).all()) {
-    if (await toggle.getAttribute("aria-expanded") !== "true") await toggle.click();
-  }
-}
-
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
@@ -42,42 +28,47 @@ for (const viewport of [
   { width: 780, height: 390 },
   { width: 1024, height: 768 },
 ]) {
-  test(`common management is restored in settings at ${viewport.width}×${viewport.height}`, async ({ page }) => {
+  test(`app management and the shared profile stay reachable at ${viewport.width}×${viewport.height}`, async ({ page }) => {
     test.setTimeout(90_000);
     await page.setViewportSize(viewport);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60_000 });
-    await openCommonProfile(page);
+    await openMenu(page);
 
-    await expect(page.getByTestId("profile-screen")).toHaveCount(0);
-    await expect(page.getByTestId("primary-instrument-input")).toBeVisible();
-    await page.getByTestId("settings-username").fill("Shared profile");
-    await page.getByTestId("primary-instrument-input").click();
-    await expect(page.getByTestId("settings-backup-export")).toBeAttached();
-    await expect(page.getByTestId("settings-backup-import")).toBeAttached();
-    const reset = page.getByText(/^(앱 초기화 및 재시작|Reset App & Restart)$/);
-    await reset.click();
-    await expect(page.getByText(/모든 설정과 데이터가 삭제됩니다|All settings and data will be deleted/)).toBeVisible();
+    // Settings keeps what concerns the whole app.
+    await page.getByRole("menuitem", { name: /설정|settings/i }).click();
+    await expect(page.getByTestId("settings-close")).toBeVisible();
+    await page.getByRole("button", { name: /^(앱 관리|App)$/ }).click();
+    await expect(page.getByTestId("settings-restart")).toBeVisible();
+    await expect(page.getByTestId("settings-username")).toHaveCount(0);
+    await page.getByTestId("settings-reset-all").click();
+    const warning = page.getByText(/이 기기의 모든 프로필|Delete ALL profiles/);
+    await expect(warning).toBeVisible();
     await page.getByText(/^(취소|Cancel)$/).click();
-    await expect(page.getByText(/모든 설정과 데이터가 삭제됩니다|All settings and data will be deleted/)).toHaveCount(0);
-    await page.getByRole("button", { name: /^(테마|Theme)$/ }).click();
-    await page.getByRole("button", { name: /^(프로필|Profile)$/ }).click();
-    await expandProfileGroups(page);
-    await expect(page.getByTestId("settings-username")).toHaveValue("Shared profile");
+    await expect(warning).toHaveCount(0);
+    await page.getByTestId("settings-close").click();
+
+    // Names, instruments and backups belong to the profile screen.
+    await page.getByTestId("menu-profile").click();
+    await expect(page.getByTestId("profile-screen")).toBeVisible();
+    await page.getByTestId("profile-edit-legacy").click();
+    await page.getByTestId("profile-name").fill("Shared profile");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("profile-screen").getByText("Shared profile", { exact: true })).toBeVisible();
     await page.screenshot({ path: `/tmp/settings-common-management-${viewport.width}.jpg` });
 
     if (viewport.width === 375) {
       const download = page.waitForEvent("download");
-      await page.getByTestId("settings-backup-export").click();
+      await page.getByTestId("profile-export-legacy").click();
       expect((await download).suggestedFilename()).toMatch(/backup/i);
-      await expect(page.getByTestId("web-alert-backdrop")).toBeVisible();
-      await page.getByTestId("web-alert-backdrop").click({ position: { x: 5, y: 5 } });
+      await expect(page.getByText(/프로필 백업을 만들었어요|Profile backup created/)).toBeVisible();
     }
 
-    await page.getByTestId("settings-close").click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openMenu(page);
     await page.getByTestId("menu-profile").click();
     await expect(page.getByTestId("profile-screen")).toBeVisible();
-    await expect(page.getByTestId("settings-username")).toHaveValue("Shared profile");
+    await expect(page.getByTestId("profile-screen").getByText("Shared profile", { exact: true })).toBeVisible();
   });
 }
 

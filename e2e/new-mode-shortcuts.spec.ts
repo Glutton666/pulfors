@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { DEFAULT_NOTEBOOK_SETTINGS } from "../lib/staff-notebook";
+import { unlockPremium } from "./helpers/premium";
 
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
@@ -94,6 +95,7 @@ test("Bar inserts after selection, reorders the selected bar, deletes it, and pr
 });
 
 test("Staff notebook has new/edit keys and all common destinations remain reachable", async ({ page }) => {
+  await unlockPremium(page);
   await page.addInitScript(defaults => {
     localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([{
       id: "keys-notebook", title: "Keyboard pages", updatedAt: 1,
@@ -112,9 +114,9 @@ test("Staff notebook has new/edit keys and all common destinations remain reacha
   await expect(page.getByTestId("notebook-workspace")).toBeVisible();
   await skipTutorial(page);
   await page.getByTestId("notebook-right-toggle").click();
-  await page.getByTestId("notebook-mode-settings").click();
-  await page.getByLabel("Open Keyboard pages", { exact: true }).click();
-  await page.getByTestId("notebook-panel-close").click();
+  await page.getByTestId("notebook-mode-library").click();
+  await page.getByTestId("notebook-open-keys-notebook").click();
+  await expect(page.getByTestId("notebook-library-panel")).toHaveCount(0);
   const stamps = page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]');
   await expect(stamps).toHaveCount(2);
   await page.keyboard.press("PageDown");

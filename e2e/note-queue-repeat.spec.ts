@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { selectMode } from "./helpers/app";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -8,13 +9,6 @@ test.use({
   hasTouch: false,
 });
 test.setTimeout(90000);
-
-async function selectMode(page: Page, key: "ArrowLeft" | "ArrowRight", count: number) {
-  await page.getByTestId("mode-cycle-label").click();
-  for (let i = 0; i < count; i++) await page.keyboard.press(key);
-  await page.keyboard.press("Enter");
-  await expect(page.getByTestId("mode-dial-touch-frame")).toHaveCount(0);
-}
 
 test("saved Beat and looping Bar entries wait for Next while a one-pass Bar advances automatically", async ({ page }) => {
   await page.addInitScript(() => {
@@ -38,7 +32,7 @@ test("saved Beat and looping Bar entries wait for Next while a one-pass Bar adva
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
-  await selectMode(page, "ArrowRight", 2);
+  await selectMode(page, "note");
   await page.getByTestId("load-note-practice-sources").click();
   for (const label of ["Legacy Beat", "Looping Bar", "One-pass Bar"]) {
     await page.getByRole("checkbox", { name: new RegExp(label) }).click();
@@ -76,7 +70,7 @@ test("saved Beat and looping Bar entries wait for Next while a one-pass Bar adva
   }));
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
-  await selectMode(page, "ArrowLeft", 2);
+  await selectMode(page, "practice");
   const practice = page.getByTestId("practice-book-screen");
   await expect(practice).toBeVisible();
   const savedCard = practice.getByTestId(`practice-grid-${savedId}`);

@@ -33,22 +33,12 @@
  *     testID="mode-cycle-label"     — 모드 다이얼 열기
  */
 import { test, expect, type Page } from "@playwright/test";
+import { skipFirstRun } from "./helpers/app";
 
 const VIEWPORT = { width: 375, height: 667 };
 test.use({
   baseURL: process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : undefined,
 });
-
-/** 온보딩이 있으면 모두 건너뛴다 (최대 8회). */
-async function skipOnboarding(page: Page) {
-  for (let i = 0; i < 8; i++) {
-    const skip = page.getByText(/건너뛰기|skip/i);
-    const count = await skip.count();
-    if (count === 0) break;
-    await skip.first().click();
-    await page.waitForTimeout(400);
-  }
-}
 
 /**
  * 메뉴를 열고 Signal Generator 항목을 클릭해 모달을 띄운다.
@@ -94,11 +84,11 @@ test.describe("SignalGeneratorModal 스크롤 (375×667 iPhone SE)", () => {
   test.use({ viewport: VIEWPORT });
 
   test.beforeEach(async ({ page }) => {
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page
       .locator('[data-testid="mode-cycle-label"]')
       .waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
   });
 
   test("음·옥타브 선택과 기준음이 상세 패널 없이 바로 보인다", async ({

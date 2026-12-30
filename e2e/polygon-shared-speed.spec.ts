@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { skipFirstRun } from "./helpers/app";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -6,6 +8,20 @@ test.use({
   isMobile: false, hasTouch: true,
 });
 test.setTimeout(90000);
+
+test("Shift+P keeps Pulse Polygon closed without Premium", async ({ page }) => {
+  await skipFirstRun(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await page.keyboard.press("Shift+P");
+  // The next key still works, so the press above has been handled by now.
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("polygon-screen")).toHaveCount(0);
+});
+
+test.describe("with Premium", () => {
+test.beforeEach(({ page }) => unlockPremium(page));
 
 test("Shift+P opens Pulse Polygon from the keyboard", async ({ page }) => {
   await page.addInitScript(() => {
@@ -267,4 +283,5 @@ test("portrait, short landscape and tablet retain accessible controls and bounde
     expect(canvas!.height).toBeGreaterThan(100);
     await page.screenshot({ path: `generated-artifacts/polygon-${name}.jpg` });
   }
+});
 });

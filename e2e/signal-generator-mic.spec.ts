@@ -226,7 +226,8 @@ test.describe("SignalGeneratorModal microphone lifecycle", () => {
     const reference = Number.parseFloat(await page.getByTestId("signal-lug-reference").innerText());
     expect(reference).toBeCloseTo(100.1, 0);
     await expect(page.getByTestId("signal-lug-reference-note")).toHaveText("G2");
-    await expect(page.getByTestId("signal-target-frequency")).toHaveText(/442\.5/);
+    // The locked lug is also the tuner's target, so its tone matches the drum.
+    await expect(page.getByTestId("signal-target-frequency")).toHaveText(/100\.\d/);
     const measuredHz = async () => Number.parseFloat(await page.getByTestId("signal-lug-reading").innerText());
     await tap([[102.4, 0.011], [315, 0.29]]);
     await expect.poll(measuredHz).toBeCloseTo(102.4, 0);
@@ -243,7 +244,7 @@ test.describe("SignalGeneratorModal microphone lifecycle", () => {
     await expect(page.getByTestId("signal-lug-reference")).toHaveText(`${reference.toFixed(1)} Hz`);
     await expect(page.getByTestId("signal-lug-status")).toHaveText(/Please tap again|다시 쳐 주세요/);
     await page.getByTestId("signal-lug-unlock").click();
-    await expect(page.getByTestId("signal-target-frequency")).toHaveText(/442\.5/);
+    await expect(page.getByTestId("signal-target-frequency")).toHaveText(/100\.\d/);
     await expect(page.getByTestId("signal-lug-comparison")).toHaveCount(0);
     await expect(page.getByTestId("signal-tuner-cents")).toBeVisible();
   });

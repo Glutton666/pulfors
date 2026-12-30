@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 // A 20:9 phone on its side, with the camera cutout on the left.
 test.use({
   viewport: { width: 832, height: 384 },
   permissions: ["camera", "microphone"],
-  launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+  launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
 });
 
 async function open(page: Page, landscapeReversed: boolean) {
@@ -18,11 +19,7 @@ async function open(page: Page, landscapeReversed: boolean) {
     localStorage.setItem("metronome_language", "ko");
     localStorage.setItem("metronome_settings", JSON.stringify({ bpm: 120, showLandscapeImage: true, landscapeReversed: reversed }));
   }, landscapeReversed);
-  // The practice camera is an app feature; the page only shows it as locked.
-  await page.route(/entry\.bundle|\/entry-.*\.js/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/return "unavailable"/g, 'return "allowed"') });
-  });
+  await unlockPremium(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("landscape-media-view")).toBeVisible({ timeout: 90000 });
 }
