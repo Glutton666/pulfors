@@ -120,11 +120,13 @@ export function PolygonCanvas({
   const sorted = sortLayersForDisplay(layers);
   const layouts = computeLayerLayout(sorted, size);
 
-  const VERTEX_R_NORMAL = 5;
-  const VERTEX_R_ACTIVE = 8;
+  // Marks grow with the drawing past the phone size, whose limit is 400.
+  const k = Math.max(1, size / 400);
+  const VERTEX_R_NORMAL = 5 * k;
+  const VERTEX_R_ACTIVE = 8 * k;
   const HIT_R = VERTEX_R_ACTIVE + 12;
-  const LABEL_OFFSET = 16; // 꼭짓점에서 레이블까지 거리 (px)
-  const LABEL_FONT_SIZE = 9;
+  const LABEL_OFFSET = 16 * k; // 꼭짓점에서 레이블까지 거리 (px)
+  const LABEL_FONT_SIZE = 9 * k;
 
   // ── 터치 오버레이 히트 타깃 (SVG G onLongPress는 웹에서 미동작) ──
   // 편집 모드에서는 편집 중인 레이어의 타깃만 활성화 (겹치는 꼭짓점 라우팅)
@@ -185,7 +187,7 @@ export function PolygonCanvas({
                     r={r}
                     fill="none"
                     stroke={layer.color}
-                    strokeWidth={isThisEditing ? 2.5 : 1.5}
+                    strokeWidth={(isThisEditing ? 2.5 : 1.5) * k}
                     strokeDasharray="4 4"
                   />
                 )}
@@ -252,14 +254,14 @@ export function PolygonCanvas({
                   points={activePointsStr}
                   fill="none"
                   stroke={layer.color}
-                  strokeWidth={isThisEditing ? 2.5 : 1.5}
+                  strokeWidth={(isThisEditing ? 2.5 : 1.5) * k}
                   strokeOpacity={0.7}
                 />
               )}
 
               {/* 활성 꼭짓점들: 도트 + 오프셋 링 + 레이블 */}
-              {activeVerts.map((av, k) => {
-                const vi = activeIndices[k];
+              {activeVerts.map((av, order) => {
+                const vi = activeIndices[order];
                 const isActive = vi === activeVertex;
                 const hasOffset = Math.abs(layer.offsets[vi] ?? 0) > 0.000001;
                 const beatType = getVertexBeatType(layer, vi);
@@ -303,8 +305,8 @@ export function PolygonCanvas({
               })}
 
               {/* 뮤트 꼭짓점들: 유령 위치에 M 레이블 + 히트 영역만 */}
-              {muteGhostVerts.map((gv, k) => {
-                const vi = muteIndices[k];
+              {muteGhostVerts.map((gv, order) => {
+                const vi = muteIndices[order];
                 const labelPos = getLabelPos(gv.x, gv.y, cx, cy, LABEL_OFFSET);
                 return (
                   <G key={`mute-${vi}`}>

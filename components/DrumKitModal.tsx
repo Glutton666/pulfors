@@ -28,6 +28,7 @@ import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
+import { drumPadSize } from "@/lib/landscape-side-layout";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
 import { ensurePermission } from "@/lib/permissions";
 import { safePlay } from "@/lib/audio-utils";
@@ -202,7 +203,7 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
         <Ionicons name="add" size={Math.max(18, size * 0.35)} color={textTertiary} />
       ) : (
         <>
-          <Text style={[styles.padLabel, { color: textColor }]} numberOfLines={1}>{label}</Text>
+          <Text style={[styles.padLabel, { color: textColor, fontSize: FontSize.caption * Math.max(1, Math.min(1.5, size / 80)) }]} numberOfLines={1}>{label}</Text>
           {config.source.type !== "builtin" && (
             <Ionicons
               name={config.source.type === "recording" ? "mic" : "document-text-outline"}
@@ -222,8 +223,9 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
   const { t, language } = useLanguage();
   const insets = useSafeAreaInsets();
   const S = useScale();
-  const webTopInset = Platform.OS === "web" ? 67 : 0;
-  const webBottomInset = Platform.OS === "web" ? 34 : 0;
+  // Phone-sized web views leave room for a phone's own bars; wide windows have none.
+  const webTopInset = Platform.OS === "web" && !S.isTablet ? 67 : 0;
+  const webBottomInset = Platform.OS === "web" && !S.isTablet ? 34 : 0;
 
   const [mapping, setMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [showSoundLibrary, setShowSoundLibrary] = useState(false);
@@ -646,11 +648,16 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
   }, [padAssignmentDraft, pendingConfig, savedMapping, mapping, cleanupCapture]);
 
   const padSize = useMemo(() => {
-    const maxW = Math.min(360, S.ms(280, 0.4));
-    const v = Math.floor((maxW - Spacing.sm * (DRUM_KIT_COLS - 1)) / DRUM_KIT_COLS);
+    const v = drumPadSize(S, {
+      columns: DRUM_KIT_COLS,
+      rows: Math.ceil(DRUM_PAD_COUNT / DRUM_KIT_COLS),
+      gap: Spacing.sm,
+      // Title, sound library button, hint and the two buttons at the bottom.
+      reservedHeight: 230 + (insets.top || webTopInset) + (insets.bottom || webBottomInset),
+    });
     padSizeRef.current = v;
     return v;
-  }, [S]);
+  }, [S, insets.top, insets.bottom, webTopInset, webBottomInset]);
   const stagedPadCount = mapping.reduce((count, pad, index) =>
     count + (JSON.stringify(pad) !== JSON.stringify(savedMapping[index]) ? 1 : 0), 0);
 
@@ -699,7 +706,8 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
               </Text>}
 
               <View
-                style={[styles.padGrid, { gap: Spacing.sm, alignSelf: "center" }]}
+                // Touches are matched to exactly DRUM_KIT_COLS columns, so the grid must not wrap at more.
+                style={[styles.padGrid, { gap: Spacing.sm, alignSelf: "center", width: padSize * DRUM_KIT_COLS + Spacing.sm * (DRUM_KIT_COLS - 1) }]}
                 onTouchStart={handleGridTouchStart}
                 onTouchEnd={handleGridTouchEnd}
                 onTouchCancel={handleGridTouchEnd}
@@ -900,7 +908,6 @@ const styles = StyleSheet.create({
   padGrid: {
     flexDirection: "row" as const,
     flexWrap: "wrap" as const,
-    width: 360,
     maxWidth: "100%",
   },
   pad: {

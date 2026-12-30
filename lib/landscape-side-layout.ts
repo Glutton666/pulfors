@@ -71,6 +71,26 @@ export function beatSideLayout(input: BeatSideInput): BeatSideLayout {
   return { width, zoom: Math.round(zoom * 100) / 100 };
 }
 
+/**
+ * Polygon on its side: the shape gets the larger part, its controls the rest.
+ * Null below 520 px of height, where the phone layout already does this.
+ */
+export function polygonSideLayout(S: ScaleValues): BeatSideLayout | null {
+  if (!S.isLandscape || S.screenHeight < 520) return null;
+  const width = Math.round(Math.min(560, S.screenWidth * 0.4));
+  return { width, zoom: Math.round(Math.max(1, Math.min(MAX_ZOOM, width / 380)) * 100) / 100 };
+}
+
+/** Drum pads on tablets and wide windows: as large as four rows allow. */
+export function drumPadSize(S: ScaleValues, input: { columns: number; rows: number; gap: number; reservedHeight: number }): number {
+  const { columns, rows, gap, reservedHeight } = input;
+  const base = Math.floor((Math.min(360, S.ms(280, 0.4)) - gap * (columns - 1)) / columns);
+  if (!S.isTablet) return base;
+  const byHeight = (S.screenHeight * 0.88 - reservedHeight - gap * (rows - 1)) / rows;
+  const byWidth = (S.screenWidth - 64 - gap * (columns - 1)) / columns;
+  return Math.max(base, Math.floor(Math.min(150, byHeight, byWidth)));
+}
+
 /** Narrower than this, the media keeps the whole column. */
 export const MIN_MEDIA_BETWEEN_MARKS = 230;
 

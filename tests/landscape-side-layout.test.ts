@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 import { Platform, useWindowDimensions } from "react-native";
 import { useScale } from "@/lib/scale";
-import { barSideZoom, beatSideLayout, betweenBpmMarks, MIN_MEDIA_BETWEEN_MARKS, type BeatSideInput } from "@/lib/landscape-side-layout";
+import { barSideZoom, beatSideLayout, betweenBpmMarks, drumPadSize, MIN_MEDIA_BETWEEN_MARKS, polygonSideLayout, type BeatSideInput } from "@/lib/landscape-side-layout";
 
 jest.mock("react-native", () => ({
   Platform: { OS: "web" },
@@ -82,4 +82,24 @@ test.each(SCREENS.filter(([w]) => w >= 1024))("the media fits between the BPM ma
   const media = betweenBpmMarks(S, width, zoom, input.short);
   expect(media).toBeGreaterThanOrEqual(MIN_MEDIA_BETWEEN_MARKS);
   expect(media).toBeLessThan(width - 60);
+});
+
+test("polygon controls sit beside the shape on tall landscape screens only", () => {
+  expect(polygonSideLayout(scaleAt(832, 384, "android"))).toBeNull();
+  expect(polygonSideLayout(scaleAt(800, 1280, "android"))).toBeNull();
+  for (const [w, h] of [[884, 720], [1280, 800], [1693, 791]]) {
+    const side = polygonSideLayout(scaleAt(w, h, "web"))!;
+    expect(side.width).toBeLessThanOrEqual(w * 0.4 + 1);
+    expect(side.zoom).toBeGreaterThanOrEqual(1);
+  }
+});
+
+test("drum pads grow on large screens without leaving the sheet", () => {
+  const pads = { columns: 4, rows: 4, gap: 8, reservedHeight: 230 };
+  expect(drumPadSize(scaleAt(384, 832, "android"), pads)).toBeLessThan(80);
+  for (const [w, h] of [[1280, 800], [800, 1280], [1693, 791]]) {
+    const size = drumPadSize(scaleAt(w, h, "web"), pads);
+    expect(size).toBeGreaterThan(100);
+    expect(size * 4 + 24).toBeLessThanOrEqual(h * 0.88 - 230);
+  }
 });
