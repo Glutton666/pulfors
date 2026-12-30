@@ -19,7 +19,7 @@ const buttonSize = (S: ScaleValues, landscape: boolean) => S.ms(landscape ? 52 :
 const barPadding = (S: ScaleValues) => S.ms(8, 0.3);
 export const noteControlsHeight = (S: ScaleValues, landscape: boolean) => buttonSize(S, landscape) + barPadding(S) * 2;
 
-export function NotePlaybackControls({ state, label, onToggle, disabled = false, hasNext, nextButtonProps, onClose, closeLabel, overMedia = false, landscape = false, right = 0 }: {
+export function NotePlaybackControls({ state, label, onToggle, disabled = false, hasNext, nextButtonProps, onClose, closeLabel, overMedia = false, landscape = false }: {
   state: "stop" | "pause" | "play" | "loading";
   label: string;
   onToggle: () => void;
@@ -32,8 +32,6 @@ export function NotePlaybackControls({ state, label, onToggle, disabled = false,
   /** Floats over a photo: fades to dark glass instead of letting the page show through. */
   overMedia?: boolean;
   landscape?: boolean;
-  /** Width of the panel to its right. */
-  right?: number;
 }) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
@@ -62,7 +60,7 @@ export function NotePlaybackControls({ state, label, onToggle, disabled = false,
   const wake = () => { setTouches((count) => count + 1); return false; };
 
   return (
-    <Animated.View testID="note-playback-controls" dataSet={{ faded }} style={[s.bar, { opacity, right }]} pointerEvents="box-none"
+    <Animated.View testID="note-playback-controls" dataSet={{ faded }} style={[s.bar, { opacity }]} pointerEvents="box-none"
       onStartShouldSetResponderCapture={wake}>
       <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
         disabled={disabled} onPress={onToggle}
@@ -91,7 +89,7 @@ export function NotePlaybackControls({ state, label, onToggle, disabled = false,
 const makeStyles = (S: ScaleValues, landscape: boolean) => {
   const size = buttonSize(S, landscape);
   return StyleSheet.create({
-    bar: { position: "absolute", left: 0, bottom: 0, zIndex: 3, height: noteControlsHeight(S, landscape), paddingHorizontal: S.ms(8, 0.3),
+    bar: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 3, height: noteControlsHeight(S, landscape), paddingHorizontal: S.ms(8, 0.3),
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: S.ms(10, 0.3) },
     main: { width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center" },
     next: { flex: 1, minWidth: 0, maxWidth: S.ms(landscape ? 200 : 280, 0.4), height: size, borderRadius: S.ms(14, 0.3), borderWidth: 1,

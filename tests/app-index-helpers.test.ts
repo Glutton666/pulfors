@@ -11,6 +11,7 @@ import {
   createShuffledIndices,
   adjustShuffledIndicesOnInsert,
   appendShuffledIndexOnAdd,
+  remapShuffledIndicesOnMove,
   applyQueueInsert,
   beatSubdivisionCounts,
   selectCurrentBarConfig,
@@ -282,6 +283,16 @@ test("adjustShuffledIndicesOnInsert: does not mutate input", () => {
   const input = [2, 0, 1];
   adjustShuffledIndicesOnInsert(input, 0, 1);
   assert.deepEqual(input, [2, 0, 1]);
+});
+
+test("remapShuffledIndicesOnMove: the random order keeps its items after a queue move", () => {
+  const order = [3, 0, 4, 1, 2];
+  const queue = ["a", "b", "c", "d", "e"];
+  for (const [from, to] of [[0, 3], [4, 1], [2, 2]]) {
+    const moved = [...queue];
+    moved.splice(to, 0, ...moved.splice(from, 1));
+    assert.deepEqual(remapShuffledIndicesOnMove(order, from, to).map((i) => moved[i]), order.map((i) => queue[i]));
+  }
 });
 
 test("adjustShuffledIndicesOnInsert: empty indices", () => {

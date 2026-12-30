@@ -254,6 +254,8 @@ describe("Note mode beat progress", () => {
       <NoteModeView {...handlers} queue={[{ ...barEntry, imageUri: "file:///practice.jpg" }]} barEntries={[]}
         playMode="once" currentIndex={0} isPlaying currentBeat={2} activeSubNote={0} />,
     );
+    expect(queryByTestId("note-bar-current")).toBeNull();
+    fireEvent.click(getByTestId("note-metronome-bar"));
     expect(getByTestId("note-bar-current")).toBeTruthy();
     expect(getByTestId("bar-row-2")).toBeTruthy();
     expect(queryByTestId("bar-row-0")).toBeNull();
@@ -284,8 +286,12 @@ describe("Note mode beat progress", () => {
       />,
     );
 
-    expect(getByTestId("note-beat-progress")).toBeTruthy();
+    // Folded to one line at first, with the name, tempo and beat.
+    expect(getByTestId("note-current-entry").textContent).toBe(photoEntry.label);
+    expect(getByTestId("note-metronome-bar").textContent).toContain("120 BPM");
     expect(getByTestId("note-current-beat").textContent).toBe("1");
+    fireEvent.click(getByTestId("note-metronome-bar"));
+    expect(getByTestId("note-beat-progress")).toBeTruthy();
     mockDimensions = { width: 390, height: 844, scale: 1, fontScale: 1 };
   });
 });

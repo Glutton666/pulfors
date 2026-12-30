@@ -65,6 +65,7 @@ import { usePremium } from "@/contexts/PremiumContext";
 import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
 import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
+import { useWarmNextNoteEntry } from "@/hooks/useWarmNextNoteEntry";
 import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
@@ -3286,6 +3287,10 @@ export function useMetronomeScreen() {
   }, [noteStartPlayingEntry, createShuffledIndices, finishNoteQueuePlayback]);
 
   useEffect(() => { noteAdvanceQueueRef.current = noteAdvanceQueue; }, [noteAdvanceQueue]);
+  useWarmNextNoteEntry({
+    queue: noteQueue, isPlaying: noteIsPlaying, indexRef: noteCurrentIndexRef, modeRef: notePlayModeRef, epochRef: noteEntryTransitionEpochRef,
+    shuffledRef: noteShuffledIndicesRef, shuffledPosRef: noteShuffledPosRef, warm: getSamplePCMs,
+  });
 
   const handleEnterNoteMode = useCallback(async (
     isCurrentTransition?: () => boolean,
