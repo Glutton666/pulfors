@@ -76,9 +76,11 @@ export function NoteQueuePanels({ landscape, width, height, bottom, waiting, que
     );
   };
 
+  // `place` is the most a list may cover. The panel is only as tall as its items and scrolls beyond that.
   const panel = (side: Side, place: object) => (
-    <View key={side} testID={`note-panel-${side}`} style={[{ position: "absolute", zIndex: 5, padding: 8, gap: 6, borderWidth: 1,
-      borderColor: C.border, borderRadius: 14, backgroundColor: C.background }, place]}>
+    <View key={side} pointerEvents="box-none" style={[{ position: "absolute", zIndex: 5, justifyContent: landscape ? "flex-start" : "flex-end" }, place]}>
+    <View testID={`note-panel-${side}`} style={{ flexShrink: 1, minHeight: 0, padding: 8, gap: 6, borderWidth: 1,
+      borderColor: C.border, borderRadius: 14, backgroundColor: C.background }}>
       <Pressable onPress={() => toggle(side)} accessibilityRole="button" accessibilityState={{ expanded: true }} testID={`note-panel-close-${side}`}
         style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 28 }}>
         <Ionicons name={icon[side]} size={S.ms(15, 0.3)} color={C.accent} />
@@ -86,12 +88,13 @@ export function NoteQueuePanels({ landscape, width, height, bottom, waiting, que
         <Text style={[font(11), { color: C.textTertiary, flex: 1 }]}>{count[side]}</Text>
         <Ionicons name={!landscape ? "chevron-down" : side === "waiting" ? "chevron-back" : "chevron-forward"} size={S.ms(18, 0.3)} color={C.textSecondary} />
       </Pressable>
-      <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 5 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ flexGrow: 0, flexShrink: 1, minHeight: 0 }} contentContainerStyle={{ gap: 5 }} showsVerticalScrollIndicator={false}>
         {side === "waiting" && !waiting.length && (
           <Text testID="note-waiting-empty" style={{ color: C.textSecondary, fontSize: S.ms(12, 0.3), padding: 6 }}>{t("noteMode", "waitingEmpty")}</Text>
         )}
         {(side === "waiting" ? waiting : queue).map((entry, index) => row(entry, index, side))}
       </ScrollView>
+    </View>
     </View>
   );
 
