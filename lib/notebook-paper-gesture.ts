@@ -1,6 +1,19 @@
 import type { StaffPoint } from "./staff-notebook";
 type Phase = "start" | "move" | "end" | "cancel";
 type Finger = { pageX: number; pageY: number; locationX?: number; locationY?: number };
+/**
+ * Android gives locationX/Y of whatever is under the finger now, such as the hold
+ * menu that opened over the paper. There, follow the distance moved instead.
+ */
+export function createPaperPointReader(android: boolean) {
+  let origin: StaffPoint = { x: 0, y: 0 };
+  return (native: { pageX: number; pageY: number; locationX: number; locationY: number }, phase: Phase): StaffPoint => {
+    if (!android) return { x: native.locationX, y: native.locationY };
+    if (phase === "start") origin = { x: native.pageX - native.locationX, y: native.pageY - native.locationY };
+    return { x: native.pageX - origin.x, y: native.pageY - origin.y };
+  };
+}
+
 /** A multi-touch gesture stays navigation-only until every finger is lifted. */
 export function createNotebookPaperGesture(callbacks: {
   edit: (point: StaffPoint, phase: Phase) => void;

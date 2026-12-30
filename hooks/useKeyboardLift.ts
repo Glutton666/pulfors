@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { computeKeyboardLift } from "@/lib/keyboard-lift";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 const GAP = 8;
 /** The banner ad leaves when the keyboard opens, which moves the screen once more. */
@@ -24,7 +25,7 @@ export function useKeyboardLift() {
   useEffect(() => {
     let settle: ReturnType<typeof setTimeout> | undefined;
     const apply = () => {
-      ref.current?.measureInWindow((_x, top, _width, height) => {
+      measureInTouchSpace(ref.current, (_x, top, _width, height) => {
         if (keyboardTop.current === null || !Number.isFinite(top) || !height) return;
         lift.value = withTiming(computeKeyboardLift({
           top, height, keyboardTop: keyboardTop.current, minTop: insets.top + GAP, gap: GAP,

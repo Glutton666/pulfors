@@ -10,6 +10,7 @@ import {
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { themeNotebookStyles } from "./notebook-theme";
 import { notebookLedgerSteps } from "@/lib/notebook-ledger-lines";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 export type NotebookSwipeChoice = SwipeEntryResult;
 type Options = {
@@ -150,7 +151,7 @@ export function useNotebookSwipeEntry(options: Options) {
       suppressPress();
       setActive(true);
       latest.current.onBegin();
-      latest.current.dockRef.current?.measureInWindow((x, y) => {
+      measureInTouchSpace(latest.current.dockRef.current, (x, y) => {
         if (session.current !== current) return;
         current.dock = { x, y };
         setDisplay({ ...current });

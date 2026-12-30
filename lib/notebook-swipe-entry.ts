@@ -98,9 +98,10 @@ export function moveSwipeEntry(state: SwipeEntryState, point: StaffPoint): Swipe
   const next: SwipeEntryState = { ...state, last: point, pinned: [...state.pinned] };
   // A fresh pitch press never cancels itself. Role commands wait until the
   // fixed row has been reached, so repositioning cannot trigger either end.
+  // The length column is far from its cancel area, so that one always works.
   const homePoint = swipeCancelPoint(state);
   const home = Math.hypot(point.x - homePoint.x, point.y - homePoint.y);
-  next.cancelHovered = next.stage !== "pitch" && !next.settling && home <= SWIPE.cancelRadius;
+  next.cancelHovered = next.stage !== "pitch" && (!next.settling || next.stage === "duration") && home <= SWIPE.cancelRadius;
   if (next.cancelHovered) return next;
   if (next.settling) {
     // Repositioning toward a visible column is not a dot toggle, pitch-back, or stack.

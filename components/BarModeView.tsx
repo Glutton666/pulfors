@@ -24,6 +24,7 @@ import {
 } from "@/lib/bar-random-session";
 import { getBarBlockRepeatText, getBarBlockSpans, getBarSymbolBadges } from "@/lib/bar-row-info";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 import { useScale } from "@/lib/scale";
 import { FontSize, Spacing } from "@/constants/tokens";
 
@@ -200,19 +201,6 @@ export function BarModeView({
     if (!onBarAreaLayout) return;
     const ref = barAreaRef?.current as unknown as {
       getBoundingClientRect?: () => { top: number; height: number };
-      measureInWindow?: (
-        callback: (x: number, y: number, width: number, height: number) => void,
-      ) => void;
-      measure?: (
-        callback: (
-          x: number,
-          y: number,
-          width: number,
-          height: number,
-          pageX: number,
-          pageY: number,
-        ) => void,
-      ) => void;
     } | null;
 
     if (Platform.OS === "web" && ref?.getBoundingClientRect) {
@@ -220,15 +208,7 @@ export function BarModeView({
       onBarAreaLayout(rect.top, rect.height || layoutHeight);
       return;
     }
-    if (ref?.measureInWindow) {
-      ref.measureInWindow((_x, pageY, _width, height) => {
-        onBarAreaLayout(pageY, height || layoutHeight);
-      });
-      return;
-    }
-    ref?.measure?.((_x, _y, _width, height, _pageX, pageY) => {
-      onBarAreaLayout(pageY, height || layoutHeight);
-    });
+    measureInTouchSpace(ref, (_x, pageY, _width, height) => onBarAreaLayout(pageY, height || layoutHeight));
   }, [barAreaRef, onBarAreaLayout]);
 
   const handleDragStart = useCallback((beat: number) => {

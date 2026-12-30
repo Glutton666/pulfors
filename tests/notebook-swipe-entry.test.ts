@@ -148,6 +148,20 @@ describe("notebook swipe entry", () => {
     }
   });
 
+  it("going straight to the cancel area, without touching the length column first, cancels", () => {
+    const bounds = { width: 384, top: 100, bottom: 732 };
+    let s = startSwipeEntry(remembered, 4, { x: 87, y: 764 }, bounds);
+    s = moveSwipeEntry(s, { x: 87 + SWIPE.enter, y: 764 });
+    s = moveSwipeEntry(s, s.origin);
+    s = moveSwipeEntry(s, { x: s.origin.x, y: s.origin.y - SWIPE.enter });
+    expect(s.stage).toBe("duration");
+    expect(s.settling).toBe(true);
+    const from = { ...s.last }, to = swipeCancelPoint(s);
+    for (let i = 1; i <= 20; i++) s = moveSwipeEntry(s, { x: from.x + (to.x - from.x) * i / 20, y: from.y + (to.y - from.y) * i / 20 });
+    expect(s.cancelHovered).toBe(true);
+    expect(finishSwipeEntry(s)).toBeNull();
+  });
+
   it("the right end of the role row cancels and the left end returns to pitch", () => {
     const s = path(begin(), [[start.x + SWIPE.enter, start.y]]);
     expect(finishSwipeEntry(moveSwipeEntry(s, {

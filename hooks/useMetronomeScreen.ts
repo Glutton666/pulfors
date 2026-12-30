@@ -171,6 +171,7 @@ import type { SampleChannel } from "@/lib/stereo-channel";
 import {
   getWebAudioContext,
 } from "@/lib/audio-renderer";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 import { invalidatePCMCache } from "@/lib/pcm-cache";
 import {
   loadModeKeyBindings,
@@ -2753,31 +2754,11 @@ export function useMetronomeScreen() {
         };
       }
     } else {
-      const ref = dialRef.current as any;
-      if (ref?.measureInWindow) {
-        ref.measureInWindow(
-          (x: number, y: number, w: number, h: number) => {
-            if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: x + w / 2, y: y + h / 2, scale: w / S.dialSize };
-            }
-          }
-        );
-      } else if (ref?.measure) {
-        ref.measure(
-          (
-            _x: number,
-            _y: number,
-            w: number,
-            h: number,
-            pageX: number,
-            pageY: number
-          ) => {
-            if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: pageX + w / 2, y: pageY + h / 2, scale: w / S.dialSize };
-            }
-          }
-        );
-      }
+      measureInTouchSpace(dialRef.current, (x, y, w, h) => {
+        if (w > 0 && h > 0) {
+          dialCenterRef.current = { x: x + w / 2, y: y + h / 2, scale: w / S.dialSize };
+        }
+      });
     }
   }, [S.dialSize]);
 

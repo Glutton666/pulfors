@@ -42,6 +42,7 @@ import { defaultFlam, flamPositions, notebookPercussionOrder, samePercussionTarg
 import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
 import { staffStepAt, staffStepY } from "@/lib/notebook-swipe-entry";
 import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 /** Space above the paper in its scroll view, when it is not following playback. */
 const PAPER_TOP = 16;
@@ -242,7 +243,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     paperScroll.current?.scrollTo({ y, animated: false });
   }, [viewport.width, viewport.height]);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y)));
+    const frame = requestAnimationFrame(() => measureInTouchSpace(paperStageRef.current, (_x, y) => setPaperTop(y)));
     return () => cancelAnimationFrame(frame);
   }, [viewport.width, viewport.height]);
   const drawingRef = useRef<StaffPoint[]>([]);
@@ -1493,7 +1494,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       style={[styles.root, { backgroundColor: C.background }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
-        paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y));
+        measureInTouchSpace(paperStageRef.current, (_x, y) => setPaperTop(y));
       }}>
         <ScrollView testID="notebook-horizontal-scroll" ref={horizontalScroll} horizontal style={styles.paperScroll}
           disableScrollViewPanResponder scrollEnabled={!noteHold.state && (Platform.OS === "web" || playback.running)}

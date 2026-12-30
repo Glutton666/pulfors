@@ -11,7 +11,7 @@ import { notebookBeaming } from "@/lib/notebook-beaming";
 import type { NotebookBounds, NotebookSelection } from "@/lib/notebook-editing";
 import { isNotebookNote } from "@/lib/notebook-editing";
 import { paperErasures } from "@/lib/notebook-erasing";
-import { createNotebookPaperGesture } from "@/lib/notebook-paper-gesture";
+import { createNotebookPaperGesture, createPaperPointReader } from "@/lib/notebook-paper-gesture";
 import { isHandwriting, scoreStrokes } from "@/lib/notebook-handwriting";
 import { NotebookObjectMask } from "./NotebookObjectMask";
 import { naturalPaperWidth, notebookMeasureRegions } from "@/lib/notebook-music-layout";
@@ -71,9 +71,10 @@ export function NotebookPaper({ page, width, height, paperScale, zoom, offset, t
     zoom: (ratio) => { if (zoomCallback.current.tool === "move") zoomCallback.current.onZoomBy?.(ratio); },
   }), []);
   const responder = useMemo(() => {
+    const readPoint = createPaperPointReader(Platform.OS === "android");
     const send = (event: any, phase: "start" | "move" | "end" | "cancel") => {
       const native = event.nativeEvent;
-      gesture.update(Array.from(native.touches ?? []), { x: native.locationX, y: native.locationY }, phase);
+      gesture.update(Array.from(native.touches ?? []), readPoint(native, phase), phase);
     };
     return PanResponder.create({
     onStartShouldSetPanResponder: () => !!touch.current,

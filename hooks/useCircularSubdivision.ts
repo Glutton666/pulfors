@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, PanResponder, Platform, type View } from "react-native";
 import type { BeatType } from "@/lib/metronome-engine";
 import { beginCircularDraft, moveCircularDraft, type CircularDraft, type CircularGeometry } from "@/lib/circular-subdivision";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 interface Options {
   enabled: boolean;
@@ -61,7 +62,7 @@ export function useCircularSubdivision(options: Options) {
       const rect = (view as unknown as HTMLElement)?.getBoundingClientRect();
       if (rect) applyGeometry(rect.left, rect.top, rect.width);
     } else {
-      view?.measureInWindow((left, top, width) => applyGeometry(left, top, width));
+      measureInTouchSpace(view, (left, top, width) => applyGeometry(left, top, width));
     }
     p.timer = setTimeout(() => {
       p.timer = null;

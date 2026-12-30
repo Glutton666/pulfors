@@ -4,6 +4,7 @@ import { View, Text, Pressable, Platform, PanResponder } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type { LoopBlock } from "./beat-indicator.types";
 import type { ProgressInfo } from "@/lib/metronome-engine";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 export interface BlockPillProps {
   origIndex: number;
@@ -51,7 +52,7 @@ export const BlockPill = React.memo(function BlockPill({
 
   useEffect(() => {
     if (!pillRef.current) return;
-    const measure = () => (pillRef.current as any)?.measureInWindow?.((x: number, y: number, w: number, h: number) => {
+    const measure = () => measureInTouchSpace(pillRef.current, (x: number, y: number, w: number, h: number) => {
       if (w > 0) onMeasure(origIndex, { x, y, w, h });
     });
     setTimeout(measure, 50);

@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { NotebookSettings } from "@/lib/staff-notebook";
 import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 type Props = {
   ko: boolean;
@@ -49,7 +50,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   useEffect(() => setBpmDraft(String(displayedBpm)), [displayedBpm]);
   useEffect(() => {
     setMeterOpen(false);
-    const frame = requestAnimationFrame(() => shellRef.current?.measureInWindow((x, y, width, height) => setBarBox({ y, height, width })));
+    const frame = requestAnimationFrame(() => measureInTouchSpace(shellRef.current, (x, y, width, height) => setBarBox({ y, height, width })));
     return () => cancelAnimationFrame(frame);
   }, [layoutKey]);
   const displayedMeter = settings.source?.beatsPerMeasure ?? settings.beatsPerMeasure ?? 1;
@@ -73,7 +74,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
   };
 
   return (
-    <View ref={shellRef} collapsable={false} style={styles.shell} onLayout={() => shellRef.current?.measureInWindow((x, y, width, height) => setBarBox({ y, height, width }))}>
+    <View ref={shellRef} collapsable={false} style={styles.shell} onLayout={() => measureInTouchSpace(shellRef.current, (x, y, width, height) => setBarBox({ y, height, width }))}>
       <View style={[styles.row, compact && styles.compactRow]}>
         <Pressable
           testID="notebook-playback-collapse"
