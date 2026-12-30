@@ -67,8 +67,9 @@ import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
 import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { usePreNoteProfile } from "@/hooks/usePreNoteProfile";
+import { useNoteQueueHandoff, type NoteHandoff } from "@/hooks/useNoteQueueHandoff";
 import { useWarmNextNoteEntry } from "@/hooks/useWarmNextNoteEntry";
-import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
+import { selectInitialAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
@@ -1933,13 +1934,15 @@ export function useMetronomeScreen() {
   }, []);
 
   const { notifyPlayState: notifyVoicePlayState } = useVoiceAssistant();
+  const onStopScheduledRef = useRef<() => void>(() => {});
+  const takeNoteHandoffRef = useRef<() => NoteHandoff | null>(() => null);
 
   const {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
     startFadeOutPlayback, startOffsetMatch, stopOffsetMatch,
-    startConfiguredPlayback,
+    startConfiguredPlayback, continueWithHandoff,
     startScheduledMetronome,
     cancelScheduledMetronome,
     stopMetronome,
@@ -1951,6 +1954,7 @@ export function useMetronomeScreen() {
     seamlessNextEntryRef,
   } = usePlaybackControl({
     forceRenderedBeatPlayback: tempoTrainerConfig.enabled,
+    onStopScheduledRef,
     trainer: {
       config: tempoTrainerConfig,
       controller: trainerController,
@@ -2552,6 +2556,8 @@ export function useMetronomeScreen() {
         }
         // ── 일반 정지 ─────────────────────────────────────────────────
         if (noteModeRef.current && noteIsPlayingRef.current) {
+          const handoff = takeNoteHandoffRef.current();
+          if (handoff) { noteAdvanceQueueRef.current(handoff); return; }
           // A rendered player loops independently from the engine. Leaving it
           // alive during the old one-beat queue delay replayed the first click
           // of the finished entry and could overlap the next entry's realtime
@@ -3011,8 +3017,18 @@ export function useMetronomeScreen() {
     );
   }, []);
 
+  const noteHandoff = useNoteQueueHandoff({
+    queue: noteQueue, playMode: notePlayMode, isPlaying: noteIsPlaying, queueRef: noteQueueRef, modeRef: notePlayModeRef,
+    indexRef: noteCurrentIndexRef, isPlayingRef: noteIsPlayingRef, shuffledRef: noteShuffledIndicesRef, shuffledPosRef: noteShuffledPosRef,
+    skipLockedOnlyRef: noteSkipLockedOnlyRef, canUseStaffNotebookRef: premiumStaffNotebookRef, denominatorRef: beatDenominatorRef,
+    engineRef, outputOwner, soundSetRef, sampleVolumeRef, customSoundSetsRef, layerSoundSetsRef, barModeRef, barMetronomeChannelRef,
+    getClickPCMs, getLayerClickPCMsForSchedule, getSamplePCMs, captureAudioToneSnapshot,
+    allowsMetronome: () => resolveNoteCameraAudioPolicy(camRef.current, practiceCameraSettingsRef.current).allowMetronome,
+  });
+  onStopScheduledRef.current = () => { if (noteModeRef.current) void noteHandoff.prepare(); };
+  takeNoteHandoffRef.current = noteHandoff.take;
   const preNoteProfile = usePreNoteProfile({ barConfigRef, bpmRef, updateBpmRef });
-  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime) => {
+  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime, handoff?: NoteHandoff) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
     preNoteProfile.keep();
@@ -3025,7 +3041,7 @@ export function useMetronomeScreen() {
 
     cancelNoteSamplePreload();
     stopQueueMedia();
-    cancelPlaybackAttempt(false);
+    if (!handoff) cancelPlaybackAttempt(false);
 
     setNoteCurrentIndex(index);
     noteCurrentIndexRef.current = index;
@@ -3053,7 +3069,7 @@ export function useMetronomeScreen() {
     noteSampleVolumesRef.current = { ...(entry.noteSampleVolumes || {}) };
     noteSampleSpeedsRef.current = { ...(entry.noteSampleSpeeds || {}) };
     noteSampleChannelsRef.current = { ...(entry.noteSampleChannels || {}) };
-    if (shouldPlay) {
+    if (shouldPlay && !handoff) {
       // Publish preparation before preloading so a second toggle, reset, removal or mode exit can cancel startup.
       noteIsPlayingRef.current = true;
       isPreparingRef.current = true;
@@ -3062,7 +3078,9 @@ export function useMetronomeScreen() {
     }
     try {
       if (Object.keys(entrySamples).length > 0) {
-        await preloadNoteSampleSounds(entrySamples, true);
+        const loading = preloadNoteSampleSounds(entrySamples, true);
+        if (handoff) void loading.catch(() => {}); // Already in the prepared sound.
+        else await loading;
       } else {
         releaseNoteSampleResources(true);
       }
@@ -3173,13 +3191,15 @@ export function useMetronomeScreen() {
     // The engine can emit beat 0 synchronously inside the shared startup path.
     // The Note-specific ref was set before sample preparation so its measure
     // counter accepts that beat; visible playing state still waits for audio.
-    const started = await startConfiguredPlayback(!repeatEntry, startAt);
+    if (handoff && !continueWithHandoff(handoff, !repeatEntry)) return noteStartPlayingEntryRef.current(index);
+    const started = !!handoff || await startConfiguredPlayback(!repeatEntry, startAt);
     if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
     noteIsPlayingRef.current = started;
     setNoteIsPlaying(started);
     if (started) warmNextNoteQueueEntry(q, index, notePlayModeRef.current,
       noteShuffledIndicesRef.current[noteShuffledPosRef.current + 1], getSamplePCMs, ownsEntry);
-  }, [beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
+    if (started) void noteHandoff.prepare();
+  }, [continueWithHandoff, noteHandoff, beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
     releaseNoteVideoOutput, captureAudioToneSnapshot, setActiveAudioToneSnapshot, invalidateAudioStartupProbe, clearRealtimeWebAudio,
     clearSamplePlayStates, showRecoveryToast, dispatchNoteVideoClick, pauseNoteVideoPlayers, resetPlaybackVisuals]);
 
@@ -3210,35 +3230,24 @@ export function useMetronomeScreen() {
   noteStartPlayingEntryRef.current = noteStartPlayingEntry;
   finishNoteQueuePlaybackRef.current = finishNoteQueuePlayback;
 
-  const noteAdvanceQueue = useCallback(() => {
+  const noteAdvanceQueue = useCallback((handoff?: NoteHandoff) => {
     if (!noteIsPlayingRef.current) return;
     const q = noteQueueRef.current;
-    const mode = notePlayModeRef.current;
-    const ci = noteCurrentIndexRef.current;
     if (q.length === 0) {
       finishNoteQueuePlayback("measure_complete");
       return;
     }
 
-    const { nextIndex, shuffledIndices, shuffledPos } = selectNextAllowedNoteIndex({
-      queue: q,
-      currentIndex: ci,
-      playMode: mode,
-      skipLockedOnly: noteSkipLockedOnlyRef.current,
-      canUseStaffNotebook: premiumStaffNotebookRef.current,
-      shuffledIndices: noteShuffledIndicesRef.current,
-      shuffledPos: noteShuffledPosRef.current,
-      createShuffled: createShuffledIndices,
-    });
+    const { nextIndex, shuffledIndices, shuffledPos } = noteHandoff.selectNext();
     if (shuffledIndices) noteShuffledIndicesRef.current = shuffledIndices;
     if (shuffledPos !== undefined) noteShuffledPosRef.current = shuffledPos;
 
     if (nextIndex >= 0) {
-      void noteStartPlayingEntry(nextIndex);
+      void noteStartPlayingEntry(nextIndex, true, undefined, handoff);
     } else {
       finishNoteQueuePlayback("measure_complete");
     }
-  }, [noteStartPlayingEntry, createShuffledIndices, finishNoteQueuePlayback]);
+  }, [noteStartPlayingEntry, noteHandoff, finishNoteQueuePlayback]);
 
   useEffect(() => { noteAdvanceQueueRef.current = noteAdvanceQueue; }, [noteAdvanceQueue]);
   useWarmNextNoteEntry({

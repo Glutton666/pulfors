@@ -91,6 +91,8 @@ import {
   setSparsePlaybackActive,
 } from "@/lib/notification-controls";
 
+import type { NoteHandoff } from "@/hooks/useNoteQueueHandoff";
+
 type Ref<T> = { current: T };
 
 export interface UsePlaybackControlParams {
@@ -189,6 +191,8 @@ export interface UsePlaybackControlParams {
   checkCompletedGoals: () => void;
   capturePlaybackError: (message: string, error: unknown, level?: "warning" | "error") => void;
   onPlaybackStopped?: () => void;
+  /** The running pass has just become the last one. */
+  onStopScheduledRef?: Ref<() => void>;
 }
 
 /** Owns ordinary start, stop, and user-toggle playback paths. */
@@ -1321,6 +1325,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       engine.setOnStopScheduled((remainingMs, passMs) => {
         if (sparseSessionRef.current) void silenceSparseNextLoop();
         else p.outputOwner.active()?.endAtLoopBoundary?.(remainingMs / 1000, passMs / 1000);
+        p.onStopScheduledRef?.current();
       });
       if (
         plan.mode === "note" ? plan.unit.stopAfterMeasure :
@@ -1488,6 +1493,43 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     );
   }, [p.engineRef, startPreparedPlayback]);
 
+  /**
+   * Lets a prepared Note item take over from the one that has just ended, in the
+   * same turn: nothing is loaded, and playback never counts as stopped. The
+   * engine must already hold the new item. False when the prepared sound is
+   * not usable; the caller then starts the item afresh, which stops everything.
+   */
+  const continueWithHandoff = useCallback((next: NoteHandoff, stopAfterMeasure: boolean): boolean => {
+    const engine = p.engineRef.current;
+    if (!engine || engine.getIsRunning() || !next.isOwned()) return false;
+    engine.setRepeatUntilSkipped(!stopAfterMeasure);
+    if (!next.matches(engine.getScheduleInfo())) return false;
+    const attempt = ++startAttemptRef.current;
+    const playedAt = next.play();
+    p.clearAudioWatchdogRef.current();
+    p.clearSamplePlayStates();
+    p.audioRenderLifecycle.cancel();
+    if (!p.outputOwner.commitHandoff()) return false;
+    p.outputOwner.transition("prerender");
+    p.setActiveAudioToneSnapshot(next.tone);
+    engine.setPreRenderedAudio(true);
+    engine.start({ measureStartAt: playedAt });
+    p.flushPlaybackVisuals();
+    markAudioPlaying();
+    p.armAudioWatchdogRef.current();
+    const playback = p.getPlaybackContext();
+    p.showPlayingNotification(playback.bpm, playback.modeLabel, p.languageRef.current);
+    startOrResumePracticeSession();
+    if (stopAfterMeasure) engine.requestStopAfterMeasure();
+    else engine.endLoopedOutputAtStop();
+    void next.accepted().then((accepted) => {
+      if (accepted || attempt !== startAttemptRef.current || !p.isPlayingRef.current) return;
+      p.capturePlaybackError("The next Note item was rejected by the player", "rejected", "warning");
+      cancelPlaybackAttempt(true);
+    });
+    return true;
+  }, [cancelPlaybackAttempt, p, startOrResumePracticeSession]);
+
   const startScheduledMetronome = useCallback(async (start: StartTime) => {
     const engine = p.engineRef.current;
     if (!engine || scheduledStartTokenRef.current) return false;
@@ -1555,6 +1597,7 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
     startOffsetMatch,
     stopOffsetMatch,
     startConfiguredPlayback,
+    continueWithHandoff,
     startScheduledMetronome,
     cancelScheduledMetronome,
     stopMetronome,
