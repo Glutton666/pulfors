@@ -1385,7 +1385,7 @@ test("writing that was not saved is offered again after a reload", async ({ page
   const marks = page.locator('[data-testid^="notebook-stamp-"]');
   await chooseMode(page, "notes"); await chooseGlyph(page, "quarter");
   await expect(marks).toHaveCount(1);
-  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith("setup_draft_v1:staff-notebook")))).toBe(true);
+  await waitForUnsavedCopy(page);
   await page.reload();
   await page.getByTestId("mode-cycle-label").waitFor();
   await enterNotebook(page);
@@ -1395,6 +1395,9 @@ test("writing that was not saved is offered again after a reload", async ({ page
   expect(await storedNotes(page)).toHaveLength(0);
 });
 
+async function waitForUnsavedCopy(page: Page) {
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith("setup_draft_v1:staff-notebook")))).toBe(true);
+}
 async function openNotebook(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
@@ -2866,6 +2869,7 @@ for (const path of ["exit", "new", "open"] as const) {
       const original = await openGuardReference(page);
       const editedPaper = await editGuardReference(page);
       if (choice === "save failure") {
+        await waitForUnsavedCopy(page);
         await page.evaluate((key) => {
           const registry = JSON.parse(localStorage.getItem("local_profiles_v1")!);
           const profile = registry.profiles.find((entry: { id: string }) => entry.id === registry.activeId);
@@ -2888,13 +2892,15 @@ for (const path of ["exit", "new", "open"] as const) {
       await page.getByTestId(`web-alert-action-${index}`).click();
       if (choice === "cancel" || choice === "save failure") {
         if (choice === "save failure") {
-          await expect.poll(() => page.evaluate(() => (window as typeof window & { failedNotebookWrites: number }).failedNotebookWrites)).toBe(1);
+          // A failed save drops the unsaved copy to free its space, then tries once more.
+          await expect.poll(() => page.evaluate(() => (window as typeof window & { failedNotebookWrites: number }).failedNotebookWrites)).toBe(2);
           await page.evaluate(() => (window as typeof window & { restoreNotebookWrite: () => void }).restoreNotebookWrite());
         }
         await expect(page.getByTestId("web-alert")).toHaveCount(0);
         expect(await storedRaw(page)).toBe(original.raw);
         await assertDraftIntact(page, editedPaper, path);
         if (choice === "save failure") {
+          await waitForUnsavedCopy(page); // The copy is back once both tries failed.
           await expect(page.getByText("Injected notebook write failure", { exact: true })).toBeVisible();
         }
         // Retry the same action, proving the failed/cancelled draft remains dirty.
