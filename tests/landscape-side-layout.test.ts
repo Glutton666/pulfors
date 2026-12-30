@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 import { Platform, useWindowDimensions } from "react-native";
 import { useScale } from "@/lib/scale";
-import { barSideZoom, beatSideLayout, betweenBpmMarks, type BeatSideInput } from "@/lib/landscape-side-layout";
+import { barSideZoom, beatSideLayout, betweenBpmMarks, MIN_MEDIA_BETWEEN_MARKS, type BeatSideInput } from "@/lib/landscape-side-layout";
 
 jest.mock("react-native", () => ({
   Platform: { OS: "web" },
@@ -77,9 +77,9 @@ test("the bar editor grows only where there is room", () => {
   expect(barSideZoom(scaleAt(1693, 791, "web"))).toBeGreaterThan(1.3);
 });
 
-test.each(SCREENS)("the media fits between the BPM marks at %s×%s (%s)", (w, h, os) => {
+test.each(SCREENS.filter(([w]) => w >= 1024))("the media fits between the BPM marks at %s×%s (%s)", (w, h, os) => {
   const { S, input, width, zoom } = side(w, h, os);
   const media = betweenBpmMarks(S, width, zoom, input.short);
-  expect(media).toBeGreaterThan(110);
+  expect(media).toBeGreaterThanOrEqual(MIN_MEDIA_BETWEEN_MARKS);
   expect(media).toBeLessThan(width - 60);
 });

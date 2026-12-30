@@ -71,6 +71,9 @@ export function beatSideLayout(input: BeatSideInput): BeatSideLayout {
   return { width, zoom: Math.round(zoom * 100) / 100 };
 }
 
+/** Narrower than this, the media keeps the whole column. */
+export const MIN_MEDIA_BETWEEN_MARKS = 230;
+
 /** Width between the BPM control's − and + marks, where the media above it fits. */
 export function betweenBpmMarks(S: ScaleValues, columnWidth: number, zoom: number, short: boolean): number {
   // Card padding, row padding and the mark itself, as drawn by BpmSlider in landscape.
