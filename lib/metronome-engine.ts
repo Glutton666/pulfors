@@ -256,6 +256,8 @@ export class MetronomeEngine {
   private anchorWallTime = 0;
   private anchorMeasureCount = 0;
   private anchorMeasureDurationMs = 0;
+  /** Later than this and a beat is passed over on return instead of played late. */
+  private static readonly MISSED_BEAT_MS = 150;
   private pendingOffsetTimers: Set<ReturnType<typeof setTimeout>> = new Set();
   private realtimeAudioScheduler: ((tick: ScheduledTick, atPerformanceTime: number) => boolean) | null = null;
   private clearRealtimeAudio: (() => void) | null = null;
@@ -1949,17 +1951,34 @@ export class MetronomeEngine {
     this.scheduleIndex = 0;
   }
 
+  /**
+   * Called when the app comes back to the front. The beat grid never moves: the
+   * sound kept its own time. Beats missed while timers were held are passed over
+   * silently, and a loop that kept up is left exactly as it is.
+   */
   resyncTiming() {
-    if (!this.isRunning || this.schedule.length === 0) return;
-    const currentTickTime =
-      this.scheduleIndex < this.schedule.length
-        ? this.schedule[this.scheduleIndex].time
-        : 0;
-    this.measureStartTime = performance.now() - currentTickTime;
-    // resync 후에는 anchor를 현재 마디 시작 시각으로 다시 고정한다.
-    this.anchorWallTime = this.measureStartTime;
-    this.anchorMeasureCount = this.measureCount;
-    this.anchorMeasureDurationMs = this.measureDurationMs;
+    if (!this.isRunning || this.externalBeatClock || this.schedule.length === 0) return;
+    const late = () => {
+      const next = this.schedule[this.scheduleIndex];
+      return this.getElapsed() - (next ? next.time : this.measureDurationMs);
+    };
+    if (late() <= MetronomeEngine.MISSED_BEAT_MS) return;
+    while (this.isRunning && late() > MetronomeEngine.MISSED_BEAT_MS) {
+      const next = this.schedule[this.scheduleIndex];
+      if (next) {
+        // The loop itself has to reach the beat that ends playback.
+        if (next.stopAfterThis && !this.repeatUntilSkipped) return;
+        this.realtimeScheduledTicks.delete(next);
+        this.scheduleIndex++;
+        this.hapticIndex = Math.max(this.hapticIndex, this.scheduleIndex);
+        this.displayIndex = Math.max(this.displayIndex, this.scheduleIndex);
+      } else if (this.shouldStopAtMeasureBoundary() || this.measureDurationMs <= 0) {
+        return;
+      } else {
+        this.rolloverToNextMeasure();
+        if (this.schedule.length === 0) return;
+      }
+    }
   }
 
   cleanup() {

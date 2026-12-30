@@ -86,6 +86,13 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     setActiveModal(modal);
   }, [p.playbackModeRef, setActiveModal, p.tuningGuideOnSelectRef]);
 
+  // Polygon only borrows the clock. Left as "polygon" after closing, Beat would
+  // keep playing each click by itself instead of one steady loop.
+  const { showPolygon, coreMode, playbackModeRef } = p;
+  useEffect(() => {
+    if (!showPolygon && playbackModeRef.current === "polygon") playbackModeRef.current = coreMode;
+  }, [showPolygon, coreMode, playbackModeRef]);
+
   const tutorialShouldShow = useCallback((mode: TutorialMode, state = p.tutorialStateRef.current) => {
     if (mode === "practice") return false;
     const entry = state[mode];

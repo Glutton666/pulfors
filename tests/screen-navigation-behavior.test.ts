@@ -114,3 +114,13 @@ it("reads the current return-to-generator flag without resubscribing", () => {
   expect(params.reopenSignalGenAfterTuningGuideRef.current).toBe(false);
   expect(addListener).toHaveBeenCalledTimes(1);
 });
+
+it.each(["beat", "bar"] as const)("gives playback back to %s when polygon closes", (coreMode) => {
+  const params = { ...makeParams(), coreMode };
+  const { result, rerender } = renderHook(p => useScreenNavigation(p), { initialProps: params });
+  act(() => { result.current.openExclusive("polygon"); });
+  rerender({ ...params, showPolygon: true });
+  expect(params.playbackModeRef.current).toBe("polygon");
+  rerender({ ...params, showPolygon: false });
+  expect(params.playbackModeRef.current).toBe(coreMode);
+});
