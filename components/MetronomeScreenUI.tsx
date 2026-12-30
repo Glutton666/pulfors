@@ -108,7 +108,7 @@ import type { LessonMode } from "@/lib/tutorial/lesson";
 import type { PracticeBookMode } from "@/lib/practice-book-filter";
 import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
-import { barSideZoom, beatSideLayout } from "@/lib/landscape-side-layout";
+import { barSideZoom, beatSideLayout, betweenBpmMarks } from "@/lib/landscape-side-layout";
 import { ScaleZoomContext, zoomScale } from "@/lib/scale-zoom";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
@@ -893,6 +893,12 @@ export function MetronomeScreenUI(props: Props) {
 
   const panelZoom = mediaMain ? 1 : barMode ? barSideZoom(S) : beatSide.zoom;
   const P = zoomScale(S, panelZoom);
+  const beatMediaWidth = beatSideGrows
+    ? betweenBpmMarks(S, beatSide.width, beatSide.zoom, shortLandscape)
+    : undefined;
+  // On narrow phones the buttons above the media need more width than the media gets.
+  const panelButtonsOverhang = beatMediaWidth === undefined ? 0
+    : Math.max(0, (Math.min(beatSide.width, 230 * panelZoom) - beatMediaWidth) / 2);
   const landscapeMediaPanel = (
     <View style={{ flex: 1, minHeight: 0, width: "100%" as any }}>
       <View
@@ -903,6 +909,9 @@ export function MetronomeScreenUI(props: Props) {
           alignItems: "center" as const,
           justifyContent: "space-between" as const,
           marginBottom: 4,
+          ...(panelButtonsOverhang > 0
+            ? { width: undefined, alignSelf: "stretch" as const, marginHorizontal: -panelButtonsOverhang }
+            : null),
         }}
       >
         {/* Left edge opposite media selector: ON AIR + Camera/Media view toggle */}
@@ -2401,7 +2410,7 @@ export function MetronomeScreenUI(props: Props) {
                 {showLandscapeImage && (
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
-                    style={{ width: "100%" as any, flex: beatSideGrows ? 1 : isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: beatSideGrows ? beatSide.width * (isDesktopWeb ? 9 / 16 : 0.9) + 40 * beatSide.zoom : isDesktopWeb ? 260 : undefined }}
+                    style={{ width: beatMediaWidth ?? ("100%" as any), flex: beatSideGrows ? 1 : isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: beatMediaWidth !== undefined ? beatMediaWidth * (isDesktopWeb ? 9 / 16 : 0.9) + 40 * beatSide.zoom : isDesktopWeb ? 260 : undefined }}
                   >
                     {beatMediaMain ? <LandscapeBeatSlot>{renderBeatIndicator}</LandscapeBeatSlot> : landscapeMediaPanel}
                   </View>

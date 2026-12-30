@@ -71,6 +71,13 @@ export function beatSideLayout(input: BeatSideInput): BeatSideLayout {
   return { width, zoom: Math.round(zoom * 100) / 100 };
 }
 
+/** Width between the BPM control's − and + marks, where the media above it fits. */
+export function betweenBpmMarks(S: ScaleValues, columnWidth: number, zoom: number, short: boolean): number {
+  // Card padding, row padding and the mark itself, as drawn by BpmSlider in landscape.
+  const edge = S.ms(short ? 12 : 16, 0.3) + S.ms(8, 0.3) + S.ms(18, 0.4);
+  return Math.round(columnWidth - edge * zoom * 2);
+}
+
 /**
  * Bar mode on its side: the editor keeps its phone size on any screen, so on
  * tall ones nearly all the room goes to the media. Grow the editor instead,
