@@ -3,7 +3,7 @@ import { Modal, Pressable, ScrollView, Switch, Text, useWindowDimensions, View }
 import { useTheme } from "@/contexts/ThemeContext";
 import { useVideoText } from "./NoteVideoControls";
 import { listStaffNotebooks, type StaffNotebook } from "@/lib/staff-notebook";
-import { NOTE_QUEUE_MEASURES, NOTE_QUEUE_ROWS, notebookQueueRecommendation, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
+import { NOTE_QUEUE_MEASURES, NOTE_QUEUE_ROWS, notebookQueueMargins, notebookQueueRecommendation, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 import { NotebookPaper } from "./lab-score/notebook/NotebookPaper";
 import { projectNotebookPortrait } from "@/lib/notebook-portrait-layout";
 import { notebookSections } from "@/lib/notebook-sections";
@@ -121,11 +121,12 @@ export function NoteQueueNotebookPaper({ item, row, measure }: { item: NoteQueue
   // Crop the projected paper instead of cutting or repartitioning saved ink.
   const viewHeight = visible * ROW_HEIGHT;
   const scale = Math.min(size.width / PAPER_WIDTH, size.height / viewHeight);
+  const { above, below } = notebookQueueMargins(first, visible, projected.page.staffCount ?? 1, scale > 0 ? size.height / scale : 0);
   return <View testID="note-notebook-paper" dataSet={{ page: pageIndex + 1, row: first + 1, rows: visible, measures: count }}
-    style={{ flex: 1, minHeight: 0, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#fffdf8" }}
+    style={{ flex: 1, minHeight: 0, overflow: "hidden", alignItems: "center", justifyContent: "center", backgroundColor: "#ffffff" }}
     onLayout={({ nativeEvent: { layout } }) => setSize({ width: layout.width, height: layout.height })}>
-    {scale > 0 && <NotebookPaper page={projected.page} width={PAPER_WIDTH * scale} height={viewHeight * scale}
-      paperScale={scale} zoom={1} layoutScaleOverride={1} offset={{ x: 0, y: -first * ROW_HEIGHT }}
+    {scale > 0 && <NotebookPaper page={projected.page} width={PAPER_WIDTH * scale} height={(viewHeight + above + below) * scale}
+      paperScale={scale} zoom={1} layoutScaleOverride={1} offset={{ x: 0, y: above - first * ROW_HEIGHT }}
       tool="move" lineWidth={1} drawing={[]} pendingGlyph={null} preview={null}
        displayRegions={projected.regions} inheritedClefs={projected.inheritedClefs}
        settings={{ ...document.settings, showBarlines: item.showBarlines ?? document.settings?.showBarlines ?? true }} />}
