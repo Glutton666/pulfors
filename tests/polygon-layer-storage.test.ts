@@ -11,10 +11,10 @@ async function open() {
   // The app hands over the same functions on every render.
   const params = {
     enabled: false, isPlaying: false, isPreparing: false, engineBeatCallbackRef: { current: null },
-    bpm: 120, getClockBpm: () => 120, beatsPerMeasure: 4, allPlayersRef: { current: {} },
+    bpm: 120, getClockBpm: () => 120, allPlayersRef: { current: {} },
     getClickPCMs: async () => ({}),
     captureAudioToneSnapshot: () => ({ volume: 1, defaultSoundSet: "classic", tones: {}, defaultTone: { position: { x: 0, y: 0 } }, realtimeGain: 1, outputGain: 1 }),
-    recordAudioActivity: () => true, outputOwner: {},
+    recordAudioActivity: () => true, outputOwner: {}, presentPulse: (_type: unknown, show: () => void) => show(),
   } as never;
   const hook = renderHook(() => usePolygonMode(params));
   await settle();
@@ -38,6 +38,15 @@ test("polygon layers and speed are still there after the app restarts", async ()
   const second = await open();
   expect(second.result.current.layers).toEqual(saved);
   expect(second.result.current.playbackRate).toBe(2);
+});
+
+test("shapes saved before the shape set the meter come back unchanged, first shape first", async () => {
+  const layer = (id: string, sides: number) => ({ id, sides, color: "#FF6B6B", soundSet: "classic", role: "high", volume: 1, offsets: Array(sides).fill(0.1), beatTypes: Array(sides).fill("accent") });
+  const layers = [layer("a", 4), layer("b", 3), layer("c", 3)];
+  await AsyncStorage.setItem(POLYGON_LAYERS_KEY, JSON.stringify({ version: 1, layers, playbackRate: 0.5 }));
+  const hook = await open();
+  expect(hook.result.current.layers).toEqual(layers);
+  expect(hook.result.current.playbackRate).toBe(0.5);
 });
 
 test("opening the app does not touch storage, and broken data leaves the default polygon", async () => {

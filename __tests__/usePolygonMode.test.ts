@@ -80,9 +80,9 @@ function makeParams(
     engineBeatCallbackRef,
     bpm: 120,
     getClockBpm: () => overrides?.bpm ?? 120,
-    beatsPerMeasure: 4,
     allPlayersRef: { current: {} as any },
     getClickPCMs: jest.fn().mockResolvedValue({ strong: new Float32Array(), high: new Float32Array(), low: new Float32Array() }),
+    presentPulse: (_type, show) => show(),
     recordAudioActivity: jest.fn(() => true),
     outputOwner: createAudioOutputOwner(),
     ...overrides,
@@ -109,6 +109,15 @@ function advanceMs(ms: number) {
 // ─────────────────────────────────────────────────────────────────────────────
 // 테스트
 // ─────────────────────────────────────────────────────────────────────────────
+
+/** Puts a shape over the 4-beat bar of a silent square, so its vertices fall between beats. */
+function addOverSquare(result: { current: ReturnType<typeof usePolygonMode> }, patch: { sides: number; offsets?: number[] }): string {
+  act(() => { result.current.handleUpdateLayer(result.current.layers[0].id, { beatTypes: ["mute", "mute", "mute", "mute"] }); });
+  act(() => { result.current.handleAddLayer(); });
+  const id = result.current.layers[1].id;
+  act(() => { result.current.handleUpdateLayer(id, patch); });
+  return id;
+}
 
 describe("usePolygonMode — engine callback driven", () => {
   const originalPlatformOS = Platform.OS;
@@ -507,9 +516,8 @@ describe("usePolygonMode — engine callback driven", () => {
     const params = makeParams();
     const { result } = renderHook(() => usePolygonMode(params));
 
-    const layerId = result.current.layers[0].id;
     // 3각형: beat 1에서 k=1이 166.67ms 지연으로 예약된다
-    act(() => { result.current.handleUpdateLayer(layerId, { sides: 3 }); });
+    const layerId = addOverSquare(result, { sides: 3 });
 
     fireBeat(params.engineBeatCallbackRef); // beat 0 → k=0 즉시
     expect(result.current.activeVertices[layerId]).toBe(0);
@@ -536,8 +544,7 @@ describe("usePolygonMode — engine callback driven", () => {
       (p: UsePolygonModeParams) => usePolygonMode(p),
       { initialProps: params },
     );
-    const layerId = result.current.layers[0].id;
-    act(() => { result.current.handleUpdateLayer(layerId, { sides: 3 }); });
+    const layerId = addOverSquare(result, { sides: 3 });
 
     fireBeat(params.engineBeatCallbackRef); // beat 0 → k=0 즉시
 
@@ -563,9 +570,9 @@ describe("usePolygonMode — engine callback driven", () => {
     setTimeoutSpy.mockRestore();
   });
 
-  it("meter change re-anchors phase: next engine callback is treated as measure start", () => {
-    const params = makeParams(); // beatsPerMeasure=4
-    const { result, rerender } = renderHook(
+  it("a new side count re-anchors phase: next engine callback is the first vertex", () => {
+    const params = makeParams();
+    const { result } = renderHook(
       (p: UsePolygonModeParams) => usePolygonMode(p),
       { initialProps: params },
     );
@@ -575,9 +582,8 @@ describe("usePolygonMode — engine callback driven", () => {
     fireBeat(params.engineBeatCallbackRef); // beat 1 → k=1
     expect(result.current.activeVertices[layerId]).toBe(1);
 
-    // 박자표 4→3: 엔진은 비트 카운터를 0으로 리셋하므로
-    // 폴리곤도 다음 콜백을 마디 시작으로 인식해야 한다.
-    rerender({ ...params, beatsPerMeasure: 3 });
+    // 도형이 곧 박자이므로 4각형→3각형은 4/4→3/4이고, 다음 콜백이 첫 꼭짓점이다.
+    act(() => { result.current.handleUpdateLayer(layerId, { sides: 3 }); });
 
     fireBeat(params.engineBeatCallbackRef); // 새 마디 시작 → k=0 즉시
     expect(result.current.activeVertices[layerId]).toBe(0);
@@ -623,11 +629,8 @@ describe("usePolygonMode — engine callback driven", () => {
   it("offset pushing a slot past its owning beat still fires exactly once at offset time", () => {
     const params = makeParams(); // bpm=120, 4박 → beat 500ms
     const { result } = renderHook(() => usePolygonMode(params));
-    const layerId = result.current.layers[0].id;
     // 3각형(슬롯 666.67ms), k=1 오프셋 0.5 → 발화 시각 666.67+333.33=1000ms (beat1 구간 밖)
-    act(() => {
-      result.current.handleUpdateLayer(layerId, { sides: 3, offsets: [0, 0.5, 0] });
-    });
+    const layerId = addOverSquare(result, { sides: 3, offsets: [0, 0.5, 0] });
 
     fireBeat(params.engineBeatCallbackRef); // beat 0 → k=0
     fireBeat(params.engineBeatCallbackRef); // beat 1 → k=1 delay 500ms 예약
@@ -647,7 +650,7 @@ describe("usePolygonMode — engine callback driven", () => {
     const setTimeoutSpy = jest.spyOn(globalThis, "setTimeout");
     const params = makeParams(); // beat 500ms, 5각형 슬롯 400ms
     const { result } = renderHook(() => usePolygonMode(params));
-    act(() => { result.current.handleUpdateLayer(result.current.layers[0].id, { sides: 5 }); });
+    addOverSquare(result, { sides: 5 });
 
     // beat별 예상: b0 → k=1(400ms), b1 → k=2(300ms), b2 → k=3(200ms), b3 → k=4(100ms)
     const expected = [[400], [300], [200], [100]];
@@ -870,13 +873,7 @@ describe("usePolygonMode — engine callback driven", () => {
     const renderer = require("@/lib/audio-renderer");
     const params = makeParams();
     const { result } = renderHook(() => usePolygonMode(params));
-    const layerId = result.current.layers[0].id;
-    act(() => {
-      result.current.handleUpdateLayer(layerId, {
-        sides: 3,
-        offsets: [0, 0.25, 0],
-      });
-    });
+    addOverSquare(result, { sides: 3, offsets: [0, 0.25, 0] });
 
     fireBeat(params.engineBeatCallbackRef); // vertex 0
     fireBeat(params.engineBeatCallbackRef); // vertex 1, 333.33ms later
@@ -892,9 +889,7 @@ describe("usePolygonMode — engine callback driven", () => {
     const renderer = require("@/lib/audio-renderer");
     const params = makeParams();
     const { result } = renderHook(() => usePolygonMode(params));
-    act(() => {
-      result.current.handleUpdateLayer(result.current.layers[0].id, { sides: 5 });
-    });
+    addOverSquare(result, { sides: 5 });
 
     fireBeat(params.engineBeatCallbackRef, 4);
     expect(renderer.playWebClick).toHaveBeenCalledTimes(1);
@@ -1184,7 +1179,7 @@ describe("usePolygonMode — engine callback driven", () => {
 
   it("changing BPM cancels pending slots so they do not fire at the old tempo", () => {
     const { safePlay } = require("@/lib/audio-utils");
-    const params = makeParams({ bpm: 120, beatsPerMeasure: 4 });
+    const params = makeParams({ bpm: 120 });
     const { rerender } = renderHook(
       (props: UsePolygonModeParams) => usePolygonMode(props),
       { initialProps: params },

@@ -22,7 +22,7 @@ import { useScale } from "@/lib/scale";
 import type { UsePolygonModeResult } from "@/hooks/usePolygonMode";
 import type { ClickPCMs } from "@/lib/audio-renderer";
 import { getWebAudioContext } from "@/lib/audio-renderer";
-import { polygonSlotDurationMs } from "@/lib/polygon-offset";
+import { polygonBarBeats, polygonVertexMs } from "@/lib/polygon-meter";
 import { PolygonCanvas } from "@/components/polygon-mode/PolygonCanvas";
 import { PolygonLayerEditor } from "@/components/polygon-mode/PolygonLayerEditor";
 import { PolygonOffsetPopup } from "@/components/polygon-mode/PolygonOffsetPopup";
@@ -34,18 +34,17 @@ interface PolygonModeViewProps {
   onClose: () => void;
   onTogglePlay?: () => void;
   bpm?: number;
-  beatsPerMeasure?: number;
   onBpmChange?: (bpm: number) => void;
   onPreviewSoundSet?: (key: string) => void;
 }
 
 const SHARED_SPEEDS = [
-  { rate: 2, label: "1/2 · ×2" },
-  { rate: 1, label: "1/4 · ×1" },
-  { rate: 0.5, label: "1/8 · ×0.5" },
+  { rate: 2, label: "×2" },
+  { rate: 1, label: "×1" },
+  { rate: 0.5, label: "×0.5" },
 ] as const;
 
-export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, beatsPerMeasure = 4, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
+export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
   const { colors: C } = useTheme();
   const { t, language } = useLanguage();
   const S = useScale();
@@ -75,7 +74,8 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
   const cycleSharedSpeed = () => {
     polygonMode.setPlaybackRate(SHARED_SPEEDS[(speedIndex + 1) % SHARED_SPEEDS.length].rate);
   };
-  const getSlotMs = (sides: number) => polygonSlotDurationMs(bpm ?? 120, polygonMode.playbackRate, beatsPerMeasure, sides);
+  const barBeats = polygonBarBeats(layers);
+  const getSlotMs = (sides: number) => polygonVertexMs(bpm ?? 120, polygonMode.playbackRate, layers, sides);
 
   const handleLayerSelect = useCallback((id: string) => {
     setEditingLayerId(id === editingLayerId ? null : id);
@@ -279,6 +279,15 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
         />
         {bpm !== undefined && onBpmChange && (
           <View style={{ paddingHorizontal: S.ms(16, 0.3), paddingTop: S.ms(5, 0.3) }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: S.ms(5, 0.3) }}>
+              {/* The first shape sets the bar, so its colour marks the line. */}
+              {layers.length > 0 && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: layers[0].color }} />}
+              <Text testID="polygon-bar" numberOfLines={1} style={{ flexShrink: 1, fontFamily: "SpaceGrotesk_400Regular", fontSize: S.ms(11, 0.3), color: C.textSecondary }}>
+                {t("polygon", layers.length > 1 ? "barLengthShared" : "barLength")
+                  .replace("{{n}}", String(barBeats))
+                  .replace("{{s}}", (getSlotMs(1) / 1000).toFixed(1))}
+              </Text>
+            </View>
             <BpmSlider
               embedded
               bpm={bpm}
