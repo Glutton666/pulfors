@@ -88,15 +88,15 @@ function VolumeSlider({
           position: "relative",
         }}
       >
-        {/* 채워진 트랙 */}
-        <View style={{
+        {/* Touch positions must be measured from the track, not from the fill or knob. */}
+        <View pointerEvents="none" style={{
           width: `${pct}%`,
           height: "100%",
           backgroundColor: color + "CC",
           borderRadius: 4,
         }} />
         {/* 썸 */}
-        <View style={{
+        <View pointerEvents="none" style={{
           position: "absolute",
           left: `${pct}%` as any,
           top: -6,

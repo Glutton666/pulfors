@@ -2127,7 +2127,7 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
             {...timelinePanResponder.panHandlers}
             testID="signal-analysis-timeline"
           >
-            <View style={styles.analysisWaveform}>
+            <View pointerEvents="none" style={styles.analysisWaveform}>
               <View style={styles.analysisWaveformCenterLine} />
               {analysisWaveformAmplitudes.map((amplitude, index) => {
                 const bucket = analysisSummary?.buckets[index];
@@ -2163,7 +2163,7 @@ export function SignalGeneratorModal({ visible, onClose, onMicTap, onOpenTuningG
                 );
               })}
             </View>
-            <View style={[styles.analysisScrubber, { left: `${analysisPositionRatio * 100}%`, backgroundColor: C.accent }]} />
+            <View pointerEvents="none" style={[styles.analysisScrubber, { left: `${analysisPositionRatio * 100}%`, backgroundColor: C.accent }]} />
           </View>
           <View style={styles.analysisTimelineLabels}>
             <Text style={styles.analysisSmallText}>{analysisTimeLabel(analysisPositionSec)}</Text>
