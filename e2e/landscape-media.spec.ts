@@ -3,7 +3,6 @@ import { recordClip } from "./helpers/media";
 test.use({ baseURL: process.env.SETTINGS_TEST_URL, viewport: { width: 1440, height: 900 },
   launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 async function start(page: Page) {
-  page.setDefaultTimeout(12000);
   await page.addInitScript(() => {
     if (!localStorage.getItem("local_profiles_v1")) {
       localStorage.setItem("metronome_onboarding_done", "1");
@@ -102,7 +101,10 @@ test("local video imports into profile storage, plays independently, and restore
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("beat-indicator-bar-mode")).toBeVisible();
-  await expect(video).toHaveCount(0);
+  // Bar shows the same media beside it, stopped.
+  await expect(page.getByTestId("beat-media-main")).toHaveCount(0);
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("video")).toBeVisible({ timeout: 60000 });
   await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);

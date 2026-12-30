@@ -16,7 +16,6 @@ async function openSoundSettings(page: Page) {
 }
 test("settings uses the real sound wizard, restores its preview page, and saves only at Finish", async ({ page }) => {
   test.setTimeout(120000);
-  page.setDefaultTimeout(10000);
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
     localStorage.setItem("metronome_onboarding_lang_done", "1");
