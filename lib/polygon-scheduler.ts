@@ -1,4 +1,6 @@
 import { clampPolygonOffset } from "./polygon-offset";
+import { listPolygonVertices } from "./polygon-vertices";
+import { preciseTimers } from "./precise-timers";
 
 /**
  * Polygon-only musical clock. Score timeline types intentionally do not cross
@@ -13,6 +15,7 @@ export type PolygonBeatType = "strong" | "accent" | "normal" | "mute";
 export interface PolygonScheduleLayer {
   readonly id: string;
   readonly sides: number;
+  readonly splits?: readonly number[];
   readonly soundSet: string;
   readonly role: "strong" | "high" | "low";
   readonly volume: number;
@@ -21,7 +24,7 @@ export interface PolygonScheduleLayer {
 }
 
 export interface PolygonScheduleEvent {
-  /** Stable across tempo changes and schedule rebuilds. */
+  /** Names the position, so it survives tempo changes, rebuilds and splits of other sides. */
   readonly id: string;
   readonly layerId: string;
   readonly vertex: number;
@@ -52,7 +55,7 @@ function fallbackType(layer: PolygonScheduleLayer): PolygonBeatType {
   return "normal";
 }
 
-/** Builds one immutable measure containing exactly N events for each N-gon. */
+/** Builds one immutable measure: N events for each N-gon, plus those of its split sides. */
 export function buildPolygonSchedule(
   options: BuildPolygonScheduleOptions,
 ): PolygonSchedule {
@@ -62,9 +65,11 @@ export function buildPolygonSchedule(
 
   for (const layer of options.layers) {
     const sides = Math.max(1, Math.min(16, Math.trunc(layer.sides)));
-    const ticksPerSlot = POLYGON_TICKS_PER_MEASURE / sides;
-    for (let vertex = 0; vertex < sides; vertex++) {
-      const slotTick = vertex * ticksPerSlot;
+    const ticksPerSide = POLYGON_TICKS_PER_MEASURE / sides;
+    listPolygonVertices(layer).forEach(({ side, piece, pieces }, vertex) => {
+      // An offset is a share of the vertex's own interval: a corner's whole side, or one piece.
+      const ticksPerSlot = piece === 0 ? ticksPerSide : ticksPerSide / pieces;
+      const slotTick = Math.round(side * ticksPerSide + piece * ticksPerSide / pieces);
       const offset = clampPolygonOffset(layer.offsets?.[vertex] ?? 0);
       const tick = slotTick + Math.round(offset * ticksPerSlot);
       // Reserve an advance from the beat containing its new position.
@@ -73,7 +78,7 @@ export function buildPolygonSchedule(
         ? (tick + POLYGON_TICKS_PER_MEASURE) % POLYGON_TICKS_PER_MEASURE
         : slotTick;
       events.push(Object.freeze({
-        id: `${layer.id}:${vertex}`,
+        id: piece === 0 ? `${layer.id}:${side}` : `${layer.id}:${side}+${piece}/${pieces}`,
         layerId: layer.id,
         vertex,
         type: layer.beatTypes?.[vertex] ?? fallbackType(layer),
@@ -83,7 +88,7 @@ export function buildPolygonSchedule(
         tick,
         beat: Math.floor(schedulingTick / ticksPerBeat),
       }));
-    }
+    });
   }
 
   return Object.freeze({
@@ -98,6 +103,8 @@ export interface SchedulePolygonBeatRequest {
   readonly schedule: PolygonSchedule;
   readonly absoluteBeat: number;
   readonly bpm: number;
+  /** Exact performance.now() time of this beat. Defaults to now. */
+  readonly beatAt?: number;
   readonly onEvent?: (event: PolygonScheduleEvent) => void;
 }
 
@@ -110,14 +117,14 @@ export interface PolygonScheduleRunner {
 }
 
 type PendingTimer = {
-  timer: ReturnType<typeof setTimeout>;
+  cancel: () => void;
   sessionId: number;
   layerId: string;
 };
 
 /**
  * Owns Polygon wall-clock timers. Musical positions remain integer ticks until
- * each event is handed to setTimeout at the output edge.
+ * each event is handed to a timer at the output edge.
  */
 export function createPolygonScheduleRunner(
   defaultOnEvent: (event: PolygonScheduleEvent) => void,
@@ -133,7 +140,7 @@ export function createPolygonScheduleRunner(
   }) => boolean, clearDelivered: boolean) => {
     for (const [key, entry] of pending) {
       if (!matches(entry)) continue;
-      clearTimeout(entry.timer);
+      entry.cancel();
       pending.delete(key);
     }
     if (clearDelivered) {
@@ -144,7 +151,7 @@ export function createPolygonScheduleRunner(
   };
 
   return {
-    scheduleBeat({ sessionId, schedule, absoluteBeat, bpm, onEvent }) {
+    scheduleBeat({ sessionId, schedule, absoluteBeat, bpm, beatAt = performance.now(), onEvent }) {
       if (disposed) return;
       const normalizedAbsoluteBeat = Math.max(0, Math.trunc(absoluteBeat));
       const latestBeat = latestBeatBySession.get(sessionId);
@@ -169,9 +176,6 @@ export function createPolygonScheduleRunner(
         if (pending.has(occurrenceId) || delivered.has(occurrenceId)) return;
         const delayMs = deltaTicks * measureDurationMs / POLYGON_TICKS_PER_MEASURE;
         const deliver = () => {
-          // clearTimeout alone does not reject a callback already queued by a
-          // host. Ownership must still match after cancellation/restart.
-          if (deltaTicks > 0 && pending.get(occurrenceId)?.timer !== timer) return;
           pending.delete(occurrenceId);
           if (disposed || delivered.has(occurrenceId)) return;
           delivered.set(occurrenceId, {
@@ -181,11 +185,11 @@ export function createPolygonScheduleRunner(
           });
           (onEvent ?? defaultOnEvent)(event);
         };
-        let timer: ReturnType<typeof setTimeout>;
         if (delayMs <= 0) deliver();
         else {
-          timer = setTimeout(deliver, delayMs);
-          pending.set(occurrenceId, { timer, sessionId, layerId: event.layerId });
+          pending.set(occurrenceId, {
+            cancel: preciseTimers.add(beatAt + delayMs, deliver), sessionId, layerId: event.layerId,
+          });
         }
       };
 

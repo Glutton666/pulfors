@@ -2,6 +2,8 @@
  * PolygonTypes.ts — 폴리곤 메트로놈 타입 정의
  */
 
+import { listPolygonVertices, polygonSidePieces } from "@/lib/polygon-vertices";
+
 /** 꼭짓점 강세 종류. S=Strong, A=Accent, N=Normal, M=Mute */
 export type VertexBeatType = "strong" | "accent" | "normal" | "mute";
 
@@ -50,6 +52,12 @@ export interface PolygonLayer {
   id: string;
   /** 변(꼭짓점) 수: 1 = 원(펄스), 2-16 = 다각형 */
   sides: number;
+  /**
+   * Pieces per side (1 = whole). Splitting adds vertices inside a side without changing
+   * `sides`, so a square stays 4/4. `offsets` and `beatTypes` cover those vertices too,
+   * in playing order (listPolygonVertices).
+   */
+  splits?: number[];
   /** 레이어 색상 (hex) — UI에서 자동 배정, 사용자 변경 불가 */
   color: string;
   /** 사운드셋 키 (soundSets의 키, 또는 'custom-<id>') */
@@ -68,7 +76,7 @@ export interface PolygonLayer {
   offsets: number[];
   /**
    * 꼭짓점별 강세 (S=strong, A=accent, N=normal, M=mute).
-   * 배열 길이 = sides. 미설정 인덱스는 role로 fallback.
+   * 배열 길이 = 꼭짓점 수. 미설정 인덱스는 role로 fallback.
    */
   beatTypes: VertexBeatType[];
 }
@@ -179,28 +187,8 @@ export function computeHitTargets(
 
   sortedLayers.forEach((layer, idx) => {
     if (editingLayerId !== null && layer.id !== editingLayerId) return;
-    const sides = Math.max(1, layer.sides);
-    const r = layouts[idx].r;
-    const cx = layouts[idx].cx;
-    const cy = layouts[idx].cy;
-    if (sides === 1) {
-      targets.push({ key: `${layer.id}-0`, x: cx, y: cy, layerId: layer.id, vertexIdx: 0 });
-      return;
-    }
-    const { activeAngles, activeIndices, muteAngles, muteIndices } = computeVertexAngles(layer);
-    activeAngles.forEach((a, k) => {
-      targets.push({
-        key: `${layer.id}-${activeIndices[k]}`,
-        x: cx + r * Math.cos(a), y: cy + r * Math.sin(a),
-        layerId: layer.id, vertexIdx: activeIndices[k],
-      });
-    });
-    muteAngles.forEach((a, k) => {
-      targets.push({
-        key: `${layer.id}-${muteIndices[k]}`,
-        x: cx + r * Math.cos(a), y: cy + r * Math.sin(a),
-        layerId: layer.id, vertexIdx: muteIndices[k],
-      });
+    computeVertexPoints(layer, layouts[idx]).forEach(({ x, y }, vertexIdx) => {
+      targets.push({ key: `${layer.id}-${vertexIdx}`, x, y, layerId: layer.id, vertexIdx });
     });
   });
   return targets;
@@ -287,6 +275,95 @@ export function computeVertexAngles(layer: PolygonLayer): VertexAnglesResult {
   );
 
   return { activeAngles, activeIndices, muteAngles, muteIndices };
+}
+
+export interface VertexPoint { x: number; y: number; mute: boolean }
+
+/**
+ * Where every vertex is drawn, in playing order. Corners sit on the circle, moved by their
+ * offset. The vertices of a split side sit on the straight line between its two corners, so
+ * the shape stays recognisable. A two-sided shape has both sides on one line, so its split
+ * sides bend out along the circle instead.
+ */
+export function computeVertexPoints(layer: PolygonLayer, { r, cx, cy }: LayerLayout): VertexPoint[] {
+  const places = listPolygonVertices(layer);
+  const sides = Math.max(1, layer.sides);
+  if (sides === 1) return [{ x: cx, y: cy, mute: getVertexBeatType(layer, 0) === "mute" }];
+  const at = (angle: number) => ({ x: cx + r * Math.cos(angle), y: cy + r * Math.sin(angle) });
+  const arc = (2 * Math.PI) / sides;
+  const cornerAngles: number[] = [];
+  places.forEach(({ side, piece }, vertex) => {
+    if (piece !== 0) return;
+    const offset = getVertexBeatType(layer, vertex) === "mute" ? 0 : layer.offsets[vertex] ?? 0;
+    cornerAngles.push(-Math.PI / 2 + arc * (side + offset));
+  });
+  return places.map(({ side, piece, pieces }, vertex) => {
+    const mute = getVertexBeatType(layer, vertex) === "mute";
+    const from = cornerAngles[side];
+    if (piece === 0) return { ...at(from), mute };
+    const share = (piece + (mute ? 0 : layer.offsets[vertex] ?? 0)) / pieces;
+    const to = side + 1 < sides ? cornerAngles[side + 1] : cornerAngles[0] + 2 * Math.PI;
+    if (sides === 2) return { ...at(from + (to - from) * share), mute };
+    const a = at(from);
+    const b = at(to);
+    return { x: a.x + (b.x - a.x) * share, y: a.y + (b.y - a.y) * share, mute };
+  });
+}
+
+/** The side nearest to a point, or null when none is within `reach`. Later shapes win a tie. */
+export function findSideAt(
+  sortedLayers: PolygonLayer[],
+  layouts: LayerLayout[],
+  editingLayerId: string | null,
+  x: number,
+  y: number,
+  reach: number,
+): { layerId: string; side: number } | null {
+  let best: { layerId: string; side: number } | null = null;
+  let bestDistance = reach;
+  sortedLayers.forEach((layer, idx) => {
+    if ((editingLayerId !== null && layer.id !== editingLayerId) || layer.sides < 2) return;
+    const points = computeVertexPoints(layer, layouts[idx]);
+    listPolygonVertices(layer).forEach(({ side }, i) => {
+      // Both sides of an unsplit two-sided shape share one line: the first is its right half.
+      if (layer.sides === 2 && (side === 0) !== (x >= layouts[idx].cx)) return;
+      const a = points[i];
+      const b = points[(i + 1) % points.length];
+      const length2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2 || 1;
+      const along = Math.max(0, Math.min(1, ((x - a.x) * (b.x - a.x) + (y - a.y) * (b.y - a.y)) / length2));
+      const distance = Math.hypot(x - a.x - along * (b.x - a.x), y - a.y - along * (b.y - a.y));
+      if (distance > bestDistance) return;
+      bestDistance = distance;
+      best = { layerId: layer.id, side };
+    });
+  });
+  return best;
+}
+
+/** Lays vertices out anew. A vertex that keeps its place keeps its timing and sound. */
+function relayout(layer: PolygonLayer, sides: number, splits: number[]): PolygonLayer {
+  const key = ({ side, piece, pieces }: { side: number; piece: number; pieces: number }) =>
+    piece === 0 ? `${side}` : `${side}+${piece}/${pieces}`;
+  const before = new Map(listPolygonVertices(layer).map((place, vertex) => [key(place), vertex]));
+  const next: PolygonLayer = { ...layer, sides, splits: splits.some((pieces) => pieces > 1) ? splits : undefined };
+  const from = listPolygonVertices(next).map((place) => before.get(key(place)));
+  next.offsets = from.map((vertex) => (vertex === undefined ? 0 : layer.offsets[vertex] ?? 0));
+  next.beatTypes = from.map((vertex) => (vertex === undefined ? "normal" : getVertexBeatType(layer, vertex)));
+  if (!next.splits) delete next.splits;
+  return next;
+}
+
+/** Splits one side into equal pieces; 1 makes it whole again. The meter stays the same. */
+export function splitPolygonSide(layer: PolygonLayer, side: number, pieces: number): PolygonLayer {
+  if (side < 0 || side >= layer.sides || pieces === polygonSidePieces(layer, side)) return layer;
+  const splits = Array.from({ length: layer.sides }, (_, i) => (i === side ? pieces : polygonSidePieces(layer, i)));
+  return relayout(layer, layer.sides, splits);
+}
+
+/** Changes the side count of a shape with split sides; the sides that remain keep their pieces. */
+export function resizeSplitPolygon(layer: PolygonLayer, sides: number): PolygonLayer {
+  return relayout(layer, sides, Array.from({ length: sides }, (_, i) =>
+    sides > 1 && i < layer.sides ? polygonSidePieces(layer, i) : 1));
 }
 
 /** 기본 레이어 색상 팔레트 */

@@ -380,7 +380,7 @@ export function useMetronomeScreen() {
   // volume / sampleVolume state → useSettings 소유. refs 는 파라미터로 여기서 생성.
   const volumeRef = useRef(0.75);
   /** 폴리곤 모드 비트 핸들러 ref — 엔진 오디오 콜백에서 매 비트마다 호출된다 */
-  const polygonOnBeatRef = useRef<(() => void) | null>(null);
+  const polygonOnBeatRef = useRef<((beatAt?: number) => void) | null>(null);
   const sampleVolumeRef = useRef(0.8);
   // 단일 활성 모달 상태 머신: null = 모달 없음. openExclusive로만 전환해 mutual exclusion 보장.
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -1492,7 +1492,7 @@ export function useMetronomeScreen() {
 
     engine.setOnBeat((beat: number, isAccent: boolean) => {
       // 폴리곤 모드: 메인 비트에서만 트리거 (서브비트·레이어비트 제외)
-      polygonOnBeatRef.current?.();
+      polygonOnBeatRef.current?.(engine.getBeatDueAt());
       pendingBeat = beat;
       pendingAccent = isAccent;
       hasBeatUpdate = true;

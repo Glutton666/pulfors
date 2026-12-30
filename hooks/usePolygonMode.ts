@@ -28,6 +28,7 @@ import {
 import { buildPolygonPlaybackPlan, type PolygonPlaybackPlan } from "@/lib/audio-playback-plan";
 import { createPolygonClock, type PolygonPlaybackRate } from "@/lib/polygon-clock";
 import { clampPolygonOffset } from "@/lib/polygon-offset";
+import { listPolygonVertices, maxSidePieces } from "@/lib/polygon-vertices";
 import { polygonBarBeats } from "@/lib/polygon-meter";
 import { useSavedPolygonSetup } from "@/hooks/useSavedPolygonSetup";
 import {
@@ -48,6 +49,8 @@ import {
   LAYER_COLORS,
   DEFAULT_POLYGON_LAYER,
   getVertexBeatType,
+  resizeSplitPolygon,
+  splitPolygonSide,
   cycleVertexBeatType,
 } from "@/components/polygon-mode/PolygonTypes";
 
@@ -77,7 +80,7 @@ export interface UsePolygonModeParams {
    * useMetronomeScreen이 engine.setAudioCallbacks 내부에서 이 ref를 호출한다.
    * usePolygonMode는 enabled=true이면 자신의 핸들러를 이 ref에 등록한다.
    */
-  engineBeatCallbackRef: React.MutableRefObject<(() => void) | null>;
+  engineBeatCallbackRef: React.MutableRefObject<((beatAt?: number) => void) | null>;
   /** BPM (마디·오프셋 타이밍 계산용) */
   bpm: number;
   /** Actual engine pulse tempo; may differ from the displayed BPM. */
@@ -111,6 +114,8 @@ export interface UsePolygonModeResult {
   handleDeleteLayer: (id: string) => void;
   handleUpdateLayer: (id: string, patch: Partial<PolygonLayer>) => void;
   handleSetOffset: (layerId: string, vertexIdx: number, offset: number) => void;
+  /** Splits one side into equal pieces, adding vertices inside it; 1 makes it whole again. */
+  handleSplitSide: (layerId: string, side: number, pieces: number) => void;
   /** 꼭짓점을 탭할 때마다 S/A/N/M 순환 */
   handleVertexBeatTypeCycle: (layerId: string, vertexIdx: number) => void;
   /** 커스텀 사운드 PCM을 훅 캐시에 등록하고 해당 레이어의 soundSet을 갱신한다 */
@@ -423,7 +428,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         );
         setActiveVertices({});
       },
-      onBeat: (absoluteBeat, effectiveBpm) => {
+      onBeat: (absoluteBeat, effectiveBpm, beatAt) => {
         if (
           producerGeneration !== producerGenerationRef.current
           || !enabledRef.current || !isPlayingRef.current
@@ -434,12 +439,12 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         });
         activeScheduleRef.current = schedule;
         runnerRef.current?.scheduleBeat({
-          sessionId: sessionIdRef.current, schedule, absoluteBeat, bpm: effectiveBpm,
+          sessionId: sessionIdRef.current, schedule, absoluteBeat, bpm: effectiveBpm, beatAt,
         });
       },
     });
     clockRef.current = clock;
-    p.engineBeatCallbackRef.current = () => {
+    p.engineBeatCallbackRef.current = (beatAt) => {
       if (
         producerGeneration !== producerGenerationRef.current
         || !enabledRef.current
@@ -449,7 +454,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         bpm: bpmRef.current,
         clockBpm: getClockBpmRef.current(),
         playbackRate: requestedRateRef.current,
-      });
+      }, beatAt);
     };
 
     return () => {
@@ -546,8 +551,10 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
       applyLayerMutation((prev) =>
         prev.map((l) => {
           if (l.id !== id) return l;
-          const updated = { ...l, ...patch };
-          if (patch.sides !== undefined && patch.sides !== l.sides) {
+          let updated = { ...l, ...patch };
+          if (patch.sides !== undefined && patch.sides !== l.sides && l.splits) {
+            updated = { ...resizeSplitPolygon(l, Math.max(1, patch.sides)), ...patch };
+          } else if (patch.sides !== undefined && patch.sides !== l.sides) {
             const newSides = Math.max(1, patch.sides);
             // 같은 패치로 전달된 offsets/beatTypes를 우선 사용 (updated 기준)
             updated.offsets = Array.from({ length: newSides }, (_, i) => updated.offsets[i] ?? 0);
@@ -566,7 +573,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
               : patch.role === "high"   ? "accent"
               : "normal";
             updated.beatTypes = Array.from(
-              { length: Math.max(1, updated.sides) },
+              { length: listPolygonVertices(updated).length },
               () => bt,
             );
           }
@@ -585,11 +592,30 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         prev.map((l) => {
           if (l.id !== layerId) return l;
           const newOffsets = [...l.offsets];
-          if (vertexIdx < 0 || vertexIdx >= l.sides) return l;
+          if (vertexIdx < 0 || vertexIdx >= listPolygonVertices(l).length) return l;
           newOffsets[vertexIdx] = clampPolygonOffset(offset);
           return { ...l, offsets: newOffsets };
         }),
       );
+    },
+    [applyLayerMutation],
+  );
+
+  const handleSplitSide = useCallback(
+    (layerId: string, side: number, pieces: number) => {
+      const layer = layersRef.current.find((l) => l.id === layerId);
+      if (!layer) return;
+      const count = Math.max(1, Math.min(maxSidePieces(layer.sides), Math.trunc(pieces)));
+      const next = splitPolygonSide(layer, side, count);
+      if (next === layer) return;
+      runnerRef.current?.cancelLayer(sessionIdRef.current, layerId);
+      applyLayerMutation((prev) => prev.map((l) => (l.id === layerId ? next : l)));
+      // The lit vertex is remembered by number, and the numbers just moved.
+      setActiveVertices((prev) => {
+        const rest = { ...prev };
+        delete rest[layerId];
+        return rest;
+      });
     },
     [applyLayerMutation],
   );
@@ -603,7 +629,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
           if (l.id !== layerId) return l;
           const current = getVertexBeatType(l, vertexIdx);
           const newBeatTypes: VertexBeatType[] = Array.from(
-            { length: Math.max(1, l.sides) },
+            { length: listPolygonVertices(l).length },
             (_, i) => getVertexBeatType(l, i),
           );
           newBeatTypes[vertexIdx] = cycleVertexBeatType(current);
@@ -647,6 +673,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
     handleDeleteLayer,
     handleUpdateLayer,
     handleSetOffset,
+    handleSplitSide,
     handleVertexBeatTypeCycle,
     setLayerCustomSound,
   };

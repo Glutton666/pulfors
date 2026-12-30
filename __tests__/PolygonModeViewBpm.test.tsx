@@ -80,6 +80,7 @@ function makePolygonMode(): UsePolygonModeResult {
     handleDeleteLayer: jest.fn(),
     handleUpdateLayer: jest.fn(),
     handleSetOffset: jest.fn(),
+    handleSplitSide: jest.fn(),
     handleVertexBeatTypeCycle: jest.fn(),
     setLayerCustomSound: jest.fn(),
   };

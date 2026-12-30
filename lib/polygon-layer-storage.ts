@@ -1,9 +1,11 @@
 import Storage from "./profile-storage";
 import { clampPolygonOffset } from "@/lib/polygon-offset";
+import { MAX_SIDE_PIECES } from "@/lib/polygon-vertices";
 import type { PolygonLayer, VertexBeatType } from "@/components/polygon-mode/PolygonTypes";
 
 export const POLYGON_LAYERS_KEY = "polygon_layers_v1";
 const MAX_LAYERS = 64;
+const MAX_VERTICES = 16 * MAX_SIDE_PIECES;
 
 export type SavedPolygonSetup = { layers: PolygonLayer[]; playbackRate: 0.5 | 1 | 2 };
 
@@ -16,12 +18,14 @@ function readLayer(value: unknown): PolygonLayer {
     || typeof layer.soundSet !== "string" || !layer.soundSet || layer.soundSet.length > 200
     || !["high", "low", "strong"].includes(layer.role as string)
     || !Number.isFinite(layer.volume)
-    || !Array.isArray(layer.offsets) || layer.offsets.length > 16 || !layer.offsets.every((offset) => offset === null || Number.isFinite(offset))
-    || !Array.isArray(layer.beatTypes) || layer.beatTypes.length > 16
+    || !Array.isArray(layer.offsets) || layer.offsets.length > MAX_VERTICES || !layer.offsets.every((offset) => offset === null || Number.isFinite(offset))
+    || !Array.isArray(layer.beatTypes) || layer.beatTypes.length > MAX_VERTICES
     || !layer.beatTypes.every((type) => type === null || ["strong", "accent", "normal", "mute"].includes(type))
+    || (layer.splits !== undefined && (!Array.isArray(layer.splits) || layer.splits.length > 16
+      || !layer.splits.every((pieces) => Number.isInteger(pieces) && pieces >= 1 && pieces <= MAX_SIDE_PIECES)))
   ) throw new Error("Invalid polygon layer");
   return {
-    id: layer.id, sides: layer.sides!, color: layer.color,
+    id: layer.id, sides: layer.sides!, ...(layer.splits ? { splits: [...layer.splits] } : {}), color: layer.color,
     // A sound recorded for one layer lives only in memory, so it is gone by now.
     soundSet: layer.soundSet.startsWith("custom-") ? "classic" : layer.soundSet,
     role: layer.role!,

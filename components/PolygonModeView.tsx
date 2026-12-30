@@ -29,6 +29,8 @@ import { polygonBarBeats, polygonVertexMs } from "@/lib/polygon-meter";
 import { PolygonCanvas } from "@/components/polygon-mode/PolygonCanvas";
 import { PolygonLayerEditor } from "@/components/polygon-mode/PolygonLayerEditor";
 import { PolygonOffsetPopup } from "@/components/polygon-mode/PolygonOffsetPopup";
+import { PolygonSplitPopup } from "@/components/polygon-mode/PolygonSplitPopup";
+import { polygonSidePieces, polygonVertexSlotMs } from "@/lib/polygon-vertices";
 import { BpmSlider } from "@/components/BpmSlider";
 
 interface PolygonModeViewProps {
@@ -58,9 +60,12 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
   const {
     layers, editingLayerId, setEditingLayerId,
     activeVertices, offsetPopup, setOffsetPopup,
-    handleAddLayer, handleDeleteLayer, handleUpdateLayer, handleSetOffset,
+    handleAddLayer, handleDeleteLayer, handleUpdateLayer, handleSetOffset, handleSplitSide,
     handleVertexBeatTypeCycle, setLayerCustomSound,
   } = polygonMode;
+
+  const [splitSide, setSplitSide] = useState<{ layerId: string; side: number } | null>(null);
+  const splitLayer = splitSide && layers.find(l => l.id === splitSide.layerId);
 
   // Keep the drawing inside the actual space left by the controller, including
   // short landscape layouts where width alone would make it overflow.
@@ -242,6 +247,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
               onVertexPress={handleVertexBeatTypeCycle}
               onVertexLongPress={handleVertexLongPress}
               onVertexOffsetCommit={handleSetOffset}
+              onSidePress={(layerId, side) => setSplitSide({ layerId, side })}
               getSlotMs={getSlotMs}
               size={canvasSize}
             />
@@ -322,9 +328,20 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
           visible
           vertexIdx={offsetPopup.vertexIdx}
           currentOffset={currentPopupOffset}
-          slotMs={getSlotMs(currentPopupLayer.sides)}
+          slotMs={polygonVertexSlotMs(currentPopupLayer, offsetPopup.vertexIdx, getSlotMs(currentPopupLayer.sides))}
           onConfirm={(offset) => handleSetOffset(offsetPopup.layerId, offsetPopup.vertexIdx, offset)}
           onClose={() => setOffsetPopup(null)}
+        />
+      )}
+
+      {splitSide && splitLayer && (
+        <PolygonSplitPopup
+          side={splitSide.side}
+          sides={splitLayer.sides}
+          pieces={polygonSidePieces(splitLayer, splitSide.side)}
+          sideMs={getSlotMs(splitLayer.sides)}
+          onSelect={(pieces) => handleSplitSide(splitSide.layerId, splitSide.side, pieces)}
+          onClose={() => setSplitSide(null)}
         />
       )}
     </View>

@@ -592,7 +592,6 @@ describe("usePolygonMode — engine callback driven", () => {
   // ── 폴리리듬: 3각형+4각형이 마디를 각각 3·4등분 ─────────────────────────
 
   it("polyrhythm: 4-sided and 3-sided layers divide the measure into 4 and 3 slots", () => {
-    const setTimeoutSpy = jest.spyOn(globalThis, "setTimeout");
     const params = makeParams();
     const { result } = renderHook(() => usePolygonMode(params));
 
@@ -600,28 +599,20 @@ describe("usePolygonMode — engine callback driven", () => {
     act(() => { result.current.handleAddLayer(); });
     expect(result.current.layers[1].sides).toBe(3);
 
-    // bpm=120, 4박 → 마디 2000ms. 4각형 슬롯 500ms(각 비트 delay 0, 예약 없음),
-    // 3각형 슬롯 666.67ms → beat1에서 166.67ms, beat2에서 333.33ms 예약.
-    setTimeoutSpy.mockClear();
-    fireBeat(params.engineBeatCallbackRef); // beat 0: 두 레이어 모두 k=0 즉시
-    expect(setTimeoutSpy.mock.calls.length).toBe(0);
-
-    fireBeat(params.engineBeatCallbackRef); // beat 1
-    let delays = setTimeoutSpy.mock.calls.map((c: any[]) => c[1] as number);
-    expect(delays.length).toBe(1);
-    expect(delays[0]).toBeCloseTo(2000 / 3 - 500, 1); // 3각형 k=1
-
-    setTimeoutSpy.mockClear();
-    fireBeat(params.engineBeatCallbackRef); // beat 2
-    delays = setTimeoutSpy.mock.calls.map((c: any[]) => c[1] as number);
-    expect(delays.length).toBe(1);
-    expect(delays[0]).toBeCloseTo(4000 / 3 - 1000, 1); // 3각형 k=2
-
-    setTimeoutSpy.mockClear();
-    fireBeat(params.engineBeatCallbackRef); // beat 3: 예약할 슬롯 없음
-    expect(setTimeoutSpy.mock.calls.length).toBe(0);
-
-    setTimeoutSpy.mockRestore();
+    // bpm=120, 4박 → 마디 2000ms. 4각형은 500ms마다, 3각형은 666.67ms마다 켜진다.
+    const [square, triangle] = result.current.layers.map((l) => l.id);
+    const lit = { [square]: [] as number[], [triangle]: [] as number[] };
+    for (let ms = 0; ms < 2000; ms++) {
+      if (ms % 500 === 0) fireBeat(params.engineBeatCallbackRef);
+      for (const id of [square, triangle]) {
+        const vertex = result.current.activeVertices[id];
+        if (vertex === lit[id].length) lit[id].push(ms);
+      }
+      advanceMs(1);
+    }
+    expect(lit[square]).toEqual([0, 500, 1000, 1500]);
+    expect(lit[triangle]).toHaveLength(3);
+    [0, 2000 / 3, 4000 / 3].forEach((at, k) => expect(Math.abs(lit[triangle][k] - at)).toBeLessThan(1.5));
   });
 
   // ── 오프셋이 비트 경계를 넘는 경우: 소유 비트에서 예약된 타이머가 1회 발화 ──
