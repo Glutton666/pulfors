@@ -146,6 +146,15 @@ export function adjustShuffledIndicesOnInsert(
   return next;
 }
 
+/** Keeps a running random order on the same items after one of them moved in the queue. */
+export function remapShuffledIndicesOnMove(shuffledIndices: number[], from: number, to: number): number[] {
+  return shuffledIndices.map((index) =>
+    index === from ? to
+      : from < index && index <= to ? index - 1
+      : to <= index && index < from ? index + 1
+      : index);
+}
+
 /**
  * Append a newly added queue item's index to the shuffled-indices array
  * so that random-mode iteration includes it in the current cycle.

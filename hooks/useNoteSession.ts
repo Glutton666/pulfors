@@ -3,7 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { NoteImageCrop , PracticeEntry } from "@/lib/storage";
 import { loadPracticeBook } from "@/lib/storage";
 import { isNoteSourceEntry } from "@/lib/note-mode-sources";
-import { applyQueueInsert } from "@/lib/index.helpers";
+import { applyQueueInsert, remapShuffledIndicesOnMove } from "@/lib/index.helpers";
 import { normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import type { NoteVideoAttachment } from "@/lib/note-video";
 import { readQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
@@ -140,6 +140,7 @@ export function useNoteSession({
     const [moved] = updated.splice(fromIndex, 1);
     if (!moved) return;
     updated.splice(toIndex, 0, moved);
+    noteShuffledIndicesRef.current = remapShuffledIndicesOnMove(noteShuffledIndicesRef.current, fromIndex, toIndex);
     noteQueueRef.current = updated;
     setNoteQueue(updated);
     const currentIndex = noteCurrentIndexRef.current;

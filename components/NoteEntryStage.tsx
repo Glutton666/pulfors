@@ -1,7 +1,8 @@
 /** What a queued beat or bar entry looks like while Note mode plays it: the same dial, bar rows
  * or staff it was saved with, read-only. Notebook and video entries have their own stages. */
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
@@ -37,6 +38,8 @@ export interface NoteEntryStageProps {
   beatDirection?: "cw" | "ccw";
   barRowHeight?: number;
   barCellOpacity?: number;
+  /** Tempo of a video entry played at another speed. */
+  scaleBpm?: (bpm: number) => number;
 }
 
 const isBarEntry = (entry: PracticeEntry) => (entry.mode ?? "bar") === "bar";
@@ -224,23 +227,28 @@ function BarRows({ single = false, ...props }: NoteEntryStageProps & { single?: 
   );
 }
 
-/** Tempo, meter and repeat state of the entry being played. */
-function StageStatus({ entry, currentBeat, denominator, color }: Pick<NoteEntryStageProps,
-  "entry" | "currentBeat" | "denominator"> & { color: string }) {
-  const { t } = useLanguage();
-  const { colors: C } = useTheme();
-  const bar = isBarEntry(entry);
-  const bpm = bar ? getBarPlaybackInfo({
+/** The tempo heard now: a bar entry can change it from bar to bar, a video can stretch it. */
+function bpmText(entry: PracticeEntry, currentBeat: number, scaleBpm: (bpm: number) => number = (bpm) => bpm) {
+  const bpm = isBarEntry(entry) ? getBarPlaybackInfo({
     currentBeat, beatsPerMeasure: entry.beatsPerMeasure, isPreparing: false, barRepeats: entry.barRepeats ?? {},
     beatSubdivisions: entry.beatSubdivisions ?? {}, bpm: entry.bpm, loopBlocks: (entry.loopBlocks ?? []) as LoopBlock[],
   }).bpm : entry.bpm;
+  return String(Math.round(scaleBpm(bpm) * 10) / 10);
+}
+
+/** Tempo, meter and repeat state of the entry being played. */
+function StageStatus({ entry, currentBeat, denominator, scaleBpm, color }: Pick<NoteEntryStageProps,
+  "entry" | "currentBeat" | "denominator" | "scaleBpm"> & { color: string }) {
+  const { t } = useLanguage();
+  const { colors: C } = useTheme();
+  const bar = isBarEntry(entry);
   const details = [
     bar ? t("noteMode", "barCount").replace("{{n}}", String(entry.beatsPerMeasure)) : `${entry.beatsPerMeasure}/${entry.staffNotation?.denominator ?? denominator}`,
     noteQueueEntryRepeats(entry) ? t("noteMode", "repeatUntilNext") : t("noteMode", "playModeOnce"),
   ];
   return (
     <View testID="note-entry-status" style={styles.status}>
-      <Text testID="note-entry-bpm" style={[styles.bold, { color: C.accent, fontSize: 22 }]}>{Math.round(bpm)}</Text>
+      <Text testID="note-entry-bpm" style={[styles.bold, { color: C.accent, fontSize: 22 }]}>{bpmText(entry, currentBeat, scaleBpm)}</Text>
       <Text style={[styles.medium, { color, fontSize: 13 }]}>{`BPM · ${details.join(" · ")}`}</Text>
     </View>
   );
@@ -259,10 +267,10 @@ export function NoteEntryStage(props: NoteEntryStageProps) {
   const dial = Math.max(120, Math.min(box.width - 16, box.height - splitRowHeight(S) - splitGap * 2, MAX_DIAL));
   return (
     <View testID="note-entry-stage" style={styles.stage}>
-      <View style={styles.heading}>
+      <View testID="note-current-entry" style={styles.heading}>
         <Text testID="note-playing-title" numberOfLines={1}
           style={[styles.semi, { color: C.text, fontSize: S.ms(17, 0.3) }]}>{entry.label}</Text>
-        <StageStatus entry={entry} currentBeat={currentBeat} denominator={props.denominator} color={C.textSecondary} />
+        <StageStatus entry={entry} currentBeat={currentBeat} denominator={props.denominator} scaleBpm={props.scaleBpm} color={C.textSecondary} />
       </View>
       <View testID="note-beat-progress" accessible accessibilityRole="text" accessibilityLabel={label} style={styles.body}
         onLayout={({ nativeEvent: { layout } }) => setBox((previous) =>
@@ -285,29 +293,27 @@ export function NoteEntryStage(props: NoteEntryStageProps) {
   );
 }
 
-/** A strip that keeps the entry readable beside a photo or a video.
- * `dense` keeps it about as tall as the buttons next to it, so a landscape video stays large. */
-export function NoteEntryStrip({ showStatus = false, dense = false, ...props }: NoteEntryStageProps & { showStatus?: boolean; dense?: boolean }) {
+/** The unfolded metronome bar: a small dial, the playing bar or the staff. */
+function NoteEntryStrip(props: NoteEntryStageProps) {
   const { entry, currentBeat, activeSubNote } = props;
   const { colors: C } = useTheme();
   const label = useBeatLabel(entry, currentBeat);
-  const panel = [styles.strip, { backgroundColor: C.surface + "E6", borderColor: C.border }, dense && styles.denseStrip];
-  const status = showStatus &&
-    <StageStatus entry={entry} currentBeat={currentBeat} denominator={props.denominator} color={C.textSecondary} />;
+  const panel = [styles.strip, { backgroundColor: C.surface + "E6", borderColor: C.border }];
+  const status = <StageStatus entry={entry} currentBeat={currentBeat} denominator={props.denominator} scaleBpm={props.scaleBpm} color={C.textSecondary} />;
   if (isBarEntry(entry)) {
     return <View testID="note-beat-progress" accessible accessibilityRole="text" accessibilityLabel={label} style={panel}>
       {status}<BarRows {...props} single />
     </View>;
   }
   if (entry.staffNotation) {
-    return <View style={[panel, { padding: dense ? 2 : 6 }]}>{status}
+    return <View style={[panel, { padding: 6 }]}>{status}
       <NoteStaffProgress entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} label={label} compact />
     </View>;
   }
   return (
     <View testID="note-beat-progress" accessible accessibilityRole="text" accessibilityLabel={label}
       style={[panel, styles.beatStrip]}>
-      <BeatDial entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} playbackVisual={props.playbackVisual} beatDirection={props.beatDirection} size={dense ? 44 : 72} />
+      <BeatDial entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} playbackVisual={props.playbackVisual} beatDirection={props.beatDirection} size={72} />
       <View style={{ flexShrink: 1, gap: 4 }}>
         {status}
         <View style={styles.beatStripCount}>
@@ -316,6 +322,46 @@ export function NoteEntryStrip({ showStatus = false, dense = false, ...props }: 
         </View>
       </View>
     </View>
+  );
+}
+
+/** One thin line above a photo, video or notebook with the tempo and the beat; a tap unfolds it. */
+export function NoteMetronomeBar({ notice, ...props }: NoteEntryStageProps & { notice?: string }) {
+  const { entry, currentBeat, activeSubNote } = props;
+  const { colors: C } = useTheme();
+  const label = useBeatLabel(entry, currentBeat);
+  const [open, setOpen] = useState(false);
+  const total = Math.max(1, entry.beatsPerMeasure);
+  const bar = isBarEntry(entry);
+  // A notebook that plays its own source has no beats to show.
+  const hasBeats = !!entry.beatTypes?.length && !notice;
+  const unfolded = open && hasBeats;
+  return (
+    <Pressable testID="note-metronome-bar" accessibilityRole="button" accessibilityState={{ expanded: unfolded }}
+      accessibilityLabel={`${entry.label}, ${bpmText(entry, currentBeat, props.scaleBpm)} BPM${hasBeats ? `, ${label}` : ""}`}
+      disabled={!hasBeats} onPress={() => setOpen(!open)} style={styles.barFrame}>
+      <View style={[styles.barLine, { backgroundColor: C.surface + "E6", borderColor: C.border }]}>
+        <Text style={[styles.bold, { color: C.accent, fontSize: 17 }]}>
+          {bpmText(entry, currentBeat, props.scaleBpm)}<Text style={[styles.medium, { color: C.textSecondary, fontSize: 11 }]}> BPM</Text>
+        </Text>
+        <Text testID="note-current-entry" numberOfLines={1} style={[styles.semi, { color: C.text, fontSize: 13, flex: 1, textAlign: "left" }]}>{entry.label}</Text>
+        {!!notice && <Text style={[styles.medium, { color: C.textSecondary, fontSize: 12 }]}>{notice}</Text>}
+        {hasBeats && !unfolded && <>
+          {!bar && total <= 8 && <View style={[styles.dots, { gap: 5 }]}>{Array.from({ length: total }, (_, beat) => {
+            const type = entry.beatTypes?.[beat] ?? "normal";
+            const active = beat === currentBeat;
+            const size = active ? 14 : 9;
+            return <View key={beat} style={{ width: size, height: size, borderRadius: size / 2, opacity: active ? 1 : 0.6,
+              backgroundColor: active && type !== "mute" ? C.accent : splitColor(C, type),
+              borderWidth: type === "mute" ? 1.5 : 0, borderColor: C.textSecondary }} />;
+          })}</View>}
+          <BeatCount entry={entry} currentBeat={currentBeat} size={18} />
+          {bar && <SubdivisionDots entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} dot={7} />}
+        </>}
+        {hasBeats && <Ionicons name={unfolded ? "chevron-up" : "chevron-down"} size={14} color={C.textSecondary} />}
+      </View>
+      {unfolded && <NoteEntryStrip {...props} />}
+    </Pressable>
   );
 }
 
@@ -328,9 +374,10 @@ const styles = StyleSheet.create({
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
   splitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-evenly", paddingHorizontal: 16 },
   // Above the photo's edge shading, which would dim it.
-  strip: { zIndex: 2, alignSelf: "stretch", borderWidth: 1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4, marginBottom: 6 },
-  denseStrip: { paddingVertical: 1, marginBottom: 0 },
-  beatStrip: { alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 10, paddingRight: 14, maxWidth: "100%" },
+  barFrame: { zIndex: 2, gap: 4 },
+  barLine: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, borderRadius: 10, borderWidth: 1 },
+  strip: { alignSelf: "stretch", borderWidth: 1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4 },
+  beatStrip: { flexDirection: "row", alignItems: "center", gap: 10, paddingRight: 14, maxWidth: "100%" },
   beatStripCount: { flexDirection: "row", alignItems: "center", gap: 10 },
   bold: { fontFamily: "SpaceGrotesk_700Bold", includeFontPadding: false },
   semi: { fontFamily: "SpaceGrotesk_600SemiBold", textAlign: "center" },
