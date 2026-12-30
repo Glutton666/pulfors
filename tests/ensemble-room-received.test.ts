@@ -9,8 +9,7 @@ jest.mock("@/lib/profile-storage", () => ({ __esModule: true, default: {
   setItem: async (key: string, value: string) => { mockStore.set(key, value); },
 } }));
 jest.mock("@/lib/storage", () => ({
-  loadPracticeBook: async () => mockBook,
-  savePracticeBook: async (entries: PracticeEntry[]) => { if (mockFailBook) throw new Error("full"); mockBook = entries; },
+  updatePracticeBook: async (change: (entries: PracticeEntry[]) => PracticeEntry[]) => { if (mockFailBook) throw new Error("full"); mockBook = change(mockBook); },
   createPracticeEntry: (label: string, fields: object) => ({ id: "queue", label, createdAt: 1, ...fields }),
 }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "11111111-1111-4111-8111-111111111111" }));

@@ -42,7 +42,7 @@ import {
   findTupletForElement,
   removeElementFromTuplets,
 } from "@/lib/score-tuplet";
-import { loadPracticeBook, savePracticeBook, createPracticeEntry } from "@/lib/storage";
+import { createPracticeEntry, tryAddPracticeEntry } from "@/lib/storage";
 import type {
   ScoreDocument,
   ScoreMeasure,
@@ -400,7 +400,6 @@ export function ScoreEditorScreen({
     try {
       await saveScore(doc);
       onSaved(doc);
-      const book = await loadPracticeBook();
       const bpm_ = doc.bpm;
       const beats = doc.timeSignature.numerator;
       const entry = createPracticeEntry(
@@ -417,8 +416,7 @@ export function ScoreEditorScreen({
           scoreId: doc.id,
         },
       );
-      book.unshift(entry);
-      await savePracticeBook(book);
+      if (!(await tryAddPracticeEntry(entry))) return;
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       setSavedToast(true);
       toastTimerRef.current = setTimeout(() => setSavedToast(false), 1800);
