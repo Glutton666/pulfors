@@ -70,6 +70,7 @@ const Pressable = React.forwardRef(function Pressable(
 
 module.exports = {
   Modal,
+  AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
   Platform: { OS: "ios", select: (specifics) => specifics.ios ?? specifics.default },
   StyleSheet: { create: (s) => s, flatten: (s) => s, absoluteFillObject: {} },
   Dimensions: { get: () => ({ width: 375, height: 812 }) },
