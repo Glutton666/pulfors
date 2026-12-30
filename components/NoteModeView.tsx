@@ -780,8 +780,8 @@ export function NoteModeView({
 
   if (isPlaying && currentEntry?.queueNotebook && !videoSession && notebookPlayback) {
     return wrapWithPreloadPool(<View testID="note-notebook-playback"
-      style={[styles.container, { gap: Spacing.sm, paddingBottom: bottomHeight }]}>
-      {entryView && <View style={{ paddingHorizontal: isLandscape ? EDGE_TAB : 0 }}>
+      style={[styles.container, { gap: Spacing.sm, paddingBottom: bottomHeight, paddingTop: 6, paddingHorizontal: isLandscape ? EDGE_TAB : 0 }]}>
+      {entryView && <View style={{ paddingHorizontal: isLandscape ? 0 : 10 }}>
         <NoteMetronomeBar {...entryView} notice={notebookPlayback.preparing ? videoText("준비 중…", "Preparing…") : undefined} />
       </View>}
       <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
