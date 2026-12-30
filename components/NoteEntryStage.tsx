@@ -6,6 +6,7 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import { DialBeatDot } from "@/components/DialBeatDot";
+import { SubdivisionCell } from "@/components/SubdivisionCell";
 import { NoteStaffProgress } from "@/components/NoteStaffProgress";
 import { SwipeableBarRow } from "@/components/bar-mode/SwipeableBarRow";
 import { BAR_ROW_H, getSampleCellCoverage } from "@/components/bar-mode/BarModeTypes";
@@ -16,6 +17,8 @@ import { getBarPlaybackInfo } from "@/lib/bar-playback-info";
 import { buildBarRandomDisplayItems } from "@/lib/bar-random-session";
 import { migrateLayerBlocks } from "@/lib/practice-entry-helpers";
 import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
+import { pureGetSubPattern } from "@/lib/metronome-engine-pure";
+import { getSubdivisionCellLayout } from "@/lib/subdivision-cell-layout";
 import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
 import type { PlaybackVisual } from "@/lib/playback-visual";
 import type { PracticeEntry } from "@/lib/storage";
@@ -41,7 +44,8 @@ const isBarEntry = (entry: PracticeEntry) => (entry.mode ?? "bar") === "bar";
 function entryCells(entry: PracticeEntry, beat: number): BeatType[] {
   if (beat < 0) return [];
   const cells = entry.beatSubdivisions?.[String(beat)];
-  return cells?.length ? cells : [entry.beatTypes?.[beat] ?? "normal"];
+  // The same rule as the engine: a muted beat mutes its splits, an accented one raises the first.
+  return pureGetSubPattern([entry.beatTypes?.[beat] ?? "normal"], new Map(cells && cells.length > 1 ? [[0, cells]] : []), 0);
 }
 
 function useBeatLabel(entry: PracticeEntry, currentBeat: number) {
@@ -53,48 +57,20 @@ function useBeatLabel(entry: PracticeEntry, currentBeat: number) {
 const splitColor = (C: ReturnType<typeof useTheme>["colors"], type: BeatType) =>
   type === "strong" ? C.accent : type === "accent" ? C.accentMuted : type === "mute" ? "transparent" : C.textSecondary;
 
-/** Every beat's splits just inside the beat dots, each at the moment it sounds. */
-function SplitRing({ entry, currentBeat, activeSubNote, beatDirection, size, radius }: Pick<NoteEntryStageProps,
-  "entry" | "currentBeat" | "activeSubNote" | "beatDirection"> & { size: number; radius: number }) {
-  const { colors: C } = useTheme();
-  const total = Math.max(1, entry.beatsPerMeasure);
-  const turn = beatDirection === "ccw" ? -1 : 1;
-  return Array.from({ length: total }, (_, beat) => {
-    const cells = entryCells(entry, beat);
-    if (cells.length < 2) return null;
-    const gap = (2 * Math.PI * radius) / (total * cells.length);
-    const dot = Math.max(3, Math.min(size * 0.03, gap * 0.6));
-    return cells.map((type, index) => {
-      const active = beat === currentBeat && index === activeSubNote;
-      const width = active ? dot * 1.6 : dot;
-      const angle = turn * ((beat + index / cells.length) / total) * 2 * Math.PI - Math.PI / 2;
-      return <View key={`${beat}-${index}`} testID={`note-dial-split-${beat}-${index}`} style={{
-        position: "absolute", width, height: width, borderRadius: width / 2,
-        left: size / 2 + radius * Math.cos(angle) - width / 2, top: size / 2 + radius * Math.sin(angle) - width / 2,
-        backgroundColor: active ? C.text : splitColor(C, type),
-        borderWidth: type === "mute" ? 1 : 0, borderColor: C.textSecondary,
-      }} />;
-    });
-  });
-}
-
 function BeatDial({ entry, currentBeat, activeSubNote, playbackVisual, beatDirection, size, children }: Pick<NoteEntryStageProps,
   "entry" | "currentBeat" | "activeSubNote" | "playbackVisual" | "beatDirection"> & { size: number; children?: React.ReactNode }) {
   const total = Math.max(1, entry.beatsPerMeasure);
   const { dotSize, dotRadiusFromCenter } = getResponsiveBeatDotLayout(size * 0.125, size / 2, total);
-  const large = size >= 160;
   return (
     <View testID="note-beat-dial" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
       {Array.from({ length: total }, (_, beat) => (
         <DialBeatDot key={beat} index={beat} total={total} isActive={currentBeat === beat}
           beatType={entry.beatTypes?.[beat] ?? "normal"} onPress={() => {}} isDropTarget={false}
-          subdivisionCount={!large ? 0 : entry.beatSubdivisions?.[String(beat)]?.length ?? 0}
+          subdivisionCount={size < 160 ? 0 : entry.beatSubdivisions?.[String(beat)]?.length ?? 0}
           playbackVisual={playbackVisual?.beat === beat ? playbackVisual : null} beatDirection={beatDirection}
           dDialRadius={size / 2} dDotRadiusFromCenter={dotRadiusFromCenter} dDotSize={dotSize} />
       ))}
-      {large && <SplitRing entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} beatDirection={beatDirection}
-        size={size} radius={Math.max(0, dotRadiusFromCenter - dotSize / 2 - size * 0.045)} />}
       {children}
     </View>
   );
@@ -115,6 +91,27 @@ function SubdivisionDots({ entry, currentBeat, activeSubNote, dot }: Pick<NoteEn
           borderWidth: type === "mute" ? 1.5 : 0, borderColor: C.textSecondary,
         }} />;
       })}
+    </View>
+  );
+}
+
+/** The same splits along the bottom of the stage, where Beat mode has its subdivision bar.
+ * It keeps its height before the first beat, so the dial above doesn't move. */
+function SubdivisionRow({ entry, currentBeat, activeSubNote, width }: Pick<NoteEntryStageProps,
+  "entry" | "currentBeat" | "activeSubNote"> & { width: number }) {
+  const S = useScale();
+  const cells = entryCells(entry, currentBeat);
+  const preferredCellSize = S.ms(28, 0.5);
+  const { cellSize, radius } = getSubdivisionCellLayout({
+    containerWidth: width, cellCount: cells.length, preferredCellSize, preferredGap: S.ms(3, 0.3),
+  });
+  return (
+    <View testID="note-subdivision-progress" style={[styles.splitRow, { height: Math.min(30, preferredCellSize) }]}>
+      {cells.map((type, index) => (
+        <View key={index} testID={`note-subdivision-${index}`}>
+          <SubdivisionCell type={type} size={cellSize} radius={radius} opacity={index === activeSubNote ? 1 : 0.5} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -273,10 +270,11 @@ export function NoteEntryStage(props: NoteEntryStageProps) {
         ) : (
           <BeatDial entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} playbackVisual={props.playbackVisual} beatDirection={props.beatDirection} size={dial}>
             <BeatCount entry={entry} currentBeat={currentBeat} size={dial * 0.24} />
-            <SubdivisionDots entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} dot={Math.max(8, dial * 0.035)} />
           </BeatDial>
         )}
       </View>
+      {!bar && !entry.staffNotation &&
+        <SubdivisionRow entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} width={Math.min(box.width, MAX_DIAL)} />}
     </View>
   );
 }
@@ -322,6 +320,7 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "baseline", gap: 5 },
   count: { flexDirection: "row", alignItems: "baseline" },
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
+  splitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-evenly", alignSelf: "center", width: "100%", maxWidth: MAX_DIAL, paddingHorizontal: 16, marginBottom: 6 },
   // Above the photo's edge shading, which would dim it.
   strip: { zIndex: 2, alignSelf: "stretch", borderWidth: 1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4, marginBottom: 6 },
   denseStrip: { paddingVertical: 1, marginBottom: 0 },

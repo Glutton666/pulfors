@@ -60,6 +60,8 @@ jest.mock("expo-linear-gradient", () => {
   };
 });
 
+jest.mock("@/components/GradientLetter", () => ({ GradientLetter: () => null }));
+
 jest.mock("@/components/BeatNotebookStaff", () => ({
   BeatNotebookStaff: () => null,
 }));
@@ -210,7 +212,9 @@ describe("Note mode beat progress", () => {
     expect(dots.map((dot) => dot.getAttribute("data-type"))).toEqual(["strong", "normal", "accent"]);
     expect(dots.map((dot) => dot.getAttribute("data-active"))).toEqual(["false", "true", "false"]);
     expect(dots[1].getAttribute("data-splits")).toBe("3");
-    expect(getByTestId("note-dial-split-1-2")).toBeTruthy();
+    // The splits sit below the dial, like Beat mode's subdivision bar.
+    expect(getByTestId("note-beat-dial").contains(getByTestId("note-subdivision-2"))).toBe(false);
+    expect(getByTestId("note-beat-progress").contains(getByTestId("note-subdivision-2"))).toBe(false);
     expect(getByTestId("note-entry-status").textContent).toBe("120BPM · 3/8 · repeatUntilNext");
   });
 
