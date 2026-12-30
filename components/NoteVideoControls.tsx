@@ -116,8 +116,10 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     : phase === "loading" || phase === "buffering" || phase === "seeking" ? (audioOnly ? tr("음원 준비 중…", "Waiting for audio…") : tr("영상 준비 중…", "Waiting for video…"))
     : session.preparingBuffer ? (audioOnly ? tr("음원 시작 구간을 준비 중…", "Preparing the audio start…") : tr("영상 시작 구간을 미리 불러오는 중…", "Preloading the video start…"))
     : null;
-  const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite"
-    style={{ color: phase === "error" ? C.danger : C.textSecondary }}>
+  // Beside the timeline in landscape, so that pausing doesn't shrink the video.
+  const inline = compact && omitPlayer && phase !== "error" && phase !== "blocked";
+  const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite" numberOfLines={inline ? 2 : undefined}
+    style={{ ...(inline && { fontSize: 12, maxWidth: "30%" }), color: phase === "error" ? C.danger : C.textSecondary }}>
     {status}
   </Text>;
   return <View style={omitPlayer ? [s.stageFooter, compact && s.compactFooter] : s.stage} testID="note-video-stage">
@@ -125,8 +127,9 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
       <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
       {companion}
     </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />)}
-    {statusLabel}
+    {!inline && statusLabel}
     <View style={s.row}>
+      {inline && statusLabel}
       <View style={{ flex: 1, minWidth: 0 }}><Timeline reading={session.reading} seek={seek} disabled={session.countBeat !== null || session.alignmentWaiting} /></View>
     </View>
     {children}
