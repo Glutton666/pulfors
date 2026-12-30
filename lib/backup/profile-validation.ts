@@ -4,6 +4,7 @@ import { isNotebook } from "../staff-notebook";
 import { validateRhythmDocument } from "../rhythm-lab/engine";
 import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
 import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia } from "../landscape-media";
+import { POLYGON_LAYERS_KEY, readPolygonSetup } from "../polygon-layer-storage";
 
 const plainTextKeys = new Set([
   "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode",
@@ -55,6 +56,7 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
       if (error) throw new Error(error);
       if (`${SCORE_KEY_PREFIX}${value.id}` !== key) throw new Error("Score ID does not match its key");
     }
+    if (key === POLYGON_LAYERS_KEY) readPolygonSetup(value);
     if (key === "lab_staff_notebooks_v1" && (!Array.isArray(value) || !value.every(isNotebook))) throw new Error("Invalid staff notebook");
     if (key === "rhythm_lab_documents_v1") {
       if (!Array.isArray(value)) throw new Error("Invalid rhythm documents");

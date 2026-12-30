@@ -858,19 +858,23 @@ export async function saveQuickAddList(list: PracticeEntry[]): Promise<void> {
   }
 }
 
-export async function loadPracticeBook(): Promise<PracticeEntry[]> {
+function parsePracticeBook(data: string | null): PracticeEntry[] {
   try {
-    const data = await AsyncStorage.getItem(PRACTICE_BOOK_KEY);
-    if (data) {
-      const parsed: unknown = JSON.parse(data);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((e) => isPlainObject(e)) as unknown as PracticeEntry[];
-      }
-    }
+    const parsed: unknown = data ? JSON.parse(data) : [];
+    if (Array.isArray(parsed)) return parsed.filter((e) => isPlainObject(e)) as unknown as PracticeEntry[];
   } catch (e) {
     logger.warn("Failed to load practice book:", e);
   }
   return [];
+}
+
+export async function loadPracticeBook(): Promise<PracticeEntry[]> {
+  try {
+    return parsePracticeBook(await AsyncStorage.getItem(PRACTICE_BOOK_KEY));
+  } catch (e) {
+    logger.warn("Failed to load practice book:", e);
+    return [];
+  }
 }
 
 export async function savePracticeBook(entries: PracticeEntry[], options?: { throwOnError?: boolean }): Promise<void> {
@@ -897,6 +901,49 @@ export async function savePracticeBook(entries: PracticeEntry[], options?: { thr
     releasePending();
   }
   if (saved) void collectUnusedNoteTtsFiles();
+}
+
+let practiceBookQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * One reader-then-writer of the practice notebook at a time. Reading the book,
+ * adding to it and writing it back outside this queue drops whatever another
+ * save wrote in between. Do not nest calls.
+ */
+export function withPracticeBookLock<T>(operation: () => Promise<T>): Promise<T> {
+  const result = practiceBookQueue.then(operation);
+  practiceBookQueue = result.catch(() => undefined);
+  return result;
+}
+
+/** Changes the stored notebook, whatever the caller has on screen. Rejects when nothing was saved. */
+export function updatePracticeBook(change: (entries: PracticeEntry[]) => PracticeEntry[]): Promise<PracticeEntry[]> {
+  return withPracticeBookLock(async () => {
+    // A failed read must not look like an empty notebook that is safe to replace.
+    const next = change(parsePracticeBook(await AsyncStorage.getItem(PRACTICE_BOOK_KEY)));
+    await savePracticeBook(next, { throwOnError: true });
+    return next;
+  });
+}
+
+export async function addPracticeEntry(entry: PracticeEntry): Promise<void> {
+  const releasePending = retainPendingNoteTtsReferences([entry]);
+  try {
+    await updatePracticeBook((entries) => [entry, ...entries]);
+  } finally {
+    releasePending();
+  }
+}
+
+/** For callers without a failure message of their own: shows the common one. */
+export async function tryAddPracticeEntry(entry: PracticeEntry): Promise<boolean> {
+  try {
+    await addPracticeEntry(entry);
+    return true;
+  } catch (error) {
+    notifyStorageError({ key: PRACTICE_BOOK_KEY, operation: "save", error });
+    return false;
+  }
 }
 
 export function subscribePracticeBook(

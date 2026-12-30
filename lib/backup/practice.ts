@@ -3,7 +3,7 @@ import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { Platform } from "react-native";
 import type { PracticeEntry } from "../storage";
-import { loadPracticeBook, savePracticeBook } from "../storage";
+import { loadPracticeBook, updatePracticeBook } from "../storage";
 import { loadScore, saveScore } from "../score-storage";
 import { logger } from "../logger";
 import { captureBreadcrumb } from "../error-tracking";
@@ -229,40 +229,36 @@ async function parsePracticeJson(json: string): Promise<ImportPracticeResult> {
 
     const newId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
 
-    const book = await loadPracticeBook();
-
-    let finalEntry = sanitized;
-    if (sanitized.mode === "note" && sanitized.noteQueueEntries?.length) {
-      const idMap = new Map<string, string>();
-      for (const qe of sanitized.noteQueueEntries) {
-        if (qe.mode === "notebook") continue; // Stored only inside its parent queue.
-        const existsInBook = book.some((b) => b.id === qe.id);
-        if (!existsInBook) {
-          const qeNewId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
-          idMap.set(qe.id, qeNewId);
-          book.unshift({ ...qe, id: qeNewId, createdAt: Date.now() });
-        } else {
-          idMap.set(qe.id, qe.id);
+    let importedEntry: PracticeEntry | undefined;
+    await updatePracticeBook((book) => {
+      const next = [...book];
+      let finalEntry = sanitized;
+      if (sanitized.mode === "note" && sanitized.noteQueueEntries?.length) {
+        const idMap = new Map<string, string>();
+        for (const qe of sanitized.noteQueueEntries) {
+          if (qe.mode === "notebook") continue; // Stored only inside its parent queue.
+          const existsInBook = next.some((b) => b.id === qe.id);
+          if (!existsInBook) {
+            const qeNewId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
+            idMap.set(qe.id, qeNewId);
+            next.unshift({ ...qe, id: qeNewId, createdAt: Date.now() });
+          } else {
+            idMap.set(qe.id, qe.id);
+          }
         }
+        finalEntry = {
+          ...sanitized,
+          noteQueueEntryIds: (sanitized.noteQueueEntryIds || []).map((id) => idMap.get(id) || id),
+          noteQueueEntries: sanitized.noteQueueEntries.map((qe) => ({
+            ...qe,
+            id: idMap.get(qe.id) || qe.id,
+          })),
+        };
       }
-      finalEntry = {
-        ...sanitized,
-        noteQueueEntryIds: (sanitized.noteQueueEntryIds || []).map((id) => idMap.get(id) || id),
-        noteQueueEntries: sanitized.noteQueueEntries.map((qe) => ({
-          ...qe,
-          id: idMap.get(qe.id) || qe.id,
-        })),
-      };
-    }
 
-    const importedEntry: PracticeEntry = {
-      ...finalEntry,
-      id: newId,
-      createdAt: Date.now(),
-    };
-
-    book.unshift(importedEntry);
-    await savePracticeBook(book, { throwOnError: true });
+      importedEntry = { ...finalEntry, id: newId, createdAt: Date.now() };
+      return [importedEntry, ...next];
+    });
 
     return { success: true, entry: importedEntry };
   } catch (e) {

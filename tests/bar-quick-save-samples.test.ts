@@ -1,11 +1,10 @@
 /** @jest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { useBarMode, type UseBarModeParams } from "@/hooks/useBarMode";
-import { createPracticeEntry, savePracticeBook } from "@/lib/storage";
+import { addPracticeEntry, createPracticeEntry } from "@/lib/storage";
 
 jest.mock("@/lib/storage", () => ({
-  loadPracticeBook: jest.fn(async () => []),
-  savePracticeBook: jest.fn(async () => undefined),
+  addPracticeEntry: jest.fn(async () => undefined),
   createPracticeEntry: jest.fn((_label, config) => ({ id: "saved", ...config })),
 }));
 
@@ -40,5 +39,5 @@ it.each([
   expect(createPracticeEntry).toHaveBeenLastCalledWith(
     expect.any(String), expect.objectContaining({ [field]: { "0": value } }), "test",
   );
-  expect(savePracticeBook).toHaveBeenCalled();
+  expect(addPracticeEntry).toHaveBeenCalled();
 });

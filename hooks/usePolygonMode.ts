@@ -28,6 +28,7 @@ import {
 import { buildPolygonPlaybackPlan, type PolygonPlaybackPlan } from "@/lib/audio-playback-plan";
 import { createPolygonClock, type PolygonPlaybackRate } from "@/lib/polygon-clock";
 import { clampPolygonOffset } from "@/lib/polygon-offset";
+import { useSavedPolygonSetup } from "@/hooks/useSavedPolygonSetup";
 import {
   buildPolygonSchedule,
   createPolygonScheduleRunner,
@@ -525,6 +526,11 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
     },
     [replaceActivePlaybackPlan],
   );
+
+  useSavedPolygonSetup(layers, playbackRate, (setup) => {
+    applyLayerMutation(() => setup.layers);
+    setPlaybackRate(setup.playbackRate);
+  });
 
   const handleUpdateLayer = useCallback(
     (id: string, patch: Partial<PolygonLayer>) => {

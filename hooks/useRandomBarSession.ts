@@ -12,7 +12,7 @@ import {
   type BarRandomConfig,
   type BarRandomSession,
 } from "@/lib/bar-random-session";
-import { createPracticeEntry, loadPracticeBook, savePracticeBook } from "@/lib/storage";
+import { addPracticeEntry, createPracticeEntry } from "@/lib/storage";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 
 type BlockPlayMode = "sequential" | "loop" | "random";
@@ -253,7 +253,7 @@ export function useRandomBarSession(
         noteSampleSources: { ...source.noteSampleSources }, noteSampleChannels: { ...source.noteSampleChannels },
         noteSampleVolumes: { ...(source.noteSampleVolumes ?? {}) }, noteSampleSpeeds: { ...(source.noteSampleSpeeds ?? {}) },
       }, p.username);
-      await savePracticeBook([entry, ...(await loadPracticeBook())]);
+      await addPracticeEntry(entry);
       if (Platform.OS !== "web") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
     } catch (error) {

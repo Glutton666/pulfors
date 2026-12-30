@@ -49,7 +49,7 @@ import { captureBreadcrumb, reportPlaybackFailure } from "@/lib/error-tracking";
 import { sanitizeDeepLinkEntry } from "@/lib/deep-link-import";
 import {
   loadCustomSoundSets,
-  loadPracticeBook, savePracticeBook, createPracticeEntry,
+  addPracticeEntry, tryAddPracticeEntry, createPracticeEntry,
   runStorageMigrations, clearAllAppStorage, loadTutorialState, DEFAULT_TUTORIAL_STATE,
   type TutorialMode,
   type TutorialState, type SoundSet,
@@ -3607,8 +3607,7 @@ export function useMetronomeScreen() {
     if (q.length === 0) return false;
     try {
       const noteEntry = buildNotePracticeBookEntry(q, notePlayModeRef.current, username);
-      const existing = await loadPracticeBook();
-      await savePracticeBook([noteEntry, ...existing], { throwOnError: true });
+      await addPracticeEntry(noteEntry);
       trackEvent("practice_entry_saved", { mode: "note", bpm: q[0].bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
@@ -3678,10 +3677,9 @@ export function useMetronomeScreen() {
               {
                 text: t("main", "saveAndApply"),
                 onPress: async () => {
-                  const existing = await loadPracticeBook();
-                  await savePracticeBook([entry, ...existing]);
+                  const saved = await tryAddPracticeEntry(entry);
                   handleLoadPracticeEntry(entry);
-                  Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
+                  if (saved) Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
                 },
               },
             ]
@@ -3728,10 +3726,9 @@ export function useMetronomeScreen() {
             {
               text: t("main", "saveAndApply"),
               onPress: async () => {
-                const existing = await loadPracticeBook();
-                await savePracticeBook([entry, ...existing]);
+                const saved = await tryAddPracticeEntry(entry);
                 handleLoadPracticeEntry(entry);
-                Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
+                if (saved) Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
               },
             },
           ]

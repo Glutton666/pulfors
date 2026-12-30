@@ -1,16 +1,10 @@
 import AsyncStorage from "@/lib/profile-storage";
-import { savePracticeBook, type PracticeEntry } from "../storage";
+import { savePracticeBook, withPracticeBookLock, type PracticeEntry } from "../storage";
 import type { RhythmDocument } from "./types";
 import { validateRhythmDocument } from "./engine";
 
 const LEGACY_KEY = "rhythm_lab_documents_v1";
 const BOOK_KEY = "practice_book";
-let queue: Promise<unknown> = Promise.resolve();
-function transaction<T>(operation: () => Promise<T>): Promise<T> {
-  const result = queue.then(operation);
-  queue = result.catch(() => undefined);
-  return result;
-}
 
 // Do not turn a damaged/unavailable main library into an empty replacement.
 async function readBook(): Promise<PracticeEntry[]> {
@@ -65,14 +59,14 @@ async function readAndMigrate(): Promise<PracticeEntry[]> {
 }
 
 export function listRhythmDocuments(): Promise<RhythmDocument[]> {
-  return transaction(async () => (await readAndMigrate())
+  return withPracticeBookLock(async () => (await readAndMigrate())
     .filter((entry) => entry.mode === "rhythm")
     .map(rhythmDocumentFromPracticeEntry)
     .sort((a, b) => b.updatedAt - a.updatedAt));
 }
 
 export function saveRhythmDocument(doc: RhythmDocument): Promise<void> {
-  return transaction(async () => {
+  return withPracticeBookLock(async () => {
     const safe = validateRhythmDocument({ ...doc, updatedAt: Date.now() });
     const book = await readAndMigrate();
     const previous = book.find((entry) => entry.mode === "rhythm" && entry.rhythmDocument?.id === safe.id);
@@ -84,7 +78,7 @@ export function saveRhythmDocument(doc: RhythmDocument): Promise<void> {
 }
 
 export function deleteRhythmDocument(id: string): Promise<void> {
-  return transaction(async () => {
+  return withPracticeBookLock(async () => {
     const book = await readAndMigrate();
     await savePracticeBook(book.filter((entry) => entry.mode !== "rhythm" || entry.rhythmDocument?.id !== id), { throwOnError: true });
   });

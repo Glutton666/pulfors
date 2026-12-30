@@ -1380,6 +1380,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
   });
 }
 
+test("writing that was not saved is offered again after a reload", async ({ page }) => {
+  await openNotebook(page);
+  const marks = page.locator('[data-testid^="notebook-stamp-"]');
+  await chooseMode(page, "notes"); await chooseGlyph(page, "quarter");
+  await expect(marks).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.endsWith("setup_draft_v1:staff-notebook")))).toBe(true);
+  await page.reload();
+  await page.getByTestId("mode-cycle-label").waitFor();
+  await enterNotebook(page);
+  await expect(page.getByTestId("web-alert")).toBeVisible();
+  await page.getByTestId("web-alert-action-1").click();
+  await expect(marks).toHaveCount(1);
+  expect(await storedNotes(page)).toHaveLength(0);
+});
+
 async function openNotebook(page: Page) {
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
