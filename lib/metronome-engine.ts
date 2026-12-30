@@ -421,6 +421,11 @@ export class MetronomeEngine {
     this.onStopScheduled = callback;
   }
 
+  /** True while the running pass is the last one. */
+  isStopScheduled(): boolean {
+    return this.isRunning && this.shouldStopAtMeasureBoundary();
+  }
+
   /** Call after publishing a looped output for the running measure. */
   endLoopedOutputAtStop() {
     if (!this.isRunning || !this.shouldStopAtMeasureBoundary()) return;

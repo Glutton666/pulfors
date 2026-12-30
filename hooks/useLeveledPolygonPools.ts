@@ -16,11 +16,16 @@ type Sources = Record<(typeof ROLES)[number], AudioSource>;
 const SETTLE_MS = 200;
 let fileSequence = 0;
 
-function setPoolSources(pool: SoundSetPlayers, sources: Sources): void {
+export function setPoolSources(pool: SoundSetPlayers, sources: Sources): void {
   for (const role of ROLES) {
     for (let i = 0; i < BUILTIN_POOL_SIZE; i++) {
       // The pool may have been released since; its other players do not matter then.
-      try { pickSoundSetPlayer(pool, role, i).replace(sources[role]); } catch {}
+      try {
+        const player = pickSoundSetPlayer(pool, role, i);
+        // A player that finished still wants to play, so a new source would sound at once.
+        player.pause();
+        player.replace(sources[role]);
+      } catch {}
     }
   }
 }
