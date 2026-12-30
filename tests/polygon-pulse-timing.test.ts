@@ -17,10 +17,10 @@ const originalOS = Platform.OS;
 beforeEach(() => { jest.useFakeTimers(); jest.clearAllMocks(); (Platform as any).OS = "android"; });
 afterEach(() => { jest.useRealTimers(); (Platform as any).OS = originalOS; });
 
-type Options = { beats: number; delay?: number; setup?: (e: MetronomeEngine) => void; edit?: (p: ReturnType<typeof usePolygonMode>) => void; ms: number };
+type Options = { beats: number; delay?: number; setup?: (e: MetronomeEngine) => void; edit?: (p: ReturnType<typeof usePolygonMode>) => void; late?: (p: ReturnType<typeof usePolygonMode>) => void; ms: number };
 
 /** The real engine drives the real polygon; every time is in ms since playback began. */
-function play({ beats, delay = 0, setup, edit, ms }: Options) {
+function play({ beats, delay = 0, setup, edit, late, ms }: Options) {
   const engine = new MetronomeEngine();
   engine.setBpm(120);
   engine.setBeatsPerMeasure(beats);
@@ -31,13 +31,14 @@ function play({ beats, delay = 0, setup, edit, ms }: Options) {
   engine.setOnBeat(() => pulse.current?.());
   const fixed = {
     enabled: true, isPreparing: false, engineBeatCallbackRef: pulse, bpm: 120, getClockBpm: () => 120,
-    beatsPerMeasure: beats, allPlayersRef: { current: {} }, getClickPCMs: async () => ({}),
+    allPlayersRef: { current: {} }, getClickPCMs: async () => ({}),
     captureAudioToneSnapshot: () => ({ volume: 1, defaultSoundSet: "classic", tones: {}, defaultTone: { position: { x: 0, y: 0 } }, realtimeGain: 1, outputGain: 1 }),
     recordAudioActivity: () => true, outputOwner: {},
     presentPulse: (type: never, show: () => void) => engine.presentPulse(type, delay, show),
   };
   const hook = renderHook(({ isPlaying }) => usePolygonMode({ ...fixed, isPlaying } as never), { initialProps: { isPlaying: false } });
   if (edit) act(() => edit(hook.result.current));
+  if (late) act(() => late(hook.result.current));
   hook.rerender({ isPlaying: true });
   const t0 = performance.now();
   const at = () => performance.now() - t0;
@@ -61,39 +62,43 @@ function near(actual: number[], expected: number[]) {
   actual.forEach((value, i) => expect(Math.abs(value - expected[i])).toBeLessThanOrEqual(5));
 }
 
+const sides = (count: number) => (p: ReturnType<typeof usePolygonMode>) => p.handleUpdateLayer(p.layers[0].id, { sides: count });
+
 test.each([
-  ["a square in a one-beat bar", 1, [0, 125, 250, 375, 500, 625, 750, 875]],
-  ["a square in a four-beat bar", 4, [0, 500]],
-])("%s vibrates and draws on each vertex", (_name, beats, times) => {
-  const run = play({ beats: beats as number, ms: 980 });
-  near(run.heard, times as number[]);
-  near(run.felt, times as number[]);
-  near(run.drawn, times as number[]);
+  ["a triangle", 3], ["a square", 4], ["a pentagon", 5],
+])("%s sounds, vibrates and draws one vertex per beat, whatever meter beat mode has", (_name, count) => {
+  for (const beats of [1, 13]) {
+    const run = play({ beats, ms: 2800, edit: sides(count as number) });
+    const times = [0, 500, 1000, 1500, 2000, 2500];
+    near(run.heard, times);
+    near(run.felt, times);
+    near(run.drawn, times);
+  }
 });
 
 test("vibration and drawing wait until the sound is heard", () => {
-  const run = play({ beats: 2, delay: 110, ms: 980 });
-  near(run.heard, [110, 360, 610, 860]);
-  near(run.felt, [110, 360, 610, 860]);
-  near(run.drawn, [110, 360, 610, 860]);
+  const run = play({ beats: 2, delay: 110, ms: 1980 });
+  near(run.heard, [110, 610, 1110, 1610]);
+  near(run.felt, [110, 610, 1110, 1610]);
+  near(run.drawn, [110, 610, 1110, 1610]);
 });
 
 test("the vibration offset moves only the vibration", () => {
-  const run = play({ beats: 2, delay: 110, ms: 980, setup: e => e.setHapticOffsetMs(-40) });
-  near(run.felt, [70, 320, 570, 820]);
-  near(run.drawn, [110, 360, 610, 860]);
+  const run = play({ beats: 2, delay: 110, ms: 1980, setup: e => e.setHapticOffsetMs(-40) });
+  near(run.felt, [70, 570, 1070, 1570]);
+  near(run.drawn, [110, 610, 1110, 1610]);
 });
 
 test("a silent vertex does not vibrate, and accents-only leaves plain vertices out", () => {
   const types = (list: string[]) => (p: ReturnType<typeof usePolygonMode>) =>
     p.handleUpdateLayer(p.layers[0].id, { beatTypes: list as never });
-  near(play({ beats: 2, ms: 980, edit: types(["strong", "mute", "normal", "accent"]) }).felt, [0, 500, 750]);
-  near(play({ beats: 2, ms: 980, edit: types(["strong", "mute", "normal", "accent"]), setup: e => e.setHapticMode("accent") }).felt, [0, 750]);
-  expect(play({ beats: 2, ms: 980, setup: e => e.setHapticMode("off") }).felt).toEqual([]);
+  near(play({ beats: 2, ms: 1980, edit: types(["strong", "mute", "normal", "accent"]) }).felt, [0, 1000, 1500]);
+  near(play({ beats: 2, ms: 1980, edit: types(["strong", "mute", "normal", "accent"]), setup: e => e.setHapticMode("accent") }).felt, [0, 1500]);
+  expect(play({ beats: 2, ms: 1980, setup: e => e.setHapticMode("off") }).felt).toEqual([]);
 });
 
 test("vertices of two layers that meet make one vibration with the stronger feel", () => {
-  const run = play({ beats: 2, ms: 980, edit: (p) => {
+  const run = play({ beats: 2, ms: 1980, edit: (p) => {
     p.handleUpdateLayer(p.layers[0].id, { beatTypes: ["normal", "normal", "normal", "normal"] });
     p.handleAddLayer();
   } });
@@ -101,4 +106,16 @@ test("vertices of two layers that meet make one vibration with the stronger feel
   expect(run.felt).toHaveLength(separate.size);
   expect(run.heard.length).toBeGreaterThan(run.felt.length);
   expect(run.styles[0]).toBe("heavy");
+});
+
+test.each([
+  [4, 3, 2000], [3, 4, 1500],
+])("shapes with %i and %i sides share one bar whose length comes from the first", (first, second, barMs) => {
+  const run = play({ beats: 1, ms: barMs - 20, edit: (p) => {
+    p.handleUpdateLayer(p.layers[0].id, { sides: first });
+    p.handleAddLayer();
+  }, late: (p) => p.handleUpdateLayer(p.layers[1].id, { sides: second }) });
+  const grid = (count: number) => Array.from({ length: count }, (_, i) => i * barMs / count);
+  near(run.heard, [...grid(first), ...grid(second)].sort((a, b) => a - b));
+  near(run.felt, [...new Set([...grid(first), ...grid(second)])].sort((a, b) => a - b));
 });

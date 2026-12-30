@@ -605,7 +605,6 @@ export function MetronomeScreenUI(props: Props) {
     engineBeatCallbackRef: polygonOnBeatRef,
     bpm,
     getClockBpm: () => engineRef.current?.getBpm() ?? bpm,
-    beatsPerMeasure: Math.max(1, Math.min(16, Math.floor(beatsPerMeasure || 4))),
     allPlayersRef,
     getClickPCMs,
     captureAudioToneSnapshot,
@@ -1587,7 +1586,6 @@ export function MetronomeScreenUI(props: Props) {
             onClose={closeMenuItem}
             onTogglePlay={() => void togglePlayPauseRef.current?.()}
             bpm={bpm}
-            beatsPerMeasure={Math.max(1, Math.min(16, Math.floor(beatsPerMeasure || 4)))}
             onBpmChange={guardedBpmChange}
             onPreviewSoundSet={previewSoundSet}
           />

@@ -28,6 +28,7 @@ import {
 import { buildPolygonPlaybackPlan, type PolygonPlaybackPlan } from "@/lib/audio-playback-plan";
 import { createPolygonClock, type PolygonPlaybackRate } from "@/lib/polygon-clock";
 import { clampPolygonOffset } from "@/lib/polygon-offset";
+import { polygonBarBeats } from "@/lib/polygon-meter";
 import { useSavedPolygonSetup } from "@/hooks/useSavedPolygonSetup";
 import {
   buildPolygonSchedule,
@@ -81,8 +82,6 @@ export interface UsePolygonModeParams {
   bpm: number;
   /** Actual engine pulse tempo; may differ from the displayed BPM. */
   getClockBpm: () => number;
-  /** 한 마디의 박 수 — N각형은 이 마디를 N등분해 발화한다 (폴리리듬) */
-  beatsPerMeasure: number;
   /** 내장 오디오 플레이어 ref (native) */
   allPlayersRef: React.MutableRefObject<BuiltinPlayers>;
   /** PCM 로더 콜백 (web에서 레이어별 사운드셋 비동기 로드) */
@@ -187,9 +186,6 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
   const bpmRef = useRef(p.bpm);
   useEffect(() => { bpmRef.current = p.bpm; }, [p.bpm]);
 
-  const beatsPerMeasureRef = useRef(p.beatsPerMeasure);
-  useEffect(() => { beatsPerMeasureRef.current = p.beatsPerMeasure; }, [p.beatsPerMeasure]);
-
   const presentPulseRef = useRef(p.presentPulse);
   presentPulseRef.current = p.presentPulse;
   const enabledRef = useRef(p.enabled);
@@ -199,10 +195,8 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
   const activePlaybackPlanRef = useRef<PolygonPlaybackPlan | null>(null);
   // Keep the required production call at the hook boundary; active playback
   // still replaces this snapshot only at explicit lifecycle/edit boundaries.
-  const initialSchedule = buildPolygonSchedule({
-    layers,
-    beatsPerMeasure: p.beatsPerMeasure,
-  });
+  const barBeats = polygonBarBeats(layers);
+  const initialSchedule = buildPolygonSchedule({ layers, beatsPerMeasure: barBeats });
   const activeScheduleRef = useRef<PolygonSchedule | null>(
     playbackActive ? initialSchedule : null,
   );
@@ -212,7 +206,6 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
   const replaceActivePlaybackPlan = useCallback((
     nextLayers = layersRef.current,
     nextBpm = bpmRef.current,
-    nextBeatsPerMeasure = beatsPerMeasureRef.current,
     nextTone = activePlaybackPlanRef.current?.tone ?? toneAtRender,
     nextRate = activePlaybackPlanRef.current?.playbackRate ?? requestedRateRef.current,
   ) => {
@@ -221,13 +214,13 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
       platform: Platform.OS === "web" ? "web" : "native",
       bpm: nextBpm,
       playbackRate: nextRate,
-      beatsPerMeasure: nextBeatsPerMeasure,
+      beatsPerMeasure: polygonBarBeats(nextLayers),
       layers: nextLayers,
       tone: nextTone,
     });
     activeScheduleRef.current = buildPolygonSchedule({
       layers: nextLayers,
-      beatsPerMeasure: nextBeatsPerMeasure,
+      beatsPerMeasure: polygonBarBeats(nextLayers),
     });
   }, [toneAtRender]);
   const replaceActivePlaybackPlanRef = useRef(replaceActivePlaybackPlan);
@@ -242,13 +235,13 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
           platform: Platform.OS === "web" ? "web" : "native",
           bpm: p.bpm,
           playbackRate: requestedRateRef.current,
-          beatsPerMeasure: p.beatsPerMeasure,
+          beatsPerMeasure: barBeats,
           layers,
           tone: toneAtRender,
         })
       : null;
     activeScheduleRef.current = playbackActive
-      ? buildPolygonSchedule({ layers, beatsPerMeasure: p.beatsPerMeasure })
+      ? initialSchedule
       : null;
     // Playback starts from one complete snapshot. Live edits replace that
     // snapshot atomically at the same boundary that clears old timers.
@@ -262,7 +255,6 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
     replaceActivePlaybackPlan(
       layersRef.current,
       bpmRef.current,
-      beatsPerMeasureRef.current,
       toneAtRender,
     );
   // toneVersion is a stable value signature; the snapshot object itself is new
@@ -379,25 +371,23 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
       clockRef.current?.reanchor();
       runnerRef.current?.cancelSession(sessionIdRef.current);
       sessionIdRef.current += 1;
-      replaceActivePlaybackPlan(layersRef.current, p.bpm, beatsPerMeasureRef.current);
+      replaceActivePlaybackPlan(layersRef.current, p.bpm);
     }
   }, [p.bpm, replaceActivePlaybackPlan]);
 
-  // ── 박자표 변경 → 위상 재정렬 ──────────────────────────────────────────
-  // 엔진이 자체 비트 카운터를 0으로 리셋하므로, 폴리곤도 다음 콜백을
-  // 마디 시작(beat 0)으로 인식하도록 절대 비트 카운터를 리셋한다.
+  // ── 첫 도형의 변 수 변경 → 위상 재정렬 ──────────────────────────────────────────
+  // 첫 도형이 곧 박자이므로, 그 변 수가 바뀌면 다음 콜백을 첫 꼭짓점으로 다시 시작한다.
   // 옛 타이밍으로 예약된 현재 비트 구간의 잔여 타이머도 취소한다.
-  const prevMeterRef = useRef(p.beatsPerMeasure);
+  const prevMeterRef = useRef(barBeats);
   useEffect(() => {
-    if (prevMeterRef.current !== p.beatsPerMeasure) {
-      prevMeterRef.current = p.beatsPerMeasure;
-      beatsPerMeasureRef.current = p.beatsPerMeasure;
+    if (prevMeterRef.current !== barBeats) {
+      prevMeterRef.current = barBeats;
       runnerRef.current?.cancelSession(sessionIdRef.current);
       sessionIdRef.current += 1;
       clockRef.current?.reset();
-      replaceActivePlaybackPlan(layersRef.current, bpmRef.current, p.beatsPerMeasure);
+      replaceActivePlaybackPlan(layersRef.current, bpmRef.current);
     }
-  }, [p.beatsPerMeasure, replaceActivePlaybackPlan]);
+  }, [barBeats, replaceActivePlaybackPlan]);
 
   // ── 엔진 비트 핸들러 등록/해제 ──────────────────────────────────────────
   // 웹도 꼭짓점 타이머에서 realtime click을 재생한다. AudioContext 미래 예약은
@@ -428,7 +418,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         runnerRef.current?.cancelSession(sessionIdRef.current);
         sessionIdRef.current += 1;
         replaceActivePlaybackPlanRef.current(
-          layersRef.current, nextBpm, beatsPerMeasureRef.current,
+          layersRef.current, nextBpm,
           undefined, nextRate,
         );
         setActiveVertices({});
@@ -440,7 +430,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
         ) return;
         const schedule = activeScheduleRef.current ?? buildPolygonSchedule({
           layers: layersRef.current,
-          beatsPerMeasure: beatsPerMeasureRef.current,
+          beatsPerMeasure: polygonBarBeats(layersRef.current),
         });
         activeScheduleRef.current = schedule;
         runnerRef.current?.scheduleBeat({
@@ -476,7 +466,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
       isPlayingRef.current = false;
     };
   // enabled가 변경될 때만 핸들러를 재등록한다.
-   // layers/bpm/beatsPerMeasure/requestClickPCM은 ref로 읽으므로 의존성 불필요.
+   // layers/bpm/requestClickPCM은 ref로 읽으므로 의존성 불필요.
 
   }, [p.enabled, playbackActive, p.engineBeatCallbackRef]);
 
