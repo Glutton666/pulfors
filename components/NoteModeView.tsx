@@ -714,8 +714,9 @@ export function NoteModeView({
   };
 
   const renderPlayingStrip = () => (
-    <View style={[styles.playingStrip, isLandscape && { flexDirection: "column" as const }]}>
-      <View style={[styles.stripItem, styles.stripItemDim]}>
+    <View style={[styles.playingStrip, isLandscape && styles.landscapePlayingStrip]}>
+      {/* 낮은 가로 화면에서 사진 위에 띄울 때는 다음 곡이 잘리지 않게 이전 곡을 뺀다. */}
+      {!(isLandscape && winH < 350 && currentEntry?.imageUri) && <View style={[styles.stripItem, styles.stripItemDim, isLandscape && styles.landscapeStripItem]}>
         {prevEntry ? (
           <>
             {prevEntry.imageUri ? (
@@ -728,10 +729,10 @@ export function NoteModeView({
             <Text style={styles.stripLabel} numberOfLines={1}>{prevEntry.label}</Text>
           </>
         ) : <View style={{ flex: 1 }} />}
-      </View>
+      </View>}
       <View
         testID="note-current-entry"
-        style={[styles.stripItem, styles.stripItemActive, { borderColor: C.accent }, currentEntryRepeats && { borderStyle: "dashed" }]}
+        style={[styles.stripItem, styles.stripItemActive, { borderColor: C.accent }, currentEntryRepeats && { borderStyle: "dashed" }, isLandscape && styles.landscapeStripItem]}
       >
         {currentEntry?.imageUri ? (
           <Image source={{ uri: currentEntry.imageUri }} style={styles.stripThumb} />
@@ -742,7 +743,7 @@ export function NoteModeView({
         )}
         <Text style={[styles.stripLabel, { color: C.accent, fontFamily: "SpaceGrotesk_600SemiBold" }]} numberOfLines={1}>{currentEntry?.label}</Text>
       </View>
-      <View style={[styles.stripItem, styles.stripItemDim]}>
+      <View style={[styles.stripItem, styles.stripItemDim, isLandscape && styles.landscapeStripItem]}>
         {nextEntry ? (
           <>
             {nextEntry.imageUri ? (
@@ -890,40 +891,40 @@ export function NoteModeView({
           </View>
           <View style={[
             styles.landscapePlayingRight,
+            { width: Math.max(190, Math.min(260, winW * 0.28)) },
             hasImgL && { backgroundColor: "rgba(0,0,0,0.55)" },
           ]}>
             {hasImgL && entryView && <NoteEntryStrip {...entryView} showStatus />}
-            <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: S.ms(8, 0.3), marginBottom: S.ms(6, 0.3) }}>
-              <View style={[styles.progressBadge, { backgroundColor: hasImgL ? "rgba(0,0,0,0.45)" : C.accent + "22" }]}>
-                <Text style={[styles.progressText, { color: hasImgL ? "#fff" : C.accent }]}>{currentIndex + 1}/{queue.length}</Text>
-              </View>
+            <View style={[styles.progressBadge, { alignSelf: "flex-start", marginBottom: S.ms(6, 0.3), backgroundColor: hasImgL ? "rgba(0,0,0,0.45)" : C.accent + "22" }]}>
+              <Text style={[styles.progressText, { color: hasImgL ? "#fff" : C.accent }]}>{currentIndex + 1}/{queue.length}</Text>
+            </View>
+            {renderPlayingStrip()}
+            {/* 오른손 엄지가 닿는 아래쪽에 큰 버튼을 둔다. */}
+            <View testID="note-landscape-controls" style={styles.landscapeControls}>
               <Pressable
-                style={[styles.playButton, { backgroundColor: C.danger, width: S.ms(36, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(18, 0.4) }]}
+                style={[styles.playButton, styles.landscapeStopButton]}
                 onPress={onTogglePlay}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="button"
                 accessibilityLabel={t("barModeView", "stopLabel")}
                 testID="note-play-button"
               >
-                <Ionicons name="stop" size={S.ms(20, 0.4)} color="#fff" />
+                <Ionicons name="stop" size={S.ms(32, 0.4)} color="#fff" />
               </Pressable>
               {queue.length > 1 && (
                 <Pressable
                   ref={tutorialTarget("note-next")}
                   testID="note-next-entry" {...nextButtonProps}
-                  style={[styles.nextButton, { width: S.ms(62, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(8, 0.3) }]}
-                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  style={[styles.nextButton, styles.landscapeNextButton, hasImgL && { backgroundColor: C.surface + "E6" }]}
                   accessibilityRole="button"
                   accessibilityLabel={t("noteMode", "nextBeat")}
                 >
-                  <Ionicons name="play-skip-forward" size={S.ms(14, 0.3)} color={C.accent} />
-                  <Text style={[styles.nextButtonText, { color: C.accent, fontSize: S.ms(9, 0.3) }]}>
+                  <Ionicons name="play-skip-forward" size={S.ms(22, 0.4)} color={C.accent} />
+                  <Text numberOfLines={1} style={[styles.nextButtonText, { color: C.accent, fontSize: S.ms(15, 0.3) }]}>
                     {t("noteMode", "nextBeat")}
                   </Text>
                 </Pressable>
               )}
             </View>
-            {renderPlayingStrip()}
           </View>
         </View>
       );
@@ -1370,7 +1371,7 @@ export function NoteModeView({
             styles.playButton,
             { backgroundColor: isPlaying ? C.danger : C.accent },
           ]}
-          sizeOverride={isLandscape ? { width: S.ms(60, 0.4), height: S.ms(30, 0.4), borderRadius: S.ms(8, 0.3) } : undefined}
+          sizeOverride={isLandscape ? { width: S.ms(60, 0.4), height: S.ms(44, 0.4), borderRadius: S.ms(10, 0.3) } : undefined}
           accentColor={C.accent}
           dangerColor="#fff"
           backgroundColor={C.background}
@@ -2036,12 +2037,45 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     color: C.textSecondary,
   },
   landscapePlayingLeft: {
-    flex: 2,
+    flex: 1,
     marginRight: S.ms(10, 0.3),
   },
   landscapePlayingRight: {
+    paddingBottom: S.ms(8, 0.3),
+    paddingRight: S.ms(8, 0.3),
+  },
+  landscapePlayingStrip: {
+    flexGrow: 0,
+    flexShrink: 1,
+    flexBasis: "auto",
+    minHeight: 0,
+    overflow: "hidden",
+    flexDirection: "column",
+    gap: S.ms(4, 0.3),
+  },
+  landscapeStripItem: {
+    flexGrow: 0,
+    flexShrink: 0,
+    flexBasis: "auto",
+    paddingVertical: S.ms(4, 0.3),
+  },
+  landscapeControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: S.ms(10, 0.3),
+    marginTop: "auto",
+    paddingTop: S.ms(8, 0.3),
+  },
+  landscapeStopButton: {
+    backgroundColor: C.danger,
+    width: S.ms(64, 0.4),
+    height: S.ms(64, 0.4),
+    borderRadius: S.ms(32, 0.4),
+  },
+  landscapeNextButton: {
     flex: 1,
-    justifyContent: "center",
+    height: S.ms(64, 0.4),
+    borderRadius: S.ms(14, 0.3),
   },
   landscapeRightPanel: {
     flex: 1,
