@@ -65,6 +65,7 @@ import { usePremium } from "@/contexts/PremiumContext";
 import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
 import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
+import { usePreNoteProfile } from "@/hooks/usePreNoteProfile";
 import { useWarmNextNoteEntry } from "@/hooks/useWarmNextNoteEntry";
 import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
@@ -3009,9 +3010,11 @@ export function useMetronomeScreen() {
     );
   }, []);
 
+  const preNoteProfile = usePreNoteProfile({ barConfigRef, bpmRef, updateBpmRef });
   const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
+    preNoteProfile.keep();
     const transitionEpoch = ++noteEntryTransitionEpochRef.current;
     const entry = q[index];
     const repeatEntry = noteQueueEntryRepeats(entry);
@@ -3266,6 +3269,7 @@ export function useMetronomeScreen() {
     if (transitionToken !== undefined) {
       modeTransitionWriteTokenRef.current = transitionToken;
     }
+    preNoteProfile.forget();
     try {
       setNoteMode(true);
     } finally {
@@ -3294,6 +3298,7 @@ export function useMetronomeScreen() {
     }
     completePracticeSessionRef.current("manual");
     resetPlaybackVisuals();
+    preNoteProfile.restore();
     setNoteMode(false);
     setNoteIsPlaying(false);
     noteIsPlayingRef.current = false;
