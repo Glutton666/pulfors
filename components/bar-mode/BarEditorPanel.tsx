@@ -97,6 +97,8 @@ export interface BarEditorPanelProps {
   // Drag guard: swipe-up to add bar is blocked while a row is being dragged
   isDragging: boolean;
   isLandscape?: boolean;
+  /** Enlarges the fixed sizes; `ms` arrives already enlarged. */
+  zoom?: number;
 }
 
 const MAX_LAYERS = 6;
@@ -109,8 +111,9 @@ export function BarEditorPanel({
   loopBlocks, onLoopBlocksChange,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {}, onLayerSoundSetsChange,
   onPreviewSoundSet, customSoundSets = {}, onCustomSoundSetsChange,
-  subdivisionBarElement, colors: C, ms, t, isDragging, isLandscape = false,
+  subdivisionBarElement, colors: C, ms, t, isDragging, isLandscape = false, zoom = 1,
 }: BarEditorPanelProps) {
+  const styles = useMemo(() => makeStyles(zoom), [zoom]);
   const insets = useSafeAreaInsets();
   const editingLockedRef = useRef(isPlaying || isPreparing);
   editingLockedRef.current = isPlaying || isPreparing;
@@ -650,7 +653,7 @@ export function BarEditorPanel({
             onPress={() => setActiveLayerTab(0)}
             style={[styles.layerTab, { borderBottomWidth: activeLayerTab === 0 ? 2 : 0, borderBottomColor: C.accent }]}
           >
-            <Text style={{ color: activeLayerTab === 0 ? C.accent : C.textTertiary, fontSize: FontSize.micro, fontFamily: "SpaceGrotesk_600SemiBold" }}>
+            <Text style={{ color: activeLayerTab === 0 ? C.accent : C.textTertiary, fontSize: FontSize.micro * zoom, fontFamily: "SpaceGrotesk_600SemiBold" }}>
               {t("barModeView", "mainLayer")}
             </Text>
           </Pressable>
@@ -662,14 +665,14 @@ export function BarEditorPanel({
               delayLongPress={500}
               style={[styles.layerTab, { borderBottomWidth: activeLayerTab === li + 1 ? 2 : 0, borderBottomColor: C.accent }]}
             >
-              <Text style={{ color: activeLayerTab === li + 1 ? C.accent : C.textTertiary, fontSize: FontSize.micro }}>
+              <Text style={{ color: activeLayerTab === li + 1 ? C.accent : C.textTertiary, fontSize: FontSize.micro * zoom }}>
                 {t("barModeView", "layerLabel")}{li + 1}
               </Text>
             </Pressable>
           ))}
           {!isPlaying && editingLayers.length < MAX_LAYERS && (
             <Pressable onPress={addLayer} style={styles.layerTab} hitSlop={8}>
-              <Text style={{ color: C.textTertiary, fontSize: FontSize.micro }}>+</Text>
+              <Text style={{ color: C.textTertiary, fontSize: FontSize.micro * zoom }}>+</Text>
             </Pressable>
           )}
           <View style={{ flex: 1 }} />
@@ -677,12 +680,12 @@ export function BarEditorPanel({
             <Pressable
               onPress={() => { onDeleteBar?.(editingBeat); onBarStartBeatSelect(null); }}
               hitSlop={10}
-              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              style={{ paddingHorizontal: 8 * zoom, paddingVertical: 4 * zoom }}
             >
               <Ionicons name="trash-outline" size={ms(13, 0.4)} color={C.danger} />
             </Pressable>
           )}
-          <Pressable ref={tutorialTarget("bar-save")} onPress={handleSaveTap} hitSlop={10} testID="bar-save-reset" disabled={isPlaying} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+          <Pressable ref={tutorialTarget("bar-save")} onPress={handleSaveTap} hitSlop={10} testID="bar-save-reset" disabled={isPlaying} style={{ paddingHorizontal: 8 * zoom, paddingVertical: 4 * zoom }}>
             <Ionicons
               name={saveFlashVisible ? "checkmark-circle" : "bookmark-outline"}
               size={ms(13, 0.4)}
@@ -696,12 +699,12 @@ export function BarEditorPanel({
               testID="open-bar-settings"
               accessibilityRole="button"
               accessibilityLabel={t("settings", "title")}
-              style={{ paddingHorizontal: 8, paddingVertical: 4 }}
+              style={{ paddingHorizontal: 8 * zoom, paddingVertical: 4 * zoom }}
             >
               <Ionicons name="settings-outline" size={ms(13, 0.4)} color={C.textSecondary} />
             </Pressable>
           )}
-          <Pressable onPress={() => setEditorCollapsed(v => !v)} hitSlop={10} style={{ paddingHorizontal: 8, paddingVertical: 4 }}>
+          <Pressable onPress={() => setEditorCollapsed(v => !v)} hitSlop={10} style={{ paddingHorizontal: 8 * zoom, paddingVertical: 4 * zoom }}>
             <Ionicons name={editorCollapsed ? "chevron-up" : "chevron-down"} size={ms(13, 0.4)} color={C.textTertiary + "99"} />
           </Pressable>
         </View>
@@ -709,7 +712,7 @@ export function BarEditorPanel({
         {/* ① Repeat type toggle + count/duration stepper */}
         {!editorCollapsed && (
           <View style={[styles.inlineRepeatPanel, isLandscape && styles.inlineRepeatPanelLandscape, { borderBottomWidth: 0, flexDirection: "row", alignItems: "center", opacity: isPlaying ? 0.5 : 1 }]}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 * zoom, flex: 1 }}>
               <Ionicons
                 name={editingRepeat ? "repeat" : "repeat-outline"}
                 size={ms(12, 0.4)}
@@ -719,16 +722,16 @@ export function BarEditorPanel({
                 <Pressable
                   key={type}
                   onPress={() => { if (!isPlaying) { setRepType(type); commitRepeat(type, repCount, repMin, repSec, repBpm); } }}
-                  style={[styles.typeToggle, { backgroundColor: repType === type ? C.accent + "30" : C.overlay08, paddingHorizontal: 8, paddingVertical: 3 }]}
+                  style={[styles.typeToggle, { backgroundColor: repType === type ? C.accent + "30" : C.overlay08, paddingHorizontal: 8 * zoom, paddingVertical: 3 * zoom }]}
                 >
-                  <Text style={{ color: repType === type ? C.accent : C.textSecondary, fontSize: FontSize.micro, fontFamily: "SpaceGrotesk_600SemiBold" }}>
+                  <Text style={{ color: repType === type ? C.accent : C.textSecondary, fontSize: FontSize.micro * zoom, fontFamily: "SpaceGrotesk_600SemiBold" }}>
                     {type === "count" ? t("barModeView", "repCount") : t("barModeView", "repDuration")}
                   </Text>
                 </Pressable>
               ))}
             </View>
             <View
-              style={{ flexDirection: "row", alignItems: "center", gap: repType === "count" ? 4 : 6 }}
+              style={{ flexDirection: "row", alignItems: "center", gap: (repType === "count" ? 4 : 6) * zoom }}
               {...(repType === "count" ? countSwipePan.panHandlers : durationSwipePan.panHandlers)}
             >
               {repType === "count" ? (
@@ -748,7 +751,7 @@ export function BarEditorPanel({
                     <Ionicons name="remove" size={ms(13, 0.4)} color={C.textSecondary} />
                   </Pressable>
                   <Text
-                    style={{ color: C.text, fontSize: 16, fontFamily: "SpaceGrotesk_700Bold", minWidth: 32, textAlign: "center" }}
+                    style={{ color: C.text, fontSize: 16 * zoom, fontFamily: "SpaceGrotesk_700Bold", minWidth: 32 * zoom, textAlign: "center" }}
                     testID="bar-count-value"
                   >
                     ×{repCount}
@@ -793,11 +796,11 @@ export function BarEditorPanel({
                     accessibilityLabel={t("barModeView", "minuteSuffix")}
                     testID="bar-duration-minutes"
                   >
-                    <Text style={{ color: durationPart === "minutes" ? C.accent : C.text, fontSize: 15, fontFamily: "SpaceGrotesk_700Bold" }}>
+                    <Text style={{ color: durationPart === "minutes" ? C.accent : C.text, fontSize: 15 * zoom, fontFamily: "SpaceGrotesk_700Bold" }}>
                       {displayMinutes}
                     </Text>
                   </Pressable>
-                  <Text style={{ color: C.textTertiary, fontSize: 15, fontFamily: "SpaceGrotesk_700Bold" }}>:</Text>
+                  <Text style={{ color: C.textTertiary, fontSize: 15 * zoom, fontFamily: "SpaceGrotesk_700Bold" }}>:</Text>
                   <Pressable
                     onPress={() => !isPlaying && setDurationPart("seconds")}
                     style={[
@@ -808,7 +811,7 @@ export function BarEditorPanel({
                     accessibilityLabel={t("barModeView", "secondSuffix")}
                     testID="bar-duration-seconds"
                   >
-                    <Text style={{ color: durationPart === "seconds" ? C.accent : C.text, fontSize: 15, fontFamily: "SpaceGrotesk_700Bold" }}>
+                    <Text style={{ color: durationPart === "seconds" ? C.accent : C.text, fontSize: 15 * zoom, fontFamily: "SpaceGrotesk_700Bold" }}>
                       {displaySeconds}
                     </Text>
                   </Pressable>
@@ -832,7 +835,7 @@ export function BarEditorPanel({
 
         {/* ② Time sig + play + BPM row */}
         {!editorCollapsed && (
-          <View style={[styles.inlineRepeatPanel, isLandscape && styles.inlineRepeatPanelLandscape, { borderBottomColor: C.overlay08, flexDirection: "row", alignItems: "center", paddingHorizontal: Spacing.md, overflow: "visible" }]}>
+          <View style={[styles.inlineRepeatPanel, isLandscape && styles.inlineRepeatPanelLandscape, { borderBottomColor: C.overlay08, flexDirection: "row", alignItems: "center", paddingHorizontal: Spacing.md * zoom, overflow: "visible" }]}>
             {/* Left: time signature */}
             <View style={{ flex: 1, alignItems: "center" }}>
               <Pressable
@@ -847,7 +850,7 @@ export function BarEditorPanel({
                 delayLongPress={500}
                 disabled={isPlaying}
                 hitSlop={8}
-                style={{ flexDirection: "row", alignItems: "center", gap: 2, paddingVertical: 2 }}
+                style={{ flexDirection: "row", alignItems: "center", gap: 2 * zoom, paddingVertical: 2 * zoom }}
               >
                 <Text style={{ fontFamily: "SpaceGrotesk_700Bold", fontSize: ms(36, 0.4), color: isPlaying ? C.textTertiary : C.accent }}>
                   {editingSubdivisionCount}
@@ -860,7 +863,7 @@ export function BarEditorPanel({
             </View>
 
             {/* Centre: play button */}
-            <View style={{ marginTop: -34, zIndex: 10 }}>
+            <View style={{ marginTop: -34 * zoom, zIndex: 10 }}>
               <BarPlayButton
                 isPlaying={isPlaying}
                 isPreparing={isPreparing}
@@ -871,7 +874,7 @@ export function BarEditorPanel({
                 blockPlayMode={blockPlayMode}
                 onBlockPlayModeChange={onBlockPlayModeChange}
                 baseStyle={[styles.playBtn, isLandscape && styles.playBtnLandscape, { backgroundColor: C.backgroundSecondary }]}
-                sizeOverride={{ width: 76, height: 76, borderRadius: 38 }}
+                sizeOverride={{ width: 76 * zoom, height: 76 * zoom, borderRadius: 38 * zoom }}
                 accentColor={C.accent}
                 dangerColor={C.danger}
                 backgroundColor={C.background}
@@ -884,7 +887,7 @@ export function BarEditorPanel({
 
             {/* Right: BPM stepper */}
               <View style={{ flex: 1, alignItems: "flex-end" }}>
-              <View ref={tutorialTarget("bar-bpm")} style={{ flexDirection: "row", alignItems: "center", gap: 6, opacity: isPlaying ? 0.5 : 1 }} {...bpmSwipePan.panHandlers}>
+              <View ref={tutorialTarget("bar-bpm")} style={{ flexDirection: "row", alignItems: "center", gap: 6 * zoom, opacity: isPlaying ? 0.5 : 1 }} {...bpmSwipePan.panHandlers}>
                 <Pressable
                   disabled={isPlaying}
                   onPress={() => { if (!isPlaying && !bpmHoldFired.current) { applyRepBpm(Math.max(20, (repBpm ?? bpm ?? 120) - 1)); } }}
@@ -896,7 +899,7 @@ export function BarEditorPanel({
                   <Ionicons name="remove" size={ms(13, 0.4)} color={C.accent} />
                 </Pressable>
                 <TextInput
-                  style={{ fontSize: ms(28, 0.4), fontFamily: "SpaceGrotesk_700Bold", width: ms(56, 0.4), textAlign: "center", borderBottomWidth: 1.5, paddingVertical: 1, color: C.accent, borderBottomColor: C.accent }}
+                  style={{ fontSize: ms(28, 0.4), fontFamily: "SpaceGrotesk_700Bold", width: ms(56, 0.4), textAlign: "center", borderBottomWidth: 1.5, paddingVertical: 1 * zoom, color: C.accent, borderBottomColor: C.accent }}
                   value={String(repBpm ?? bpm ?? 120)}
                   keyboardType="number-pad"
                   editable={!isPlaying}
@@ -931,8 +934,8 @@ export function BarEditorPanel({
         {!editorCollapsed && (activeLayerTab === 0 ? (
           <View style={styles.mainSubdivisionSlot}>
             {subdivisionBarElement ?? (
-              <View style={{ alignItems: "center", paddingVertical: 12 }}>
-                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption }}>
+              <View style={{ alignItems: "center", paddingVertical: 12 * zoom }}>
+                <Text style={{ color: C.textTertiary, fontSize: FontSize.caption * zoom }}>
                   {editingBeat !== null ? t("barModeView", "editingBeat").replace("{{n}}", String(editingBeat + 1)) : t("barModeView", "tapToEdit")}
                 </Text>
               </View>
@@ -946,12 +949,12 @@ export function BarEditorPanel({
               const safeIdx = idx >= 0 ? idx : 0;
               const cur = allOpts[safeIdx];
               return (
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
-                  <Pressable onPress={() => { const prev = allOpts[(safeIdx - 1 + allOpts.length) % allOpts.length]; onSoundSetChange?.(prev.key); onPreviewSoundSet?.(prev.key); }} hitSlop={10} style={{ padding: 4 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 * zoom, marginTop: 8 * zoom }}>
+                  <Pressable onPress={() => { const prev = allOpts[(safeIdx - 1 + allOpts.length) % allOpts.length]; onSoundSetChange?.(prev.key); onPreviewSoundSet?.(prev.key); }} hitSlop={10} style={{ padding: 4 * zoom }}>
                     <Ionicons name="chevron-back" size={ms(14, 0.4)} color={C.textSecondary} />
                   </Pressable>
                   <Pressable
-                    style={{ flex: 1, alignItems: "center", paddingVertical: 5, paddingHorizontal: 8, backgroundColor: C.overlay08, borderRadius: 8 }}
+                    style={{ flex: 1, alignItems: "center", paddingVertical: 5 * zoom, paddingHorizontal: 8 * zoom, backgroundColor: C.overlay08, borderRadius: 8 }}
                     testID="bar-sound-picker-open"
                     onPress={() => {
                       if (soundSetDidLongPressRef.current) { soundSetDidLongPressRef.current = false; return; }
@@ -966,9 +969,9 @@ export function BarEditorPanel({
                     onPressOut={() => { soundSetDidLongPressRef.current = false; }}
                     delayLongPress={400}
                   >
-                    <Text style={{ color: C.accent, fontSize: FontSize.micro, fontFamily: "SpaceGrotesk_600SemiBold" }}>{cur?.label ?? soundSet}</Text>
+                    <Text style={{ color: C.accent, fontSize: FontSize.micro * zoom, fontFamily: "SpaceGrotesk_600SemiBold" }}>{cur?.label ?? soundSet}</Text>
                   </Pressable>
-                  <Pressable onPress={() => { const next = allOpts[(safeIdx + 1) % allOpts.length]; onSoundSetChange?.(next.key); onPreviewSoundSet?.(next.key); }} hitSlop={10} style={{ padding: 4 }}>
+                  <Pressable onPress={() => { const next = allOpts[(safeIdx + 1) % allOpts.length]; onSoundSetChange?.(next.key); onPreviewSoundSet?.(next.key); }} hitSlop={10} style={{ padding: 4 * zoom }}>
                     <Ionicons name="chevron-forward" size={ms(14, 0.4)} color={C.textSecondary} />
                   </Pressable>
                 </View>
@@ -1006,7 +1009,7 @@ export function BarEditorPanel({
                 const safeIdx = idx >= 0 ? idx : 0;
                 const cur = allOpts[safeIdx];
                 return (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 * zoom, marginTop: 8 * zoom }}>
                     <Pressable
                       onPress={() => {
                         const prev = allOpts[(safeIdx - 1 + allOpts.length) % allOpts.length];
@@ -1015,12 +1018,12 @@ export function BarEditorPanel({
                         onLayerSoundSetsChange?.(updated);
                         if (prev.key) onPreviewSoundSet?.(prev.key);
                       }}
-                      hitSlop={10} style={{ padding: 4 }}
+                      hitSlop={10} style={{ padding: 4 * zoom }}
                     >
                       <Ionicons name="chevron-back" size={ms(14, 0.4)} color={C.textSecondary} />
                     </Pressable>
                     <Pressable
-                      style={{ flex: 1, alignItems: "center", paddingVertical: 5, paddingHorizontal: 8, backgroundColor: C.overlay08, borderRadius: 8 }}
+                      style={{ flex: 1, alignItems: "center", paddingVertical: 5 * zoom, paddingHorizontal: 8 * zoom, backgroundColor: C.overlay08, borderRadius: 8 }}
                       onPress={() => {
                         if (soundSetDidLongPressRef.current) { soundSetDidLongPressRef.current = false; return; }
                         setSoundSetPickerTarget({ isLayer: true, layerNum });
@@ -1034,7 +1037,7 @@ export function BarEditorPanel({
                       onPressOut={() => { soundSetDidLongPressRef.current = false; }}
                       delayLongPress={400}
                     >
-                      <Text style={{ color: cur?.isCustom ? C.accent : C.textSecondary, fontSize: FontSize.micro, fontFamily: "SpaceGrotesk_600SemiBold" }}>
+                      <Text style={{ color: cur?.isCustom ? C.accent : C.textSecondary, fontSize: FontSize.micro * zoom, fontFamily: "SpaceGrotesk_600SemiBold" }}>
                         {cur?.label ?? t("barModeView", "soundSetDefault")}
                       </Text>
                     </Pressable>
@@ -1046,7 +1049,7 @@ export function BarEditorPanel({
                         onLayerSoundSetsChange?.(updated);
                         if (next.key) onPreviewSoundSet?.(next.key);
                       }}
-                      hitSlop={10} style={{ padding: 4 }}
+                      hitSlop={10} style={{ padding: 4 * zoom }}
                     >
                       <Ionicons name="chevron-forward" size={ms(14, 0.4)} color={C.textSecondary} />
                     </Pressable>
@@ -1155,10 +1158,10 @@ export function BarEditorPanel({
   );
 }
 
-const styles = StyleSheet.create({
+const makeStyles = (z: number) => StyleSheet.create({
   editorSection: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingBottom: Spacing.xs,
+    paddingBottom: Spacing.xs * z,
     overflow: "visible",
   },
   editorSectionLandscape: {
@@ -1167,63 +1170,63 @@ const styles = StyleSheet.create({
   layerTabRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: Spacing.sm,
+    paddingHorizontal: Spacing.sm * z,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    paddingTop: Spacing.xs,
+    paddingTop: Spacing.xs * z,
   },
   layerTabRowLandscape: {
-    paddingTop: 2,
+    paddingTop: 2 * z,
   },
   layerTab: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    marginRight: 2,
+    paddingHorizontal: 10 * z,
+    paddingVertical: 6 * z,
+    marginRight: 2 * z,
   },
   inlineRepeatPanel: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm * z,
+    paddingVertical: Spacing.xs * z,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   inlineRepeatPanelLandscape: {
-    paddingVertical: 2,
+    paddingVertical: 2 * z,
   },
   mainSubdivisionSlot: {
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: Spacing.xs,
+    paddingHorizontal: Spacing.sm * z,
+    paddingVertical: Spacing.xs * z,
   },
   playBtn: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
+    width: 68 * z,
+    height: 68 * z,
+    borderRadius: 34 * z,
     alignItems: "center",
     justifyContent: "center",
   },
   playBtnLandscape: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 52 * z,
+    height: 52 * z,
+    borderRadius: 26 * z,
   },
   typeToggle: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 14,
+    paddingHorizontal: 14 * z,
+    paddingVertical: 6 * z,
+    borderRadius: 14 * z,
   },
   stepBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 32 * z,
+    height: 32 * z,
+    borderRadius: 16 * z,
     alignItems: "center",
     justifyContent: "center",
   },
   stepBtnCompact: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 24 * z,
+    height: 24 * z,
+    borderRadius: 12 * z,
   },
     durationPart: {
-      minWidth: 24,
-      paddingHorizontal: 2,
-      paddingVertical: 2,
+      minWidth: 24 * z,
+      paddingHorizontal: 2 * z,
+      paddingVertical: 2 * z,
       alignItems: "center",
       justifyContent: "center",
       borderBottomWidth: 2,

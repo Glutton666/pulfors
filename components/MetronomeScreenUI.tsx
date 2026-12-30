@@ -107,6 +107,8 @@ import type { LessonMode } from "@/lib/tutorial/lesson";
 import type { PracticeBookMode } from "@/lib/practice-book-filter";
 import type { StaffNotebook } from "@/lib/staff-notebook";
 import { LandscapeMediaView } from "@/components/LandscapeMediaView";
+import { barSideZoom, beatSideLayout } from "@/lib/landscape-side-layout";
+import { ScaleZoomContext, zoomScale } from "@/lib/scale-zoom";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
 import { BeatReplayControls, BeatReplayVideo } from "@/components/BeatReplayView";
@@ -440,6 +442,25 @@ export function MetronomeScreenUI(props: Props) {
   const mediaMainTopGap = Math.max(0, computeBeatSettingsTopInset(S.screenHeight, isLandscape) + adOffset + 46 -
     modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight));
   // Below the header row and its settings button, so a message covers neither.
+  const bodyTop = modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight);
+  // With the media or a replay in the main area the old split stays: it needs the width there.
+  const beatSideGrows = isLandscape && !barMode && !noteMode && !mediaMain && !beatReplay;
+  const beatPaddingRight = isDesktopWeb ? 32 : Math.max(beatLandscapeGutter, insets.right);
+  // Short phones: start beside the mode label instead of below it.
+  const beatSideLift = beatSideGrows && shortLandscape ? bodyTop - insets.top - adOffset - MODE_HEADER_TOP_PADDING : 0;
+  const beatSide = beatSideGrows
+    ? beatSideLayout({
+      S, isDesktopWeb, short: shortLandscape,
+      innerWidth: Math.min(windowWidth, S.contentMaxWidth ?? windowWidth) -
+        (isDesktopWeb ? 32 : beatLandscapeLeft) - beatPaddingRight,
+      innerHeight: windowHeight - bodyTop + beatSideLift -
+        (isDesktopWeb ? 24 : (insets.bottom || webBottomInset) + 8),
+      paddingRight: beatPaddingRight,
+      dialSideGap: beatTimerTabGap,
+      hasMedia: showLandscapeImage,
+      staffNotation: beatStaffNotation,
+    })
+    : { width: 0, zoom: 1 };
   const statusMessageTop = modeHeaderBodyTop(insets.top + adOffset, mainHeaderHeight) + mediaMainTopGap;
 
   const tutorialSwitchToMode = useCallback((mode: ModeSlot, direction: "left" | "right" = "right") => {
@@ -865,6 +886,8 @@ export function MetronomeScreenUI(props: Props) {
     />
   );
 
+  const panelZoom = mediaMain ? 1 : barMode ? barSideZoom(S) : beatSide.zoom;
+  const P = zoomScale(S, panelZoom);
   const landscapeMediaPanel = (
     <View style={{ flex: 1, minHeight: 0, width: "100%" as any }}>
       <View
@@ -906,8 +929,8 @@ export function MetronomeScreenUI(props: Props) {
               flexDirection: "row" as const,
               alignItems: "center" as const,
               gap: 4,
-              paddingHorizontal: 8,
-              paddingVertical: 4,
+              paddingHorizontal: 8 * panelZoom,
+              paddingVertical: 4 * panelZoom,
               borderRadius: 999,
               backgroundColor:
                 cameraAccess === "unavailable"
@@ -930,7 +953,7 @@ export function MetronomeScreenUI(props: Props) {
           >
             <Ionicons
               name={cameraAccess === "locked" || cameraAccess === "unavailable" ? "lock-closed" : "radio-button-on"}
-              size={S.ms(12, 0.3)}
+              size={P.ms(12, 0.3)}
               color={
                 cameraAccess === "unavailable"
                   ? C.textTertiary
@@ -942,7 +965,7 @@ export function MetronomeScreenUI(props: Props) {
             <Text
               style={{
                 color: cameraAccess === "unavailable" ? C.textTertiary : "#FFFFFF",
-                fontSize: S.ms(10, 0.3),
+                fontSize: P.ms(10, 0.3),
                 fontWeight: "800",
               }}
             >
@@ -964,14 +987,14 @@ export function MetronomeScreenUI(props: Props) {
                   practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
                 )}
                 style={{
-                  paddingHorizontal: 8,
-                  paddingVertical: 4,
+                  paddingHorizontal: 8 * panelZoom,
+                  paddingVertical: 4 * panelZoom,
                   opacity: playbackEditsLocked ? 0.4 : 1,
                   borderRadius: 999,
                   backgroundColor: "rgba(0,0,0,0.55)",
                 }}
               >
-                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.3), fontWeight: "600" }}>
+                <Text style={{ color: C.textSecondary, fontSize: P.ms(10, 0.3), fontWeight: "600" }}>
                   {t(
                     "practiceCamera",
                     practiceCamera.beatViewMode === "camera" ? "mediaView" : "cameraView",
@@ -999,8 +1022,8 @@ export function MetronomeScreenUI(props: Props) {
             disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
-              paddingHorizontal: Spacing.sm,
-              paddingVertical: Spacing.xs,
+              paddingHorizontal: Spacing.sm * panelZoom,
+              paddingVertical: Spacing.xs * panelZoom,
               borderRadius: 999,
               backgroundColor: landscapeContentType === "photo" ? C.accent : "transparent",
               alignItems: "center" as const,
@@ -1012,7 +1035,7 @@ export function MetronomeScreenUI(props: Props) {
           >
             <Ionicons
               name="image-outline"
-              size={S.ms(14, 0.3)}
+              size={P.ms(14, 0.3)}
               color={landscapeContentType === "photo" ? onAccentColor(C.accent) : C.textSecondary}
             />
           </Pressable>
@@ -1024,8 +1047,8 @@ export function MetronomeScreenUI(props: Props) {
             disabled={playbackEditsLocked}
             hitSlop={6}
             style={{
-              paddingHorizontal: Spacing.sm,
-              paddingVertical: Spacing.xs,
+              paddingHorizontal: Spacing.sm * panelZoom,
+              paddingVertical: Spacing.xs * panelZoom,
               borderRadius: 999,
               backgroundColor: landscapeContentType === "stats" ? C.accent : "transparent",
               alignItems: "center" as const,
@@ -1037,7 +1060,7 @@ export function MetronomeScreenUI(props: Props) {
           >
             <Ionicons
               name="stats-chart"
-              size={S.ms(14, 0.3)}
+              size={P.ms(14, 0.3)}
               color={landscapeContentType === "stats" ? onAccentColor(C.accent) : C.textSecondary}
             />
           </Pressable>
@@ -1073,38 +1096,38 @@ export function MetronomeScreenUI(props: Props) {
       {beatCameraVisible ? null : landscapeContentType === "photo" ? landscapeMediaView : (
         <View style={{ flex: 1, borderRadius: 10, overflow: "hidden" as const, backgroundColor: C.surface, borderWidth: 1, borderColor: C.overlay10, padding: 10, justifyContent: "center" as const }}>
           {!loggingEnabled ? (
-            <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
+            <Text style={{ color: C.textTertiary, fontSize: P.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
               {t("settings", "statsNoLogs")}
             </Text>
           ) : landscapeStats.todayTotal === 0 && landscapeStats.weekTotal === 0 ? (
-            <Text style={{ color: C.textTertiary, fontSize: S.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
+            <Text style={{ color: C.textTertiary, fontSize: P.ms(11, 0.3), textAlign: "center" as const, fontFamily: "Inter_500Medium" }}>
               {t("settings", "statsEmpty")}
             </Text>
           ) : (
             <View style={{ gap: 6 }}>
               <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "baseline" as const }}>
-                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
+                <Text style={{ color: C.textSecondary, fontSize: P.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
                   {t("settings", "statsTodayPractice")}
                 </Text>
-                <Text style={{ color: C.accent, fontSize: S.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }}>
+                <Text style={{ color: C.accent, fontSize: P.ms(20, 0.4), fontFamily: "SpaceGrotesk_700Bold" }}>
                   {formatStatMinutes(landscapeStats.todayTotal)}
                 </Text>
               </View>
               <View style={{ flexDirection: "row" as const, gap: Spacing.sm }}>
                 <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
-                  <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBeat")}</Text>
-                  <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBeat)}</Text>
+                  <Text style={{ color: C.textSecondary, fontSize: P.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBeat")}</Text>
+                  <Text style={{ color: C.text, fontSize: P.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBeat)}</Text>
                 </View>
                 <View style={{ flex: 1, flexDirection: "row" as const, justifyContent: "space-between" as const, paddingHorizontal: Spacing.sm, paddingVertical: Spacing.xs, backgroundColor: C.overlay10, borderRadius: Radius.sm }}>
-                  <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBar")}</Text>
-                  <Text style={{ color: C.text, fontSize: S.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBar)}</Text>
+                  <Text style={{ color: C.textSecondary, fontSize: P.ms(10, 0.25), fontFamily: "Inter_500Medium" }}>{t("settings", "statsBar")}</Text>
+                  <Text style={{ color: C.text, fontSize: P.ms(11, 0.3), fontFamily: "SpaceGrotesk_500Medium" }}>{formatStatMinutes(landscapeStats.todayBar)}</Text>
                 </View>
               </View>
               <View style={{ flexDirection: "row" as const, justifyContent: "space-between" as const, alignItems: "center" as const, paddingTop: Spacing.xs, borderTopWidth: 1, borderTopColor: C.overlay10 }}>
-                <Text style={{ color: C.textSecondary, fontSize: S.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
+                <Text style={{ color: C.textSecondary, fontSize: P.ms(10, 0.25), fontFamily: "Inter_500Medium", textTransform: "uppercase" as const, letterSpacing: 0.5 }}>
                   {t("settings", "statsWeekPractice")}
                 </Text>
-                <Text style={{ color: C.text, fontSize: S.ms(13, 0.3), fontFamily: "SpaceGrotesk_600SemiBold" }}>
+                <Text style={{ color: C.text, fontSize: P.ms(13, 0.3), fontFamily: "SpaceGrotesk_600SemiBold" }}>
                   {formatStatMinutes(landscapeStats.weekTotal)}
                 </Text>
               </View>
@@ -1115,8 +1138,8 @@ export function MetronomeScreenUI(props: Props) {
                   borderColor={C.overlay10}
                   textColor={C.text}
                   textSecondary={C.textSecondary}
-                  width={S.ms(240, 0.4)}
-                  height={S.ms(60, 0.3)}
+                  width={P.ms(240, 0.4)}
+                  height={P.ms(60, 0.3)}
                   days={7}
                   lang={language}
                 />
@@ -2363,15 +2386,18 @@ export function MetronomeScreenUI(props: Props) {
                 alignItems: "center" as const,
                 gap: isDesktopWeb ? 14 : 6,
               },
-              S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
+              beatSideGrows
+                ? { flex: 0, flexGrow: 0, flexShrink: 0, flexBasis: beatSide.width, marginTop: -beatSideLift }
+                : S.isTablet && { maxWidth: isDesktopWeb ? Math.min(windowWidth * 0.42, 460) : Math.min(windowWidth * 0.38, 420) },
             ]}
           >
+            <ScaleZoomContext.Provider value={beatSide.zoom}>
             {!noteMode && (
               <>
                 {showLandscapeImage && (
                   <View
                     testID={isDesktopWeb ? "metronome-photo-or-stats" : undefined}
-                    style={{ width: "100%" as any, flex: isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: isDesktopWeb ? 260 : undefined }}
+                    style={{ width: "100%" as any, flex: beatSideGrows ? 1 : isDesktopWeb ? 0.72 : beatReplay || shortLandscape ? 1 : 0.8, minHeight: shortLandscape ? 96 : 112, maxHeight: beatSideGrows ? beatSide.width * (isDesktopWeb ? 9 / 16 : 0.9) + 40 * beatSide.zoom : isDesktopWeb ? 260 : undefined }}
                   >
                     {beatMediaMain ? <LandscapeBeatSlot>{renderBeatIndicator}</LandscapeBeatSlot> : landscapeMediaPanel}
                   </View>
@@ -2402,12 +2428,12 @@ export function MetronomeScreenUI(props: Props) {
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 16, right: 16 }}
               >
-                <Text style={[styles.beatHintText, { color: C.textTertiary, textAlign: "center" }]}>
+                <Text style={[styles.beatHintText, { color: C.textTertiary, textAlign: "center", fontSize: 11 * beatSide.zoom }]}>
                   {t("main", "subdivisionLongPressHint")}
                 </Text>
               </Pressable>
             )}
-            <Text style={[styles.tempoLabel, { color: C.accentMuted }]}>{tempoLabel}</Text>
+            <Text style={[styles.tempoLabel, { color: C.accentMuted, fontSize: S.ms(14, 0.3) * beatSide.zoom }]}>{tempoLabel}</Text>
             {easterEggActive ? (
               <EasterEggQuiz
                 onGuess={handleEasterEggGuess}
@@ -2432,6 +2458,7 @@ export function MetronomeScreenUI(props: Props) {
               />
             )}
             </>}
+            </ScaleZoomContext.Provider>
           </View>
         )}
         {!isLandscape && !barMode && (

@@ -452,6 +452,7 @@ export function SubdivisionBar({
     cellCount: displayPattern.length,
     preferredCellSize: S.ms(28, 0.5),
     preferredGap: S.ms(3, 0.3),
+    zoom: S.zoom,
   });
 
   return (
@@ -488,8 +489,8 @@ export function SubdivisionBar({
               <BeatNotebookStaff
                 testID="subdivision-staff-notation"
                 width={Math.max(1, notationAreaWidth)}
-                height={72}
-                maxGap={9}
+                height={72 * (S.zoom ?? 1)}
+                maxGap={9 * (S.zoom ?? 1)}
                 groups={[displayPattern]}
                 denominator={beatDenominator}
                 activeBeat={isPlaying ? 0 : -1}
@@ -730,7 +731,7 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   staffPatternArea: {
     flex: 1,
     minWidth: 0,
-    height: 72,
+    height: 72 * (S.zoom ?? 1),
     justifyContent: "center",
   },
   staffNotationBackdrop: {
