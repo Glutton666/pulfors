@@ -1,3 +1,8 @@
+import { preciseTimers } from "./precise-timers";
+
+/** A pulse later than this is a stall: go on from now instead of catching up in a burst. */
+const STALL_MS = 50;
+
 /**
  * Polygon's virtual beats share the engine's pulse anchor without changing the
  * engine BPM (or inheriting its denominator). Effective BPM may be 10..600;
@@ -28,22 +33,26 @@ export function polygonEffectiveBpm(bpm: number, playbackRate: PolygonPlaybackRa
  */
 export function createPolygonClock(callbacks: {
   onBoundary: (settings: PolygonClockSettings) => void;
-  onBeat: (absoluteBeat: number, effectiveBpm: number) => void;
+  /** dueAt is the beat's exact performance.now() time; the call itself may run a little late. */
+  onBeat: (absoluteBeat: number, effectiveBpm: number, dueAt: number) => void;
 }) {
   let settings: PolygonClockSettings | null = null;
   let nextBeatMs = 0;
   let absoluteBeat = 0;
   let generation = 0;
   let disposed = false;
-  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const timers = new Set<() => void>();
   const clearTimers = () => {
     generation++;
-    for (const timer of timers) clearTimeout(timer);
+    for (const cancel of timers) cancel();
     timers.clear();
   };
   return {
-    pulse(next: PolygonClockSettings) {
+    /** pulseAt is when the engine meant this pulse, which its timer may have missed slightly. */
+    pulse(next: PolygonClockSettings, pulseAt?: number) {
       if (disposed) return;
+      const now = performance.now();
+      const anchor = pulseAt !== undefined && Math.abs(now - pulseAt) <= STALL_MS ? pulseAt : now;
       const effectiveBpm = polygonEffectiveBpm(next.bpm, next.playbackRate);
       if (!Number.isFinite(next.clockBpm) || next.clockBpm <= 0) {
         throw new RangeError("Invalid Polygon engine clock");
@@ -67,15 +76,15 @@ export function createPolygonClock(callbacks: {
         const beat = absoluteBeat++;
         const delay = Math.max(0, nextBeatMs);
         const deliver = () => {
-          if (!disposed && owner === generation) callbacks.onBeat(beat, effectiveBpm);
+          if (!disposed && owner === generation) callbacks.onBeat(beat, effectiveBpm, anchor + delay);
         };
         if (delay < 0.0001) deliver();
         else {
-          const timer = setTimeout(() => {
-            timers.delete(timer);
+          const cancel = preciseTimers.add(anchor + delay, () => {
+            timers.delete(cancel);
             deliver();
-          }, delay);
-          timers.add(timer);
+          });
+          timers.add(cancel);
         }
         nextBeatMs += beatMs;
       }

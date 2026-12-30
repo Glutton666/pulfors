@@ -1,3 +1,5 @@
+import { NATIVE_FRAME_MS } from "./native-frame";
+import { preciseTimers } from "./precise-timers";
 import { fireBeatHaptic } from "./beat-haptics";
 import { Platform } from "react-native";
 import { findVisualTick, visualTickInterval, type PlaybackVisual } from "./playback-visual";
@@ -243,6 +245,8 @@ export class MetronomeEngine {
   // 폴리곤 모드처럼 엔진 타이밍/콜백은 유지하면서 기본 클릭만 끌 때 사용한다.
   // bar-layer 클릭은 독립 채널이므로 이 플래그의 영향을 받지 않는다.
   private baseClickMuted = false;
+  private beatDueAt = 0;
+  private cancelPreciseLoop: (() => void) | null = null;
   private pulseHaptic: { due: number; strong: boolean } | null = null;
   private pendingMeasureStartAction: (() => void) | null = null;
   private onProgress: ((info: ProgressInfo) => void) | null = null;
@@ -375,6 +379,11 @@ export class MetronomeEngine {
     // audio offset). Let those sources finish naturally; only forget the old
     // tick identities so the new measure can reserve its own schedule.
     this.realtimeScheduledTicks.clear();
+  }
+
+  /** Inside onBeat for live clicks: when this beat was meant to sound (performance.now()). */
+  getBeatDueAt(): number {
+    return this.beatDueAt;
   }
 
   /**
@@ -1542,6 +1551,7 @@ export class MetronomeEngine {
   }
 
   private fireTick(tick: ScheduledTick) {
+    this.beatDueAt = this.measureStartTime + tick.time;
     const independentAudio = this.preRenderedAudio || this.realtimeScheduledTicks.has(tick);
     const hapticShift = this.hapticShiftMs(independentAudio);
     const hapticOwed = this.hapticIndex <= this.scheduleIndex;
@@ -1808,6 +1818,8 @@ export class MetronomeEngine {
 
     if (this.isRunning) {
       this.scheduleNext();
+      // A vertex may follow this beat by less than a native timer can tell apart.
+      if (this.baseClickMuted) preciseTimers.flush();
     }
   };
 
@@ -1852,6 +1864,10 @@ export class MetronomeEngine {
 
     if (wait > 100) {
       this.timerId = setTimeout(this.loop, wait - 80);
+    } else if (NATIVE_FRAME_MS > 0 && this.baseClickMuted && !this.preRenderedAudio) {
+      // Polygon's vertices are timed from these beats, so they share one precise queue.
+      this.cancelPreciseLoop?.();
+      this.cancelPreciseLoop = preciseTimers.add(this.measureStartTime + nextTick.time, this.loop);
     } else if (wait > 25) {
       this.timerId = setTimeout(this.loop, wait - 16);
     } else {
@@ -1924,6 +1940,7 @@ export class MetronomeEngine {
     }
 
     if (this.timerId) { clearTimeout(this.timerId); this.timerId = null; }
+    this.cancelPreciseLoop?.();
     this.cancelRAF();
     this.isRunning = true;
     if (this.schedule.length === 0 || this.scheduleDirty) {
@@ -1977,6 +1994,7 @@ export class MetronomeEngine {
       clearTimeout(this.timerId);
       this.timerId = null;
     }
+    this.cancelPreciseLoop?.();
     this.cancelRAF();
     this.clearPendingOffsetTimers();
     this.clearRealtimeAudioQueue();

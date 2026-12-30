@@ -102,7 +102,7 @@ describe("Polygon common playback clock", () => {
     jest.advanceTimersByTime(1000);
     expect(callback).toHaveBeenCalledTimes(1);
     clock.pulse({ bpm: 120, clockBpm: 120, playbackRate: 0.5 });
-    expect(callback).toHaveBeenLastCalledWith(0, 60);
+    expect(callback).toHaveBeenLastCalledWith(0, 60, performance.now());
     clock.dispose();
     jest.advanceTimersByTime(1000);
     clock.pulse({ bpm: 120, clockBpm: 120, playbackRate: 2 });
