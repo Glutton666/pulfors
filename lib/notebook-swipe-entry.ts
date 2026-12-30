@@ -241,8 +241,10 @@ export function swipeCancelPoint(state: SwipeEntryState): StaffPoint {
     return { x: state.origin.x + swipeRoles.length * SWIPE.roleSlot, y: state.origin.y };
   }
   return {
-    x: state.bounds?.width ? 58 : state.start.x,
-    y: state.bounds?.width ? state.bounds.bottom - 13 : state.start.y,
+    x: state.bounds?.width ? 50 : state.start.x,
+    // The whole area stays above the line that leads back to the role row, so
+    // the finger can get there from every duration.
+    y: state.bounds?.width ? swipeDurationBackY(state) - SWIPE.cancelRadius - 4 : state.start.y,
   };
 }
 

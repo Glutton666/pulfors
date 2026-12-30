@@ -42,6 +42,9 @@ import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/li
 import { staffStepAt, staffStepY } from "@/lib/notebook-swipe-entry";
 import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
 
+/** Space above the paper in its scroll view, when it is not following playback. */
+const PAPER_TOP = 16;
+
 type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
 type KeyboardCursor = { pageId: string; point: StaffPoint; id?: string };
@@ -669,7 +672,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     if (toolPopup || panel || decision || objectEditor) return;
     const holdPoint = { x: screen.x - paperScrollOffset.current.x,
-      y: screen.y + 72 - paperScrollOffset.current.y };
+      y: screen.y + PAPER_TOP - paperScrollOffset.current.y };
     if (phase !== "start" && noteHold.moveOrEnd(holdPoint, phase === "end")) return;
     if (noteHold.state) return;
     if (phase === "end" || phase === "move" && barHold.current &&
@@ -1482,7 +1485,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             if (paperScrollOffset.current.y !== event.nativeEvent.contentOffset.y) noteHold.cancel();
             paperScrollOffset.current.y = event.nativeEvent.contentOffset.y;
           }}
-          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 16,
+          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : PAPER_TOP,
             paddingBottom: following ? viewport.height / 2 : 148 }]}
           nestedScrollEnabled showsVerticalScrollIndicator>
           <NotebookPaper

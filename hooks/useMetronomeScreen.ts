@@ -415,7 +415,9 @@ export function useMetronomeScreen() {
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
   const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock } = useLabUnlock();
-  const { getAccess: getPremiumAccess } = usePremium();
+  const { getAccess: getPremiumAccess, requirePremium } = usePremium();
+  const requireLabRef = useRef<() => boolean>(() => false);
+  requireLabRef.current = () => requirePremium("lab");
   // Voice count is free on every platform (not a Premium feature).
   const voiceCountEnabledRef = useRef(true);
   const premiumStaffNotebookRef = useRef(false);
@@ -2359,6 +2361,7 @@ export function useMetronomeScreen() {
     removeBarSubdivisionRef,
     barKeyboardActionsRef,
     beatEditActionsRef,
+    requireLabRef,
     noteNextRef,
     recorderKeyboardActionsRef,
     setBarStartBeat,

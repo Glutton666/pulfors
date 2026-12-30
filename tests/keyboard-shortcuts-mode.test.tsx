@@ -23,6 +23,8 @@ type TestState = {
   removeBarSubdivision: jest.Mock;
   setBarStartBeat: jest.Mock;
   tapTempo: jest.Mock;
+  requireLab: jest.Mock;
+  setActiveModal: jest.Mock;
   noteNext: jest.Mock;
   modalOpen: { current: boolean };
   recorderKeyboard: { current: RecorderKeyboardActions | null };
@@ -40,6 +42,8 @@ function makeTestState(): TestState {
     removeBarSubdivision: jest.fn(),
     setBarStartBeat: jest.fn(),
     tapTempo: jest.fn(),
+    requireLab: jest.fn(() => true),
+    setActiveModal: jest.fn(),
     noteNext: jest.fn(),
     modalOpen: { current: false },
     recorderKeyboard: { current: null },
@@ -99,13 +103,14 @@ function renderShortcuts(state: TestState) {
       removeBarSubdivisionRef: { current: state.removeBarSubdivision },
       barKeyboardActionsRef: { current: barKeyboardActions },
       beatEditActionsRef: { current: beatEditActions },
+      requireLabRef: { current: state.requireLab },
       noteNextRef: { current: state.noteNext },
       recorderKeyboardActionsRef: state.recorderKeyboard,
       setNoteMode: stateSetter,
       setBarStartBeat: state.setBarStartBeat,
       setShowKbShortcuts: stateSetter,
       setShowNativeKbHint: stateSetter,
-      setActiveModal: stateSetter,
+      setActiveModal: state.setActiveModal,
       setBarLoopMode: stateSetter,
       setBlockPlayMode: stateSetter,
       setBeatsPerMeasure: stateSetter,
@@ -343,6 +348,23 @@ describe("mode-specific keyboard shortcuts", () => {
     press("Enter");
     expect(state.addBar).toHaveBeenCalledTimes(1);
     expect(state.setBarStartBeat).not.toHaveBeenCalled();
+
+    unmount();
+  });
+
+  it("asks for Premium before Shift+P opens the polygon", () => {
+    const state = makeTestState();
+    state.requireLab.mockReturnValue(false);
+    const { unmount } = renderShortcuts(state);
+
+    press("KeyP", { shiftKey: true });
+    expect(state.requireLab).toHaveBeenCalledTimes(1);
+    expect(state.setActiveModal).not.toHaveBeenCalled();
+
+    state.requireLab.mockReturnValue(true);
+    press("KeyP", { shiftKey: true });
+    expect(state.setActiveModal).toHaveBeenCalledTimes(1);
+    expect(state.setActiveModal.mock.calls[0][0](null)).toBe("polygon");
 
     unmount();
   });
