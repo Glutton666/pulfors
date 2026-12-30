@@ -95,18 +95,20 @@ function SubdivisionDots({ entry, currentBeat, activeSubNote, dot }: Pick<NoteEn
   );
 }
 
-/** The same splits along the bottom of the stage, where Beat mode has its subdivision bar.
+const splitRowHeight = (S: ReturnType<typeof useScale>) => Math.min(30, S.ms(28, 0.5));
+
+/** The same splits just under the dial, drawn like Beat mode's subdivision bar.
  * It keeps its height before the first beat, so the dial above doesn't move. */
 function SubdivisionRow({ entry, currentBeat, activeSubNote, width }: Pick<NoteEntryStageProps,
   "entry" | "currentBeat" | "activeSubNote"> & { width: number }) {
   const S = useScale();
   const cells = entryCells(entry, currentBeat);
-  const preferredCellSize = S.ms(28, 0.5);
+  const preferredCellSize = splitRowHeight(S);
   const { cellSize, radius } = getSubdivisionCellLayout({
     containerWidth: width, cellCount: cells.length, preferredCellSize, preferredGap: S.ms(3, 0.3),
   });
   return (
-    <View testID="note-subdivision-progress" style={[styles.splitRow, { height: Math.min(30, preferredCellSize) }]}>
+    <View testID="note-subdivision-progress" style={[styles.splitRow, { width, height: preferredCellSize }]}>
       {cells.map((type, index) => (
         <View key={index} testID={`note-subdivision-${index}`}>
           <SubdivisionCell type={type} size={cellSize} radius={radius} opacity={index === activeSubNote ? 1 : 0.5} />
@@ -252,7 +254,9 @@ export function NoteEntryStage(props: NoteEntryStageProps) {
   const [box, setBox] = useState({ width: 280, height: 280 });
   const label = useBeatLabel(entry, currentBeat);
   const bar = isBarEntry(entry);
-  const dial = Math.max(120, Math.min(box.width - 16, box.height, MAX_DIAL));
+  // The dial and its splits are centred together; the space around the row closes up when height is short.
+  const splitGap = Math.max(10, Math.min(28, box.height * 0.05));
+  const dial = Math.max(120, Math.min(box.width - 16, box.height - splitRowHeight(S) - splitGap * 2, MAX_DIAL));
   return (
     <View testID="note-entry-stage" style={styles.stage}>
       <View style={styles.heading}>
@@ -268,13 +272,15 @@ export function NoteEntryStage(props: NoteEntryStageProps) {
         ) : entry.staffNotation ? (
           <NoteStaffProgress entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} label={label} maxHeight={box.height} />
         ) : (
-          <BeatDial entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} playbackVisual={props.playbackVisual} beatDirection={props.beatDirection} size={dial}>
-            <BeatCount entry={entry} currentBeat={currentBeat} size={dial * 0.24} />
-          </BeatDial>
+          <View style={{ alignItems: "center", gap: splitGap, paddingBottom: splitGap }}>
+            <BeatDial entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} playbackVisual={props.playbackVisual} beatDirection={props.beatDirection} size={dial}>
+              <BeatCount entry={entry} currentBeat={currentBeat} size={dial * 0.24} />
+            </BeatDial>
+            <SubdivisionRow entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote}
+              width={Math.min(box.width, Math.max(280, dial * 0.8))} />
+          </View>
         )}
       </View>
-      {!bar && !entry.staffNotation &&
-        <SubdivisionRow entry={entry} currentBeat={currentBeat} activeSubNote={activeSubNote} width={Math.min(box.width, MAX_DIAL)} />}
     </View>
   );
 }
@@ -320,7 +326,7 @@ const styles = StyleSheet.create({
   status: { flexDirection: "row", alignItems: "baseline", gap: 5 },
   count: { flexDirection: "row", alignItems: "baseline" },
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center" },
-  splitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-evenly", alignSelf: "center", width: "100%", maxWidth: MAX_DIAL, paddingHorizontal: 16, marginBottom: 6 },
+  splitRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-evenly", paddingHorizontal: 16 },
   // Above the photo's edge shading, which would dim it.
   strip: { zIndex: 2, alignSelf: "stretch", borderWidth: 1, borderRadius: 10, paddingHorizontal: 6, paddingVertical: 4, marginBottom: 6 },
   denseStrip: { paddingVertical: 1, marginBottom: 0 },
