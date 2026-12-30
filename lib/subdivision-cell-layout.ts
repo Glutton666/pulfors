@@ -4,6 +4,8 @@ export interface SubdivisionCellLayoutInput {
   preferredCellSize: number;
   preferredGap: number;
   hintWidth?: number;
+  /** Enlarges the size limit along with a column that enlarges its controls. */
+  zoom?: number;
 }
 
 export interface SubdivisionCellLayout {
@@ -26,9 +28,10 @@ export function getSubdivisionCellLayout({
   preferredCellSize,
   preferredGap,
   hintWidth = 16,
+  zoom = 1,
 }: SubdivisionCellLayoutInput): SubdivisionCellLayout {
   const safeCount = Math.max(1, cellCount);
-  const baseCellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE, preferredCellSize));
+  const baseCellSize = Math.max(MIN_CELL_SIZE, Math.min(MAX_CELL_SIZE * zoom, preferredCellSize));
   const gap = Math.max(0, Math.min(4, preferredGap));
   const availableWidth = containerWidth > 0 ? containerWidth - hintWidth * 2 : 0;
   const fittedCellSize = availableWidth > 0
@@ -39,7 +42,7 @@ export function getSubdivisionCellLayout({
   return {
     cellSize,
     gap,
-    radius: Math.max(4, Math.round(cellSize * 4 / baseCellSize)),
+    radius: Math.max(4, Math.round(cellSize * 4 * zoom / baseCellSize)),
     fontSize: Math.min(11, Math.max(7, Math.round(cellSize * 11 / baseCellSize))),
   };
 }

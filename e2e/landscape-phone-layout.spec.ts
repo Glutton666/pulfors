@@ -42,7 +42,10 @@ for (const reversed of [false, true]) {
     expect(reversed ? media.x + media.width <= dial.x : dial.x + dial.width <= media.x).toBe(true);
     expect(tab.x).toBeLessThanOrEqual(0);
     expect(drawer.x + drawer.width).toBeLessThanOrEqual(0);
-    expect(air.y).toBeGreaterThanOrEqual(settings.y + settings.height);
+    // Swapped, ON AIR is below the settings button; otherwise it is beside the mode label.
+    const label = await box(page, "mode-cycle-label");
+    if (reversed) expect(air.y).toBeGreaterThanOrEqual(settings.y + settings.height);
+    else expect(air.x).toBeGreaterThanOrEqual(label.x + label.width);
     expect(air.x).toBeGreaterThanOrEqual(tab.x + tab.width);
     expect(slider.y + slider.height).toBeLessThanOrEqual(384 - 16);
 

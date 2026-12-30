@@ -26,6 +26,8 @@ import { getBarBlockRepeatText, getBarBlockSpans, getBarSymbolBadges } from "@/l
 import { useLanguage } from "@/contexts/LanguageContext";
 import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 import { useScale } from "@/lib/scale";
+import { ScaleZoomContext } from "@/lib/scale-zoom";
+import { barSideZoom } from "@/lib/landscape-side-layout";
 import { FontSize, Spacing } from "@/constants/tokens";
 
 import {
@@ -161,6 +163,10 @@ export function BarModeView({
   onOpenSettings,
 }: BarModeViewProps) {
   const S = useScale();
+  const sideZoom = isLandscape ? barSideZoom(S) : 1;
+  // These sizes already grow a little with the screen; only add what is missing.
+  const sideMs = useCallback((size: number, factor?: number) =>
+    ms(size, factor) * Math.max(1, sideZoom / S.ms(1, 0.4)), [ms, sideZoom, S]);
   const listInSlot = isLandscape && landscapeMediaMain && !!landscapeMediaPanel;
   // On phones the slot is about one row high, so during play it shows just the bar being played.
   const singleRow = listInSlot && isPlaying && !S.isTablet;
@@ -788,10 +794,11 @@ export function BarModeView({
         onCustomSoundSetsChange={onCustomSoundSetsChange}
         subdivisionBarElement={subdivisionBarElement}
         colors={C}
-        ms={ms}
+        ms={sideMs}
         t={t}
         isDragging={draggingBeat !== null}
         isLandscape={isLandscape}
+        zoom={sideZoom}
       />
   );
 
@@ -809,12 +816,14 @@ export function BarModeView({
             testID="bar-landscape-side-column"
             style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
           >
+            <ScaleZoomContext.Provider value={sideZoom}>
             {landscapeMediaPanel ? (
               <View testID="bar-landscape-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden", justifyContent: "center" }}>
-                {listInSlot ? barListSection : landscapeMediaPanel}
+                {listInSlot ? <ScaleZoomContext.Provider value={1}>{barListSection}</ScaleZoomContext.Provider> : landscapeMediaPanel}
               </View>
             ) : null}
             {editorPanel}
+            </ScaleZoomContext.Provider>
           </View>
         </View>
       ) : (

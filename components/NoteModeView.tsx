@@ -1545,7 +1545,7 @@ export function NoteModeView({
 
   if (isLandscape) {
     return wrapWithPreloadPool(
-      <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
+      <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 1280, alignSelf: "center" as const, width: "100%" as const }]}>
         {videoEditorModal}
         {notebookModal}
         {onAirAudioPopup}

@@ -477,7 +477,7 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   },
   hint: {
     fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
+    fontSize: FontSize.caption * (S.zoom ?? 1),
     letterSpacing: 1,
     opacity: 0.5,
   },

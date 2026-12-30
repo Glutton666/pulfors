@@ -44,6 +44,8 @@ interface PolygonLayerEditorProps {
   /** 사운드를 고를 때 한 번 들려준다 */
   onPreviewSoundSet?: (key: string) => void;
   compactHeight?: boolean;
+  /** Beside the shape on a tall screen: every control fits without scrolling. */
+  roomy?: boolean;
 }
 
 // ── 볼륨 슬라이더 ─────────────────────────────────────────────────────────────
@@ -128,11 +130,12 @@ function VolumeSlider({
 
 export function PolygonLayerEditor({
   layers, editingLayerId, onSelectLayer, onUpdateLayer, onDeleteLayer, onAddLayer,
-  onPickCustomSound, onPreviewSoundSet, compactHeight = false,
+  onPickCustomSound, onPreviewSoundSet, compactHeight = false, roomy = false,
 }: PolygonLayerEditorProps) {
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const S = useScale();
+  const zoom = S.zoom ?? 1;
   const { height } = useWindowDimensions();
 
   const editingLayer = layers.find(l => l.id === editingLayerId) ?? null;
@@ -179,10 +182,10 @@ export function PolygonLayerEditor({
               style={({ pressed }) => ({
                 flexDirection: "row",
                 alignItems: "center",
-                gap: 6,
-                paddingHorizontal: 12,
-                paddingVertical: 7,
-                borderRadius: 20,
+                gap: 6 * zoom,
+                paddingHorizontal: 12 * zoom,
+                paddingVertical: 7 * zoom,
+                borderRadius: 20 * zoom,
                 borderWidth: isEditing ? 2 : 1,
                 borderColor: isEditing ? layer.color : C.border,
                 backgroundColor: isEditing
@@ -191,7 +194,7 @@ export function PolygonLayerEditor({
               })}
             >
               <View style={{
-                width: 10, height: 10, borderRadius: 5,
+                width: 10 * zoom, height: 10 * zoom, borderRadius: 5 * zoom,
                 backgroundColor: layer.color,
               }} />
               <Text style={{
@@ -214,17 +217,17 @@ export function PolygonLayerEditor({
             style={({ pressed }) => ({
               flexDirection: "row",
               alignItems: "center",
-              gap: 4,
-              paddingHorizontal: 12,
-              paddingVertical: 7,
-              borderRadius: 20,
+              gap: 4 * zoom,
+              paddingHorizontal: 12 * zoom,
+              paddingVertical: 7 * zoom,
+              borderRadius: 20 * zoom,
               borderWidth: 1,
               borderColor: C.border,
               borderStyle: "dashed" as const,
               backgroundColor: pressed ? C.accent + "11" : "transparent",
             })}
           >
-            <Ionicons name="add" size={14} color={C.accent} />
+            <Ionicons name="add" size={14 * zoom} color={C.accent} />
             <Text style={{
               fontFamily: "SpaceGrotesk_500Medium",
               fontSize: S.ms(12, 0.3),
@@ -240,7 +243,7 @@ export function PolygonLayerEditor({
       {editingLayer && (
         <ScrollView
           style={{
-            maxHeight: Math.max(S.ms(42, 0.3), Math.min(height * (compactHeight ? 0.26 : 0.28), S.ms(compactHeight ? 150 : 210, 0.3))),
+            maxHeight: roomy ? height * 0.5 : Math.max(S.ms(42, 0.3), Math.min(height * (compactHeight ? 0.26 : 0.28), S.ms(compactHeight ? 150 : 210, 0.3))),
           }}
           contentContainerStyle={{
           paddingHorizontal: S.ms(16, 0.3),
@@ -252,7 +255,7 @@ export function PolygonLayerEditor({
           nestedScrollEnabled
         >
           {/* 변 수 스텝 */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 * zoom }}>
             <Text style={{
               fontFamily: "SpaceGrotesk_500Medium",
               fontSize: S.ms(13, 0.3),
@@ -264,19 +267,19 @@ export function PolygonLayerEditor({
             <Pressable
               onPress={() => handleSidesChange(editingLayer.id, -1)}
               style={({ pressed }) => ({
-                width: 32,
-                height: 32,
+                width: 32 * zoom,
+                height: 32 * zoom,
                 alignItems: "center", justifyContent: "center",
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <Text style={{ color: C.text, fontSize: 18, lineHeight: 20 }}>−</Text>
+              <Text style={{ color: C.text, fontSize: 18 * zoom, lineHeight: 20 * zoom }}>−</Text>
             </Pressable>
             <Text style={{
               fontFamily: "SpaceGrotesk_700Bold",
               fontSize: S.ms(18, 0.4),
               color: C.accent,
-              minWidth: 50,
+              minWidth: 50 * zoom,
               textAlign: "center",
             }}>
               {sidesLabel(editingLayer.sides)}
@@ -284,18 +287,18 @@ export function PolygonLayerEditor({
             <Pressable
               onPress={() => handleSidesChange(editingLayer.id, 1)}
               style={({ pressed }) => ({
-                width: 32,
-                height: 32,
+                width: 32 * zoom,
+                height: 32 * zoom,
                 alignItems: "center", justifyContent: "center",
                 opacity: pressed ? 0.6 : 1,
               })}
             >
-              <Text style={{ color: C.text, fontSize: 18, lineHeight: 20 }}>+</Text>
+              <Text style={{ color: C.text, fontSize: 18 * zoom, lineHeight: 20 * zoom }}>+</Text>
             </Pressable>
           </View>
 
           {/* 볼륨 슬라이더 (강/약/강세 대체) */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 * zoom }}>
             <Text style={{
               fontFamily: "SpaceGrotesk_500Medium",
               fontSize: S.ms(13, 0.3),
@@ -314,7 +317,7 @@ export function PolygonLayerEditor({
           </View>
 
           {/* 사운드셋 + 커스텀 가져오기 */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 * zoom }}>
             <Text style={{
               fontFamily: "SpaceGrotesk_500Medium",
               fontSize: S.ms(13, 0.3),
@@ -326,7 +329,7 @@ export function PolygonLayerEditor({
               {t("polygon", "soundSet")}
             </Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }}>
-              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+              <View style={{ flexDirection: "row", gap: 6 * zoom, alignItems: "center" }}>
                 {SOUND_SET_KEYS.map((key) => {
                   const active = editingLayer.soundSet === key;
                   return (
@@ -334,9 +337,9 @@ export function PolygonLayerEditor({
                       key={key}
                       onPress={() => { onUpdateLayer(editingLayer.id, { soundSet: key }); onPreviewSoundSet?.(key); }}
                       style={({ pressed }) => ({
-                        paddingHorizontal: 10,
-                        paddingVertical: 4,
-                        borderRadius: 8,
+                        paddingHorizontal: 10 * zoom,
+                        paddingVertical: 4 * zoom,
+                        borderRadius: 8 * zoom,
                         backgroundColor: active ? C.accent : pressed ? C.accent + "22" : C.background,
                         borderWidth: 1,
                         borderColor: active ? C.accent : C.border,
@@ -356,17 +359,17 @@ export function PolygonLayerEditor({
                 {/* 커스텀 사운드가 로드된 경우 표시 */}
                 {isCustomSound && (
                   <View style={{
-                    paddingHorizontal: 10,
-                    paddingVertical: 4,
-                    borderRadius: 8,
+                    paddingHorizontal: 10 * zoom,
+                    paddingVertical: 4 * zoom,
+                    borderRadius: 8 * zoom,
                     backgroundColor: C.accent,
                     borderWidth: 1,
                     borderColor: C.accent,
                     flexDirection: "row",
                     alignItems: "center",
-                    gap: 4,
+                    gap: 4 * zoom,
                   }}>
-                    <Ionicons name="musical-note" size={10} color="#fff" />
+                    <Ionicons name="musical-note" size={10 * zoom} color="#fff" />
                     <Text style={{
                       fontFamily: "SpaceGrotesk_500Medium",
                       fontSize: S.ms(11, 0.3),
@@ -382,19 +385,19 @@ export function PolygonLayerEditor({
                   <Pressable
                     onPress={() => onPickCustomSound(editingLayer.id)}
                     style={({ pressed }) => ({
-                      paddingHorizontal: 10,
-                      paddingVertical: 4,
-                      borderRadius: 8,
+                      paddingHorizontal: 10 * zoom,
+                      paddingVertical: 4 * zoom,
+                      borderRadius: 8 * zoom,
                       backgroundColor: pressed ? C.accent + "22" : "transparent",
                       borderWidth: 1,
                       borderColor: C.border,
                       borderStyle: "dashed" as const,
                       flexDirection: "row",
                       alignItems: "center",
-                      gap: 4,
+                      gap: 4 * zoom,
                     })}
                   >
-                    <Ionicons name="add" size={12} color={C.textSecondary} />
+                    <Ionicons name="add" size={12 * zoom} color={C.textSecondary} />
                     <Text style={{
                       fontFamily: "SpaceGrotesk_500Medium",
                       fontSize: S.ms(11, 0.3),
@@ -412,8 +415,8 @@ export function PolygonLayerEditor({
           <Pressable
             onPress={() => onDeleteLayer(editingLayer.id)}
             style={({ pressed }) => ({
-              paddingVertical: 8,
-              borderRadius: 8,
+              paddingVertical: 8 * zoom,
+              borderRadius: 8 * zoom,
               backgroundColor: pressed ? C.danger + "22" : "transparent",
               borderWidth: 1,
               borderColor: C.danger + "55",
@@ -433,14 +436,14 @@ export function PolygonLayerEditor({
 
       {/* 레이어 없을 때 힌트 */}
       {layers.length === 0 && (
-        <View style={{ paddingHorizontal: 16, paddingBottom: S.ms(5, 0.3), alignItems: "center" }}>
+        <View style={{ paddingHorizontal: 16 * zoom, paddingBottom: S.ms(5, 0.3), alignItems: "center" }}>
           <Pressable
             onPress={onAddLayer}
             testID="polygon-layer-add"
             accessibilityRole="button"
             style={({ pressed }) => ({
-              paddingHorizontal: 20, paddingVertical: 10,
-              borderRadius: 10,
+              paddingHorizontal: 20 * zoom, paddingVertical: 10 * zoom,
+              borderRadius: 10 * zoom,
               backgroundColor: pressed ? C.accent + "CC" : C.accent,
             })}
           >
