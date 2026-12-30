@@ -112,11 +112,15 @@ test("attaches an actual video to a queue item, saves, reloads and syncs playbac
   const stage = page.getByTestId("note-video-stage");
   const video = stage.locator("video");
   await expect.poll(() => video.evaluate(v => (v as HTMLVideoElement).playbackRate)).toBe(0.75);
-  const beat = stage.getByTestId("note-current-beat");
+  const metronome = page.getByTestId("note-metronome-bar");
+  const beat = metronome.getByTestId("note-current-beat");
   await expect(stage.getByText(/Count-in/)).toHaveCount(0);
   await expect(header).toHaveCount(0);
   const playerBounds = (await stage.getByTestId("note-video-player").boundingBox())!;
-  expect(playerBounds.y).toBeLessThan(headerBounds.y + headerBounds.height - 24);
+  // The metronome line takes the hidden header's place; the video starts right below it.
+  const metronomeBounds = (await metronome.boundingBox())!;
+  expect(metronomeBounds.y).toBeLessThan(headerBounds.y + headerBounds.height - 24);
+  expect(playerBounds.y - metronomeBounds.y - metronomeBounds.height).toBeLessThan(12);
   expect(playerBounds.height).toBeGreaterThan(225);
   await expect(page.getByTestId("note-video-close")).toBeInViewport({ ratio: 1 });
   await expect.poll(() => video.evaluate((v) => (v as HTMLVideoElement).paused)).toBe(false);
@@ -301,7 +305,7 @@ test("previews a real audio attachment and restores its independent volume for q
   await expect.poll(() => playback.evaluate((a) => (a as HTMLAudioElement).paused)).toBe(false);
   expect(await playback.evaluate((a) => (a as HTMLAudioElement).volume)).toBe(0.35);
   expect(await playback.evaluate(a => (a as HTMLAudioElement).playbackRate)).toBe(0.8);
-  await expect(stage.getByText(/108.6 BPM/)).toBeVisible();
+  await expect(page.getByTestId("note-metronome-bar")).toContainText("108.6 BPM");
   const clickTimes = () => page.evaluate(() => (window as Window & { clickTimes?: number[] }).clickTimes ?? []);
   await expect.poll(async () => (await clickTimes()).length).toBeGreaterThan(0);
   expect((await clickTimes())[0]).toBeGreaterThan(1.12);
