@@ -20,7 +20,7 @@ jest.mock("@/lib/metronome-engine", () => ({
 }));
 
 const makePool = () => Object.fromEntries(["strong", "high", "low"].flatMap(role =>
-  ["A", "B", "C", "D"].map(slot => [`${role}${slot}`, { replace: jest.fn() }])));
+  ["A", "B", "C", "D"].map(slot => [`${role}${slot}`, { replace: jest.fn(), pause: jest.fn() }])));
 const lastSource = (player: any) => player.replace.mock.calls.at(-1)?.[0];
 
 const originalOS = Platform.OS;
