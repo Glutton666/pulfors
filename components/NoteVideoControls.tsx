@@ -1,5 +1,5 @@
 import React, { useCallback, useRef, useState } from "react";
-import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { formatVideoPosition, getNoteMediaVolume, isNoteAudioSource, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
@@ -116,19 +116,14 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
     : phase === "loading" || phase === "buffering" || phase === "seeking" ? (audioOnly ? tr("음원 준비 중…", "Waiting for audio…") : tr("영상 준비 중…", "Waiting for video…"))
     : session.preparingBuffer ? (audioOnly ? tr("음원 시작 구간을 준비 중…", "Preparing the audio start…") : tr("영상 시작 구간을 미리 불러오는 중…", "Preloading the video start…"))
     : null;
-  const statusInline = compact && phase !== "error" && phase !== "blocked";
   const statusLabel = status && <Text testID="note-video-status" accessibilityLiveRegion="polite"
-    style={{ color: phase === "error" ? C.danger : C.textSecondary, maxWidth: statusInline ? "28%" : undefined }}>
+    style={{ color: phase === "error" ? C.danger : C.textSecondary }}>
     {status}
   </Text>;
-  return <View style={omitPlayer ? s.stageFooter : s.stage} testID="note-video-stage">
-    {!omitPlayer && (companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
-      <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
-      {companion}
-    </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />)}
-    {!statusInline && statusLabel}
+  const side = compact && omitPlayer;
+  const details = <>
+    {statusLabel}
     <View style={s.row}>
-      {statusInline && statusLabel}
       <View style={{ flex: 1, minWidth: 0 }}><Timeline reading={session.reading} seek={seek} disabled={session.countBeat !== null || session.alignmentWaiting} /></View>
     </View>
     {children}
@@ -136,11 +131,19 @@ export function NoteVideoStage({ session, driver, reading, seek, compact, childr
       {tr("유튜브 배속은 플레이어 설정에서 직접 조절하세요.", "Change YouTube speed directly in the player's settings.")}
     </Text>}
     {(phase === "error" || phase === "blocked") && <OpenYouTube source={session.video.source} />}
+  </>;
+  return <View style={side ? s.stageSide : omitPlayer ? s.stageFooter : s.stage} testID="note-video-stage">
+    {!omitPlayer && (companion ? <View style={{ flex: 1, minHeight: 0, flexDirection: compact ? "row" : "column", gap: 8 }}>
+      <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />
+      {companion}
+    </View> : <NoteVideoPlayer source={session.video.source} playbackRate={noteMediaRate(session.video.mediaRate)} volume={getNoteMediaVolume(session.video.volume)} onDriver={setDriver} onReading={setReading} />)}
+    {side ? <ScrollView style={{ flex: 1, minHeight: 0 }} contentContainerStyle={{ gap: 8 }} showsVerticalScrollIndicator={false}>{details}</ScrollView> : details}
   </View>;
 }
 
 const s = StyleSheet.create({
   stage: { flex: 1, minHeight: 0, gap: 8, padding: 10 },
+  stageSide: { flex: 1, minHeight: 0, gap: 8 },
   stageFooter: { gap: 8, paddingHorizontal: 10, paddingBottom: 10, paddingTop: 8 },
   overlay: { flex: 1, justifyContent: "center", alignItems: "center", padding: 12, backgroundColor: "#0009" },
   card: { width: "100%", maxWidth: 560, maxHeight: "94%", borderWidth: 1, borderRadius: 16, padding: 14, gap: 12 },
