@@ -1,6 +1,6 @@
 import type { SoundSet } from "@/lib/storage";
 import type { SoundSetOverlays } from "./sound-overlays";
-import { addClickBody, boostDrive, clampMetronomeVolume, volumeBoost } from "./metronome-volume";
+import { addClickBody, boostDrive, BUILTIN_CLICK_SOURCE_GAIN, clampMetronomeVolume, volumeBoost } from "./metronome-volume";
 import { sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "./voice-count";
 import {
   NEUTRAL,
@@ -12,7 +12,7 @@ import {
   type TonePosition,
 } from "@/lib/metronome-tone-dsp";
 
-export const BUILTIN_CLICK_SOURCE_GAIN = 3.6;
+export { BUILTIN_CLICK_SOURCE_GAIN };
 export const AUDIO_OUTPUT_CEILING = 0.98;
 const NEUTRAL_TONE = Object.freeze({
   position: NEUTRAL,

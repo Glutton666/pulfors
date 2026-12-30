@@ -7,6 +7,9 @@ import { limitLinkedPCM } from "./metronome-tone-dsp";
  */
 export const MAX_METRONOME_VOLUME = 2;
 
+/** Click gain into the limiter at every volume up to 100%. */
+export const BUILTIN_CLICK_SOURCE_GAIN = 3.6;
+
 const MAX_BOOST_DRIVE = 2.5;
 const BODY_MS = 70;
 const BODY_LEVEL = 1.2;
@@ -64,16 +67,11 @@ export function addClickBody(pcm: Float32Array, boost: number, sampleRate: numbe
   return out;
 }
 
-/** Gain at the top of the range for sounds that play from their file at 100%. */
-const MAX_FILE_GAIN = 9;
-
 /**
  * Polygon mode in the app plays the bundled files directly, without the click
- * gain. This makes the louder copy of such a file; the gain starts from 1 at
- * 100%, so the level does not jump there.
+ * gain the other modes get. This makes a copy of such a file at their level.
  */
-export function boostSoundFilePCM(pcm: Float32Array, boost: number, sampleRate: number): Float32Array {
-  if (boost <= 0) return pcm;
-  const gain = MAX_FILE_GAIN ** Math.min(1, boost);
+export function levelSoundFilePCM(pcm: Float32Array, boost: number, sampleRate: number): Float32Array {
+  const gain = BUILTIN_CLICK_SOURCE_GAIN * boostDrive(boost);
   return limitLinkedPCM(addClickBody(pcm, boost, sampleRate).map(sample => sample * gain)) as Float32Array;
 }

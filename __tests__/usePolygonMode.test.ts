@@ -61,6 +61,8 @@ jest.mock("@/lib/audio-renderer", () => {
     getWebAudioContext: jest.fn(() => null),
   };
 });
+// Swaps the native players' files; covered in tests/leveled-polygon-pools.test.ts.
+jest.mock("@/hooks/useLeveledPolygonPools", () => ({ useLeveledPolygonPools: jest.fn() }));
 jest.mock("expo-crypto", () => ({
   randomUUID: () => `test-uuid-${Math.random()}`,
 }));
