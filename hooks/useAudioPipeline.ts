@@ -301,16 +301,20 @@ export function useAudioPipeline(params: UseAudioPipelineParams): UseAudioPipeli
           ? createNativeVisualTimingProvider(() => outputOwner.active()?.getPositionSeconds?.())
           : null,
     );
+    // Attached at every start: the screen makes its engine after this hook's effects ran.
+    const engine = engineRef.current;
+    if (Platform.OS !== "android" || !engine) return;
+    const active = () => outputOwner.active();
+    engine.setOutputDelayProvider?.(() => outputDelay.current(active(), () => engine.getRenderedClock(), active));
   }, [engineRef, labUnlockedRef, outputOwner, setPoolsVolume]);
 
   useEffect(() => {
     if (Platform.OS !== "android") return;
     void outputDelay.load();
-    const engine = engineRef.current;
-    const active = () => outputOwner.active();
-    engine?.setOutputDelayProvider?.(() => outputDelay.current(active(), () => engine.getRenderedClock(), active));
-    return () => { engine?.setOutputDelayProvider?.(null); outputDelay.stop(); };
-  }, [engineRef, outputOwner]);
+    // The engine of the unmounting screen, not the one of its first render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => { engineRef.current?.setOutputDelayProvider?.(null); outputDelay.stop(); };
+  }, [engineRef]);
 
   // ── Audio-session settings (moved from useMetronomeScreen) ─────────────────
   const [backgroundPlay, setBackgroundPlay] = useState(true);

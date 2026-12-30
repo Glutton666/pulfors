@@ -449,6 +449,36 @@ describe("pre-rendered playback reliability", () => {
     unmount();
   });
 
+  it("matches the phone's sound delay on an engine made after the audio hook", async () => {
+    (Platform as unknown as { OS: string }).OS = "android";
+    jest.useFakeTimers();
+    let now = 10_000;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+    const engine = { ...makeEngine(), setOutputDelayProvider: jest.fn(), getRenderedClock: jest.fn() };
+    const params = makePipelineParams(engine);
+    // The screen makes its engine in an effect of its own, after this hook's effects.
+    params.engineRef.current = null as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params as any));
+    params.engineRef.current = engine as any;
+    try {
+      act(() => { result.current.setActiveAudioToneSnapshot(createAudioToneSnapshot({ volume: 0.75, defaultSoundSet: "classic" })); });
+      const provider = engine.setOutputDelayProvider.mock.calls.at(-1)?.[0] as () => number;
+      expect(provider).toEqual(expect.any(Function));
+      const startMs = now;
+      engine.getRenderedClock.mockReturnValue({ startMs, durationMs: 3000 });
+      result.current.outputOwner.publish({
+        release: jest.fn(), outputDelay: "usual", getPositionSeconds: () => (now - startMs - 110) / 1000,
+      });
+      expect(provider()).toBe(0);
+      for (let i = 0; i < 20; i++) { now += 100; jest.advanceTimersByTime(100); }
+      expect(provider()).toBe(110);
+    } finally {
+      unmount();
+      clock.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it("keeps active pool gain unchanged until an explicit snapshot replacement", () => {
     const engine = makeEngine();
     const params = makePipelineParams(engine);
