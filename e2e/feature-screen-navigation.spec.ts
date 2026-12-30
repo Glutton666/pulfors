@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { selectMode } from "./helpers/app";
 
 test.use({
   baseURL: process.env.REPLIT_DEV_DOMAIN
@@ -123,11 +124,7 @@ test("practice book export replaces the book and returns without closing it", as
     }]));
   });
   await prepare(page);
-  await page.getByTestId("mode-cycle-label").click();
-  await page.waitForTimeout(400);
-  await page.mouse.click(375 / 2 - 96, 39);
-  await page.waitForTimeout(300);
-  await page.mouse.click(375 / 2, 667 * 0.7);
+  await selectMode(page, "practice");
   await expectFullScreen(page, "practice-book-screen");
   await page.getByTestId("practice-view-toggle").click();
   await page.getByTestId("export-grid-screen-navigation-fixture").click();

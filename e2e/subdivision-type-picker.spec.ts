@@ -28,26 +28,10 @@
  *     testID="type-picker-option-{beatType}"
  */
 import { test, expect, type Page } from "@playwright/test";
+import { skipFirstRun } from "./helpers/app";
 
 const BEAT_TYPES = ["normal", "accent", "strong", "mute"] as const;
 type BeatType = (typeof BEAT_TYPES)[number];
-
-/** 온보딩이 있으면 모두 건너뛴다 (최대 5회). */
-async function skipOnboarding(page: Page) {
-  for (let i = 0; i < 5; i++) {
-    const skip = page
-      .getByRole("button")
-      .filter({ hasText: /건너뛰기|skip/i });
-    const count = await skip.count();
-    if (count === 0) break;
-    await skip.first().click();
-    await page
-      .getByRole("button")
-      .filter({ hasText: /건너뛰기|skip/i })
-      .waitFor({ state: "hidden", timeout: 2000 })
-      .catch(() => {});
-  }
-}
 
 /**
  * 지정된 셀에 long-press 를 시뮬레이션한다.
@@ -84,11 +68,11 @@ test.describe("SubdivisionBar 타입 피커", () => {
   test.beforeEach(async ({ page }) => {
     // Expo 웹 개발 서버의 load 이벤트는 열린 연결 때문에 끝나지 않을 수 있다.
     // 화면 준비는 아래 testID 대기로 확인한다.
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page
       .locator('[data-testid="mode-cycle-label"]')
       .waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
     await page
       .locator('[data-testid="subdivision-cell-0"]')
       .waitFor({ state: "visible", timeout: 10000 });

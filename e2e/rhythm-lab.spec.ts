@@ -1,5 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createRhythmDocument, interpretRhythm } from "../lib/rhythm-lab/engine";
+import { readStored, selectMode } from "./helpers/app";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : undefined,
@@ -20,6 +22,11 @@ async function enterLab(page: Page, entry: "rhythm" | "notebook") {
   await page.getByTestId("mode-cycle-label").waitFor({ timeout: 45000 });
   const skip = page.getByText(/건너뛰기|Skip/i).first();
   if (await skip.isVisible()) await skip.click();
+  if (entry === "notebook") {
+    await selectMode(page, "notebook");
+    await expect(page.getByTestId("notebook-drawing")).toBeVisible();
+    return;
+  }
   const viewport = page.viewportSize()!;
   await page.getByTestId("mode-cycle-label").click();
   await page.waitForTimeout(350);
@@ -27,8 +34,8 @@ async function enterLab(page: Page, entry: "rhythm" | "notebook") {
   await page.waitForTimeout(300);
   await page.mouse.click(viewport.width / 2, viewport.height * 0.7);
   await page.getByTestId("menu-lab").click();
-  await page.getByTestId(entry === "rhythm" ? "menu-rhythm-lab" : "menu-staff-notebook").click();
-  await expect(page.getByTestId(entry === "notebook" ? "notebook-drawing" : "lab-score-tab-rhythm")).toBeVisible();
+  await page.getByTestId("menu-rhythm-lab").click();
+  await expect(page.getByTestId("lab-score-tab-rhythm")).toBeVisible();
 }
 
 async function openSavedTake(page: Page) {
@@ -327,6 +334,7 @@ test("a structural calculation failure cannot be approved by the user", async ({
 });
 
 test("staff notebook really draws, saves, restores, and does not alter legacy scores", async ({ page }) => {
+  await unlockPremium(page);
   await enterLab(page, "notebook");
   const paper = page.getByTestId("notebook-drawing");
   await paper.scrollIntoViewIfNeeded();
@@ -338,14 +346,12 @@ test("staff notebook really draws, saves, restores, and does not alter legacy sc
   await page.mouse.move(x + 30, y - 10, { steps: 6 });
   await page.mouse.move(x + 50, y + 15, { steps: 6 });
   await page.mouse.up();
-  await page.getByTestId("notebook-left-toggle").click();
+  await page.getByTestId("notebook-right-toggle").click();
+  await page.getByTestId("notebook-mode-library").click();
   await page.getByTestId("notebook-save").click();
-  await expect.poll(() => page.evaluate(() => {
-    const notes = JSON.parse(localStorage.getItem("lab_staff_notebooks_v1") ?? "[]");
-    return notes[0]?.pages[0]?.strokes?.length ?? 0;
-  })).toBe(1);
-  const ink = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0].pages[0].strokes[0]);
-  expect(ink.points.length).toBeGreaterThan(2);
+  const ink = async () => (await readStored(page, "lab_staff_notebooks_v1"))?.[0]?.pages[0]?.strokes ?? [];
+  await expect.poll(async () => (await ink()).length).toBe(1);
+  expect((await ink())[0].points.length).toBeGreaterThan(2);
   expect(await page.evaluate(() => localStorage.getItem("metronome_scores_v1"))).toBe('["legacy-preserved"]');
   const okay = page.getByText(/^OK$|^확인$/).last();
   if (await okay.isVisible()) await okay.click();
@@ -353,6 +359,7 @@ test("staff notebook really draws, saves, restores, and does not alter legacy sc
 });
 
 test("rhythm capture persists actual input and permits switching to the independent notebook", async ({ page }) => {
+  await unlockPremium(page);
   await enterLab(page, "rhythm");
   await expect(page.getByTestId("rhythm-input-stage")).toBeVisible();
   await expect(page.getByTestId("rhythm-review-stage")).toHaveCount(0);
@@ -447,8 +454,7 @@ test("main practice book opens a full rhythm for correction, saving and practice
   expect(saveBox.x + saveBox.width).toBeLessThanOrEqual(viewport.width);
   await save.click();
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("practice_book") ?? "[]").length)).toBe(1);
-  const okay = page.getByText(/^OK$|^확인$/).last();
-  if (await okay.isVisible()) await okay.click();
+  await page.getByText(/^OK$|^확인$/).last().click();
   await page.screenshot({ path: "/tmp/rhythm-main-book-review.png" });
   await page.getByTestId("rhythm-flow-practice").click();
   await expect(page.getByTestId("rhythm-practice-stage")).toBeVisible();

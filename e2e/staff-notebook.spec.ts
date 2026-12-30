@@ -2,10 +2,14 @@ import { test, expect, type Page } from "@playwright/test";
 import type { StaffNotebook } from "../lib/staff-notebook";
 import { DEFAULT_NOTEBOOK_SETTINGS } from "../lib/staff-notebook";
 import { SWIPE } from "../lib/notebook-swipe-entry";
+import { readStored } from "./helpers/app";
+import { unlockPremium } from "./helpers/premium";
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH) {
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 }
+
+test.beforeEach(({ page }) => unlockPremium(page));
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 844, height: 390 }]) {
   test(`top page arrows navigate between tempo and shuffle at ${viewport.width}`, async ({ page }) => {
@@ -51,7 +55,7 @@ test("instrument marks add an editable text box that saves and reopens", async (
   await page.screenshot({ path: "generated-artifacts/notebook-custom-text.png" });
   await openSettings(page);
   await page.getByRole("tab", { name: /Practice|연습장/ }).click();
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await closeNotice(page);
   const saved = await latestSavedNotebook(page);
   expect(saved.pages.flatMap((p) => p.stamps ?? []).find((s) => s.glyph === "text")?.text).toBe("스네어\nPlay softly");
@@ -81,7 +85,7 @@ test("overlapping notebook notes merge without a question and briefly highlight 
   await expect(page.getByTestId("notebook-note-merge-feedback")).toHaveCount(2);
   await expect(page.getByTestId("notebook-note-merge-feedback")).toHaveCount(0);
   await openSettings(page);
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   const saved = await latestSavedNotebook(page);
   const a = saved.pages[0].stamps!.find((s) => s.id === "merge-a")!;
@@ -177,6 +181,7 @@ test("notebook keyboard preserves modal, symbol-list, text input and focused-but
   await expect(page.getByTestId("notebook-meter-preview")).toHaveCount(0);
   await expect(stamps).toHaveCount(1);
   await openSettings(page);
+  await settingsTab(page, "practice");
   const title = titleInput(page);
   await title.scrollIntoViewIfNeeded();
   await title.fill("연습 노트");
@@ -219,6 +224,7 @@ test("notebook shortcuts can be rebound without global conflicts and restored ac
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await openSettings(page);
+  await settingsTab(page, "keyboard");
   await page.getByTestId("notebook-keyboard-edit").click();
   const tool = page.getByTestId("notebook-rebind-tool");
   await tool.click();
@@ -237,6 +243,7 @@ test("notebook shortcuts can be rebound without global conflicts and restored ac
   await page.keyboard.press("p");
   await expect(page.getByTestId("notebook-ink-tool")).toHaveAccessibleName(/Eraser|지우개/);
   await openSettings(page);
+  await settingsTab(page, "keyboard");
   await page.getByTestId("notebook-keyboard-edit").click();
   await page.getByTestId("notebook-keyboard-reset").click();
   await expect(tool).toContainText("`");
@@ -304,13 +311,14 @@ test("portrait folds to one or two measures without changing wide layouts or los
   await openLegacyMeasureCount(page, 4);
   await expect(page.getByTestId("notebook-measures-per-row")).toHaveCount(0);
   await expect(page.getByTestId("notebook-line-unit-phrase")).toHaveCount(0);
+  await settingsTab(page, "theme");
   await page.getByTestId("notebook-show-barlines").click();
   await page.getByTestId("notebook-panel-close").click();
   await expect(page.getByTestId("notebook-auto-barline")).toHaveCount(0);
   const paper = (await page.getByTestId("notebook-drawing").boundingBox())!;
   const staff = (await page.getByTestId("notebook-drawing").locator("line").first().boundingBox())!;
   expect(staff.x + staff.width).toBeLessThanOrEqual(paper.x + paper.width + 1);
-  await page.mouse.move(paper.x + paper.width / 2, paper.y + 30);
+  await page.mouse.move(paper.x + paper.width / 2, paper.y + 200);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, 1000);
   await page.keyboard.up("Control");
@@ -336,7 +344,7 @@ test("portrait folds to one or two measures without changing wide layouts or los
   await chooseGlyph(page, "time-6-8");
   await expect(page.getByTestId("notebook-clef-treble").first()).toBeVisible();
   await expect(page.getByTestId("notebook-inherited-clef").first()).toBeVisible();
-  await expect(page.getByTestId("notebook-meter-glyph")).toHaveCount(1);
+  await expect(page.locator('[data-testid^="notebook-stamp-"]').getByTestId("notebook-meter-glyph")).toHaveCount(1);
 });
 
 test("meter wheel swipes, previews, and saves changes at the first bar of the targeted row", async ({ page }) => {
@@ -363,11 +371,13 @@ test("meter wheel swipes, previews, and saves changes at the first bar of the ta
   await expect(page.getByTestId("notebook-meter-preview")).toHaveAttribute("aria-label", "7/8");
   await expect(paper.getByTestId("notebook-meter-glyph")).toHaveCount(0);
   await page.getByTestId("notebook-meter-picker-apply").click();
-  await expect(paper.getByTestId("notebook-meter-glyph")).toHaveCount(1);
+  // One stored change; the rows below only repeat it in their header.
+  const placedMeters = paper.locator('[data-testid^="notebook-stamp-"]').getByTestId("notebook-meter-glyph");
+  await expect(placedMeters).toHaveCount(1);
   await clickStaff(2);
   await chooseGlyph(page, "time-3-4");
   await openSettings(page);
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   await closeNotice(page);
   const [saved] = await storedNotes(page);
@@ -377,7 +387,7 @@ test("meter wheel swipes, previews, and saves changes at the first bar of the ta
   expect(saved.settings?.beatsPerMeasure).toBe(DEFAULT_NOTEBOOK_SETTINGS.beatsPerMeasure);
   await openSaved(page, saved.title);
   await page.getByTestId("notebook-panel-close").click();
-  await expect(paper.getByTestId("notebook-meter-glyph")).toHaveCount(2);
+  await expect(placedMeters).toHaveCount(2);
 });
 
 for (const folded of [true, false]) test(`tapping a section does not move it and dragging targets another measure (${folded ? "folded" : "wide"})`, async ({ page }) => {
@@ -414,7 +424,7 @@ for (const folded of [true, false]) test(`tapping a section does not move it and
   expect((await center()).y).toBeCloseTo(start.y);
   const save = async () => {
     await openSettings(page);
-    await page.getByTestId("notebook-save").click();
+    await saveNotebook(page);
     await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
     await closeNotice(page);
     await page.getByTestId("notebook-panel-close").click();
@@ -749,7 +759,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await expect(paper.getByTestId("notebook-ledger-line")).toHaveCount(5);
     await openSettings(page);
     await page.getByRole("tab", { name: /^(Practice|연습장)$/ }).click();
-    await page.getByTestId("notebook-save").click();
+    await saveNotebook(page);
     await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
     await closeNotice(page);
     const saved = await latestSavedNotebook(page);
@@ -761,7 +771,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
 for (const automatic of [false, true]) test(`one undo restores a new input and its ${automatic ? "automatic" : "manual"} spacing`, async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await openLegacyMeasureCount(page, 2);
-  if (automatic) await page.getByTestId("notebook-auto-spacing").click();
+  if (automatic) {
+    await settingsTab(page, "theme");
+    await page.getByTestId("notebook-auto-spacing").click();
+  }
   await page.getByTestId("notebook-panel-close").click();
   await chooseMode(page, "notes");
   await chooseGlyph(page, "quarter");
@@ -775,7 +788,7 @@ for (const automatic of [false, true]) test(`one undo restores a new input and i
   await noteAction(page, "notebook-note-redo");
   await expect(paper.getByTestId("notebook-tie")).toHaveCount(1);
   await openSettings(page);
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   await closeNotice(page);
   const [saved] = await storedNotes(page);
@@ -807,7 +820,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
             expect(head.width).toBeGreaterThan(10);
           } else await expect(preview.getByTestId("notebook-rest-outline")).toBeVisible();
           const summary = (await page.getByTestId("notebook-swipe-summary").boundingBox())!;
-          for (const choice of await page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]').all()) {
+          for (const choice of await page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]:not([data-testid="notebook-swipe-duration-back"])').all()) {
             await expect(choice).toBeInViewport({ ratio: 1 });
             const box = (await choice.boundingBox())!;
             expect(box.y).toBeGreaterThan(summary.y + summary.height);
@@ -860,14 +873,14 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
       expect(boxes.slice(1).every((box, index) => Math.abs(box.y - boxes[index].y) >= box.height)).toBe(true);
       return boxes;
     };
-    await pickerBoxes(page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]'));
+    await pickerBoxes(page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]:not([data-testid="notebook-swipe-duration-back"])'));
     await expect(page.getByTestId("notebook-swipe-duration-quarter")).toBeInViewport({ ratio: 1 });
     await page.screenshot({ path: `generated-artifacts/notebook-isolated-duration-${viewport.width}.png` });
     await page.mouse.up(); await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "1");
     await expect(page.getByTestId("notebook-note-tile")).toHaveCSS("opacity", "1");
     await swipeNote(page, { role: 3, hold: async () => {
       await expect(page.getByTestId("notebook-tuplet")).toHaveCSS("opacity", "0");
-      await pickerBoxes(page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]'));
+      await pickerBoxes(page.getByTestId("notebook-swipe-entry").locator('[data-testid^="notebook-swipe-duration-"]:not([data-testid="notebook-swipe-duration-back"])'));
     } });
     await expect(idle).toHaveCSS("opacity", "1");
     await expect(page.getByTestId("notebook-drawing").locator('[data-testid^="notebook-stamp-"]')).toHaveCount(2);
@@ -876,7 +889,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
     for (const unit of ["object", "measure", "row"]) await expect(page.getByTestId(`notebook-select-${unit}`)).toBeInViewport({ ratio: 1 });
     await page.getByTestId("notebook-select-row").click();
     const paper = (await page.getByTestId("notebook-drawing").boundingBox())!;
-    await page.mouse.click(paper.x + 45 * paper.width / 900, paper.y + 100 * paper.width / 900);
+    await page.mouse.click(paper.x + 45 * await paperRatio(page), paper.y + 100 * await paperRatio(page));
     for (const action of [
       page.getByTestId("notebook-edit-selection"), page.getByTestId("notebook-clipboard-save"),
       page.getByRole("button", { name: /^(선택 항목 삭제|Delete selection)$/ }),
@@ -972,6 +985,8 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 390, height: 844 }
     await openSettings(page);
     await expect(page.getByTestId("notebook-random")).toBeChecked();
     await page.getByTestId("notebook-random").click();
+    // Turning it off first offers to keep the shuffled order.
+    await page.getByRole("button", { name: /^(Don't save|저장 안 함)$/ }).click();
     await expect(random).toHaveAttribute("aria-checked", "false");
     await page.getByTestId("notebook-panel-close").click();
     await page.getByTestId("notebook-playback-collapse").click();
@@ -1083,7 +1098,7 @@ test("tuplet toggle bounds beams, including leading/middle/trailing rests and ca
   await expect(paper.locator('[data-testid^="notebook-stamp-"]')).toHaveCount(10);
   await page.getByTestId("notebook-note-redo").click();
   await expect(paper.locator('[data-testid^="notebook-stamp-"]')).toHaveCount(11);
-  await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
+  await openSettings(page); await saveNotebook(page); await closeNotice(page);
   const saved = await latestSavedNotebook(page);
   expect(saved.pages[0].tuplets).toHaveLength(1);
   expect(saved.pages[0].tuplets![0].stampIds).toEqual(saved.pages[0].stamps!.slice(3, 8).map((stamp) => stamp.id));
@@ -1201,6 +1216,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
     await expect(playback).toBeInViewport({ ratio: 1 });
     await expect(tools).toBeInViewport({ ratio: 1 });
     await page.getByTestId("notebook-category-marks").click();
+    await page.getByTestId("notebook-symbol-sharp").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("notebook-symbol-sharp")).toBeInViewport({ ratio: 0.5 });
     await page.getByLabel(/^Close tools$|^도구 닫기$/).click();
     await dragHandle("playback", 0, 10000);
@@ -1218,7 +1234,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 768, height: 1024 
 for (const [width, height, language] of [
   [320, 740, "ko"], [390, 844, "en"], [768, 1024, "ko"], [844, 390, "en"],
 ] as const) {
-  test(`equal toolbar and manual row spacing at ${width}x${height} ${language}`, async ({ page }) => {
+  test(`even toolbar and manual row spacing at ${width}x${height} ${language}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const reference = {
       id: "spacing", title: "Equal spacing", updatedAt: 1,
@@ -1272,19 +1288,26 @@ for (const [width, height, language] of [
     await expect(paper.getByTestId("notebook-tuplet-number")).toHaveText("3");
     await page.getByTestId("notebook-category-marks").click();
     await expect(page.getByTestId("notebook-symbol-drawer")).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("notebook-symbol-sharp").scrollIntoViewIfNeeded();
     await expect(page.getByTestId("notebook-symbol-sharp")).toBeInViewport({ ratio: 0.5 });
     await page.screenshot({ path: `generated-artifacts/notebook-tools-marks-${width}.png` });
     await page.getByLabel(/^Close tools$|^도구 닫기$/).click();
     await page.screenshot({ path: `generated-artifacts/notebook-tools-spacing-${width}.png` });
-    await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
-    const stamps = saved.pages[0].stamps;
-    expect(stamps[1].x - stamps[0].x).toBeCloseTo(stamps[2].x - stamps[1].x);
+    await openSettings(page); await saveNotebook(page); await closeNotice(page);
+    const saved = (await storedNotes(page))[0];
+    // Saving may reorder the marks, so compare them in the reference's order.
+    const stamps = reference.pages[0].stamps.map(({ id }) => saved.pages[0].stamps!.find((s) => s.id === id)!);
+    // The room after each mark follows its length: dotted eighth, then eighth rest.
+    expect(stamps[2].x - stamps[1].x).toBeGreaterThan(0);
+    expect(stamps[1].x - stamps[0].x).toBeGreaterThan(stamps[2].x - stamps[1].x);
     expect(stamps[3].x - stamps[0].x).toBe(-20);
     expect(stamps.map((s: { y: number }) => s.y)).toEqual(reference.pages[0].stamps.map((s) => s.y));
     expect(saved.pages[0].strokes).toEqual(reference.pages[0].strokes);
     expect(saved.pages[0].tuplets).toEqual(reference.pages[0].tuplets);
-    expect(stamps[4]).toEqual(reference.pages[0].stamps[4]);
+    // Spacing covers the whole notebook, but a note stays in its own row.
+    const { x: spacedX, ...outside } = stamps[4], { x: _x, ...original } = reference.pages[0].stamps[4];
+    expect(outside).toMatchObject(original);
+    expect(spacedX).toBeGreaterThan(38);
     await page.reload();
     await page.getByTestId("mode-cycle-label").waitFor();
     await enterNotebook(page); await openSettings(page); await openSaved(page, reference.title);
@@ -1342,7 +1365,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await page.getByTestId("notebook-panel-close").click();
     await expect.poll(firstRowBeams).toBe(0);
     await openSettings(page);
-    await page.getByTestId("notebook-save").click(); await closeNotice(page);
+    await saveNotebook(page); await closeNotice(page);
     const saved = await latestSavedNotebook(page);
     expect(saved.settings?.notationMeter).toEqual({ beats: 6, unit: 8 });
     expect(saved.settings?.beatsPerMeasure).toBe(4);
@@ -1350,6 +1373,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await page.reload();
     await page.getByTestId("mode-cycle-label").waitFor();
     await enterNotebook(page); await openSettings(page); await openSaved(page, "Explicit tuplet beams");
+    await settingsTab(page, "theme");
     await expect(page.getByTestId("notebook-notation-beats")).toHaveValue("6");
     await page.getByTestId("notebook-panel-close").click();
     await expect.poll(firstRowBeams).toBe(0);
@@ -1456,6 +1480,7 @@ test("notebook menu opens a notebook-only library with protected load, save, new
   await openLibrary();
   await title.fill("Created from notebook library");
   await page.getByTestId("notebook-save").click();
+  await expect(page.getByTestId("web-alert")).toBeVisible();
   await closeNotice(page);
   await expect(page.getByTestId("notebook-library-content")).toContainText("Created from notebook library");
   await page.getByTestId(/^notebook-open-/).first().click();
@@ -1487,12 +1512,12 @@ test("manual boundary editing refreshes effective measures without moving notes 
   await openNotebook(page); await openSettings(page); await openSaved(page, reference.title);
   await page.getByTestId("notebook-panel-close").click();
   await chooseMode(page, "notes");
-  const paper = (await page.getByTestId("notebook-drawing").boundingBox())!, ratio = paper.width / 900;
+  const paper = (await page.getByTestId("notebook-drawing").boundingBox())!, ratio = await paperRatio(page);
   await page.mouse.click(paper.x + 244 * ratio, paper.y + 257 * ratio);
   await paperDrag(page, { x: 244, y: 257 }, { x: 500, y: 257 });
   await expect(page.getByText("마디선 위치를 변경해요", { exact: true })).toBeVisible();
   await page.getByText("계속", { exact: true }).last().click();
-  await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
+  await openSettings(page); await saveNotebook(page); await closeNotice(page);
   const readSaved = async () => (await storedNotes(page)).find((n) => n.id === reference.id);
   await expect.poll(async () => (await readSaved())?.pages[0].stamps?.find((s) => s.id === "b")?.measure).toBe(0);
   const saved = (await readSaved())!;
@@ -1517,7 +1542,8 @@ test("notebook measure actions: held automatic and manual barlines delete one ch
   await page.getByTestId("notebook-panel-close").click();
   await chooseMode(page, "notes");
   const box = (await page.getByTestId("notebook-drawing").boundingBox())!;
-  const point = (x: number) => ({ x: box.x + x * box.width / 900, y: box.y + 102 * box.width / 900 });
+  const ratio = await paperRatio(page);
+  const point = (x: number) => ({ x: box.x + x * ratio, y: box.y + 102 * ratio });
   const hold = async (x: number) => {
     const p = point(x);
     await page.mouse.move(p.x, p.y); await page.mouse.down(); await page.waitForTimeout(550); await page.mouse.up();
@@ -1557,6 +1583,7 @@ test("notebook measure actions: zoom warns before splitting handwriting and leav
   };
   await page.addInitScript((ref) => localStorage.setItem("lab_staff_notebooks_v1", JSON.stringify([ref])), reference);
   await openNotebook(page); await openSettings(page); await openSaved(page, reference.title);
+  await settingsTab(page, "theme");
   const zoom = page.getByTestId("notebook-paper-zoom");
   await zoom.fill("110"); await zoom.press("Enter");
   await expect(page.getByText(/At this zoom the handwriting|배율을 바꾸면 필기가/)).toBeVisible();
@@ -1565,7 +1592,7 @@ test("notebook measure actions: zoom warns before splitting handwriting and leav
   await zoom.fill("110"); await zoom.press("Enter");
   await page.getByRole("button", { name: /^Change zoom$|^배율 변경$/ }).click();
   await expect(zoom).toHaveValue("110");
-  await page.getByTestId("notebook-save").click(); await closeNotice(page);
+  await saveNotebook(page); await closeNotice(page);
   await expect.poll(async () => (await latestSavedNotebook(page)).updatedAt).toBeGreaterThan(1);
   expect((await latestSavedNotebook(page)).pages[0].strokes).toEqual([stroke]);
 });
@@ -1589,6 +1616,7 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
   await openNotebook(page);
   await openSettings(page);
   await openSaved(page, reference.title);
+  await settingsTab(page, "theme");
   for (const id of ["notebook-auto-spacing", "notebook-auto-scale", "notebook-show-barlines", "notebook-paper-zoom", "notebook-random-unit-measure", "notebook-random-unit-row", "notebook-random-signs"]) {
     await page.getByTestId(id).scrollIntoViewIfNeeded();
     await expect(page.getByTestId(id)).toBeVisible();
@@ -1598,7 +1626,7 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
   await page.getByRole("button", { name: /Move overflow to next row|넘치는 부분 다음 줄로/ }).click();
   await expect(page.getByTestId("notebook-layout-choice")).not.toBeVisible();
   await page.getByTestId("notebook-show-barlines").click();
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await closeNotice(page);
   const read = () => storedNotes(page);
   await expect.poll(async () => (await read()).find((n: StaffNotebook) => n.id === reference.id)?.settings?.autoSpacing).toBe(true);
@@ -1608,8 +1636,9 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
   expect(arranged.pages[0].measureCounts![0]).toBe(1);
   expect(arranged.pages.flatMap((p) => p.stamps ?? []).filter((s) => !s.generated)).toHaveLength(16);
   expect(arranged.pages.flatMap((p) => p.tuplets ?? [])[0].ratio).toEqual({ actual: 3, normal: 2 });
+  await settingsTab(page, "theme");
   await page.getByTestId("notebook-auto-spacing").click();
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await closeNotice(page);
   await expect.poll(async () => (await read()).find((n: StaffNotebook) => n.id === reference.id)?.settings?.autoSpacing).toBe(false);
   const disabled = (await read()).find((n: StaffNotebook) => n.id === reference.id) as StaffNotebook;
@@ -1620,7 +1649,7 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
   const paper = (await page.getByTestId("notebook-drawing").boundingBox())!;
   // The draggable control docks cover the middle on short landscape screens.
   // Select the same row at its unobstructed left edge.
-  await page.mouse.click(paper.x + 45 * paper.width / 900, paper.y + 100 * paper.width / 900);
+  await page.mouse.click(paper.x + 45 * await paperRatio(page), paper.y + 100 * await paperRatio(page));
   await expect(page.getByTestId("notebook-edit-selection")).toBeEnabled();
   await page.getByTestId("notebook-edit-selection").click();
   await expect(page.getByTestId("notebook-object-editor")).toBeVisible();
@@ -1628,7 +1657,7 @@ for (const width of [390, 768, 844]) test(`musical-layout settings, group edit a
   await page.getByTestId("notebook-ratio-apply").click();
   await page.getByRole("button", { name: "편집기 닫기", exact: true }).click();
   await openSettings(page);
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await closeNotice(page);
   const edited = (await read()).find((n: StaffNotebook) => n.id === reference.id) as StaffNotebook;
   expect(edited.pages.flatMap((p) => p.tuplets ?? [])[0].ratio).toEqual({ actual: 3, normal: 1 });
@@ -1742,7 +1771,18 @@ async function chooseMode(page: Page, mode: "ink" | "notes" | "select" | "settin
 }
 async function openSettings(page: Page) {
   await chooseMode(page, "settings");
+  await settingsTab(page, "theme");
   await expect(page.getByTestId("notebook-settings-paper-heading")).toBeAttached();
+}
+async function settingsTab(page: Page, tab: "theme" | "sound" | "practice" | "keyboard") {
+  await page.getByTestId(`notebook-settings-tab-${tab}`).click();
+}
+/** The library, title and save button are on the Practice tab of the open settings panel. */
+async function saveNotebook(page: Page) {
+  await settingsTab(page, "practice");
+  await page.getByTestId("notebook-save").click();
+  // Storage is written before the result is announced.
+  await expect(page.getByTestId("web-alert")).toBeVisible();
 }
 async function openLegacyMeasureCount(page: Page, count: number) {
   const ref: StaffNotebook = { id: `legacy-layout-${count}`, title: `Legacy ${count}-measure layout`, updatedAt: 1,
@@ -1800,9 +1840,12 @@ async function rowsTo(page: Page, value: number) {
   await page.getByTestId("notebook-rows").fill(String(value));
   await page.getByTestId("notebook-rows").press("Enter");
 }
+/** Screen pixels per paper unit; portrait phones draw fewer measures per row, so larger. */
+const paperRatio = (page: Page) => page.getByTestId("notebook-drawing").locator("svg > g").first()
+  .evaluate((group) => (group as SVGGElement).getScreenCTM()!.a);
 async function paperDrag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
   const box = (await page.getByTestId("notebook-drawing").boundingBox())!;
-  const ratio = box.width / 900;
+  const ratio = await paperRatio(page);
   await page.mouse.move(box.x + from.x * ratio, box.y + from.y * ratio);
   await page.mouse.down();
   await page.mouse.move(box.x + to.x * ratio, box.y + to.y * ratio, { steps: 12 });
@@ -1833,8 +1876,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await chooseInkTool(page, "move");
     await holdInkTool(page, "pen");
     await expect(page.getByTestId("notebook-ink-options")).toBeInViewport({ ratio: 1 });
-    // A long press must not also execute the short tool-selection action.
-    await expect(page.getByTestId("notebook-ink-tool")).toHaveAccessibleName(/Pan|화면 이동/);
+    // Opening a tool's options also picks that tool.
+    await expect(page.getByTestId("notebook-ink-tool")).toHaveAccessibleName(/Pen|펜/);
     await page.getByTestId("notebook-ink-color-2").click();
     await page.getByTestId("notebook-ink-width-6").click();
     const bounds = (await paper.boundingBox())!;
@@ -1858,8 +1901,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await page.getByLabel(/^Redo$|^다시 실행$/).click();
     await expect(paper.locator("mask")).toHaveCount(1);
     await page.screenshot({ path: `generated-artifacts/notebook-partial-ink-${viewport.width}.png` });
-    await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
-    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+    await openSettings(page); await saveNotebook(page); await closeNotice(page);
+    const saved = (await storedNotes(page))[0];
     expect(saved.pages[0].strokes).toHaveLength(1);
     expect(saved.pages[0].strokes[0]).toMatchObject({ color: "#2468c4", width: 6 });
     expect(saved.pages[0].strokes[0].erasures).toHaveLength(1);
@@ -1883,10 +1926,11 @@ test("second-finger takeover cancels ink, erasing and note/selection movement wi
       nodes.map((node) => ({ id: node.getAttribute("data-testid"), paths: [...node.querySelectorAll("path")].map((p) => p.getAttribute("d")),
         glyphs: [...node.querySelectorAll("g[transform]")].map((p) => p.getAttribute("transform")) })));
     const before = await objectState();
+    const scroll = page.getByTestId("notebook-vertical-scroll");
+    await scroll.evaluate((node) => { node.scrollTop = 20; });
     const box = (await paper.boundingBox())!;
     const x = box.x + 180, y = box.y + 100;
     const point = (id: number, dx: number, dy: number) => ({ id, x: x + dx, y: y + dy, radiusX: 3, radiusY: 3, force: 1 });
-    const transform = await paper.locator("svg > g").first().getAttribute("transform");
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(1, 0, 0)] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [point(1, 10, 8)] });
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point(1, 10, 8), point(2, 80, 8)] });
@@ -1896,9 +1940,10 @@ test("second-finger takeover cancels ink, erasing and note/selection movement wi
     await expect.poll(objectState).toEqual(before);
     await expect(paper.getByTestId("notebook-live-ink")).toHaveCount(0);
     await expect(page.getByTestId("notebook-drop-actions")).toHaveCount(0);
-    await expect(paper.locator("svg > g").first()).not.toHaveAttribute("transform", transform!);
+    // Both fingers moved 20 px down, and the paper followed them.
+    await expect.poll(() => scroll.evaluate((node) => node.scrollTop)).toBeLessThan(5);
   }
-  await openSettings(page); await page.getByTestId("notebook-save").click();
+  await openSettings(page); await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   await closeNotice(page);
   const saved = await latestSavedNotebook(page);
@@ -1931,8 +1976,8 @@ test("vector partial erasing keeps visible stems, tuplets and beams across undo 
   await expect(paper.locator("mask")).toHaveCount(0);
   await page.getByLabel(/^Redo$|^다시 실행$/).click();
   await expect(paper.getByTestId("notebook-stamp-v0").locator("g[mask]")).toHaveCount(1);
-  await openSettings(page); await page.getByTestId("notebook-save").click(); await closeNotice(page);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  await openSettings(page); await saveNotebook(page); await closeNotice(page);
+  const saved = (await storedNotes(page))[0];
   expect(saved.pages[0].stamps).toHaveLength(3);
   expect(saved.pages[0].tuplets[0].stampIds).toEqual(["v0", "v1", "v2"]);
   expect(saved.pages[0].stamps[0].erasures).toHaveLength(1);
@@ -1946,23 +1991,24 @@ test("vector partial erasing keeps visible stems, tuplets and beams across undo 
   await expect(paper.getByTestId("notebook-stamp-v0").locator("g[mask]")).toHaveCount(1);
 });
 
-test("automatic placement moves relatively from a remote touch and snaps live only vertically", async ({ page }) => {
+test("automatic placement moves a grabbed note relatively and snaps live only vertically", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });
   await openNotebook(page); await chooseMode(page, "notes");
   await chooseGlyph(page, "quarter");
   const paper = page.getByTestId("notebook-drawing");
   const position = async () => {
-    const transform = await paper.locator("g:has(> ellipse)").first().getAttribute("transform");
+    const transform = await paper.locator('g:has(> [data-testid="notebook-note-head"])').first().getAttribute("transform");
     const match = /translate\(([-.\d]+)[ ,]+([-.\d]+)\)/.exec(transform!)!;
     return { x: Number(match[1]), y: Number(match[2]) };
   };
   expect(await position()).toEqual({ x: 55, y: 102 });
   await expect(page.getByTestId("notebook-stamp-confirm")).toHaveCount(0);
-  const box = (await paper.boundingBox())!, ratio = box.width / 900;
-  await page.mouse.move(box.x + 500 * ratio, box.y + 250 * ratio);
+  const box = (await paper.boundingBox())!, ratio = await paperRatio(page);
+  // Grabbed off centre, the note must not jump to the finger.
+  await page.mouse.move(box.x + 57 * ratio, box.y + 104 * ratio);
   await page.mouse.down();
   expect(await position()).toEqual({ x: 55, y: 102 });
-  await page.mouse.move(box.x + 560 * ratio, box.y + 278 * ratio, { steps: 8 });
+  await page.mouse.move(box.x + 117 * ratio, box.y + 132 * ratio, { steps: 8 });
   await expect.poll(async () => (await position()).y).toBe(132);
   const live = await position();
   expect(Math.abs(live.x - 115)).toBeLessThan(1 / ratio);
@@ -1971,17 +2017,19 @@ test("automatic placement moves relatively from a remote touch and snaps live on
   await expect(page.getByTestId("notebook-drop-actions")).toHaveCount(0);
   await openSettings(page); await page.getByTestId("notebook-snap").click();
   await page.getByTestId("notebook-panel-close").click();
-  await paperDrag(page, { x: 500, y: 250 }, { x: 517, y: 259 });
+  await paperDrag(page, live, { x: live.x + 17, y: live.y + 9 });
   const free = await position();
   expect(Math.abs(free.y - live.y - 9)).toBeLessThan(1 / ratio);
   expect(free.y % 6).not.toBe(0);
   await chooseGlyph(page, "eighth");
-  const transforms = await paper.locator("g:has(> ellipse)").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("transform")));
+  const transforms = await paper.locator('g:has(> [data-testid="notebook-note-head"])').evaluateAll((nodes) => nodes.map((node) => node.getAttribute("transform")));
   const next = /translate\(([-.\d]+)[ ,]+([-.\d]+)\)/.exec(transforms[1]!)!;
   expect(Number(next[2])).toBe(free.y);
-  expect(Number(next[1])).toBeCloseTo(free.x + 22);
-  await openSettings(page); await page.getByTestId("notebook-save").click();
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  // Right after the moved note, clear of its ink.
+  expect(Number(next[1]) - free.x).toBeGreaterThanOrEqual(22);
+  expect(Number(next[1]) - free.x).toBeLessThan(70);
+  await openSettings(page); await saveNotebook(page);
+  const saved = (await storedNotes(page))[0];
   expect(saved.pages[0].stamps[0]).toMatchObject(free);
   expect(saved.pages[0].stamps).toHaveLength(2);
   expect(saved.settings.snap).toBe(false);
@@ -2003,12 +2051,12 @@ test("relative note movement converts zoom and scroll before snapping", async ({
   await page.getByTestId("notebook-vertical-scroll").evaluate((node) => { node.scrollTop = 150; });
   const paper = page.getByTestId("notebook-drawing"), bounds = (await paper.boundingBox())!;
   expect(bounds.width).toBeGreaterThan(1100);
-  const ratio = bounds.width / 900;
+  const ratio = await paperRatio(page);
   await page.mouse.click(bounds.x + 200 * ratio, bounds.y + 257 * ratio);
-  await paperDrag(page, { x: 500, y: 350 }, { x: 540, y: 370 });
+  await paperDrag(page, { x: 203, y: 259 }, { x: 243, y: 279 });
   await expect(page.getByTestId("notebook-drop-actions")).toHaveCount(0);
-  await openSettings(page); await page.getByTestId("notebook-save").click();
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  await openSettings(page); await saveNotebook(page);
+  const saved = (await storedNotes(page))[0];
   expect(saved.pages[0].stamps[0].y).toBe(275);
   expect(Math.abs(saved.pages[0].stamps[0].x - 240)).toBeLessThan(1 / ratio);
 });
@@ -2033,7 +2081,8 @@ for (const viewport of [{ width: 768, height: 1024 }, { width: 844, height: 390 
     const quarter = (await page.getByTestId("notebook-swipe-duration-quarter").boundingBox())!;
     const dot = (await page.getByTestId("notebook-swipe-dot").boundingBox())!;
     const stack = (await page.getByTestId("notebook-swipe-stack").boundingBox())!;
-    expect(dot.x + dot.width).toBeLessThanOrEqual(quarter.x + 1);
+    // Only their borders may touch.
+    expect(dot.x + dot.width).toBeLessThanOrEqual(quarter.x + 2);
     expect(stack.x).toBeGreaterThanOrEqual(quarter.x + quarter.width - 1);
     await page.screenshot({ path: `generated-artifacts/note-picker-${viewport.width}x${viewport.height}.png` });
     await page.getByTestId("notebook-right-toggle").focus();
@@ -2098,7 +2147,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 
     await expect(paper.locator('rect[fill="#fff"]')).toHaveCount(0);
     await openSettings(page);
     await page.getByRole("tab", { name: /^(Practice|연습장)$/ }).click();
-    await page.getByTestId("notebook-save").click();
+    await saveNotebook(page);
     await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
     const saved = await latestSavedNotebook(page);
     expect(saved.pages[0].stamps).toHaveLength(3);
@@ -2158,7 +2207,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }
     await page.screenshot({ path: `generated-artifacts/notebook-tremolo-${viewport.width}.png` });
     await openSettings(page);
     await page.getByRole("tab", { name: /Practice|연습장/ }).click();
-    await page.getByTestId("notebook-save").click();
+    await saveNotebook(page);
     await closeNotice(page);
     const saved = await latestSavedNotebook(page);
     expect(saved.pages.flatMap((p) => p.stamps ?? []).find((s) => s.tremolo)?.tremolo).toBe(2);
@@ -2395,7 +2444,7 @@ test("mixed selection previews, cancels, copies and pastes an independent clipbo
   await page.getByTestId("notebook-panel-close").click();
   await chooseMode(page, "select");
   await paperDrag(page, { x: 70, y: 50 }, { x: 310, y: 145 });
-  await expect(page.getByTestId("notebook-drawing").locator('rect[stroke="#a36f36"]')).toHaveCount(3);
+  await expect(page.getByTestId("notebook-drawing").getByTestId(/^notebook-select(ed-note|ion)-highlight$/)).toHaveCount(3);
   const includeInk = async () => {
     const button = page.getByRole("button", { name: /Include handwriting|같이 포함/ });
     await expect(button).toBeVisible();
@@ -2414,18 +2463,18 @@ test("mixed selection previews, cancels, copies and pastes an independent clipbo
   await includeInk();
   await page.getByLabel(/^Clear selection$|^선택 지우기$/).click();
   const originalBox = (await page.getByTestId("notebook-drawing").boundingBox())!;
-  await page.mouse.click(originalBox.x + 200 * originalBox.width / 900, originalBox.y + 102 * originalBox.width / 900);
-  await expect(page.getByTestId("notebook-drawing").locator('rect[stroke="#a36f36"]')).toHaveCount(3);
+  await page.mouse.click(originalBox.x + 200 * await paperRatio(page), originalBox.y + 102 * await paperRatio(page));
+  await expect(page.getByTestId("notebook-drawing").getByTestId(/^notebook-select(ed-note|ion)-highlight$/)).toHaveCount(3);
   await paperDrag(page, { x: 70, y: 50 }, { x: 310, y: 145 });
   await paperDrag(page, { x: 200, y: 102 }, { x: 300, y: 257 });
   await page.getByTestId("notebook-drop-move").click();
   await includeInk();
   await page.keyboard.press("Control+v");
   const box = (await page.getByTestId("notebook-drawing").boundingBox())!;
-  await page.mouse.click(box.x + 200 * box.width / 900, box.y + 420 * box.width / 900);
+  await page.mouse.click(box.x + 200 * await paperRatio(page), box.y + 420 * await paperRatio(page));
   await page.getByTestId("notebook-drop-move").click();
   await includeInk();
-  await openSettings(page); await page.getByTestId("notebook-save").click();
+  await openSettings(page); await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   const saved = await latestSavedNotebook(page);
   expect(saved.pages[0].strokes).toHaveLength(3);
@@ -2454,7 +2503,7 @@ test("swipe note entry preserves strong and dotted choices; tuplets count notes 
   await page.getByTestId("notebook-tuplet").click();
   await expect(page.getByTestId("notebook-drawing").locator("text").filter({ hasText: /^3$/ })).toHaveCount(1);
   await chooseGlyph(page, "sharp");
-  await openSettings(page); await page.getByTestId("notebook-save").click();
+  await openSettings(page); await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   const saved = await latestSavedNotebook(page);
   const stamps = saved.pages[0].stamps ?? [];
@@ -2518,7 +2567,7 @@ test("paper fills tablet, dial does not exit, stamps preview and persist with in
   await expect(page.getByTestId("notebook-stamp-confirm")).toHaveCount(0);
   await openSettings(page);
   await page.getByTestId("notebook-follow").click();
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await expect.poll(async () => (await storedNotes(page))[0]?.pages[0]?.stamps?.length).toBe(1);
   const [saved] = await storedNotes(page);
   expect(saved.pages[0].strokes).toHaveLength(1);
@@ -2538,6 +2587,7 @@ test("phone imports real pattern, starts audio, stops on settings edits, and pla
   await chooseGlyph(page, "sharp");
   await expect(page.getByTestId("notebook-stamp-cancel")).toHaveCount(0);
   await openSettings(page);
+  await settingsTab(page, "sound");
   await page.getByText(/^패턴 불러오기$|^Load pattern$/).click();
   await page.getByText("Notebook 4/4 reference").click();
   await page.getByTestId("notebook-panel-close").click();
@@ -2546,7 +2596,7 @@ test("phone imports real pattern, starts audio, stops on settings edits, and pla
   await openSettings(page);
   await page.getByTestId("notebook-show-barlines").click();
   await expect(page.getByTestId("notebook-play")).toHaveAttribute("aria-label", /재생|Play/);
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
   await expect.poll(async () => (await storedNotes(page))[0]?.settings?.source?.id).toBe("notebook-test-pattern");
   const [saved] = await storedNotes(page);
@@ -2574,19 +2624,20 @@ test("random playback follows the rendered sheet and leaves the saved original u
   await openSettings(page);
   await openSaved(page, "Follow reference");
   // Saving first makes viewport padding explicit; playback must not reorder this document.
-  await page.getByTestId("notebook-save").click();
+  await saveNotebook(page);
   await closeNotice(page);
-  const original = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0].pages);
+  const original = (await storedNotes(page))[0].pages;
+  await page.getByTestId("notebook-panel-close").click();
   await page.getByTestId("notebook-play").click();
   await expect(page.getByTestId("notebook-play")).toHaveAttribute("aria-label", /정지|Stop/, { timeout: 30000 });
-  await page.getByTestId("notebook-panel-close").click();
   await expect.poll(() => page.getByTestId("notebook-horizontal-scroll").evaluate((node) => node.scrollLeft)).toBe(0);
   await expect.poll(() => page.getByTestId("notebook-vertical-scroll").evaluate((node) => node.scrollTop)).toBeGreaterThan(50);
   await page.screenshot({ path: "/tmp/notebook-follow-verified.png" });
-  await openSettings(page);
   await page.getByTestId("notebook-play").click();
-  await page.getByTestId("notebook-save").click();
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  await expect(page.getByTestId("notebook-play")).toHaveAttribute("aria-label", /재생|Play/);
+  await openSettings(page);
+  await saveNotebook(page);
+  const saved = (await storedNotes(page))[0];
   // Loading older pages supplies an empty stamp collection; ink, marks,
   // staff counts and page order must otherwise be identical.
   expect(saved.pages).toEqual(original.map((p: typeof saved.pages[number]) => ({ ...p, stamps: p.stamps ?? [] })));
@@ -2641,22 +2692,28 @@ test("phone lower visible rows accept symbol-only edits and preserve their saved
   await page.getByTestId("notebook-panel-close").click();
   await chooseMode(page, "notes");
   await chooseGlyph(page, "quarter");
-  await page.getByTestId("notebook-vertical-scroll").evaluate((node) => { node.scrollTop = 200; });
-  const box = (await page.getByTestId("notebook-drawing").boundingBox())!;
   const targetY = 9 * 155 + 102;
-  const startY = (300 - box.y) / (box.width / 900);
-  for (let i = 0; i < 3; i++) await paperDrag(page, { x: 500, y: startY }, { x: 500, y: startY + 3 * 155 });
+  const ratio = await paperRatio(page);
+  for (let row = 0; row < 9; row += 3) {
+    // Bring the note near the top, then drag it three rows down.
+    await page.getByTestId("notebook-vertical-scroll").evaluate((node, top) => { node.scrollTop = top; }, (row * 155 + 102) * ratio - 150);
+    const [head] = await noteHeads(page);
+    await page.mouse.move(head.x, head.y);
+    await page.mouse.down();
+    await page.mouse.move(head.x, head.y + 3 * 155 * ratio, { steps: 12 });
+    await page.mouse.up();
+  }
   await openSettings(page);
-  await page.getByTestId("notebook-save").click();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1") ?? "[]")[0]?.pages[0]?.stamps?.length)).toBe(1);
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  await saveNotebook(page);
+  await expect.poll(() => storedNotes(page).then((notes) => notes[0]?.pages[0]?.stamps?.length)).toBe(1);
+  const saved = (await storedNotes(page))[0];
   expect(saved.pages[0].staffCount).toBeGreaterThanOrEqual(10);
   expect(saved.pages[0].strokes).toHaveLength(0);
   expect(saved.pages[0].stamps[0].y).toBeCloseTo(targetY, 0);
   await closeNotice(page);
   await openSaved(page, saved.title);
-  await page.getByTestId("notebook-save").click();
-  const reopened = await page.evaluate(() => JSON.parse(localStorage.getItem("lab_staff_notebooks_v1")!)[0]);
+  await saveNotebook(page);
+  const reopened = (await storedNotes(page))[0];
   expect(reopened.pages[0]).toEqual(saved.pages[0]);
 });
 
@@ -2682,13 +2739,16 @@ const otherNote: StaffNotebook = {
 };
 const editedTitle = "Guard edited";
 const titleInput = (page: Page) => page.getByPlaceholder(/^Notebook title$|^노트 제목$/);
-const openSaved = (page: Page, title: string) => page.getByLabel(new RegExp(`^Open ${title}$|^${title} 열기$`)).click();
-const storedRaw = (page: Page) => page.evaluate((key) => {
-  const registry = JSON.parse(localStorage.getItem("local_profiles_v1")!);
-  const profile = registry.profiles.find((entry: { id: string }) => entry.id === registry.activeId);
-  return localStorage.getItem(profile.storage === "legacy" ? key : `local_profile:${profile.id}:${key}`);
-}, notebookKey);
-const storedNotes = async (page: Page): Promise<StaffNotebook[]> => JSON.parse(await storedRaw(page) ?? "[]");
+const expectTitle = async (page: Page, title: string) => {
+  await settingsTab(page, "practice");
+  await expect(titleInput(page)).toHaveValue(title);
+};
+const openSaved = async (page: Page, title: string) => {
+  await settingsTab(page, "practice");
+  await page.getByLabel(new RegExp(`^Open ${title}$|^${title} 열기$`)).click();
+};
+const storedRaw = (page: Page) => readStored(page, notebookKey).then((notes) => JSON.stringify(notes ?? []));
+const storedNotes = async (page: Page): Promise<StaffNotebook[]> => JSON.parse(await storedRaw(page));
 const paperContents = (page: Page) => page.getByTestId("notebook-drawing").locator("svg").evaluate((svg) => {
   const document = svg.cloneNode(true) as SVGElement;
   // Selection is editor state, not saved ink. Loading correctly clears it.
@@ -2703,7 +2763,7 @@ async function openGuardReference(page: Page) {
   await openNotebook(page);
   await openSettings(page);
   await openSaved(page, originalNote.title);
-  await expect(titleInput(page)).toHaveValue(originalNote.title);
+  await expectTitle(page, originalNote.title);
   return { raw: await storedRaw(page), paper: await paperContents(page) };
 }
 
@@ -2719,9 +2779,11 @@ async function editGuardReference(page: Page) {
   await openSettings(page);
   await rowsTo(page, 13);
   await page.getByTestId("notebook-panel-close").click();
-  await expect(page.getByTestId("notebook-drawing").locator('line[stroke="#141414"]')).toHaveCount(13 * 5);
+  await expect(page.getByTestId("notebook-drawing").locator('line[stroke="#141414"]:not([data-testid="notebook-ledger-line"])')).toHaveCount(13 * 5);
   await openSettings(page);
+  await settingsTab(page, "practice");
   await titleInput(page).fill(editedTitle);
+  await settingsTab(page, "theme");
   await page.getByTestId("notebook-bpm").fill("113");
   await page.getByTestId("notebook-bpm").press("Enter");
   await page.getByTestId("notebook-follow").click();
@@ -2736,6 +2798,7 @@ async function requestGuardAction(page: Page, path: GuardPath) {
     await page.getByTestId("notebook-panel-close").click();
     await leaveNotebookViaModeDial(page);
   } else if (path === "new") {
+    await settingsTab(page, "practice");
     await page.getByText(/^New notebook$|^새 노트$/).click();
   } else {
     await openSaved(page, otherNote.title);
@@ -2746,7 +2809,7 @@ async function requestGuardAction(page: Page, path: GuardPath) {
 async function assertDraftIntact(page: Page, paper: string, path: GuardPath) {
   await expect.poll(() => paperContents(page)).toBe(paper);
   if (path === "exit") await openSettings(page);
-  await expect(titleInput(page)).toHaveValue(editedTitle);
+  await expectTitle(page, editedTitle);
   await expect(page.getByTestId("notebook-bpm")).toHaveValue("113");
 }
 
@@ -2758,7 +2821,7 @@ async function assertDestination(page: Page, path: GuardPath) {
     await enterNotebook(page);
     await openSettings(page);
   } else {
-    await expect(titleInput(page)).toHaveValue(path === "new" ? "Untitled notebook" : otherNote.title);
+    await expectTitle(page, path === "new" ? "Untitled notebook" : otherNote.title);
     await expect(page.getByTestId("notebook-drawing").locator("path")).toHaveCount(0);
     await expect(page.getByTestId("notebook-drawing").locator("text")).toHaveCount(0);
   }
@@ -2828,17 +2891,17 @@ for (const path of ["exit", "new", "open"] as const) {
         await assertDestination(page, path);
         expect(await storedRaw(page)).toBe(original.raw);
         await openSaved(page, originalNote.title);
-        await expect(titleInput(page)).toHaveValue(originalNote.title);
+        await expectTitle(page, originalNote.title);
         await expect(page.getByTestId("notebook-bpm")).toHaveValue("84");
         expect(await paperContents(page)).toBe(original.paper);
       } else {
         await assertDestination(page, path);
         const saved = await assertSavedEdits(page);
         await openSaved(page, editedTitle);
-        await expect(titleInput(page)).toHaveValue(editedTitle);
+        await expectTitle(page, editedTitle);
         expect(await paperContents(page)).toBe(editedPaper);
         // Round-trip through the actual load/save controls, not just localStorage.
-        await page.getByTestId("notebook-save").click();
+        await saveNotebook(page);
         await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
         const reopened = (await storedNotes(page)).find((note) => note.id === originalNote.id)!;
         expect(reopened.pages).toEqual(saved.pages);
@@ -2862,7 +2925,7 @@ test("opening and dismissing the dial keeps an unsaved notebook intact without a
   expect(await paperContents(page)).toBe(editedPaper);
   expect(await storedRaw(page)).toBe(original.raw);
   await openSettings(page);
-  await expect(titleInput(page)).toHaveValue(editedTitle);
+  await expectTitle(page, editedTitle);
   await requestGuardAction(page, "new");
   await page.getByTestId("web-alert-action-2").click();
   await assertDestination(page, "new");
@@ -2873,6 +2936,7 @@ for (const change of ["ink", "mark", "rows", "settings"] as const) {
   test(`${change}-only changes are protected on every notebook departure path`, async ({ page }) => {
     const original = await openGuardReference(page);
     if (change === "settings") {
+      await settingsTab(page, "theme");
       await page.getByTestId("notebook-follow").click();
     } else {
       await page.getByTestId("notebook-panel-close").click();
@@ -2903,12 +2967,12 @@ for (const change of ["ink", "mark", "rows", "settings"] as const) {
       await requestGuardAction(page, path);
       await page.getByTestId("web-alert-action-0").click();
       if (path === "exit") await openSettings(page);
-      await expect(titleInput(page)).toHaveValue(originalNote.title);
+      await expectTitle(page, originalNote.title);
       expect(await paperContents(page)).toBe(draft);
       expect(await storedRaw(page)).toBe(original.raw);
     }
     // Persist after the cancellations to verify the individual edit survived.
-    await page.getByTestId("notebook-save").click();
+    await saveNotebook(page);
     await expect(page.getByTestId("web-alert")).toContainText(/Notebook saved|저장했습니다/);
     const saved = (await storedNotes(page)).find((note) => note.id === originalNote.id)!;
     if (change === "ink") expect(saved.pages[0].strokes).toHaveLength(2);

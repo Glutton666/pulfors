@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -12,6 +13,7 @@ async function next(page: Page) {
   await page.keyboard.press("Enter");
 }
 test("media attachments require a playback choice and only the chosen player starts", async ({ page }) => {
+  await unlockPremium(page);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
@@ -62,9 +64,9 @@ test("media attachments require a playback choice and only the chosen player sta
   await page.getByTestId("note-play-button").click();
   await expect(page.getByTestId("note-video-stage")).toBeVisible();
   await expect(page.getByTestId("note-notebook-playback")).toHaveCount(0);
-  await page.getByTestId("note-play-button").click();
 });
 test("mode-specific chrome and tabs survive short landscape; a selected Beat keeps its source when a score is attached", async ({ page }) => {
+  await unlockPremium(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");

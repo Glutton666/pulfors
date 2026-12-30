@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseBeatDisplay, selectMode, swipeRing } from "./helpers/app";
 
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
@@ -62,19 +63,17 @@ test("beat count can reach sixteen in staff and circular displays", async ({ pag
   await page.mouse.up();
   await expect(page.getByTestId("beat-staff-cell-15")).toBeVisible();
 
-  await page.getByTestId("open-beat-settings").click();
-  const staffSwitch = page.getByRole("switch", { name: /Beat staff|Show Staff and Notes|비트 오선 표시/, checked: true });
-  await staffSwitch.click();
-  await page.getByTestId("settings-close").click();
+  await chooseBeatDisplay(page, "ring");
   await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
   await expect(page.getByTestId("dial-beat-15")).toBeVisible();
 
-  await page.getByTestId("beat-count-decrease").click();
+  await expect(page.getByText("16/4", { exact: true }).first()).toBeVisible();
+  await swipeRing(page, -1);
   await expect(page.getByTestId("dial-beat-14")).toBeVisible();
   await expect(page.getByTestId("dial-beat-15")).toHaveCount(0);
-  await page.getByTestId("beat-count-increment").click();
+  await swipeRing(page, 1);
   await expect(page.getByTestId("dial-beat-15")).toBeVisible();
-  await expect(page.getByTestId("beat-count-value")).toHaveText("16");
+  await expect(page.getByText("16/4", { exact: true }).first()).toBeVisible();
 });
 
 test("Bar Mode keeps a separate Beat-style staff for each bar", async ({ page }) => {
@@ -83,28 +82,27 @@ test("Bar Mode keeps a separate Beat-style staff for each bar", async ({ page })
     localStorage.setItem("metronome_onboarding_done", "1");
     localStorage.setItem("metronome_onboarding_lang_done", "1");
     localStorage.setItem("metronome_language", "en");
-    localStorage.setItem("metronome_settings", JSON.stringify({
-      bpm: 96,
-      beatsPerMeasure: 4,
+    localStorage.setItem("metronome_settings", JSON.stringify({ bpm: 96, barStaffNotation: true }));
+    // Bar mode has its own rhythm, so the four bars come from the practice book.
+    localStorage.setItem("practice_book", JSON.stringify([{
+      id: "four-bars", label: "Four bars", mode: "bar", createdAt: 1, bpm: 96, beatsPerMeasure: 4,
       beatTypes: ["strong", "normal", "accent", "mute"],
-      subdivisions: 1,
       beatSubdivisions: {
         "0": ["strong", "normal", "accent", "mute"],
         "1": ["normal", "normal"],
         "2": ["accent", "normal", "normal"],
         "3": ["mute"],
       },
-      subdivisionPattern: [],
-      barStaffNotation: true,
-    }));
+      barRepeats: {}, barLoopMode: "loop", loopBlocks: [], subdivisionPattern: [],
+    }]));
   });
   await page.goto("/", { waitUntil: "domcontentloaded" });
-  await page.getByTestId("open-bar-mode").click({ timeout: 40_000 });
+  await selectMode(page, "practice");
+  await page.getByText("Four bars", { exact: true }).click();
   const barMode = page.getByTestId("beat-indicator-bar-mode");
   await expect(barMode).toBeVisible();
   await page.getByTestId("open-bar-settings").click();
-  const staffToggle = page.getByRole("switch", { name: /Show Staff and Notes/ });
-  await expect(staffToggle).toBeChecked();
+  await expect(page.getByTestId("settings-bar-display-staff")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("settings-close").click();
   for (const beat of [0, 1, 2, 3]) {
     await expect(page.getByTestId(`bar-staff-${beat}`)).toBeVisible();

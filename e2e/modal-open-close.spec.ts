@@ -27,21 +27,7 @@
  *   components/MetronomeScreenUI.tsx      testID="mode-cycle-label", "menu-overlay"
  */
 import { test, expect, type Page } from "@playwright/test";
-
-/** 온보딩이 있으면 모두 건너뛴다 (최대 5회). */
-/**
- * 온보딩이 있으면 모두 건너뛴다.
- * 주의: 건너뛰기는 accessibilityRole 없는 Pressable+Text 이므로
- * getByRole("button") 이 아닌 getByText 로 찾아야 한다.
- */
-async function skipOnboarding(page: Page) {
-  for (let i = 0; i < 8; i++) {
-    const skip = page.getByText(/건너뛰기|Skip/i);
-    if ((await skip.count()) === 0) break;
-    await skip.first().click();
-    await page.waitForTimeout(400);
-  }
-}
+import { skipFirstRun } from "./helpers/app";
 
 /**
  * 상단 모드 다이얼로 메인 메뉴를 연다.
@@ -66,12 +52,12 @@ test.describe("AnimatedModal 열기/닫기", () => {
   test.beforeEach(async ({ page }) => {
     // Expo 웹 개발 서버의 load 이벤트는 열린 연결 때문에 끝나지 않을 수 있다.
     // 화면 준비는 아래 testID 대기로 확인한다.
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     // 앱이 완전히 로딩될 때까지 상단 모드 레이블 대기
     await page
       .locator('[data-testid="mode-cycle-label"]')
       .waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
   });
 
   test("메인 메뉴: 열기 → 항목 표시 → 다이얼로 비트 모드 복귀", async ({ page }) => {

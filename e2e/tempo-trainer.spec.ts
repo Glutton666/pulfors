@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { readStored } from "./helpers/app";
 
 test.use({ baseURL: process.env.NOTEBOOK_TEST_URL || "http://localhost:8081" });
 
@@ -99,7 +100,7 @@ test("a shared rule survives reload without starting the transport", async ({ pa
   await page.getByTestId("trainer-basis-measures").click();
   await page.getByTestId("trainer-interval-measures").fill("7");
   await page.getByTestId("trainer-interval-measures").blur();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings") || "{}").tempoTrainer?.intervalMeasures)).toBe(7);
+  await expect.poll(async () => (await readStored(page, "metronome_settings"))?.tempoTrainer?.intervalMeasures).toBe(7);
   await page.reload();
   await expect(page.getByTestId("bpm-display")).toHaveText("100");
   await page.getByTestId("panel-toggle").click();
@@ -121,7 +122,7 @@ test("zero BPM change is valid, stays zero after direction changes and survives 
   await page.getByTestId("trainer-direction-up").click();
   await expect(delta).toHaveValue("0");
   await expect(page.getByTestId("stopwatch-start")).toBeEnabled();
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings") || "{}").tempoTrainer?.bpmDelta)).toBe(0);
+  await expect.poll(async () => (await readStored(page, "metronome_settings"))?.tempoTrainer?.bpmDelta).toBe(0);
   await page.reload();
   await expect(page.getByTestId("bpm-display")).toHaveText("100");
   await page.getByTestId("panel-toggle").click();

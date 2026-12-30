@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 const preset = (id: string, mode: "beat" | "bar" | "note" | "rhythm") => ({
   id, label: `Saved ${mode}`, mode, createdAt: 1,
@@ -58,6 +59,7 @@ test("empty practice book retains every mode tab, compact header, dial, save and
 });
 
 test("tabs filter presets, All retains rhythms, and Staff opens the original saved notebook", async ({ page }) => {
+  await unlockPremium(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await openBook(page, true);
   await expect(page.getByText("Saved rhythm", { exact: true })).toBeVisible();

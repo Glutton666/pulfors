@@ -1,3 +1,4 @@
+const path = require("path");
 const { getDefaultConfig } = require("expo/metro-config");
 
 const config = getDefaultConfig(__dirname);
@@ -17,5 +18,18 @@ const additionalBlockList = [
 config.resolver.blockList = Array.isArray(existingBlockList)
   ? [...existingBlockList, ...additionalBlockList]
   : additionalBlockList;
+
+// Browser tests only: playwright.config.ts sets PULFORS_E2E for its own server.
+// The swap happens here so that the app itself contains no way around Premium.
+if (process.env.PULFORS_E2E === "1") {
+  const overrides = path.join(__dirname, "e2e", "app-overrides");
+  const real = path.join(__dirname, "lib", "premium-entitlement.ts");
+  config.resolver.resolveRequest = (context, moduleName, platform) => {
+    const resolved = context.resolveRequest(context, moduleName, platform);
+    return resolved.filePath === real && !context.originModulePath.startsWith(overrides + path.sep)
+      ? { ...resolved, filePath: path.join(overrides, "premium-entitlement.ts") }
+      : resolved;
+  };
+}
 
 module.exports = config;

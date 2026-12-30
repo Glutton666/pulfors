@@ -1,26 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
-
-async function skipOnboarding(page: Page) {
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    const skip = page.getByText(/건너뛰기|Skip/i);
-    if ((await skip.count()) === 0) return;
-    await skip.first().click();
-    await page.waitForTimeout(250);
-  }
-}
+import { selectMode, skipFirstRun } from "./helpers/app";
 
 async function enterBarMode(page: Page) {
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error("viewportSize() is unavailable");
-
-  await page.locator('[data-testid="mode-cycle-label"]').click();
-  await page.waitForTimeout(400);
-
-  // The top-anchored dial opens on Beat. Bar is the next slot clockwise.
-  await page.mouse.click(viewport.width / 2 + 58, 86);
-  await page.waitForTimeout(300);
-  await page.mouse.click(viewport.width / 2, viewport.height * 0.7);
-
+  await selectMode(page, "bar");
   await page.locator('[data-testid="beat-indicator-bar-mode"]').waitFor({
     state: "visible",
     timeout: 10000,
@@ -59,16 +41,16 @@ async function dragWithMouse(
 
 test.describe("Bar subdivision pattern drop", () => {
   test.beforeEach(async ({ page }) => {
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page
       .locator('[data-testid="mode-cycle-label"]')
       .waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
     await enterBarMode(page);
   });
 
   test("adds one new Bar with the configured pattern", async ({ page }) => {
-    const rows = page.locator('[data-testid^="bar-row-"]');
+    const rows = page.getByTestId(/^bar-row-\d+$/);
     const before = await rows.count();
     const geometry = await barDragGeometry(page);
 
@@ -87,7 +69,7 @@ test.describe("Bar subdivision pattern drop", () => {
   });
 
   test("does not add a Bar when released outside the list", async ({ page }) => {
-    const rows = page.locator('[data-testid^="bar-row-"]');
+    const rows = page.getByTestId(/^bar-row-\d+$/);
     const before = await rows.count();
     const geometry = await barDragGeometry(page);
 
@@ -97,7 +79,7 @@ test.describe("Bar subdivision pattern drop", () => {
   });
 
   test("does not add a Bar after pointer cancellation", async ({ page }) => {
-    const rows = page.locator('[data-testid^="bar-row-"]');
+    const rows = page.getByTestId(/^bar-row-\d+$/);
     const before = await rows.count();
     const geometry = await barDragGeometry(page);
 
@@ -120,7 +102,7 @@ test.describe("Bar subdivision pattern drop", () => {
   });
 
   test("adds a Bar through the web touch-pointer path", async ({ page }) => {
-    const rows = page.locator('[data-testid^="bar-row-"]');
+    const rows = page.getByTestId(/^bar-row-\d+$/);
     const before = await rows.count();
     const geometry = await barDragGeometry(page);
 

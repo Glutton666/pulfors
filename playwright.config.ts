@@ -2,17 +2,25 @@ import { defineConfig, devices } from "@playwright/test";
 
 const seen = { contentVersion: 2, status: "skipped", completedSteps: [] };
 
+// The long audio soak reads caches that only a development bundle exposes, so it
+// runs on its own server (npm run test:e2e:soak).
+const soak = process.env.E2E_SOAK === "1";
+
 export default defineConfig({
   testDir: "./e2e",
+  ...(soak ? { testMatch: /count-audio-soak\.spec\.ts/ } : { testIgnore: /count-audio-soak\.spec\.ts/ }),
   // Expo 웹의 첫 Metro 번들은 CI의 깨끗한 캐시에서 30초를 넘길 수 있다.
   timeout: process.env.CI ? 120000 : 30000,
   expect: { timeout: 8000 },
-  fullyParallel: false,
+  // Splits long files such as staff-notebook across CI shards and workers.
+  fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
-  workers: 1,
+  workers: process.env.CI && !soak ? 2 : 1,
   reporter: [["list"], ["html", { open: "never" }]],
   use: {
     // Test language/time are explicit, independent of the developer's OS.
+    // A missing control fails here instead of using up the whole test time.
+    actionTimeout: 15000,
     locale: "en-US",
     timezoneId: "UTC",
     baseURL: "http://localhost:8081",
@@ -40,7 +48,9 @@ export default defineConfig({
    * 로컬 개발 시에는 `expo start --web --port 8081` 을 별도로 실행해도 된다.
    */
   webServer: {
-    command: "npx expo start --web --port 8081 --no-dev",
+    command: `npx expo start --web --port 8081${soak ? "" : " --no-dev"}`,
+    // Lets a test open Premium features with unlockPremium() (e2e/helpers/premium.ts).
+    env: { PULFORS_E2E: "1" },
     url: "http://localhost:8081",
     reuseExistingServer: true,
     timeout: 120000,

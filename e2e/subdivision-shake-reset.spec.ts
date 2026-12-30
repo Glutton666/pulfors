@@ -1,12 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-
-async function skipOnboarding(page: Page) {
-  for (let i = 0; i < 5; i++) {
-    const skip = page.getByRole("button").filter({ hasText: /건너뛰기|skip/i });
-    if (await skip.count() === 0) break;
-    await skip.first().click();
-  }
-}
+import { skipFirstRun } from "./helpers/app";
 
 async function swipeSubdivision(page: Page, deltaX: number) {
   const cells = page.locator('[data-testid="subdivision-cells"]');
@@ -23,9 +16,9 @@ async function swipeSubdivision(page: Page, deltaX: number) {
 
 test.describe("SubdivisionBar shake reset on web", () => {
   test.beforeEach(async ({ page }) => {
+    await skipFirstRun(page);
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await page.locator('[data-testid="mode-cycle-label"]').waitFor({ state: "visible", timeout: 20000 });
-    await skipOnboarding(page);
     await page.locator('[data-testid="subdivision-cell-0"]').waitFor({ state: "visible", timeout: 10000 });
   });
 

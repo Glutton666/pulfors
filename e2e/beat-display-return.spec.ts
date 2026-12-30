@@ -1,34 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+import { chooseBeatDisplay, swipeRing } from "./helpers/app";
 
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
-
-async function toggleStaff(page: Page) {
-  await page.getByTestId("open-beat-settings").click();
-  await expect(page.getByTestId("settings-close")).toBeVisible();
-  const toggle = page.getByRole("switch", { name: "Beat staff", exact: true });
-  await expect(toggle).toBeVisible();
-  await toggle.click();
-  await page.getByTestId("settings-close").click();
-  await expect(page.getByTestId("settings-close")).toHaveCount(0);
-}
-
-async function swipeRing(page: Page, direction: number) {
-  const bounds = await page.getByTestId("circular-subdivision-dial").boundingBox();
-  if (!bounds) throw new Error("Missing circular beat indicator");
-  const cx = bounds.x + bounds.width / 2;
-  const cy = bounds.y + bounds.height / 2;
-  // Begin between the hub and dots, avoiding the subdivision long-press gesture.
-  const radius = bounds.width * 0.36;
-  await page.mouse.move(cx + radius, cy);
-  await page.mouse.down();
-  for (let step = 1; step <= 15; step++) {
-    const angle = direction * step * Math.PI / 24;
-    await page.mouse.move(cx + radius * Math.cos(angle), cy + radius * Math.sin(angle));
-  }
-  await page.mouse.up();
-}
 
 test("returning from staff reconnects ring gestures and keeps playback animated", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -45,7 +20,7 @@ test("returning from staff reconnects ring gestures and keeps playback animated"
   await expect(page.getByTestId("beat-staff-area")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByTestId("beat-staff-play-toggle")).toHaveAccessibleName("Play");
   await page.screenshot({ path: "generated-artifacts/beat-staff-classic-play-button.png" });
-  await toggleStaff(page);
+  await chooseBeatDisplay(page, "ring");
   await expect(page.getByTestId("circular-subdivision-dial")).toBeVisible();
   await swipeRing(page, 1);
   await expect(page.getByTestId("dial-beat-4")).toBeVisible();
@@ -53,19 +28,21 @@ test("returning from staff reconnects ring gestures and keeps playback animated"
   await expect(page.getByTestId("dial-beat-4")).toHaveCount(0);
 
   for (let pass = 0; pass < 2; pass++) {
-    await toggleStaff(page);
+    await chooseBeatDisplay(page, "staff");
     await page.getByTestId("beat-staff-play-toggle").click();
     await expect(page.getByTestId("beat-staff-play-toggle")).toHaveAccessibleName("Stop");
     await expect(page.getByTestId("beat-staff-current")).toBeVisible();
     await page.getByTestId("beat-staff-play-toggle").click();
     await expect(page.getByTestId("beat-staff-current")).toHaveCount(0);
-    await toggleStaff(page);
+    await chooseBeatDisplay(page, "ring");
     await page.getByTestId("play-button").click();
     await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "true");
     const glow = page.getByTestId("beat-center-glow");
     const pulse = await glow.getAttribute("data-visual-pulse");
     await expect.poll(() => glow.getAttribute("data-visual-pulse")).not.toBe(pulse);
-    await expect.poll(() => glow.evaluate(el => Number(getComputedStyle(el).opacity))).toBeGreaterThan(0.05);
+    await expect.poll(() => glow.evaluate(el => Number(getComputedStyle(el).opacity)), {
+      intervals: [50], // The default interval can fall into step with the beat.
+    }).toBeGreaterThan(0.05);
     // Verify an actual dot's style, not just the center's playback metadata.
     const dot = page.getByTestId("dial-beat-1").locator(":scope > div").first();
     const color = await dot.evaluate(el => getComputedStyle(el).backgroundColor);

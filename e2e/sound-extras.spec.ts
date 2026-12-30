@@ -1,4 +1,5 @@
 import { test, expect, type Frame } from "@playwright/test";
+import { readStored } from "./helpers/app";
 
 test.use({ viewport: { width: 420, height: 860 } });
 test("iframe: long-press links one click without selecting base; count choice, replacement, removal and reload", async ({ page }) => {
@@ -50,17 +51,18 @@ test("iframe: long-press links one click without selecting base; count choice, r
     return frame;
   };
   let app = await open();
-  const settings = () => app.evaluate(() => JSON.parse(localStorage.getItem("metronome_settings")!));
+  const settings = () => readStored(app, "metronome_settings");
   const captureCount = () => app.evaluate(() => (window as any).__soundCaptures.length);
-  for (const set of ["classic", "woodblock", "cowbell", "digital", "jamblock",
-    "sine", "blip", "clave", "cajon", "marimba", "stick", "tempo"]) {
+  // Same list as SELECTABLE_SOUND_SETS in lib/storage.ts.
+  for (const set of ["classic", "digital", "jamblock", "sine", "blip", "clave", "cajon", "tempo",
+    "clearClick", "brightTick", "sparkTap", "crispSnap", "roundTap", "resonantTap", "deepKnock", "drySnap"]) {
     await expect(app.getByTestId(`sound-overlay-open-${set}`)).toBeEnabled();
     await app.getByTestId(`sound-set-row-${set}`).click();
     await expect.poll(async () => (await settings()).soundSet).toBe(set);
   }
   await app.getByTestId("sound-set-row-classic").click();
   await expect.poll(async () => (await settings()).soundSet).toBe("classic");
-  const row = app.getByTestId("sound-set-row-woodblock");
+  const row = app.getByTestId("sound-set-row-jamblock");
   await row.scrollIntoViewIfNeeded();
   const before = await captureCount();
   const rect = (await row.boundingBox())!;
@@ -71,34 +73,34 @@ test("iframe: long-press links one click without selecting base; count choice, r
   await expect(app.getByTestId("sound-overlay-none")).toBeVisible();
   await page.screenshot({ path: "test-results/sound-extras-picker.jpg" });
   expect(await captureCount()).toBe(before); // Release must not preview/select.
-  await expect(app.getByTestId("sound-overlay-option-woodblock")).toHaveCount(0);
+  await expect(app.getByTestId("sound-overlay-option-jamblock")).toHaveCount(0);
   await app.getByTestId("sound-overlay-option-tempo").click();
-  await expect.poll(async () => (await settings()).soundSetOverlays?.woodblock).toBe("tempo");
+  await expect.poll(async () => (await settings()).soundSetOverlays?.jamblock).toBe("tempo");
   expect((await settings()).soundSet).toBe("classic");
-  await app.getByTestId("sound-overlay-preview-woodblock").click();
+  await app.getByTestId("sound-overlay-preview-jamblock").click();
   await expect.poll(captureCount).toBeGreaterThan(before);
   const preview = await app.evaluate(() => (window as any).__soundCaptures.at(-1));
   expect(preview.energy).toBeGreaterThan(0);
   expect(preview.peak).toBeLessThanOrEqual(0.98);
-  await app.getByTestId("sound-overlay-open-woodblock").click();
+  await app.getByTestId("sound-overlay-open-jamblock").click();
   await app.getByTestId("sound-overlay-option-digital").click();
-  await expect.poll(async () => (await settings()).soundSetOverlays?.woodblock).toBe("digital");
-  await app.getByTestId("sound-overlay-open-woodblock").click();
+  await expect.poll(async () => (await settings()).soundSetOverlays?.jamblock).toBe("digital");
+  await app.getByTestId("sound-overlay-open-jamblock").click();
   await app.getByTestId("sound-overlay-none").click();
-  await expect.poll(async () => (await settings()).soundSetOverlays?.woodblock).toBeUndefined();
+  await expect.poll(async () => (await settings()).soundSetOverlays?.jamblock).toBeUndefined();
   await app.getByTestId("sound-set-row-tempo").click();
   await app.getByTestId("sound-overlay-open-tempo").click();
   await app.getByTestId("sound-overlay-option-classic").click();
-  await app.getByTestId("voice-count-language-ko").click();
-  await expect.poll(async () => (await settings()).voiceCountLanguage).toBe("ko");
-  const voiceTop = (await app.getByTestId("voice-count-language-ko").boundingBox())!.y;
-  expect(voiceTop).toBeLessThan((await app.getByTestId("sound-set-row-classic").boundingBox())!.y);
+  // Korean speech needs the native app; the web offers English only.
+  await expect(app.getByTestId("voice-count-language-ko")).toBeDisabled();
+  await app.getByTestId("voice-count-language-en").click();
+  await expect.poll(async () => (await settings()).voiceCountLanguage).toBe("en");
+  const voiceTop = (await app.getByTestId("voice-count-language-en").boundingBox())!.y;
+  expect(voiceTop).toBeGreaterThan((await app.getByTestId("sound-set-row-classic").boundingBox())!.y);
   await app.getByTestId("voice-count-output-voice-only").click();
   await app.getByTestId("voice-count-speaker-male").click();
   await expect.poll(async () => (await settings()).voiceCountOutput).toBe("voice-only");
   await expect.poll(async () => (await settings()).voiceCountSpeaker).toBe("male");
-  await app.getByTestId("voice-count-language-en").click();
-  await expect.poll(async () => (await settings()).voiceCountLanguage).toBe("en");
   app = await open();
   expect((await settings()).soundSetOverlays).toEqual({ tempo: "classic" });
   expect((await settings()).voiceCountLanguage).toBe("en");
@@ -120,7 +122,7 @@ test("iframe: long-press links one click without selecting base; count choice, r
   expect(loop.peak).toBeLessThanOrEqual(0.98);
   await start.click();
   await expect.poll(() => app.evaluate(() => (window as any).__soundCaptures.filter((c: any) => c.loop && !c.stopped).length)).toBe(0);
-  for (const language of ["ko", "en"]) {
+  for (const language of ["en"]) {
     for (const speaker of ["male", "female"]) {
       await app.getByRole("button", { name: /^(Settings|설정)$/ }).click();
       await app.getByText(/^(Sound|사운드)$/).click();

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -56,6 +57,7 @@ async function records(page: Page, suffix = "metronome_extracted_samples_v1") {
   }, suffix);
 }
 test.beforeEach(async ({ page }) => {
+  await unlockPremium(page);
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
     localStorage.setItem("metronome_onboarding_lang_done", "1");
@@ -204,6 +206,8 @@ test("adjust candidates by typing and touch, queue independent sounds, group and
   await page.getByTestId("extraction-stop").click();
   await page.getByTestId("extraction-edit-clip-1").click();
   await page.getByTestId("extraction-name").fill("Second tap");
+  // The second clip opens with fine-tuning shown; effects are behind it.
+  await page.getByTestId("extraction-fine-edit-toggle").click();
   await page.getByTestId("extraction-effect-add").click();
   await page.getByTestId("extraction-effect-pick-compressor").click();
   await page.getByTestId("extraction-setup-next").click();

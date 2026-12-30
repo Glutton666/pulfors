@@ -1,4 +1,5 @@
 import { test, expect, type Frame } from "@playwright/test";
+import { selectMode } from "./helpers/app";
 import { installAudioResourceProbe } from "./helpers/audio-resource-probe";
 
 // Six long runs plus twelve short stop/change/restart runs, in one document.
@@ -32,7 +33,8 @@ test("iframe dense count soak: Beat, Bar, Note queue resource plateau and stop s
     localStorage.setItem("practice_book", JSON.stringify([
       { ...child("soak-bar"), label: "Soak Bar" },
       { ...child("soak-note"), mode: "note", label: "Soak Note", notePlayMode: "loop",
-        noteQueueEntries: [child("soak-child-a"), child("soak-child-b")] },
+        // Played once each: a "loop" item now repeats until Next is pressed.
+        noteQueueEntries: ["soak-child-a", "soak-child-b"].map(id => ({ ...child(id), barLoopMode: "once" })) },
     ]));
     localStorage.setItem("count_soak_seed", "1");
   });
@@ -57,35 +59,23 @@ test("iframe dense count soak: Beat, Bar, Note queue resource plateau and stop s
   await page.waitForTimeout(1000);
   const baseline = await snapshot("initial-pools");
   expect(baseline.pcm, "Requires the running Metro development server for cache measurements").toBeDefined();
-  const change = async (mode: string, language: string, overlay: string) => {
+  const change = async (mode: string, speaker: string, overlay: string) => {
     await app.getByTestId(`open-${mode}-settings`).click();
     await app.getByText(/^(Sound|사운드)$/).click();
-    await app.getByTestId(`voice-count-language-${language}`).click();
+    await app.getByTestId("voice-count-language-en").click();
+    await app.getByTestId(`voice-count-speaker-${speaker}`).click();
     await app.getByTestId("sound-overlay-open-classic").click();
     await app.getByTestId(`sound-overlay-option-${overlay}`).click();
     await app.getByTestId("settings-close").click();
   };
-  const load = async (current: string, label: string) => {
-    const selectOffset = async (offset: number) => {
-      await app.getByTestId("mode-cycle-label").click();
-      await page.waitForTimeout(450);
-      const deg = (90 - offset * 34) * Math.PI / 180;
-      await page.mouse.click(210 + Math.cos(deg) * 104, Math.sin(deg) * 104);
-      await page.waitForTimeout(300);
-      await page.mouse.click(210, 700);
-    };
-    // Embedded settings practice lists filter by mode. Use the full library;
-    // go via Beat so all selected dial slots are inside the top-wall fan.
-    if (current === "bar") await selectOffset(-1);
-    await selectOffset(-2);
+  const load = async (label: string) => {
+    await selectMode(page, "practice", app);
     await app.getByText(label, { exact: true }).click();
   };
-  let current = "beat";
   const hashes = new Map<string, number>();
   const stopped: any[] = [];
   for (const mode of ["beat", "bar", "note"]) {
-    if (mode !== "beat") await load(current, mode === "bar" ? "Soak Bar" : "Soak Note");
-    current = mode;
+    if (mode !== "beat") await load(mode === "bar" ? "Soak Bar" : "Soak Note");
     const play = app.getByTestId(mode === "bar" ? "bar-play-button"
       : mode === "note" ? "note-play-button" : "play-button");
     await expect(play).toBeVisible();
@@ -96,15 +86,18 @@ test("iframe dense count soak: Beat, Bar, Note queue resource plateau and stop s
     expect(modeBaseline.active).toBe(0);
     for (let cycle = 0; cycle < 6; cycle++) {
       // Cross product, then repeat the first two variants to reject stale PCM.
-      const language = cycle % 2 ? "ko" : "en";
+      const speaker = cycle % 2 ? "male" : "female"; // Korean speech needs the native app.
       const overlay = cycle % 4 < 2 ? "tempo" : "digital";
-      await change(mode, language, overlay); // Locked settings only changed stopped.
+      await change(mode, speaker, overlay); // Locked settings only changed stopped.
+      // A setting change is applied a moment later; a start inside that moment
+      // swaps in the same sound once more at the next bar.
+      await page.waitForTimeout(1000);
       await play.click();
       await expect.poll(() => app.evaluate(() => (window as any).__audioResources().loops)).toBe(1);
-      const running = await snapshot(`${mode}-${cycle}-${language}-${overlay}-start`);
+      const running = await snapshot(`${mode}-${cycle}-${speaker}-${overlay}-start`);
       expect(running.active).toBe(1); // No simultaneous realtime clicks.
       expect(running.lastDuration).toBeCloseTo(2, 2); // 4 beats at 240, renderer's 2-pass loop.
-      const key = `${language}-${overlay}`;
+      const key = `${speaker}-${overlay}`;
       if (hashes.has(key)) expect(running.lastHash, key).toBe(hashes.get(key));
       else {
         expect([...hashes.values()]).not.toContain(running.lastHash);
