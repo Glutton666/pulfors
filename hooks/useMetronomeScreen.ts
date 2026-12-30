@@ -65,6 +65,7 @@ import { usePremium } from "@/contexts/PremiumContext";
 import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
 import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { usePreNoteProfile } from "@/hooks/usePreNoteProfile";
 import { useWarmNextNoteEntry } from "@/hooks/useWarmNextNoteEntry";
 import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
@@ -3653,7 +3654,7 @@ export function useMetronomeScreen() {
           };
           Alert.alert(
             t("main", "importSettings"),
-            `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${entry.beatsPerMeasure} ${t("practiceBook", "beatsUnit")}`,
+            `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${practiceEntrySize(entry, t)}`,
             [
               { text: t("main", "cancel"), style: "cancel" },
               {
@@ -3702,7 +3703,7 @@ export function useMetronomeScreen() {
         };
         Alert.alert(
           t("main", "importSettings"),
-          `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${entry.beatsPerMeasure} ${t("practiceBook", "beatsUnit")}`,
+          `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${practiceEntrySize(entry, t)}`,
           [
             { text: t("main", "cancel"), style: "cancel" },
             {

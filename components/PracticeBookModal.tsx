@@ -27,6 +27,7 @@ import {
 } from "@/lib/storage";
 import type { BeatType } from "@/lib/metronome-engine";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { useScale } from "@/lib/scale";
 import {
   MODE_HEADER_TOP_PADDING,
@@ -522,10 +523,9 @@ function GridItem({
             : isRhythmMode ? t("practiceBook", "badgeRhythm")
             : isScoreMode ? t("practiceBook", "badgeScore")
             : isBeatMode ? t("practiceBook", "badgeBeat")
-            : t("practiceBook", "badgeBar")}
-          {" · "}
-          {isNoteMode ? `${(item.noteQueueEntries || item.noteQueueEntryIds || []).length}` : `${item.beatsPerMeasure}`}
-          {!isNoteMode && ` ${t("practiceBook", "beatsUnit")}`}
+            : practiceEntrySize(item, t)}
+          {isNoteMode ? ` · ${(item.noteQueueEntries || item.noteQueueEntryIds || []).length}`
+            : isRhythmMode || isScoreMode || isBeatMode ? ` · ${practiceEntrySize(item, t)}` : null}
         </Text>
         <Text style={gridStyles.cardPlayMode} numberOfLines={1}>{playModeText}</Text>
       </View>

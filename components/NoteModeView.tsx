@@ -28,6 +28,7 @@ import { usePlaybackVisual } from "@/contexts/PlaybackVisualContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { PracticeEntry , NoteImageCrop } from "@/lib/storage";
 import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { HintBanner } from "@/components/HintTooltip";
@@ -501,7 +502,7 @@ function SourceItem({
           <Text style={styles.sourceItemLabel} numberOfLines={1}>{entry.label}</Text>
           <View style={styles.sourceItemMeta}>
             <Text style={styles.sourceItemBpm}>{entry.bpm} BPM</Text>
-            <Text style={styles.sourceItemBeats}>{entry.beatsPerMeasure} {t("practiceBook", "beatsUnit")}</Text>
+            <Text style={styles.sourceItemBeats}>{practiceEntrySize(entry, t)}</Text>
           </View>
         </View>
         <Ionicons name="add-circle-outline" size={S.ms(22, 0.4)} color={accentColor} />
