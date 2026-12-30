@@ -95,6 +95,8 @@ export interface UsePolygonModeParams {
   /** 폴리곤 자체 출력도 시작 확인·watchdog에 오디오 활동으로 보고한다. */
   recordAudioActivity: () => boolean;
   outputOwner: AudioOutputOwner;
+  /** 꼭짓점 소리가 실제로 들리는 때에 맞춰 그림과 진동을 내보낸다. */
+  presentPulse: (type: VertexBeatType, show: () => void) => void;
 }
 
 export interface UsePolygonModeResult {
@@ -188,6 +190,8 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
   const beatsPerMeasureRef = useRef(p.beatsPerMeasure);
   useEffect(() => { beatsPerMeasureRef.current = p.beatsPerMeasure; }, [p.beatsPerMeasure]);
 
+  const presentPulseRef = useRef(p.presentPulse);
+  presentPulseRef.current = p.presentPulse;
   const enabledRef = useRef(p.enabled);
   enabledRef.current = p.enabled;
   const isPlayingRef = useRef(playbackActive);
@@ -299,12 +303,12 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
     runnerRef.current = createPolygonScheduleRunner((event: PolygonScheduleEvent) => {
       if (!enabledRef.current || !isPlayingRef.current) return;
       if (event.type === "mute") {
-        setActiveVertices((prev) => {
+        presentPulseRef.current("mute", () => setActiveVertices((prev) => {
           if (!(event.layerId in prev)) return prev;
           const next = { ...prev };
           delete next[event.layerId];
           return next;
-        });
+        }));
         return;
       }
       const soundRole = beatTypeToWebClickRole(event.type as VertexBeatType);
@@ -336,9 +340,12 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
       });
       if (!cached && Platform.OS === "web") requestClickPCM(event.soundSet, toneSnapshot);
       if (played) p.recordAudioActivity();
-      setActiveVertices((prev) =>
-        prev[event.layerId] === event.vertex ? prev : { ...prev, [event.layerId]: event.vertex },
-      );
+      presentPulseRef.current(event.type, () => {
+        if (!enabledRef.current || !isPlayingRef.current) return;
+        setActiveVertices((prev) =>
+          prev[event.layerId] === event.vertex ? prev : { ...prev, [event.layerId]: event.vertex },
+        );
+      });
     });
   }
 

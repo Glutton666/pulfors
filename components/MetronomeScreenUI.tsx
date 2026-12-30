@@ -32,6 +32,7 @@ import { PracticeBookModal } from "@/components/PracticeBookModal";
 import { WorkUpOverviewModal } from "@/components/WorkUpOverviewModal";
 import PracticeStatsGraph from "@/components/PracticeStatsGraph";
 import { markAudioPlaying, markAudioStopped } from "@/lib/audio-lifecycle";
+import { outputDelay } from "@/lib/output-delay";
 import type { BeatType } from "@/lib/metronome-engine";
 import { useIsMediaCountIn } from "@/lib/media-count-in";
 import { useTheme } from "@/contexts/ThemeContext";
@@ -610,6 +611,11 @@ export function MetronomeScreenUI(props: Props) {
     captureAudioToneSnapshot,
     recordAudioActivity,
     outputOwner,
+    presentPulse: (type, show) => {
+      const engine = engineRef.current;
+      if (engine) engine.presentPulse(type, outputDelay.getRemembered() ?? 0, show);
+      else show();
+    },
   });
 
   type NativeKbViewProps = React.ComponentProps<typeof View> & {

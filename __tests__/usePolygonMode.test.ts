@@ -83,6 +83,7 @@ function makeParams(
     beatsPerMeasure: 4,
     allPlayersRef: { current: {} as any },
     getClickPCMs: jest.fn().mockResolvedValue({ strong: new Float32Array(), high: new Float32Array(), low: new Float32Array() }),
+    presentPulse: (_type, show) => show(),
     recordAudioActivity: jest.fn(() => true),
     outputOwner: createAudioOutputOwner(),
     ...overrides,

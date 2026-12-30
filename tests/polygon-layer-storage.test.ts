@@ -14,7 +14,7 @@ async function open() {
     bpm: 120, getClockBpm: () => 120, beatsPerMeasure: 4, allPlayersRef: { current: {} },
     getClickPCMs: async () => ({}),
     captureAudioToneSnapshot: () => ({ volume: 1, defaultSoundSet: "classic", tones: {}, defaultTone: { position: { x: 0, y: 0 } }, realtimeGain: 1, outputGain: 1 }),
-    recordAudioActivity: () => true, outputOwner: {},
+    recordAudioActivity: () => true, outputOwner: {}, presentPulse: (_type: unknown, show: () => void) => show(),
   } as never;
   const hook = renderHook(() => usePolygonMode(params));
   await settle();

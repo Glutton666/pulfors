@@ -1983,6 +1983,8 @@ export const translations = {
     offsetConfirm:   { ko: "확인", en: "Confirm" },
     playing:         { ko: "재생 중", en: "Playing" },
     stopped:         { ko: "정지", en: "Stopped" },
+    barLength:       { ko: "한 마디 {{n}}박 · {{s}}초 (비트 모드 박자)", en: "Bar: {{n}} beats · {{s}} s (from Beat mode)" },
+    barLengthOne:    { ko: "한 마디 {{n}}박 · {{s}}초 (비트 모드 박자)", en: "Bar: {{n}} beat · {{s}} s (from Beat mode)" },
     sharedSpeedHint: { ko: "BPM 중앙 길게 눌러 공통 속도 변경", en: "Hold BPM to change shared speed" },
     vertexTimingHint: { ko: "탭: 소리 유형 변경 · 좌우로 흔들어 타이밍 조절", en: "Tap to change sound type · shake left and right to edit timing" },
     editTiming:     { ko: "타이밍 상세 설정", en: "Edit timing" },

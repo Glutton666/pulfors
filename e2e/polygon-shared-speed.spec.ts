@@ -72,7 +72,7 @@ async function openPolygon(page: Page) {
   await expect(page.getByTestId("polygon-screen")).toBeVisible();
 }
 
-const speedLabels = { 0.5: "1/8 · ×0.5", 1: "1/4 · ×1", 2: "1/2 · ×2" };
+const speedLabels = { 0.5: "×0.5", 1: "×1", 2: "×2" };
 
 async function holdForSpeed(page: Page, nextRate: keyof typeof speedLabels) {
   const screen = page.getByTestId("polygon-screen");

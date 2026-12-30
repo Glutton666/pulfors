@@ -40,9 +40,9 @@ interface PolygonModeViewProps {
 }
 
 const SHARED_SPEEDS = [
-  { rate: 2, label: "1/2 · ×2" },
-  { rate: 1, label: "1/4 · ×1" },
-  { rate: 0.5, label: "1/8 · ×0.5" },
+  { rate: 2, label: "×2" },
+  { rate: 1, label: "×1" },
+  { rate: 0.5, label: "×0.5" },
 ] as const;
 
 export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, beatsPerMeasure = 4, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
@@ -279,6 +279,11 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
         />
         {bpm !== undefined && onBpmChange && (
           <View style={{ paddingHorizontal: S.ms(16, 0.3), paddingTop: S.ms(5, 0.3) }}>
+            <Text testID="polygon-bar" style={{ fontFamily: "SpaceGrotesk_400Regular", fontSize: S.ms(11, 0.3), color: C.textSecondary, textAlign: "center" }}>
+              {t("polygon", beatsPerMeasure === 1 ? "barLengthOne" : "barLength")
+                .replace("{{n}}", String(beatsPerMeasure))
+                .replace("{{s}}", (getSlotMs(1) / 1000).toFixed(1))}
+            </Text>
             <BpmSlider
               embedded
               bpm={bpm}

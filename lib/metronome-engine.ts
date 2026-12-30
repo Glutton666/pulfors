@@ -27,6 +27,9 @@ import {
   clampHapticOffsetMs,
 } from "./metronome-engine-pure";
 
+/** Vertices this close together are felt as one vibration; a second one would only blur it. */
+const PULSE_HAPTIC_JOIN_MS = 15;
+
 // ── 순수 스케줄링 함수·타입은 metronome-engine-pure.ts에서 가져와 re-export ──
 export * from "./metronome-engine-pure";
 
@@ -240,6 +243,7 @@ export class MetronomeEngine {
   // 폴리곤 모드처럼 엔진 타이밍/콜백은 유지하면서 기본 클릭만 끌 때 사용한다.
   // bar-layer 클릭은 독립 채널이므로 이 플래그의 영향을 받지 않는다.
   private baseClickMuted = false;
+  private pulseHaptic: { due: number; strong: boolean } | null = null;
   private pendingMeasureStartAction: (() => void) | null = null;
   private onProgress: ((info: ProgressInfo) => void) | null = null;
   private onScheduleRebuild: (() => void) | null = null;
@@ -1451,8 +1455,34 @@ export class MetronomeEngine {
   }
 
   private fireHapticFor(tick: ScheduledTick) {
+    // Polygon only borrows these beats as a clock; its vertices vibrate through presentPulse().
+    if (this.baseClickMuted && tick.layerIndex === 0) return;
     const isStrong = tick.type === "strong";
     this.fireTickHaptic(tick.type === "mute", isStrong, isStrong || tick.type === "accent", tick.isMainBeat);
+  }
+
+  /**
+   * Show and vibrate one Polygon vertex whose sound was just started, at the time
+   * that sound is heard. Vertices of several layers that meet share one vibration.
+   */
+  presentPulse(type: BeatType, outputDelayMs: number, show: () => void) {
+    const shift = Platform.OS === "web" ? 0 : outputDelayMs - this.requestedAudioOffsetMs;
+    if (shift > 0) this.scheduleOffsetCallback(show, shift);
+    else show();
+
+    const strong = type === "strong" || type === "accent";
+    if (Platform.OS === "web" || type === "mute" || this.hapticMode === "off") return;
+    if (this.hapticMode === "accent" && !strong) return;
+    const delay = Math.max(0, shift + this.hapticOffsetMs);
+    const due = performance.now() + delay;
+    const last = this.pulseHaptic;
+    if (last && Math.abs(due - last.due) <= PULSE_HAPTIC_JOIN_MS) {
+      last.strong ||= strong;
+      return;
+    }
+    const pulse = { due, strong };
+    this.pulseHaptic = pulse;
+    this.scheduleOffsetCallback(() => fireBeatHaptic(pulse.strong ? "strong" : "normal"), delay);
   }
 
   /** Hand one tick to the screen. */
@@ -1579,6 +1609,7 @@ export class MetronomeEngine {
       clearTimeout(id);
     }
     this.pendingOffsetTimers.clear();
+    this.pulseHaptic = null;
   }
 
   private rolloverToNextMeasure() {
