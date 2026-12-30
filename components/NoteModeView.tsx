@@ -814,13 +814,13 @@ export function NoteModeView({
   );
 
   const sidePanel = [styles.landscapePlayingRight, { width: sideWidth }];
-  const renderStopControls = (overMedia = false) => <NotePlaybackControls state="stop" overMedia={overMedia} label={t("barModeView", "stopLabel")} onToggle={onTogglePlay}
-    landscape={isLandscape} right={isLandscape ? sideWidth : 0} hasNext={queue.length > 1} nextButtonProps={nextButtonProps} />;
+  const renderStopControls = (overMedia = false, right = isLandscape ? sideWidth : 0) => <NotePlaybackControls state="stop" overMedia={overMedia} label={t("barModeView", "stopLabel")} onToggle={onTogglePlay}
+    landscape={isLandscape} right={right} hasNext={queue.length > 1} nextButtonProps={nextButtonProps} />;
 
   if (isPlaying && currentEntry?.queueNotebook && !videoSession && notebookPlayback) {
     return wrapWithPreloadPool(<View testID="note-notebook-playback"
-      style={[styles.container, { gap: Spacing.sm, flexDirection: isLandscape ? "row" as const : "column" as const, paddingBottom: isLandscape ? 0 : controlsHeight }]}>
-      <View style={{ flex: 1, minHeight: 0, paddingBottom: isLandscape ? controlsHeight : 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
+      style={[styles.container, { gap: Spacing.sm, paddingBottom: isLandscape ? 0 : controlsHeight }]}>
+      <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
       {currentEntry.imageUri && <FramedPracticeImage uri={currentEntry.imageUri} crop={currentEntry.imageCrop} style={{ flex: 1, minHeight: 0 }} />}
       {usesNotebookAudio(currentEntry)
         ? <NoteQueueNotebookPaper item={currentEntry.queueNotebook} row={notebookPlayback.preparing ? 0 : notebookPlayback.row}
@@ -828,12 +828,13 @@ export function NoteModeView({
         : <AttachedNotebookPaper key={`${currentIndex}:${currentEntry.id}`} item={currentEntry.queueNotebook}
           bpm={currentEntry.bpm} readClock={readNotebookClock} />}
       </View>
-      <View style={isLandscape && sidePanel}>
+      {/* 가로에서는 악보가 폭을 다 쓰고, 이름은 재생 버튼 줄의 빈 왼쪽에 둔다. */}
+      <View style={isLandscape && { height: controlsHeight - Spacing.sm, width: "28%", paddingLeft: 10, justifyContent: "center" }}>
           <Text style={{ color: C.text, fontWeight: "700" }} numberOfLines={1}>{currentEntry.label}</Text>
           <Text style={{ color: C.textSecondary }}>{notebookPlayback.preparing
             ? videoText("준비 중…", "Preparing…") : `${currentEntry.bpm} BPM · ${currentIndex + 1}/${queue.length}`}</Text>
       </View>
-    </View>, renderStopControls());
+    </View>, renderStopControls(false, 0));
   }
 
   if (videoActive) {
