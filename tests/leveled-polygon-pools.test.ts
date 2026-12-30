@@ -1,8 +1,10 @@
 /** @jest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { Platform } from "react-native";
-import { useBoostedPolygonPools } from "@/hooks/useBoostedPolygonPools";
-import { boostSoundFilePCM } from "@/lib/metronome-volume";
+import { useLeveledPolygonPools } from "@/hooks/useLeveledPolygonPools";
+import { applyAudioToneSnapshot, createAudioToneSnapshot } from "@/lib/audio-tone-snapshot";
+import { limitLinkedPCM } from "@/lib/metronome-tone-dsp";
+import { levelSoundFilePCM } from "@/lib/metronome-volume";
 
 const mockSave = jest.fn(async (_pcm: Float32Array, name: string) => `file:///cache/${name}`);
 const mockRelease = jest.fn();
@@ -31,24 +33,29 @@ const setup = (volume: number) => {
   const poolsRef = { current: pools };
   const view = renderHook(
     (props: { enabled: boolean; playing: boolean; volume: number; layers: { soundSet: string }[] }) =>
-      useBoostedPolygonPools(props.enabled, props.volume, props.layers, poolsRef as any, props.playing),
+      useLeveledPolygonPools(props.enabled, props.volume, props.layers, poolsRef as any, props.playing),
     { initialProps: { enabled: true, playing: false, volume, layers: [{ soundSet: "classic" }] } },
   );
   return { pools, ...view };
 };
 
-test("leaves the bundled files alone at 100% and on the web", async () => {
-  const { pools, unmount } = setup(1);
+test("makes its files once for every volume up to 100%", async () => {
+  const { pools, rerender } = setup(0.3);
   await settle();
-  expect(pools.classic.strongA.replace).not.toHaveBeenCalled();
-  unmount();
+  expect(lastSource(pools.classic.strongA).uri).toMatch(/^file:/);
+  rerender({ enabled: true, playing: false, volume: 1, layers: [{ soundSet: "classic" }] });
+  await settle();
+  expect(mockSave).toHaveBeenCalledTimes(3);
+});
+
+test("leaves the bundled files alone on the web", async () => {
   (Platform as any).OS = "web";
   const web = setup(2);
   await settle();
   expect(web.pools.classic.strongA.replace).not.toHaveBeenCalled();
 });
 
-test("switches every player above 100%, and back when polygon mode closes", async () => {
+test("switches every player to the leveled files, and back when polygon mode closes", async () => {
   const { pools, rerender } = setup(2);
   await settle();
   for (const player of Object.values(pools.classic)) expect(lastSource(player).uri).toMatch(/^file:/);
@@ -89,13 +96,15 @@ test("follows added layers and volume changes without leaving files behind", asy
   expect(lastSource(pools.sine.strongA)).toBe(4);
 });
 
-test("a boosted file is louder, stays within full scale and starts from the 100% level", () => {
+test.each([0.5, 1, 1.5, 2])("a leveled file matches what the other modes play at volume %s", volume => {
   const pcm = Float32Array.from({ length: 700 }, (_, i) => 0.9 * Math.sin(i / 4) * Math.exp(-i / 200));
   const energy = (x: Float32Array) => 10 * Math.log10(x.reduce((sum, v) => sum + v * v, 0));
-  const at = (boost: number) => energy(boostSoundFilePCM(pcm, boost, 44_100)) - energy(pcm);
-  expect(boostSoundFilePCM(pcm, 0, 44_100)).toBe(pcm);
-  expect(at(0.01)).toBeLessThan(0.5);
-  expect(at(0.5)).toBeGreaterThan(2);
-  expect(at(1)).toBeGreaterThan(at(0.5));
-  expect(Math.max(...boostSoundFilePCM(pcm, 1, 44_100).map(Math.abs))).toBeLessThanOrEqual(0.98);
+  const snapshot = createAudioToneSnapshot({ volume, defaultSoundSet: "classic" });
+  const other = limitLinkedPCM(
+    (applyAudioToneSnapshot(pcm, snapshot) as Float32Array).map(v => v * snapshot.renderGain), snapshot.ceiling,
+  ) as Float32Array;
+  const leveled = levelSoundFilePCM(pcm, Math.max(0, volume - 1), 44_100);
+  expect(Math.abs(energy(leveled) - energy(other))).toBeLessThan(0.7);
+  expect(energy(leveled)).toBeGreaterThan(energy(pcm) + 2);
+  expect(Math.max(...leveled.map(Math.abs))).toBeLessThanOrEqual(0.98);
 });

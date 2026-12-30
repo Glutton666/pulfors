@@ -5,7 +5,7 @@ import { BUILTIN_POOL_SIZE, pickSoundSetPlayer, type BuiltinPlayers, type SoundS
 import { getRenderSampleRate, releaseRenderedWav, saveRenderedWav } from "@/lib/audio-renderer";
 import { logger } from "@/lib/logger";
 import { soundSets } from "@/lib/metronome-engine";
-import { boostSoundFilePCM, volumeBoost } from "@/lib/metronome-volume";
+import { levelSoundFilePCM, volumeBoost } from "@/lib/metronome-volume";
 import { getDecodedPCM } from "@/lib/pcm-cache";
 import { loadPCM } from "@/lib/pcm-loader";
 
@@ -26,13 +26,14 @@ function setPoolSources(pool: SoundSetPlayers, sources: Sources): void {
 }
 
 /**
- * Above 100% volume, polygon mode in the app needs louder files: its players
- * cannot go past full volume. The existing players switch to them, because more
- * players would run into Android's limit on open tracks. Everything goes back
- * to the bundled files at 100% or when polygon mode closes, since the other
- * modes share these players.
+ * The bundled files are quieter than what the other modes play, and a player
+ * cannot go past full volume. So polygon mode in the app plays copies at the
+ * same level as the other modes, louder still above 100%. The existing players
+ * switch to them, because more players would run into Android's limit on open
+ * tracks. They go back to the bundled files when polygon mode closes, since the
+ * other modes share these players.
  */
-export function useBoostedPolygonPools(
+export function useLeveledPolygonPools(
   enabled: boolean,
   volume: number,
   layers: readonly { soundSet: string }[],
@@ -40,29 +41,30 @@ export function useBoostedPolygonPools(
   /** Checked again when playback starts: an idle pool may have been released and remade. */
   playing: boolean,
 ): void {
-  const boost = Platform.OS !== "web" && enabled ? volumeBoost(volume) : 0;
+  const active = Platform.OS !== "web" && enabled;
+  const boost = volumeBoost(volume);
   // Unknown sets play the classic pool, like the polygon output does.
   const setsKey = [...new Set(layers.map(layer => (layer.soundSet in soundSets ? layer.soundSet : "classic")))]
     .sort().join(",");
-  const boostedRef = useRef(new Map<string, { pool: SoundSetPlayers; boost: number; uris: string[] }>());
+  const leveledRef = useRef(new Map<string, { pool: SoundSetPlayers; boost: number; uris: string[] }>());
 
   useEffect(() => {
-    const boosted = boostedRef.current;
+    const leveled = leveledRef.current;
     const restore = (key: string) => {
-      const entry = boosted.get(key);
+      const entry = leveled.get(key);
       if (!entry) return;
-      boosted.delete(key);
+      leveled.delete(key);
       setPoolSources(entry.pool, soundSets[key as keyof typeof soundSets] as Sources);
       entry.uris.forEach(releaseRenderedWav);
     };
-    const wanted = boost > 0 ? setsKey.split(",").filter(Boolean) : [];
-    for (const key of [...boosted.keys()]) if (!wanted.includes(key)) restore(key);
+    const wanted = active ? setsKey.split(",").filter(Boolean) : [];
+    for (const key of [...leveled.keys()]) if (!wanted.includes(key)) restore(key);
     if (wanted.length === 0) return;
 
     let cancelled = false;
     const prepare = async (key: string) => {
       const pool = allPlayersRef.current[key as keyof BuiltinPlayers];
-      const current = boosted.get(key);
+      const current = leveled.get(key);
       if (!pool || (current?.pool === pool && current.boost === boost)) return;
       const definition = soundSets[key as keyof typeof soundSets] as Sources;
       const uris: string[] = [];
@@ -76,8 +78,8 @@ export function useBoostedPolygonPools(
           );
           if (cancelled) break;
           const uri = await saveRenderedWav(
-            boostSoundFilePCM(raw, boost, getRenderSampleRate()),
-            `polygon_boost_${++fileSequence}.wav`,
+            levelSoundFilePCM(raw, boost, getRenderSampleRate()),
+            `polygon_level_${++fileSequence}.wav`,
           );
           uris.push(uri);
           sources[role] = { uri };
@@ -85,26 +87,27 @@ export function useBoostedPolygonPools(
         }
         if (cancelled) { uris.forEach(releaseRenderedWav); return; }
         setPoolSources(pool, sources);
-        boosted.get(key)?.uris.forEach(releaseRenderedWav);
-        boosted.set(key, { pool, boost, uris });
+        leveled.get(key)?.uris.forEach(releaseRenderedWav);
+        leveled.set(key, { pool, boost, uris });
       } catch (error) {
         uris.forEach(releaseRenderedWav);
-        // The bundled files stay in place, so polygon still plays at 100%.
-        logger.warn("[polygon] boosted sounds failed:", error);
+        // The bundled files stay in place, so polygon still plays, only quieter.
+        logger.warn("[polygon] leveled sounds failed:", error);
       }
     };
-    const timer = setTimeout(() => { wanted.forEach(key => void prepare(key)); }, SETTLE_MS);
+    // On opening, nothing is leveled yet: start at once, before the first beat if possible.
+    const timer = setTimeout(() => { wanted.forEach(key => void prepare(key)); }, leveled.size > 0 ? SETTLE_MS : 0);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [allPlayersRef, boost, setsKey, playing]);
+  }, [active, allPlayersRef, boost, setsKey, playing]);
 
   useEffect(() => {
-    const boosted = boostedRef.current;
+    const leveled = leveledRef.current;
     return () => {
-      for (const [key, entry] of boosted) {
+      for (const [key, entry] of leveled) {
         setPoolSources(entry.pool, soundSets[key as keyof typeof soundSets] as Sources);
         entry.uris.forEach(releaseRenderedWav);
       }
-      boosted.clear();
+      leveled.clear();
     };
   }, []);
 }

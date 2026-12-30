@@ -15,7 +15,7 @@ import { Platform } from "react-native";
 import * as Crypto from "expo-crypto";
 import { playPolygonAudioOutput, type AudioOutputOwner } from "@/lib/audio-output-owner";
 import type { BuiltinPlayers } from "@/hooks/useAudioPlayers";
-import { useBoostedPolygonPools } from "@/hooks/useBoostedPolygonPools";
+import { useLeveledPolygonPools } from "@/hooks/useLeveledPolygonPools";
 import type { ClickPCMs } from "@/lib/audio-renderer";
 import type { SoundSet } from "@/lib/storage";
 import {
@@ -159,7 +159,7 @@ export function usePolygonMode(p: UsePolygonModeParams): UsePolygonModeResult {
     ]),
   ].join(":");
   const [layers, setLayers] = useState<PolygonLayer[]>(INITIAL_LAYERS);
-  useBoostedPolygonPools(p.enabled, toneAtRender.volume, layers, p.allPlayersRef, playbackActive);
+  useLeveledPolygonPools(p.enabled, toneAtRender.volume, layers, p.allPlayersRef, playbackActive);
   const [playbackRate, setPlaybackRateState] = useState<PolygonPlaybackRate>(1);
   const requestedRateRef = useRef<PolygonPlaybackRate>(1);
   const clockRef = useRef<ReturnType<typeof createPolygonClock> | null>(null);
