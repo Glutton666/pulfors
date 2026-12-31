@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -11,6 +12,7 @@ test.setTimeout(90000);
 for (const viewport of [{ width: 390, height: 844 }, { width: 844, height: 390 }]) {
   test(`archived score entries stay hidden at ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);
+    await unlockPremium(page);
     await page.addInitScript(() => {
       localStorage.setItem("metronome_onboarding_done", "1");
       localStorage.setItem("metronome_onboarding_lang_done", "1");

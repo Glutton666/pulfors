@@ -51,6 +51,20 @@ it.each([
   expect(params.setActiveModal).toHaveBeenLastCalledWith(null);
 });
 
+it("lets the open dial or lab menu take Android Back before any other surface", () => {
+  const params = { ...makeParams(), showMenu: true };
+  const { result } = renderHook(() => useScreenNavigation(params));
+  const onBack = jest.mocked(BackHandler.addEventListener).mock.calls[0][1];
+  const intercept = jest.fn(() => true);
+  result.current.backInterceptorRef.current = intercept;
+  act(() => { expect(onBack()).toBe(true); });
+  expect(intercept).toHaveBeenCalledTimes(1);
+  expect(params.setActiveModal).not.toHaveBeenCalled();
+  intercept.mockReturnValue(false);
+  act(() => { onBack(); });
+  expect(params.setActiveModal).toHaveBeenLastCalledWith(null);
+});
+
 it("Android Back closes reboot and exits Bar through the profile-aware callback", () => {
   const params = { ...makeParams(), showReboot: true };
   const { rerender } = renderHook(p => useScreenNavigation(p), { initialProps: params });
@@ -99,4 +113,14 @@ it("reads the current return-to-generator flag without resubscribing", () => {
   expect(params.setActiveModal).toHaveBeenLastCalledWith("signalGen");
   expect(params.reopenSignalGenAfterTuningGuideRef.current).toBe(false);
   expect(addListener).toHaveBeenCalledTimes(1);
+});
+
+it.each(["beat", "bar"] as const)("gives playback back to %s when polygon closes", (coreMode) => {
+  const params = { ...makeParams(), coreMode };
+  const { result, rerender } = renderHook(p => useScreenNavigation(p), { initialProps: params });
+  act(() => { result.current.openExclusive("polygon"); });
+  rerender({ ...params, showPolygon: true });
+  expect(params.playbackModeRef.current).toBe("polygon");
+  rerender({ ...params, showPolygon: false });
+  expect(params.playbackModeRef.current).toBe(coreMode);
 });

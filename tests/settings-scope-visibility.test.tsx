@@ -122,6 +122,8 @@ const soundProps: Omit<React.ComponentProps<typeof SettingsSoundTab>, "scope"> =
   onCustomSoundSetsChange: jest.fn(),
   onEditCustomSoundSet: jest.fn(),
   audioOffsetMs: 0,
+  hapticOffsetMs: 0,
+  onHapticOffsetChange: jest.fn(),
   onAudioOffsetChange: jest.fn(),
   timerStopMode: "immediate",
   onTimerStopModeChange: jest.fn(),
@@ -144,6 +146,20 @@ function expandGroups(view: ReturnType<typeof render>) {
 }
 const renderTheme = (scope: SettingsScope) =>
   expandGroups(render(<SettingsThemeTab scope={scope} {...themeProps} />));
+
+test("the vibration offset moves in 1 and 5 ms steps, within its limits, in every scope", () => {
+  for (const scope of ["global", "beat", "bar", "note"] as const) {
+    const onChange = jest.fn();
+    const view = expandGroups(render(
+      <SettingsSoundTab scope={scope} {...soundProps} hapticOffsetMs={-198} onHapticOffsetChange={onChange} />));
+    for (const id of ["haptic-offset-5", "haptic-offset-1", "haptic-offset-reset", "haptic-offset+1", "haptic-offset+5"]) {
+      fireEvent.click(view.getByTestId(id));
+    }
+    expect(onChange.mock.calls.flat()).toEqual([-200, -199, 0, -197, -193]);
+    expect(soundProps.onAudioOffsetChange).not.toHaveBeenCalled();
+    view.unmount();
+  }
+});
 
 const renderSound = (scope: SettingsScope) =>
   expandGroups(render(<SettingsSoundTab scope={scope} {...soundProps} />));
@@ -327,13 +343,17 @@ describe("sound settings scope visibility", () => {
     expect(choose).toHaveBeenCalledTimes(sets.length);
   });
 
-  test("built-in volume displays a 0-100% range without boost messaging", () => {
+  test("volume goes past 100% and explains the changed tone only there", () => {
     const view = expandGroups(render(
       <SettingsSoundTab scope="global" {...soundProps} volume={1.5} />,
     ));
 
-    expect(view.getAllByText("100%").length).toBeGreaterThan(0);
-    expect(view.queryByText("volumeBoostWarning")).toBeNull();
+    expect(view.getAllByText("150%").length).toBeGreaterThan(0);
+    expect(view.queryByText("volumeBoostHint")).not.toBeNull();
+    cleanup();
+    expect(expandGroups(render(
+      <SettingsSoundTab scope="global" {...soundProps} volume={1} />,
+    )).queryByText("volumeBoostHint")).toBeNull();
   });
 
   test("playback popup switch appears only in global settings", () => {

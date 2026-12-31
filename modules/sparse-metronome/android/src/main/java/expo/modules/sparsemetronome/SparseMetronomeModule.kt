@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.ReactContext
 import com.facebook.react.jstasks.HeadlessJsTaskConfig
@@ -26,6 +29,16 @@ class SparseMetronomeModule : Module() {
   private var timerTaskId: Int? = null
   private val mediaControlListener: (String) -> Unit = { control ->
     sendEvent("onMediaControl", mapOf("control" to control))
+  }
+
+  private val vibrator: Vibrator? by lazy {
+    val context = appContext.reactContext
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      (context?.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
+    } else {
+      @Suppress("DEPRECATION")
+      context?.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+    }
   }
 
   /**
@@ -210,6 +223,27 @@ class SparseMetronomeModule : Module() {
         promise.reject("NO_ANDROID_CONTEXT", "Android application context is unavailable.", null)
       } else {
         submit(context, "stop", sessionId, promise, useForegroundStart = false)
+      }
+    }
+
+    // The maker's short effects, which start and stop far more sharply than a timed buzz.
+    Function("supportsBeatVibration") {
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        vibrator?.areAllEffectsSupported(
+          VibrationEffect.EFFECT_TICK,
+          VibrationEffect.EFFECT_CLICK,
+          VibrationEffect.EFFECT_HEAVY_CLICK
+        ) == Vibrator.VIBRATION_EFFECT_SUPPORT_YES
+    }
+
+    AsyncFunction("vibrateBeat") { strength: String ->
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        val effect = when (strength) {
+          "strong" -> VibrationEffect.EFFECT_HEAVY_CLICK
+          "normal" -> VibrationEffect.EFFECT_CLICK
+          else -> VibrationEffect.EFFECT_TICK
+        }
+        vibrator?.vibrate(VibrationEffect.createPredefined(effect))
       }
     }
 

@@ -869,7 +869,7 @@ function StopwatchTimer({
     if (state === "countdown") return C.accent;
     if (state === "running") return C.success;
     if (state === "finishing") return C.danger;
-    return C.textTertiary;
+    return C.textSecondary;
   };
 
   if (!visible) return null;
@@ -1632,8 +1632,8 @@ const make_styles = (
     width: S.ms(3, 0.3),
     height: S.ms(10, 0.3),
     borderRadius: 1.5,
-    backgroundColor: C.textTertiary,
-    opacity: 0.4,
+    backgroundColor: C.textSecondary,
+    opacity: 0.7,
   },
   panel: {
     width: panelWidth,

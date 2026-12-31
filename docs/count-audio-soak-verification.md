@@ -117,7 +117,7 @@ backing storage는 1 MiB, AudioBuffer는 256 KiB의 여유를 둔다.
 # 별도 로컬 환경에서만 실행:
 npx expo start --web --port 8081
 
-COUNT_SOAK_SECONDS=120 npx playwright test e2e/count-audio-soak.spec.ts --reporter=list
+COUNT_SOAK_SECONDS=120 npm run test:e2e:soak -- --reporter=list
 npx playwright test e2e/sound-extras.spec.ts --reporter=list
 npx jest tests/prerender-playback-reliability.test.ts tests/voice-count.test.ts \
   tests/pcm-preparation.test.ts tests/sound-overlays.test.ts \

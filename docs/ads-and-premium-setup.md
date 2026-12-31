@@ -4,7 +4,7 @@
 
 - **상품 ID**: `pulfors_lifetime_premium` (Non-Consumable / 1회 결제)
 - **권한(Entitlement) ID**: `lifetime_premium`
-- **지원 범위**: iOS · Android 앱 전용이에요. 웹에서는 결제 UI와 앱 전용 권한 조회를 띄우지 않고 유료 3종 기능을 숨겨요.
+- **지원 범위**: iOS · Android 앱 전용이에요. 웹에서는 결제 UI와 앱 전용 권한 조회를 띄우지 않아요. 유료 3종 기능은 회색의 누를 수 없는 버튼으로 보여요.
 - **포함 기능**:
   - 재생 중 배너 광고 제거
   - 오선 노트 (얼리 액세스)

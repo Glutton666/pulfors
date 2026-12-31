@@ -8,6 +8,7 @@ import {
 import { sanitizePracticeCameraSettings } from "./practice-camera-state";
 import * as Crypto from "expo-crypto";
 import type { BeatType } from "./metronome-engine";
+import { clampHapticOffsetMs } from "./metronome-engine-pure";
 import type { ThemeColor } from "@/constants/colors";
 import type { SampleChannel } from "./stereo-channel";
 import type { BarRandomStrategy } from "./bar-random-session";
@@ -15,6 +16,7 @@ import { normalizeSampleChannel } from "./stereo-channel";
 import { notifyStorageError } from "./storage-notifier";
 import { logger } from "./logger";
 import { sanitizeTonePosition, type TonePosition } from "./metronome-tone-dsp";
+import { clampMetronomeVolume, MAX_METRONOME_VOLUME } from "./metronome-volume";
 import { sanitizeSoundSetOverlays, type SoundSetOverlays } from "./sound-overlays";
 import { sanitizeVoiceCountLanguage, sanitizeVoiceCountOutput, sanitizeVoiceCountSpeaker, type VoiceCountLanguage, type VoiceCountOutput, type VoiceCountSpeaker } from "./voice-count";
 import {
@@ -334,6 +336,8 @@ export interface MetronomeSettings {
   flashMode?: FlashMode;
   hapticMode?: HapticMode;
   audioOffsetMs?: number;
+  /** Vibration motors lag per device, so this is shared by every mode. */
+  hapticOffsetMs?: number;
   themeColor?: ThemeColor;
   timerStopMode?: "immediate" | "end-of-cycle";
   username?: string;
@@ -449,6 +453,7 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   flashMode: "accent",
   hapticMode: "all",
   audioOffsetMs: 0,
+  hapticOffsetMs: 0,
   themeColor: "gold",
   timerStopMode: "end-of-cycle",
   username: "",
@@ -469,14 +474,12 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   practiceCamera: { ...DEFAULT_PRACTICE_CAMERA_SETTINGS },
 };
 
-function clampMetronomeVolume(value: unknown): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? Math.max(0, Math.min(1, value))
-    : undefined;
+function readMetronomeVolume(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? clampMetronomeVolume(value) : undefined;
 }
 
 function isOutOfRangeMetronomeVolume(value: unknown): boolean {
-  return typeof value === "number" && Number.isFinite(value) && (value < 0 || value > 1);
+  return typeof value === "number" && Number.isFinite(value) && (value < 0 || value > MAX_METRONOME_VOLUME);
 }
 
 function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSettings {
@@ -485,13 +488,13 @@ function normalizeSettingsVolumes(settings: MetronomeSettings): MetronomeSetting
   const normalized: MetronomeSettings = {
     ...current, tempoTrainer: normalizeTempoTrainer(settings.tempoTrainer),
   };
-  const volume = clampMetronomeVolume(settings.volume);
+  const volume = readMetronomeVolume(settings.volume);
   if (volume !== undefined) normalized.volume = volume;
   if (isPlainObject(settings.modeSettings)) {
     normalized.modeSettings = Object.fromEntries(
       Object.entries(settings.modeSettings).map(([mode, value]) => {
         if (!isPlainObject(value)) return [mode, value];
-        const profileVolume = clampMetronomeVolume(value.volume);
+        const profileVolume = readMetronomeVolume(value.volume);
         return [mode, profileVolume === undefined ? value : { ...value, volume: profileVolume }];
       }),
     ) as MetronomeSettings["modeSettings"];
@@ -523,8 +526,9 @@ export async function loadSettings(): Promise<MetronomeSettings> {
         );
       const merged = normalizeSettingsVolumes({ ...DEFAULT_SETTINGS, ...parsed } as MetronomeSettings);
       merged.tempoTrainer = normalizeTempoTrainer(parsed.tempoTrainer);
+      merged.hapticOffsetMs = clampHapticOffsetMs(parsed.hapticOffsetMs);
       merged.practiceCamera = sanitizePracticeCameraSettings(parsed.practiceCamera);
-      merged.volume = clampMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
+      merged.volume = readMetronomeVolume(merged.volume) ?? DEFAULT_SETTINGS.volume;
       // Ignore legacy opt-out values, including ones restored from old backups.
       merged.circularSubdivisionEnabled = true;
       if (Array.isArray(parsed.beatTypes) && parsed.beatTypes.length === merged.beatsPerMeasure
@@ -572,7 +576,7 @@ export async function loadSettings(): Promise<MetronomeSettings> {
           ...legacyProfile, ...saved,
           ...(mode === "beat" && parsed.beatIndicatorStyle === "flow" ? { beatStaffNotation: true } : {}),
         } as ModeSettings;
-        profile.volume = clampMetronomeVolume(profile.volume) ?? merged.volume;
+        profile.volume = readMetronomeVolume(profile.volume) ?? merged.volume;
         profile.soundSetTonePositions = sanitizeTonePositions(profile.soundSetTonePositions);
         profile.barMetronomeChannel = normalizeSampleChannel(profile.barMetronomeChannel);
         if (mode === "stage") {
@@ -854,19 +858,23 @@ export async function saveQuickAddList(list: PracticeEntry[]): Promise<void> {
   }
 }
 
-export async function loadPracticeBook(): Promise<PracticeEntry[]> {
+function parsePracticeBook(data: string | null): PracticeEntry[] {
   try {
-    const data = await AsyncStorage.getItem(PRACTICE_BOOK_KEY);
-    if (data) {
-      const parsed: unknown = JSON.parse(data);
-      if (Array.isArray(parsed)) {
-        return parsed.filter((e) => isPlainObject(e)) as unknown as PracticeEntry[];
-      }
-    }
+    const parsed: unknown = data ? JSON.parse(data) : [];
+    if (Array.isArray(parsed)) return parsed.filter((e) => isPlainObject(e)) as unknown as PracticeEntry[];
   } catch (e) {
     logger.warn("Failed to load practice book:", e);
   }
   return [];
+}
+
+export async function loadPracticeBook(): Promise<PracticeEntry[]> {
+  try {
+    return parsePracticeBook(await AsyncStorage.getItem(PRACTICE_BOOK_KEY));
+  } catch (e) {
+    logger.warn("Failed to load practice book:", e);
+    return [];
+  }
 }
 
 export async function savePracticeBook(entries: PracticeEntry[], options?: { throwOnError?: boolean }): Promise<void> {
@@ -893,6 +901,49 @@ export async function savePracticeBook(entries: PracticeEntry[], options?: { thr
     releasePending();
   }
   if (saved) void collectUnusedNoteTtsFiles();
+}
+
+let practiceBookQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * One reader-then-writer of the practice notebook at a time. Reading the book,
+ * adding to it and writing it back outside this queue drops whatever another
+ * save wrote in between. Do not nest calls.
+ */
+export function withPracticeBookLock<T>(operation: () => Promise<T>): Promise<T> {
+  const result = practiceBookQueue.then(operation);
+  practiceBookQueue = result.catch(() => undefined);
+  return result;
+}
+
+/** Changes the stored notebook, whatever the caller has on screen. Rejects when nothing was saved. */
+export function updatePracticeBook(change: (entries: PracticeEntry[]) => PracticeEntry[]): Promise<PracticeEntry[]> {
+  return withPracticeBookLock(async () => {
+    // A failed read must not look like an empty notebook that is safe to replace.
+    const next = change(parsePracticeBook(await AsyncStorage.getItem(PRACTICE_BOOK_KEY)));
+    await savePracticeBook(next, { throwOnError: true });
+    return next;
+  });
+}
+
+export async function addPracticeEntry(entry: PracticeEntry): Promise<void> {
+  const releasePending = retainPendingNoteTtsReferences([entry]);
+  try {
+    await updatePracticeBook((entries) => [entry, ...entries]);
+  } finally {
+    releasePending();
+  }
+}
+
+/** For callers without a failure message of their own: shows the common one. */
+export async function tryAddPracticeEntry(entry: PracticeEntry): Promise<boolean> {
+  try {
+    await addPracticeEntry(entry);
+    return true;
+  } catch (error) {
+    notifyStorageError({ key: PRACTICE_BOOK_KEY, operation: "save", error });
+    return false;
+  }
 }
 
 export function subscribePracticeBook(

@@ -1,5 +1,6 @@
 import { parseYouTubeVideo, readNoteVideo } from "../note-video";
 import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia } from "../landscape-media";
+import { POLYGON_LAYERS_KEY } from "../polygon-layer-storage";
 import { readQueueNotebook } from "../note-queue-notebook";
 import * as FileSystem from "expo-file-system/legacy";
 import { Platform } from "react-native";
@@ -54,6 +55,7 @@ export const ALL_KEYS = [
   "stage_settings_v1",
   "stage_setlist_v1",
   "lab_staff_notebooks_v1",
+  POLYGON_LAYERS_KEY,
   "rhythm_lab_documents_v1",
   "rhythm_lab_recovery_v1",
   "rhythm_lab_entry_mode_v1",

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect, useSyncExternalStore } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,8 @@ import { SELECTABLE_SOUND_SETS } from "@/lib/storage";
 import { make_styles } from "@/components/SettingsModal.styles";
 import { HelpIcon } from "@/components/HelpIcon";
 import type { SettingsScope } from "@/components/SettingsModal";
+import { outputDelay } from "@/lib/output-delay";
+import { OffsetButtons } from "@/components/settings/OffsetButtons";
 import { XYTonePad } from "@/components/settings/XYTonePad";
 import {
   SoundSetOverlayPicker,
@@ -32,6 +34,10 @@ import {
   type VoiceCountSpeaker,
 } from "@/components/settings/SoundSetExtras";
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
+import { clampMetronomeVolume, MAX_METRONOME_VOLUME } from "@/lib/metronome-volume";
+
+/** Side padding of the volume track inside its touch area. */
+const TRACK_INSET = 8;
 
 interface SettingsSoundTabProps {
   onEditCustomSoundSet: (slot: string) => void;
@@ -59,6 +65,8 @@ interface SettingsSoundTabProps {
   onCustomSoundSetsChange: (configs: Record<string, CustomSoundSetConfig>) => void;
   audioOffsetMs: number;
   onAudioOffsetChange: (value: number) => void;
+  hapticOffsetMs: number;
+  onHapticOffsetChange: (value: number) => void;
   timerStopMode: "immediate" | "end-of-cycle";
   onTimerStopModeChange: (value: "immediate" | "end-of-cycle") => void;
   backgroundPlay: boolean;
@@ -99,6 +107,8 @@ export function SettingsSoundTab({
   onEditCustomSoundSet,
   audioOffsetMs,
   onAudioOffsetChange,
+  hapticOffsetMs,
+  onHapticOffsetChange,
   timerStopMode,
   onTimerStopModeChange,
   backgroundPlay,
@@ -115,6 +125,7 @@ export function SettingsSoundTab({
   const styles = make_styles(C);
   const { t, language } = useLanguage();
   const isGlobal = scope === "global";
+  const measuredDelay = useSyncExternalStore(outputDelay.subscribe, outputDelay.getRemembered, outputDelay.getRemembered);
   // The dot moves freely; the sound changes only when Apply is pressed. A
   // position left unapplied belongs to its own sound and is dropped with it.
   const [toneDraft, setToneDraft] = useState<{ set: SoundSet; position: TonePosition } | null>(null);
@@ -136,7 +147,8 @@ export function SettingsSoundTab({
   const trackWidthRef = useRef(0);
   const trackLeftRef = useRef(0);
   const lastHapticRef = useRef(volume);
-  const normalizedVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0;
+  const normalizedVolume = clampMetronomeVolume(volume);
+  const volumeFraction = normalizedVolume / MAX_METRONOME_VOLUME;
 
 
   const [overlayBase, setOverlayBase] = useState<SoundSet | null>(null);
@@ -147,21 +159,22 @@ export function SettingsSoundTab({
   onVolumeChangeRef.current = onVolumeChange;
 
   const onTrackLayout = useCallback((e: LayoutChangeEvent) => {
-    trackWidthRef.current = e.nativeEvent.layout.width;
+    trackWidthRef.current = e.nativeEvent.layout.width - 2 * TRACK_INSET;
   }, []);
 
   const updateVolumeFromX = useCallback((pageX: number) => {
     const w = trackWidthRef.current;
     if (w <= 0) return;
     const relX = pageX - trackLeftRef.current;
-    const newVol = Math.max(0, Math.min(1, relX / w));
-    const rounded = Math.round(newVol * 100) / 100;
+    const newVol = clampMetronomeVolume((relX / w) * MAX_METRONOME_VOLUME);
+    // 100% is where boosting starts, so make it easy to land on.
+    const rounded = Math.abs(newVol - 1) < 0.03 ? 1 : Math.round(newVol * 100) / 100;
     const step = Math.round(rounded * 10);
     const lastStep = Math.round(lastHapticRef.current * 10);
     if (step !== lastStep) {
       lastHapticRef.current = rounded;
       if (Platform.OS !== "web") {
-        if (rounded === 0 || rounded === 1) {
+        if (rounded === 0 || rounded === 1 || rounded === MAX_METRONOME_VOLUME) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         } else {
           Haptics.selectionAsync();
@@ -181,7 +194,7 @@ export function SettingsSoundTab({
       onPanResponderGrant: (e) => {
         if (trackRef.current) {
           (trackRef.current as any).measureInWindow?.((x: number) => {
-            trackLeftRef.current = x + 8;
+            trackLeftRef.current = x + TRACK_INSET;
             updateVolumeRef.current(e.nativeEvent.pageX);
           });
         } else {
@@ -199,7 +212,7 @@ export function SettingsSoundTab({
     if (Platform.OS !== "web") return;
     const el = e.currentTarget as HTMLElement;
     const rect = el.getBoundingClientRect();
-    trackLeftRef.current = rect.left;
+    trackLeftRef.current = rect.left + TRACK_INSET;
     const startUpdate = (me: MouseEvent) => { updateVolumeFromX(me.clientX); };
     startUpdate(e.nativeEvent);
     const handleMove = (me: MouseEvent) => { startUpdate(me); };
@@ -265,19 +278,26 @@ export function SettingsSoundTab({
             <View
               style={[
                 styles.sliderFill,
-                { width: `${normalizedVolume * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
+                { width: `${volumeFraction * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
               ]}
+            />
+            <View
+              testID="volume-100-mark"
+              style={{ position: "absolute", left: `${100 / MAX_METRONOME_VOLUME}%`, top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: C.text, opacity: 0.5 }}
             />
           </View>
           <View
             style={[
               styles.sliderThumb,
-              { left: `${normalizedVolume * 100}%` as any, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
+              { left: `${volumeFraction * 100}%` as any, marginLeft: -5 - 2 * TRACK_INSET * volumeFraction, backgroundColor: normalizedVolume >= 0.8 ? "#FF6B35" : C.accent },
             ]}
           />
         </View>
         {normalizedVolume >= 0.8 && (
           <Text style={[styles.volumeWarning]}>{t("settings", "volumeWarning")}</Text>
+        )}
+        {normalizedVolume > 1 && (
+          <Text testID="volume-boost-hint" style={[styles.volumeWarning, { color: C.textSecondary }]}>{t("settings", "volumeBoostHint")}</Text>
         )}
       </View>
 
@@ -293,26 +313,30 @@ export function SettingsSoundTab({
               {audioOffsetMs > 0 ? "+" : ""}{audioOffsetMs}ms
             </Text>
           </View>
-          <View style={styles.offsetRow}>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Ionicons name="remove" size={S.ms(18, 0.4)} color={C.text} />
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.max(-200, audioOffsetMs - 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Text style={styles.offsetBtnText}>-1</Text>
-            </Pressable>
-            <Pressable style={[styles.offsetBtn, styles.offsetResetBtn]} onPress={() => { onAudioOffsetChange(0); if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); }}>
-              <Text style={styles.offsetResetText}>0</Text>
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 1)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Text style={styles.offsetBtnText}>+1</Text>
-            </Pressable>
-            <Pressable style={styles.offsetBtn} onPress={() => { onAudioOffsetChange(Math.min(200, audioOffsetMs + 5)); if (Platform.OS !== "web") Haptics.selectionAsync(); }}>
-              <Ionicons name="add" size={S.ms(18, 0.4)} color={C.text} />
-            </Pressable>
-          </View>
+          <OffsetButtons value={audioOffsetMs} onChange={onAudioOffsetChange} label={t("settings", "audioOffset")} testID="audio-offset" />
           <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "audioOffsetHint")}</Text>
+          {Platform.OS === "android" && <Text testID="settings-output-delay" style={[styles.offsetHint, { color: C.textTertiary }]}>
+            {measuredDelay === null ? t("settings", "outputDelayUnknown") : t("settings", "outputDelayMeasured").replace("%s", String(measuredDelay))}
+          </Text>}
         </View>
       </SettingsGroup>
+      {Platform.OS !== "web" && <>
+      <View style={[styles.divider, { backgroundColor: C.border }]} />
+      <SettingsGroup bare title={t("settings", "hapticOffset")} summary={`${hapticOffsetMs} ms`} testID="settings-haptic-offset">
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="phone-portrait-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "hapticOffset")}</Text>
+            <HelpIcon title={t("settings", "hapticOffset")} message={t("settings", "hapticOffsetHelp")} />
+            <Text style={[styles.sectionValue, { color: C.accent }]}>
+              {hapticOffsetMs > 0 ? "+" : ""}{hapticOffsetMs}ms
+            </Text>
+          </View>
+          <OffsetButtons value={hapticOffsetMs} onChange={onHapticOffsetChange} label={t("settings", "hapticOffset")} testID="haptic-offset" />
+          <Text style={[styles.offsetHint, { color: C.textTertiary }]}>{t("settings", "hapticOffsetHint")}</Text>
+        </View>
+      </SettingsGroup>
+      </>}
       <View style={[styles.divider, { backgroundColor: C.border }]} />
       <SettingsGroup bare title={t("settings", "soundFaderTitle")} testID="settings-sound-tone">
        {/* XY tone pad */}

@@ -1,9 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { DEFAULT_NOTEBOOK_SETTINGS } from "../lib/staff-notebook";
+import { unlockPremium } from "./helpers/premium";
 
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
+
+test.beforeEach(({ page }) => unlockPremium(page));
 
 test("spacing leaves headers clear and carries the signature onto the next staff", async ({ page }) => {
   await page.setViewportSize({ width: 768, height: 1024 });

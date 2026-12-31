@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 // A 20:9 phone on its side, with the camera cutout on the left.
 test.use({
   viewport: { width: 832, height: 384 },
   permissions: ["camera", "microphone"],
-  launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+  launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH, args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
 });
 
 async function open(page: Page, landscapeReversed: boolean) {
@@ -18,11 +19,7 @@ async function open(page: Page, landscapeReversed: boolean) {
     localStorage.setItem("metronome_language", "ko");
     localStorage.setItem("metronome_settings", JSON.stringify({ bpm: 120, showLandscapeImage: true, landscapeReversed: reversed }));
   }, landscapeReversed);
-  // The practice camera is an app feature; the page only shows it as locked.
-  await page.route(/entry\.bundle|\/entry-.*\.js/, async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, body: (await response.text()).replace(/return "unavailable"/g, 'return "allowed"') });
-  });
+  await unlockPremium(page);
   await page.goto("/", { waitUntil: "domcontentloaded" });
   await expect(page.getByTestId("landscape-media-view")).toBeVisible({ timeout: 90000 });
 }
@@ -45,7 +42,10 @@ for (const reversed of [false, true]) {
     expect(reversed ? media.x + media.width <= dial.x : dial.x + dial.width <= media.x).toBe(true);
     expect(tab.x).toBeLessThanOrEqual(0);
     expect(drawer.x + drawer.width).toBeLessThanOrEqual(0);
-    expect(air.y).toBeGreaterThanOrEqual(settings.y + settings.height);
+    // Swapped, ON AIR is below the settings button; otherwise it is beside the mode label.
+    const label = await box(page, "mode-cycle-label");
+    if (reversed) expect(air.y).toBeGreaterThanOrEqual(settings.y + settings.height);
+    else expect(air.x).toBeGreaterThanOrEqual(label.x + label.width);
     expect(air.x).toBeGreaterThanOrEqual(tab.x + tab.width);
     expect(slider.y + slider.height).toBeLessThanOrEqual(384 - 16);
 

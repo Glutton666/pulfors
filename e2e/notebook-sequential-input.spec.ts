@@ -1,7 +1,10 @@
 import { expect, test } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
+
+test.beforeEach(({ page }) => unlockPremium(page));
 
 for (const viewport of [{ width: 390, height: 844 }, { width: 768, height: 1024 }]) {
   test(`sequential dotted notes do not overlap at ${viewport.width}px`, async ({ page }) => {

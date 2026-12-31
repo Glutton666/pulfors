@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL ?? "http://localhost:8081",
@@ -34,6 +35,7 @@ test.beforeEach(async ({ page }) => {
 test("Korean mode screens and notebook settings use original Korean labels", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  await unlockPremium(page);
   const response = await page.goto("/", { waitUntil: "domcontentloaded" });
   expect(await response!.text()).toContain('translate="no"');
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
@@ -51,14 +53,18 @@ test("Korean mode screens and notebook settings use original Korean labels", asy
   }
   await page.getByTestId("notebook-right-toggle").click();
   await page.getByTestId("notebook-mode-settings").click();
-  for (const [id, text] of [
-    ["shortcuts", "단축키"], ["source", "연습 소스"], ["notation", "기보 박자·간격"],
-    ["noteheads", "위치별 음표머리"], ["paper", "페이지·줄 수·배율"],
-    ["playback", "재생·진행"], ["random", "배치·무작위"], ["library", "보관함"],
-  ]) {
-    await expect(page.getByTestId(`notebook-settings-${id}-heading`)).toContainText(text);
+  for (const [tab, headings] of [
+    ["keyboard", { shortcuts: "단축키" }],
+    ["sound", { source: "연습 소스" }],
+    ["practice", { library: "보관함" }],
+    ["theme", { notation: "기보 박자·간격", noteheads: "위치별 음표머리", paper: "페이지·줄 수·배율", playback: "재생·진행", random: "랜덤 재생" }],
+  ] as const) {
+    await page.getByTestId(`notebook-settings-tab-${tab}`).click();
+    for (const [id, text] of Object.entries(headings)) {
+      await expect(page.getByTestId(`notebook-settings-${id}-heading`)).toContainText(text);
+    }
+    if (tab === "practice") await expect(page.getByTestId("notebook-settings-library-heading")).toContainText("제목 없는 노트");
   }
-  await expect(page.getByTestId("notebook-settings-library-heading")).toContainText("제목 없는 노트");
   await expect(page.getByTestId("notebook-settings-notation")).not.toHaveAttribute("aria-expanded");
   await expect(page.getByLabel("기보 박자 분자 (1–12)", { exact: true })).toBeAttached();
   await expect(page.getByTestId("notebook-settings-notation-toggle")).toHaveCount(0);

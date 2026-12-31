@@ -10,6 +10,7 @@ import type {
   SamplePCMEntry,
   TickInfo,
 } from "./audio-renderer";
+import { limitLinkedPCM } from "./metronome-tone-dsp";
 import type { MetroChannel, SampleChannel } from "./stereo-channel";
 import type { SparseClipDescriptor } from "../modules/sparse-metronome/src";
 import { shouldPlayCountClicks, voiceCountEvent } from "./voice-count";
@@ -216,8 +217,9 @@ export async function prepareSparseEvents(
     retainedWavBytes += wavBytes;
     try {
       checkAborted(options);
+      // Clips carry the click gain already, and a WAV cannot hold more than full scale.
       const uri = options.storePCM ? options.storePCM(routed) : await saveRenderedWav(
-        routed,
+        limitLinkedPCM(routed),
         `sparse_event_${fileToken}_${voices.size}.wav`,
       );
       ownedUris.push(uri);

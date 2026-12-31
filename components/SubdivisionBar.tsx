@@ -20,6 +20,7 @@ import Animated, {
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { GradientLetter } from "@/components/GradientLetter";
+import { SubdivisionCell, getCellBorder, getCellColor } from "@/components/SubdivisionCell";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import Colors from "@/constants/colors";
@@ -61,19 +62,6 @@ interface SubdivisionBarProps {
 export { MAX_SUBDIVISION_CELLS } from "@/lib/subdivision-limits";
 const MIN_CELLS = 1;
 const SWIPE_THRESHOLD = 30;
-
-function getCellColor(type: BeatType, active: boolean, accentColor: string, accentMutedColor: string, textColor: string, textTertiaryColor: string): string {
-  if (type === "strong") return accentColor;
-  if (type === "accent") return active ? accentColor : accentMutedColor;
-  if (type === "normal") return active ? textColor : textTertiaryColor;
-  return "transparent";
-}
-
-function getCellBorder(type: BeatType, textTertiaryColor: string, whiteColor: string): string {
-  if (type === "mute") return textTertiaryColor;
-  if (type === "strong") return whiteColor;
-  return "transparent";
-}
 
 const BEAT_TYPES: BeatType[] = ["normal", "accent", "strong", "mute"];
 
@@ -464,6 +452,7 @@ export function SubdivisionBar({
     cellCount: displayPattern.length,
     preferredCellSize: S.ms(28, 0.5),
     preferredGap: S.ms(3, 0.3),
+    zoom: S.zoom,
   });
 
   return (
@@ -500,8 +489,8 @@ export function SubdivisionBar({
               <BeatNotebookStaff
                 testID="subdivision-staff-notation"
                 width={Math.max(1, notationAreaWidth)}
-                height={72}
-                maxGap={9}
+                height={72 * (S.zoom ?? 1)}
+                maxGap={9 * (S.zoom ?? 1)}
                 groups={[displayPattern]}
                 denominator={beatDenominator}
                 activeBeat={isPlaying ? 0 : -1}
@@ -560,44 +549,8 @@ export function SubdivisionBar({
               hitSlop={8}
               testID={`subdivision-cell-${i}`}
             >
-              {type === "strong" ? (
-                <View key="strong" style={{ width: cellSize, height: cellSize, borderRadius: dynamicRadius, overflow: "hidden", opacity: isPlaying ? (isActive ? 1 : 0.8) : 1 }}>
-                  <LinearGradient
-                    key={C.accent}
-                    colors={[accentGradientEdge(C.accent), C.accent, C.accent]}
-                    locations={[0, 0.4, 1]}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 1 }}
-                    style={{ width: cellSize, height: cellSize }}
-                  />
-                  <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-                    <GradientLetter
-                      letter="S"
-                      width={cellSize}
-                      height={cellSize}
-                      fontSize={cellSize * 0.44}
-                      lineHeight={cellSize * 0.52}
-                      colors={[onAccentColor(C.accent), withAlpha(onAccentColor(C.accent), 0.55)]}
-                      textShadowColor={onAccentShadow(C.accent)}
-                    />
-                  </View>
-                </View>
-              ) : (
-                <View
-                  key="plain"
-                  style={[
-                    {
-                      width: cellSize,
-                      height: cellSize,
-                      borderRadius: dynamicRadius,
-                      backgroundColor: getCellColor(type, true, C.accent, C.accentMuted, C.text, C.textTertiary),
-                      borderColor: getCellBorder(type, C.textTertiary, C.white),
-                      borderWidth: type === "mute" ? 2 : 0,
-                      opacity: isPlaying ? (isActive ? 1 : 0.7) : 1,
-                    },
-                  ]}
-                />
-              )}
+              <SubdivisionCell type={type} size={cellSize} radius={dynamicRadius}
+                opacity={!isPlaying || isActive ? 1 : type === "strong" ? 0.8 : 0.7} />
             </Pressable>
           );
         })}
@@ -778,7 +731,7 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   staffPatternArea: {
     flex: 1,
     minWidth: 0,
-    height: 72,
+    height: 72 * (S.zoom ?? 1),
     justifyContent: "center",
   },
   staffNotationBackdrop: {

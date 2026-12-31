@@ -1162,6 +1162,7 @@ export function playWebRenderedLoop(
   volume: number = 1,
   startAtAudioTime?: number,
   loop: boolean = true,
+  startOffsetSeconds: number = 0,
 ): WebRenderedLoop {
   const unavailable = {
     stop: () => {},
@@ -1208,7 +1209,10 @@ export function playWebRenderedLoop(
   gain.connect(getWebOutputDestination(ctx));
   const startTime = Math.max(ctx.currentTime, startAtAudioTime ?? ctx.currentTime);
   const durationSeconds = audioBuffer.duration;
-  source.start(startTime);
+  const offset = startOffsetSeconds > 0 && startOffsetSeconds < durationSeconds ? startOffsetSeconds : 0;
+  source.start(startTime, offset);
+  /** When the file's first sample would have played: positions and boundaries count from here. */
+  const originTime = startTime - offset;
 
   let stopped = false;
   let ended = false;
@@ -1231,21 +1235,21 @@ export function playWebRenderedLoop(
       else gain.gain.value = next;
     },
     getStartTime: () => startTime,
-    getPositionSeconds: () => Math.max(0, ctx.currentTime - startTime),
-    getPresentedPositionSeconds: () => getWebAudioPresentationTime(ctx) - startTime,
+    getPositionSeconds: () => Math.max(0, ctx.currentTime - originTime),
+    getPresentedPositionSeconds: () => getWebAudioPresentationTime(ctx) - originTime,
     getDurationSeconds: () => durationSeconds,
     getNextBoundaryTime: () => {
       if (durationSeconds <= 0) return ctx.currentTime;
-      const elapsed = Math.max(0, ctx.currentTime - startTime);
-      return startTime + (Math.floor(elapsed / durationSeconds) + 1) * durationSeconds;
+      const elapsed = Math.max(0, ctx.currentTime - originTime);
+      return originTime + (Math.floor(elapsed / durationSeconds) + 1) * durationSeconds;
     },
     endAtLoopBoundary: (remainingSeconds, passSeconds) => {
       if (stopped || ended || durationSeconds <= 0 || !(passSeconds > 0)) return;
       // One buffer holds several passes; derive the exact, sample-rounded length.
       const pass = durationSeconds / Math.max(1, Math.round(durationSeconds / passSeconds));
-      const target = ctx.currentTime + remainingSeconds - startTime;
+      const target = ctx.currentTime + remainingSeconds - originTime;
       const passes = Math.max(1, Math.round(target / pass));
-      try { source.stop(Math.max(ctx.currentTime, startTime + passes * pass)); } catch {}
+      try { source.stop(Math.max(ctx.currentTime, originTime + passes * pass)); } catch {}
     },
     stop: (atAudioTime) => {
       stopped = true;

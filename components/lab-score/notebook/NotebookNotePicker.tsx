@@ -5,6 +5,7 @@ import Svg, { Path } from "react-native-svg";
 import { layoutNotePicker, moveNotePickerDrag, startNotePickerDrag, type NotationPickerKind, type NotePickerChoice, type NotePickerDrag, type NotePickerLayout } from "@/lib/notebook-note-picker";
 import { NotebookGlyph } from "./NotebookGlyph";
 import { themeNotebookStyles } from "./notebook-theme";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 type Options = {
   kind: NotationPickerKind;
@@ -73,10 +74,10 @@ export function useNotebookNotationPicker(options: Options) {
       suppressPress();
       setActive(true);
       latest.current.onBegin();
-      latest.current.dockRef.current?.measureInWindow((x, y) => {
+      measureInTouchSpace(latest.current.dockRef.current, (x, y) => {
         if (session.current !== current) return;
         current.dock = { x, y };
-        originRef.current?.measureInWindow((left, top, width, height) => {
+        measureInTouchSpace(originRef.current, (left, top, width, height) => {
           if (session.current !== current) return;
           const bounds = latest.current;
           current.layout = layoutNotePicker({ x: left + width / 2, y: top + height / 2 }, bounds.width, bounds.top, bounds.bottom, bounds.kind);

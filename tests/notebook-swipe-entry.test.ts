@@ -1,6 +1,6 @@
 import {
   SWIPE, advanceSwipePitchAtEdge, durationSpacing, finishSwipeEntry, moveSwipeEntry, rememberSwipeEntry, startSwipeEntry, staffStepAt, staffStepY,
-  roleOrigin, durationOrigin, swipePreviewLayout, swipeDurations, swipeDurationBackY, swipeRoles,
+  roleOrigin, durationOrigin, swipePreviewLayout, swipeDurations, swipeCancelPoint, swipeDurationBackY, swipeRoles,
   type SwipeEntryState, type SwipeRemembered,
 } from "../lib/notebook-swipe-entry";
 
@@ -127,6 +127,39 @@ describe("notebook swipe entry", () => {
     const restored = moveSwipeEntry(s, { x: start.x, y: start.y - 48 });
     expect(restored.cancelHovered).toBe(false);
     expect(finishSwipeEntry(restored)).not.toBeNull();
+  });
+
+  it.each([
+    { width: 320, top: 0, bottom: 512 }, { width: 390, top: 0, bottom: 788 }, { width: 844, top: 0, bottom: 334 },
+  ])("a straight move from any duration reaches the cancel area at $width", (bounds) => {
+    for (const glyph of swipeDurations) {
+      let s = startSwipeEntry({ ...remembered, glyph }, 4, start, bounds);
+      s = path(s, [[start.x + SWIPE.enter, start.y]]);
+      s = path(s, [[s.origin.x, s.origin.y], [s.origin.x, s.origin.y - SWIPE.enter]]);
+      expect(s.stage).toBe("duration");
+      s = path(s, [[s.origin.x, s.origin.y]]);
+      const from = { ...s.origin }, to = swipeCancelPoint(s);
+      for (let i = 1; i <= 20; i++) {
+        s = moveSwipeEntry(s, { x: from.x + (to.x - from.x) * i / 20, y: from.y + (to.y - from.y) * i / 20 });
+        expect(s.stage).toBe("duration");
+      }
+      expect(s.cancelHovered).toBe(true);
+      expect(finishSwipeEntry(s)).toBeNull();
+    }
+  });
+
+  it("going straight to the cancel area, without touching the length column first, cancels", () => {
+    const bounds = { width: 384, top: 100, bottom: 732 };
+    let s = startSwipeEntry(remembered, 4, { x: 87, y: 764 }, bounds);
+    s = moveSwipeEntry(s, { x: 87 + SWIPE.enter, y: 764 });
+    s = moveSwipeEntry(s, s.origin);
+    s = moveSwipeEntry(s, { x: s.origin.x, y: s.origin.y - SWIPE.enter });
+    expect(s.stage).toBe("duration");
+    expect(s.settling).toBe(true);
+    const from = { ...s.last }, to = swipeCancelPoint(s);
+    for (let i = 1; i <= 20; i++) s = moveSwipeEntry(s, { x: from.x + (to.x - from.x) * i / 20, y: from.y + (to.y - from.y) * i / 20 });
+    expect(s.cancelHovered).toBe(true);
+    expect(finishSwipeEntry(s)).toBeNull();
   });
 
   it("the right end of the role row cancels and the left end returns to pitch", () => {

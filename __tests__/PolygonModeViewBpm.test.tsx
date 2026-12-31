@@ -80,6 +80,7 @@ function makePolygonMode(): UsePolygonModeResult {
     handleDeleteLayer: jest.fn(),
     handleUpdateLayer: jest.fn(),
     handleSetOffset: jest.fn(),
+    handleSplitSide: jest.fn(),
     handleVertexBeatTypeCycle: jest.fn(),
     setLayerCustomSound: jest.fn(),
   };
@@ -95,7 +96,7 @@ describe("PolygonModeView — beat-mode BPM controller", () => {
       <PolygonModeView polygonMode={polygonMode} isPlaying={false}
         onClose={jest.fn()} bpm={120} onBpmChange={onBpmChange} />,
     );
-    for (const [rate, label, next] of [[1, "1/4 · ×1", 0.5], [0.5, "1/8 · ×0.5", 2], [2, "1/2 · ×2", 1]] as const) {
+    for (const [rate, label, next] of [[1, "×1", 0.5], [0.5, "×0.5", 2], [2, "×2", 1]] as const) {
       rerender(<PolygonModeView polygonMode={{ ...polygonMode, playbackRate: rate }} isPlaying={false}
         onClose={jest.fn()} bpm={120} onBpmChange={onBpmChange} />);
       expect(getByTestId("bpm-slider-hold").textContent).toBe(label);

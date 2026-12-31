@@ -46,6 +46,10 @@ describe("strong beat S rendering", () => {
       path.join(process.cwd(), "components/SubdivisionBar.tsx"),
       "utf8",
     );
+    const cellSource = fs.readFileSync(
+      path.join(process.cwd(), "components/SubdivisionCell.tsx"),
+      "utf8",
+    );
     const barSource = fs.readFileSync(
       path.join(process.cwd(), "components/BarModeView.tsx"),
       "utf8",
@@ -54,7 +58,11 @@ describe("strong beat S rendering", () => {
     expect(dialSource).toContain('const isStrong = beatType === "strong"');
     expect(dialSource).toContain('letter="S"');
     expect(subdivisionSource).toContain('type === "strong" ? (');
-    expect(subdivisionSource.match(/letter="S"/g)).toHaveLength(2);
+    expect(subdivisionSource).toContain("<SubdivisionCell");
+    expect(cellSource).toContain('if (type === "strong") {');
+    // The bar's cells come from SubdivisionCell; the drag ghost draws its own.
+    expect(cellSource.match(/letter="S"/g)).toHaveLength(1);
+    expect(subdivisionSource.match(/letter="S"/g)).toHaveLength(1);
     expect(barSource).toContain(
       'const bType = beatTypes[sourceBeat] || "normal";',
     );

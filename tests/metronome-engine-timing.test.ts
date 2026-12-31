@@ -714,3 +714,60 @@ test("base click mute: 폴리곤이 엔진 비트를 시계로 써도 기본 클
   assert.deepEqual(clicks, ["low"], "폴리곤을 닫으면 기본 클릭이 다시 재생되어야 함");
   assert.equal(samples, 1, "폴리곤을 닫으면 기본 샘플도 다시 재생되어야 함");
 });
+
+function playingAt80() {
+  const engine = new MetronomeEngine();
+  const beats: number[] = [];
+  engine.setBpm(80);
+  engine.setBeatsPerMeasure(4);
+  engine.setOnBeat(beat => beats.push(beat));
+  engine.setPreRenderedAudio(true);
+  engine.start();
+  const internals = engine as unknown as EngineInternals;
+  return { engine, beats, internals, startedAt: internals.measureStartTime };
+}
+
+test("resyncTiming leaves the beats where they are when the app comes back between two of them", () => {
+  withFakeNow(1000, advance => {
+    const { engine, beats, internals, startedAt } = playingAt80();
+    advance(300);
+    engine.resyncTiming();
+    assert.equal(internals.measureStartTime, startedAt);
+    internals.loop();
+    assert.deepEqual(beats, [0], "coming back must not play the next beat at once");
+    advance(450);
+    internals.loop();
+    assert.deepEqual(beats, [0, 1]);
+    engine.stop();
+  });
+});
+
+test("resyncTiming passes over beats missed in the background and stays on the grid", () => {
+  withFakeNow(1000, advance => {
+    const { engine, beats, internals, startedAt } = playingAt80();
+    let measures = 0;
+    engine.setOnMeasureComplete(() => { measures++; });
+    advance(2 * 3000 + 1700); // third measure, between beats 2 and 3
+    engine.resyncTiming();
+    internals.loop();
+    assert.deepEqual(beats, [0], "missed beats must not burst out");
+    assert.equal(measures, 2);
+    assert.equal(internals.measureStartTime, startedAt + 6000);
+    advance(550);
+    internals.loop();
+    assert.deepEqual(beats, [0, 3]);
+    engine.stop();
+  });
+});
+
+test("resyncTiming does not skip the end of a finite playback", () => {
+  withFakeNow(1000, advance => {
+    const { engine, internals } = playingAt80();
+    engine.requestStopAfterMeasure();
+    advance(9000);
+    engine.resyncTiming();
+    assert.equal(engine.getIsRunning(), true);
+    internals.loop();
+    assert.equal(engine.getIsRunning(), false);
+  });
+});

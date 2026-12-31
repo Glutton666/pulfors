@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { selectMode } from "./helpers/app";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL ?? (process.env.REPLIT_DEV_DOMAIN ? `https://${process.env.REPLIT_DEV_DOMAIN}` : undefined),
@@ -26,16 +27,6 @@ async function boot(page: Page) {
   if (await skip.isVisible()) await skip.click();
 }
 
-async function nextMode(page: Page) {
-  const vp = page.viewportSize()!;
-  await page.getByTestId("mode-cycle-label").click();
-  await page.waitForTimeout(350);
-  await page.mouse.click(vp.width / 2 + 58, 86);
-  await page.waitForTimeout(300);
-  await page.mouse.click(vp.width / 2, vp.height * 0.7);
-  await expect(page.getByTestId("mode-dial-fan")).toHaveCount(0);
-}
-
 async function reachable(page: Page, id: string) {
   const target = page.getByTestId(id);
   await expect(target).toHaveCount(1);
@@ -58,7 +49,7 @@ test("mode fan has real touch bounds around every icon during a swipe", async ({
     await page.waitForTimeout(350);
     const frame = (await page.getByTestId("mode-dial-touch-frame").boundingBox())!;
     expect(frame.width).toBeCloseTo(280, 0);
-    expect(frame.height).toBeCloseTo(166, 0);
+    expect(frame.height).toBeCloseTo(140, 0);
     const swipeArea = (await page.getByTestId("mode-dial-swipe-area").boundingBox())!;
     expect(swipeArea).toEqual(frame);
     await page.mouse.move(viewport.width / 2, 100);
@@ -67,7 +58,8 @@ test("mode fan has real touch bounds around every icon during a swipe", async ({
     for (const mode of ["beat", "bar", "note", "practice", "menu"]) {
       const icon = (await page.getByTestId(`mode-dial-slot-${mode}`).boundingBox())!;
       expect(icon.x).toBeGreaterThanOrEqual(frame.x - 1);
-      expect(icon.y).toBeGreaterThanOrEqual(frame.y - 1);
+      // The screen edge cuts the ring, so an outer icon slides partly above it.
+      expect(icon.y + icon.height / 2).toBeGreaterThanOrEqual(frame.y);
       expect(icon.x + icon.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
       expect(icon.y + icon.height).toBeLessThanOrEqual(frame.y + frame.height + 1);
     }
@@ -84,12 +76,16 @@ test("Beat settings switch sides only for landscape and leave the mode dial clea
     await page.waitForTimeout(250);
     const button = await reachable(page, "open-beat-settings");
     const trigger = await reachable(page, "mode-cycle-label");
-    expect(button.y - trigger.y).toBeCloseTo(viewport.width > viewport.height ? 0 : 8, 1);
     const dial = (await page.getByTestId("circular-subdivision-dial").boundingBox())!;
     if (viewport.width > viewport.height) {
+      // Beside the mode name, not above or below it.
+      expect(button.y).toBeLessThan(trigger.y + trigger.height);
+      expect(button.y + button.height).toBeGreaterThan(trigger.y);
       expect(button.x).toBeGreaterThanOrEqual(24);
       expect(button.x + button.width).toBeLessThan(trigger.x);
     } else {
+      // Lower than the mode name, which sits against the top edge.
+      expect(button.y).toBeGreaterThan(trigger.y);
       expect(viewport.width - button.x - button.width).toBeGreaterThanOrEqual(24);
       expect(button.x).toBeGreaterThan(trigger.x + trigger.width);
     }
@@ -109,7 +105,7 @@ test("Beat settings switch sides only for landscape and leave the mode dial clea
 
 test("Bar settings stay in the original editor toolbar, not a floating global button", async ({ page }) => {
   await boot(page);
-  await nextMode(page);
+  await selectMode(page, "bar");
   for (const viewport of sizes) {
     await page.setViewportSize(viewport);
     await page.waitForTimeout(250);
@@ -127,8 +123,7 @@ test("Bar settings stay in the original editor toolbar, not a floating global bu
 
 test("Note settings and document actions remain reachable after resizing", async ({ page }) => {
   await boot(page);
-  await nextMode(page);
-  await nextMode(page);
+  await selectMode(page, "note");
   for (const viewport of sizes) {
     await page.setViewportSize(viewport);
     await page.waitForTimeout(250);
@@ -168,8 +163,7 @@ test("Note import and queue remain usable with real entries across orientations"
     }]));
   });
   await boot(page);
-  await nextMode(page);
-  await nextMode(page);
+  await selectMode(page, "note");
   await page.getByTestId("load-note-practice-sources").click();
   await page.getByRole("checkbox", { name: "Layout sample, 120 BPM" }).click();
   await page.getByRole("button", { name: /^(Load selected|선택 항목 불러오기)$/ }).click();

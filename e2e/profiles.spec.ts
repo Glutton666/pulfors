@@ -66,6 +66,7 @@ test("practice room registration saves without location and marks it as unlocate
   await expect(page.getByTestId("profile-room-error")).toHaveCount(0);
   expect(await page.evaluate(() => sessionStorage.getItem("room-location-calls"))).toBe("3");
   await page.getByTestId("profile-save").click();
+  await expect(page.getByTestId("profile-save")).toHaveCount(0); // Closes once saved.
   await page.reload();
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 90000 });
   await openProfiles(page);
@@ -242,6 +243,7 @@ test("two profiles create/edit/switch without copied settings; inactive backup a
   await page.getByTestId("profile-add-wizard-next").click();
   await page.getByTestId("profile-add-wizard-complete").click();
   await expect(page.getByTestId("profile-name")).toHaveCount(0);
+  await expect.poll(async () => (await registry(page)).profiles.length).toBe(2);
   let reg = await registry(page);
   const second = reg.profiles.find((p: { id: string }) => p.id !== "legacy").id;
   await expect(page.getByTestId(`profile-row-${second}`)).toContainText("Second");
@@ -274,6 +276,9 @@ test("two profiles create/edit/switch without copied settings; inactive backup a
   await page.getByTestId(`profile-select-${second}`).click();
   await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
   expect((await registry(page)).activeId).toBe(second);
+  // A profile that has never opened Beat is offered its lesson first.
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await page.getByRole("button", { name: "OK", exact: true }).click();
   await openProfiles(page);
   await expect(page.getByTestId(`profile-row-${second}`)).toContainText("Currently selected");
 

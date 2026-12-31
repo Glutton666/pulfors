@@ -1,10 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({ viewport: { width: 420, height: 860 } });
 
 const starts = (page: Page) => page.evaluate(() => (window as any).__starts as number[]);
 
 test.beforeEach(async ({ page }) => {
+  await unlockPremium(page);
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");
     localStorage.setItem("metronome_lab_unlocked", "true");

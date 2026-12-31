@@ -22,8 +22,7 @@ import type { BeatType, MetronomeEngine } from "@/lib/metronome-engine";
 import type { BarRepeat, LoopBlock } from "@/components/BeatIndicator";
 import type { MetronomeSettings } from "@/lib/storage";
 import {
-  loadPracticeBook,
-  savePracticeBook,
+  addPracticeEntry,
   createPracticeEntry,
 } from "@/lib/storage";
 import type {
@@ -657,8 +656,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
       const now = new Date();
       const label = `Bar ${p.beatsPerMeasure}/${barBpm} ${now.getHours()}:${String(now.getMinutes()).padStart(2, "0")}`;
       const entry = createPracticeEntry(label, config, p.username);
-      const existing = await loadPracticeBook();
-      await savePracticeBook([entry, ...existing]);
+      await addPracticeEntry(entry);
       trackEvent("practice_entry_saved", { mode: "bar", bpm: barBpm });
       if (Platform.OS !== "web")
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

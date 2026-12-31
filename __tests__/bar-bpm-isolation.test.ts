@@ -23,8 +23,7 @@ jest.mock("@/lib/metronome-engine", () => ({
 }));
 
 jest.mock("@/lib/storage", () => ({
-  loadPracticeBook: jest.fn().mockResolvedValue([]),
-  savePracticeBook: jest.fn().mockResolvedValue(undefined),
+  addPracticeEntry: jest.fn().mockResolvedValue(undefined),
   createPracticeEntry: jest.fn().mockImplementation(
     (label: string, config: Record<string, unknown>, username: string) => ({
       id: "test-id",
@@ -224,9 +223,9 @@ describe("useBarMode — barBpm 독립 BPM", () => {
   // ── 5. 빠른 저장에 barBpm 사용 ────────────────────────────────────────────
 
   it("handleBarQuickSave는 barBpm을 연습 항목 BPM으로 저장한다", async () => {
-    const { savePracticeBook, createPracticeEntry } =
+    const { addPracticeEntry, createPracticeEntry } =
       require("@/lib/storage") as {
-        savePracticeBook: jest.Mock;
+        addPracticeEntry: jest.Mock;
         createPracticeEntry: jest.Mock;
       };
 
@@ -244,7 +243,7 @@ describe("useBarMode — barBpm 독립 BPM", () => {
     // createPracticeEntry에 전달된 config의 bpm이 200이어야 한다
     const configArg = createPracticeEntry.mock.calls[0][1] as { bpm: number };
     expect(configArg.bpm).toBe(200);
-    expect(savePracticeBook).toHaveBeenCalled();
+    expect(addPracticeEntry).toHaveBeenCalled();
   });
 
   // ── 6. 연속 변경 시 마지막 값만 남는다 ────────────────────────────────────

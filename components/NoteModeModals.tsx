@@ -20,6 +20,7 @@ import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
 import type { PracticeEntry , NoteImageCrop } from "@/lib/storage";
 import { getNoteSourceMode } from "@/lib/note-mode-sources";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import {
   clampNoteImageCropToFrame,
   fitNoteImageFrame,
@@ -95,7 +96,7 @@ export function PracticeSourcePickerModal({
               const checked = draft.some((e) => e.id === item.id);
               return <Pressable ref={tutorialTarget(`note-pick-${index}`)} onPress={() => toggle(item)} accessibilityRole="checkbox" accessibilityState={{ checked }} accessibilityLabel={`${item.label}, ${item.bpm} BPM`} style={[styles.row, { borderColor: checked ? C.accent : C.border, backgroundColor: checked ? C.accent + "12" : C.background }]}>
                 <View style={[styles.check, { borderColor: checked ? C.accent : C.textTertiary, backgroundColor: checked ? C.accent : "transparent" }]}>{checked && <Ionicons name="checkmark" size={14} color={C.background} />}</View>
-                <View style={{ flex: 1 }}><Text style={[styles.rowTitle, { color: C.text }]} numberOfLines={1}>{item.label}</Text><Text style={{ color: C.textTertiary }}>{item.bpm} BPM · {item.beatsPerMeasure} {t("noteMode", "beatUnit")}</Text></View>
+                <View style={{ flex: 1 }}><Text style={[styles.rowTitle, { color: C.text }]} numberOfLines={1}>{item.label}</Text><Text style={{ color: C.textTertiary }}>{item.bpm} BPM · {practiceEntrySize(item, t)}</Text></View>
                 {checked && <Text style={{ color: C.accent, fontWeight: "700" }}>{draft.findIndex((e) => e.id === item.id) + 1}</Text>}
               </Pressable>;
             }}

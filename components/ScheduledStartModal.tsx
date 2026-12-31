@@ -383,7 +383,7 @@ export function ScheduledStartModal({
             </Pressable>
           </View>
 
-          <View style={styles.body}>
+          <View style={[styles.body, !counting && styles.setupBody]}>
             {!counting ? (
               <SetupWizard
                 draftLoadFailed={scheduleDraft.error === "draft-load"}
@@ -572,6 +572,10 @@ const makeStyles = (C: any) =>
       alignItems: "center" as const,
       justifyContent: "center" as const,
     },
+    setupBody: {
+      paddingHorizontal: Spacing.lg,
+      paddingTop: Spacing.sm,
+    },
     body: {
       flex: 1,
     },
@@ -579,7 +583,7 @@ const makeStyles = (C: any) =>
       flex: 1,
     },
     scrollContent: {
-      padding: Spacing.lg,
+      paddingVertical: Spacing.lg,
       gap: Spacing.lg,
     },
     bottomBar: {

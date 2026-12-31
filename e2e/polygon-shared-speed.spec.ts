@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { skipFirstRun } from "./helpers/app";
+import { unlockPremium } from "./helpers/premium";
 
 test.use({
   baseURL: process.env.SETTINGS_TEST_URL,
@@ -6,6 +8,20 @@ test.use({
   isMobile: false, hasTouch: true,
 });
 test.setTimeout(90000);
+
+test("Shift+P keeps Pulse Polygon closed without Premium", async ({ page }) => {
+  await skipFirstRun(page);
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("mode-cycle-label")).toBeVisible({ timeout: 60000 });
+  await page.keyboard.press("Shift+P");
+  // The next key still works, so the press above has been handled by now.
+  await page.keyboard.press("Space");
+  await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("polygon-screen")).toHaveCount(0);
+});
+
+test.describe("with Premium", () => {
+test.beforeEach(({ page }) => unlockPremium(page));
 
 test("Shift+P opens Pulse Polygon from the keyboard", async ({ page }) => {
   await page.addInitScript(() => {
@@ -56,7 +72,7 @@ async function openPolygon(page: Page) {
   await expect(page.getByTestId("polygon-screen")).toBeVisible();
 }
 
-const speedLabels = { 0.5: "1/8 · ×0.5", 1: "1/4 · ×1", 2: "1/2 · ×2" };
+const speedLabels = { 0.5: "×0.5", 1: "×1", 2: "×2" };
 
 async function holdForSpeed(page: Page, nextRate: keyof typeof speedLabels) {
   const screen = page.getByTestId("polygon-screen");
@@ -155,6 +171,46 @@ test("shaking unlocks signed timing, and a stationary hold opens millisecond set
   // adjacent gaps shorten and then lengthen by the same 80 ms.
   expect(Math.abs(intervals[0] - 420)).toBeLessThan(65);
   expect(Math.abs(intervals[1] - 580)).toBeLessThan(65);
+});
+
+test("tapping a side splits it into pieces that sound evenly within that beat", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openPolygon(page);
+  const box = (await page.getByTestId("polygon-canvas").boundingBox())!;
+  const vertices = page.locator('[data-testid^="polygon-vertex-"]');
+  const center = async (n: number) => {
+    const b = (await page.getByTestId(`polygon-vertex-${n}`).boundingBox())!;
+    return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+  };
+  await expect(vertices).toHaveCount(4);
+  // The middle of the shape belongs to no side.
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.getByTestId("polygon-split-popup")).toHaveCount(0);
+
+  const [top, right] = [await center(0), await center(1)];
+  await page.touchscreen.tap((top.x + right.x) / 2, (top.y + right.y) / 2);
+  await expect(page.getByTestId("polygon-split-popup")).toContainText("Split side 1");
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: "generated-artifacts/polygon-split-popup.png" });
+  await page.getByTestId("polygon-split-4").click();
+  await expect(page.getByTestId("polygon-split-popup")).toHaveCount(0);
+  await expect(vertices).toHaveCount(7);
+  await expect(page.getByTestId("polygon-bar")).toContainText("4/4");
+  await page.screenshot({ path: "generated-artifacts/polygon-split.png" });
+
+  // A crowded side can still be tapped just beside its vertices.
+  await page.touchscreen.tap((top.x + right.x) / 2 + 17, (top.y + right.y) / 2 - 17);
+  await page.getByTestId("polygon-split-2").click();
+  await expect(vertices).toHaveCount(5);
+
+  await page.evaluate(() => { (window as any).polygonProbe = true; });
+  await page.getByTestId("polygon-play-toggle").click();
+  await expect.poll(() => page.evaluate(() => (window as any).polygonAudioStarts.length))
+    .toBeGreaterThanOrEqual(11);
+  const times = await page.evaluate(() => (window as any).polygonAudioStarts as number[]);
+  // Vertices 0 to 4 fall at 0, 250, 500, 1000 and 1500 ms of a 2 s bar.
+  [250, 250, 500, 500, 500].forEach((gap, i) =>
+    expect(Math.abs(times[6 + i] - times[5 + i] - gap)).toBeLessThan(65));
 });
 
 test("touch cancellation discards a vertex preview and a short touch still cycles its accent", async ({ page }) => {
@@ -267,4 +323,5 @@ test("portrait, short landscape and tablet retain accessible controls and bounde
     expect(canvas!.height).toBeGreaterThan(100);
     await page.screenshot({ path: `generated-artifacts/polygon-${name}.jpg` });
   }
+});
 });

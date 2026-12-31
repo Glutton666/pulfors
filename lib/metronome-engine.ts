@@ -1,4 +1,6 @@
-import * as Haptics from "expo-haptics";
+import { NATIVE_FRAME_MS } from "./native-frame";
+import { preciseTimers } from "./precise-timers";
+import { fireBeatHaptic } from "./beat-haptics";
 import { Platform } from "react-native";
 import { findVisualTick, visualTickInterval, type PlaybackVisual } from "./playback-visual";
 import type {
@@ -24,7 +26,11 @@ import {
   pureProcessOuterCached,
   pureEmitStackedBlockTicks,
   toEngineBpm,
+  clampHapticOffsetMs,
 } from "./metronome-engine-pure";
+
+/** Vertices this close together are felt as one vibration; a second one would only blur it. */
+const PULSE_HAPTIC_JOIN_MS = 15;
 
 // ── 순수 스케줄링 함수·타입은 metronome-engine-pure.ts에서 가져와 re-export ──
 export * from "./metronome-engine-pure";
@@ -221,6 +227,14 @@ export class MetronomeEngine {
   private hapticMode: HapticMode = "all";
   private audioOffsetMs: number = 0;
   private requestedAudioOffsetMs: number = 0;
+  /** Haptics only: negative fires earlier than the beat, positive later. */
+  private hapticOffsetMs: number = 0;
+  /** Next tick still owed a haptic. Runs ahead of scheduleIndex, even into the next pass. */
+  private hapticIndex = 0;
+  /** The same for what the screen shows. */
+  private displayIndex = 0;
+  private outputDelayProvider: (() => number) | null = null;
+  private onBeatSounded: ((beat: number, isAccent: boolean) => void) | null = null;
   private loopBlocks: { startBeat: number; endBeat: number; type: "count" | "duration"; value: number; jumpToBlock?: number; jumpCount?: number; bpm?: number; soundSet?: string; layerOf?: number; ownBeatTypes?: Record<number, string>; ownSubdivisions?: Record<string, string[]> }[] = [];
   private blockPlayMode: "sequential" | "loop" | "random" = "loop";
   private randomBarOrder: number[] | null = null;
@@ -231,6 +245,9 @@ export class MetronomeEngine {
   // 폴리곤 모드처럼 엔진 타이밍/콜백은 유지하면서 기본 클릭만 끌 때 사용한다.
   // bar-layer 클릭은 독립 채널이므로 이 플래그의 영향을 받지 않는다.
   private baseClickMuted = false;
+  private beatDueAt = 0;
+  private cancelPreciseLoop: (() => void) | null = null;
+  private pulseHaptic: { due: number; strong: boolean } | null = null;
   private pendingMeasureStartAction: (() => void) | null = null;
   private onProgress: ((info: ProgressInfo) => void) | null = null;
   private onScheduleRebuild: (() => void) | null = null;
@@ -247,6 +264,8 @@ export class MetronomeEngine {
   private anchorWallTime = 0;
   private anchorMeasureCount = 0;
   private anchorMeasureDurationMs = 0;
+  /** Later than this and a beat is passed over on return instead of played late. */
+  private static readonly MISSED_BEAT_MS = 150;
   private pendingOffsetTimers: Set<ReturnType<typeof setTimeout>> = new Set();
   private realtimeAudioScheduler: ((tick: ScheduledTick, atPerformanceTime: number) => boolean) | null = null;
   private clearRealtimeAudio: (() => void) | null = null;
@@ -304,6 +323,21 @@ export class MetronomeEngine {
     this.hapticMode = mode;
   }
 
+  /** How late the rendered output is heard, in ms. Asked on every beat, so keep it cheap. */
+  setOutputDelayProvider(provider: (() => number) | null) {
+    this.outputDelayProvider = provider;
+  }
+
+  /** The running pass on the engine's own time, for comparing with a rendered output. */
+  getRenderedClock(): { startMs: number; durationMs: number } | null {
+    if (!this.isRunning || !this.preRenderedAudio || this.externalBeatClock) return null;
+    return { startMs: this.measureStartTime, durationMs: this.measureDurationMs };
+  }
+
+  setHapticOffsetMs(offset: number) {
+    this.hapticOffsetMs = clampHapticOffsetMs(offset);
+  }
+
   setAudioOffsetMs(offset: number) {
     this.requestedAudioOffsetMs = Number.isFinite(offset) ? Math.max(-200, Math.min(200, offset)) : 0;
     // Web visuals support the full UI range; keep native's existing timing bound.
@@ -347,6 +381,11 @@ export class MetronomeEngine {
     this.realtimeScheduledTicks.clear();
   }
 
+  /** Inside onBeat for live clicks: when this beat was meant to sound (performance.now()). */
+  getBeatDueAt(): number {
+    return this.beatDueAt;
+  }
+
   /**
    * 기본 메트로놈 클릭과 연결된 샘플만 음소거한다.
    * onBeat/onSubBeat 콜백은 계속 발화하므로 폴리곤의 자체 스케줄링은 유지된다.
@@ -361,6 +400,11 @@ export class MetronomeEngine {
 
   setOnBeat(callback: (beat: number, isAccent: boolean) => void) {
     this.onBeat = callback;
+  }
+
+  /** Main beats at the moment they sound, whatever the screen's offset. */
+  setOnBeatSounded(callback: ((beat: number, isAccent: boolean) => void) | null) {
+    this.onBeatSounded = callback;
   }
 
   setOnSubBeat(callback: ((beat: number, subBeat: number) => void) | null) {
@@ -388,6 +432,11 @@ export class MetronomeEngine {
    */
   setOnStopScheduled(callback: ((remainingMs: number, passMs: number) => void) | null) {
     this.onStopScheduled = callback;
+  }
+
+  /** True while the running pass is the last one. */
+  isStopScheduled(): boolean {
+    return this.isRunning && this.shouldStopAtMeasureBoundary();
   }
 
   /** Call after publishing a looped output for the running measure. */
@@ -433,7 +482,7 @@ export class MetronomeEngine {
     };
     // Native/Polygon callback-driven audio must retain its actual callback timing.
     if (this.measureDurationMs <= 0 || (!this.preRenderedAudio && (!this.hasRealtimeAudioOutput || this.baseClickMuted))) return callbackPosition();
-    let elapsed = this.getElapsed();
+    let elapsed = this.getElapsed() + (this.visualTimingProvider ? 0 : this.displayLeadMs());
     if (elapsed < 0) return callbackPosition(); // early rollover: final slot still audible
     let pass = this.measureCount;
     if (elapsed >= this.measureDurationMs) {
@@ -819,6 +868,10 @@ export class MetronomeEngine {
     if (this.isRunning) {
       this.rebuildSchedule();
     }
+  }
+
+  getHapticMode(): HapticMode {
+    return this.hapticMode;
   }
 
   getHalfTime() {
@@ -1232,6 +1285,8 @@ export class MetronomeEngine {
     this.clearRealtimeAudioQueue();
     const oldSchedule = this.schedule;
     const oldIndex = this.scheduleIndex;
+    const hapticsAhead = Math.max(0, this.hapticIndex - oldIndex);
+    const displaysAhead = Math.max(0, this.displayIndex - oldIndex);
     const oldMeasureStartTime = this.measureStartTime;
     const oldMeasureDurationMs = this.measureDurationMs;
 
@@ -1269,6 +1324,9 @@ export class MetronomeEngine {
         this.measureStartTime = oldMeasureStartTime + (oldMeasureDurationMs || this.measureDurationMs);
       }
     }
+    // Beats already felt or shown stay so, and an edit cannot repeat them.
+    this.hapticIndex = this.scheduleIndex + hapticsAhead;
+    this.displayIndex = this.scheduleIndex + displaysAhead;
 
     // 마디 중간에 schedule이 재구성됐으니 anchor를 현재 measureStartTime/durationMs에
     // 다시 고정한다. 새 길이가 바뀌었어도 이후 마디 진행은 안정적인 절대 기준으로 누적된다.
@@ -1326,38 +1384,131 @@ export class MetronomeEngine {
     if (!isMute && Platform.OS !== "web" && this.hapticMode !== "off") {
       const shouldHaptic = this.hapticMode === "all" || (this.hapticMode === "accent" && isAccent);
       if (shouldHaptic) {
-        try {
-          Haptics.impactAsync(
-            isStrong || isAccent
-              ? Haptics.ImpactFeedbackStyle.Heavy
-              : isMainBeat
-              ? Haptics.ImpactFeedbackStyle.Light
-              : Haptics.ImpactFeedbackStyle.Soft
-          );
-        } catch (e) {}
+        fireBeatHaptic(isStrong || isAccent ? "strong" : isMainBeat ? "normal" : "light");
       }
     }
   }
 
-  private fireTick(tick: ScheduledTick) {
-    const isLayerTick = tick.layerIndex > 0;
+  /**
+   * How far the screen and vibration run ahead of the sound, negative for behind.
+   * Rendered native audio cannot be moved once it plays, so the audio offset
+   * moves these instead. The engine itself stays on the audio's own time, which
+   * is what decides measure ends, stops and hand-overs.
+   * With a visual timing provider getElapsed() already contains both the output's
+   * delay and the offset. Otherwise the measured delay comes off here, and the
+   * offset is a fine adjustment on top of it.
+   */
+  private displayLeadMs(): number {
+    if (Platform.OS === "web" || !this.preRenderedAudio) return 0;
+    if (this.visualTimingProvider && !this.externalBeatClock) return 0;
+    return this.requestedAudioOffsetMs - (this.outputDelayProvider?.() ?? 0);
+  }
 
+  /** How far the haptic sits from the moment fireTick runs for the tick. */
+  private hapticShiftMs(independentAudio: boolean): number {
+    // Live clicks sound at the tick itself, so a negative audio offset delays the beat felt.
+    return this.hapticOffsetMs - this.displayLeadMs() +
+      (independentAudio ? 0 : Math.max(0, -this.audioOffsetMs));
+  }
+
+  private hapticLeadMs(): number {
+    if (Platform.OS === "web" || this.hapticMode === "off") return 0;
+    return Math.max(0, -this.hapticShiftMs(this.preRenderedAudio || this.hasRealtimeAudioOutput));
+  }
+
+  /** The tick at a cursor that runs ahead, looking past the measure end only when the next pass is certain. */
+  private tickAhead(index: number): { tick: ScheduledTick; time: number; index: number; pass: number } | null {
+    const count = this.schedule.length;
+    if (index > 0 && index <= count && this.schedule[index - 1].stopAfterThis && !this.repeatUntilSkipped) return null;
+    if (index < count) {
+      return { tick: this.schedule[index], time: this.schedule[index].time, index, pass: this.measureCount };
+    }
+    const next = index - count;
+    if (
+      next >= count || this.scheduleDirty || this.blockPlayMode === "random" ||
+      this.pendingMeasureStartAction || this.shouldStopAtMeasureBoundary() ||
+      // The output may change tempo at its next measure; only its first beat is certain.
+      (this.externalBeatClock && next > 0)
+    ) return null;
+    return {
+      tick: this.schedule[next], time: this.measureDurationMs + this.schedule[next].time,
+      index: next, pass: this.measureCount + 1,
+    };
+  }
+
+  private fireAhead(elapsed: number) {
+    const hapticLead = this.hapticLeadMs();
+    if (hapticLead > 0) {
+      for (let due = this.tickAhead(this.hapticIndex); due && due.time - hapticLead <= elapsed + 1; due = this.tickAhead(this.hapticIndex)) {
+        this.hapticIndex++;
+        this.fireHapticFor(due.tick);
+      }
+    }
+    const displayLead = this.displayLeadMs();
+    if (displayLead > 0) {
+      for (let due = this.tickAhead(this.displayIndex); due && due.time - displayLead <= elapsed + 1; due = this.tickAhead(this.displayIndex)) {
+        this.displayIndex++;
+        this.showTick(due.tick, due.index, due.pass);
+      }
+    }
+  }
+
+  /** Elapsed time at which something ahead of the sound is due next. */
+  private nextAheadAt(): number {
+    const hapticLead = this.hapticLeadMs();
+    const displayLead = this.displayLeadMs();
+    return Math.min(
+      hapticLead > 0 ? (this.tickAhead(this.hapticIndex)?.time ?? Infinity) - hapticLead : Infinity,
+      displayLead > 0 ? (this.tickAhead(this.displayIndex)?.time ?? Infinity) - displayLead : Infinity,
+    );
+  }
+
+  private fireHapticFor(tick: ScheduledTick) {
+    // Polygon only borrows these beats as a clock; its vertices vibrate through presentPulse().
+    if (this.baseClickMuted && tick.layerIndex === 0) return;
+    const isStrong = tick.type === "strong";
+    this.fireTickHaptic(tick.type === "mute", isStrong, isStrong || tick.type === "accent", tick.isMainBeat);
+  }
+
+  /**
+   * Show and vibrate one Polygon vertex whose sound was just started, at the time
+   * that sound is heard. Vertices of several layers that meet share one vibration.
+   */
+  presentPulse(type: BeatType, outputDelayMs: number, show: () => void) {
+    const shift = Platform.OS === "web" ? 0 : outputDelayMs - this.requestedAudioOffsetMs;
+    if (shift > 0) this.scheduleOffsetCallback(show, shift);
+    else show();
+
+    const strong = type === "strong" || type === "accent";
+    if (Platform.OS === "web" || type === "mute" || this.hapticMode === "off") return;
+    if (this.hapticMode === "accent" && !strong) return;
+    const delay = Math.max(0, shift + this.hapticOffsetMs);
+    const due = performance.now() + delay;
+    const last = this.pulseHaptic;
+    if (last && Math.abs(due - last.due) <= PULSE_HAPTIC_JOIN_MS) {
+      last.strong ||= strong;
+      return;
+    }
+    const pulse = { due, strong };
+    this.pulseHaptic = pulse;
+    this.scheduleOffsetCallback(() => fireBeatHaptic(pulse.strong ? "strong" : "normal"), delay);
+  }
+
+  /** Hand one tick to the screen. */
+  private showTick(tick: ScheduledTick, index: number, pass: number) {
+    const isLayerTick = tick.layerIndex > 0;
+    const isAccent = tick.type === "accent" || tick.type === "strong";
     if (!isLayerTick) {
       this.currentBeat = tick.beat;
       this.currentSubBeat = tick.subBeat;
-      const index = this.schedule[this.scheduleIndex] === tick ? this.scheduleIndex : -1;
       this.lastVisualAt = performance.now();
       this.lastVisual = {
         beat: tick.beat, subBeat: tick.subBeat, type: tick.type, ageMs: 0,
         intervalMs: index >= 0 ? visualTickInterval(this.schedule, index, this.measureDurationMs) : 500,
-        pulseId: `${this.visualGeneration}:${this.measureCount}:${index}`,
+        pulseId: `${this.visualGeneration}:${pass}:${index}`,
         deliveredAtMs: this.lastVisualAt,
       };
     }
-
-    const isStrong = tick.type === "strong";
-    const isAccent = tick.type === "accent" || isStrong;
-    const isMute = tick.type === "mute";
 
     if (!isLayerTick) {
       this.onSubBeat?.(tick.beat, tick.subBeat);
@@ -1397,6 +1548,33 @@ export class MetronomeEngine {
         });
       }
     }
+  }
+
+  private fireTick(tick: ScheduledTick) {
+    this.beatDueAt = this.measureStartTime + tick.time;
+    const independentAudio = this.preRenderedAudio || this.realtimeScheduledTicks.has(tick);
+    const hapticShift = this.hapticShiftMs(independentAudio);
+    const hapticOwed = this.hapticIndex <= this.scheduleIndex;
+    const fireHaptic = () => {
+      if (!hapticOwed) return;
+      if (hapticShift > 0) this.scheduleOffsetCallback(() => this.fireHapticFor(tick), hapticShift);
+      else this.fireHapticFor(tick);
+    };
+    // The sound already runs on its own clock, so nothing below may hold the haptic back.
+    if (independentAudio) fireHaptic();
+
+    const isStrong = tick.type === "strong";
+    const isAccent = tick.type === "accent" || isStrong;
+    const isMute = tick.type === "mute";
+    if (tick.isMainBeat && tick.layerIndex === 0) this.onBeatSounded?.(tick.beat, isAccent);
+
+    if (this.displayIndex <= this.scheduleIndex) {
+      const index = this.schedule[this.scheduleIndex] === tick ? this.scheduleIndex : -1;
+      const pass = this.measureCount;
+      const displayDelay = -this.displayLeadMs();
+      if (displayDelay > 0) this.scheduleOffsetCallback(() => this.showTick(tick, index, pass), displayDelay);
+      else this.showTick(tick, index, pass);
+    }
 
     const offset = this.audioOffsetMs;
     const realtimeAudioWasScheduled = this.realtimeScheduledTicks.delete(tick);
@@ -1411,9 +1589,8 @@ export class MetronomeEngine {
       if (this.playCustomSample) {
         this.playCustomSample(tick.beat, tick.subBeat);
       }
-      this.fireTickHaptic(isMute, isStrong, isAccent, tick.isMainBeat);
     } else if (offset > 0) {
-      this.fireTickHaptic(isMute, isStrong, isAccent, tick.isMainBeat);
+      fireHaptic();
       const li = tick.layerIndex;
       const bi = tick.blockIndex;
       const lss = tick.layerSoundSet;
@@ -1421,15 +1598,9 @@ export class MetronomeEngine {
         () => this.playTickAudio(tick.beat, tick.subBeat, isStrong, isAccent, isMute, li, bi, lss),
         offset,
       );
-    } else if (offset < 0) {
-      this.playTickAudio(tick.beat, tick.subBeat, isStrong, isAccent, isMute, tick.layerIndex, tick.blockIndex, tick.layerSoundSet);
-      this.scheduleOffsetCallback(
-        () => this.fireTickHaptic(isMute, isStrong, isAccent, tick.isMainBeat),
-        Math.abs(offset),
-      );
     } else {
       this.playTickAudio(tick.beat, tick.subBeat, isStrong, isAccent, isMute, tick.layerIndex, tick.blockIndex, tick.layerSoundSet);
-      this.fireTickHaptic(isMute, isStrong, isAccent, tick.isMainBeat);
+      fireHaptic();
     }
   }
 
@@ -1448,9 +1619,12 @@ export class MetronomeEngine {
       clearTimeout(id);
     }
     this.pendingOffsetTimers.clear();
+    this.pulseHaptic = null;
   }
 
   private rolloverToNextMeasure() {
+    this.hapticIndex = Math.max(0, this.hapticIndex - this.schedule.length);
+    this.displayIndex = Math.max(0, this.displayIndex - this.schedule.length);
     this.advanceRealtimeAudioQueue();
     this.onMeasureComplete?.();
     this.measureCount += 1;
@@ -1560,6 +1734,8 @@ export class MetronomeEngine {
     this.anchorMeasureDurationMs = this.measureDurationMs;
     const nextIndex = this.schedule.findIndex((tick) => tick.time > normalized + 1);
     this.scheduleIndex = nextIndex >= 0 ? nextIndex : this.schedule.length;
+    this.hapticIndex = this.scheduleIndex;
+    this.displayIndex = this.scheduleIndex;
     return true;
   }
 
@@ -1574,6 +1750,8 @@ export class MetronomeEngine {
       }
       const completed = this.externalMeasure >= 0;
       this.externalMeasure = external.measure;
+      this.hapticIndex = Math.max(0, this.hapticIndex - this.schedule.length);
+      this.displayIndex = Math.max(0, this.displayIndex - this.schedule.length);
       if (this.bpm !== external.bpm) {
         this.bpm = external.bpm;
         this.invalidateScheduleCache();
@@ -1610,12 +1788,16 @@ export class MetronomeEngine {
       return;
     }
 
+    this.fireAhead(elapsed);
+
     while (this.isRunning && this.scheduleIndex < this.schedule.length) {
       const tick = this.schedule[this.scheduleIndex];
       if (tick.time > elapsed + 1) break;
 
       this.fireTick(tick);
       this.scheduleIndex++;
+      this.hapticIndex = Math.max(this.hapticIndex, this.scheduleIndex);
+      this.displayIndex = Math.max(this.displayIndex, this.scheduleIndex);
 
       // isEnd 심볼 — volta 소진 후 전체 정지
       if (tick.stopAfterThis && !this.repeatUntilSkipped && this.isRunning) {
@@ -1636,6 +1818,8 @@ export class MetronomeEngine {
 
     if (this.isRunning) {
       this.scheduleNext();
+      // A vertex may follow this beat by less than a native timer can tell apart.
+      if (this.baseClickMuted) preciseTimers.flush();
     }
   };
 
@@ -1667,18 +1851,23 @@ export class MetronomeEngine {
   }
 
   private scheduleNext() {
+    const aheadAt = this.nextAheadAt();
     const nextTick = this.schedule[this.scheduleIndex];
     if (!nextTick) {
       if (this.externalBeatClock || this.shouldStopAtMeasureBoundary()) {
-        const wait = Math.max(0, this.measureDurationMs - this.getElapsed());
+        const wait = Math.max(0, Math.min(this.measureDurationMs, aheadAt) - this.getElapsed());
         this.timerId = setTimeout(this.loop, wait);
       }
       return;
     }
-    const wait = nextTick.time - this.getElapsed();
+    const wait = Math.min(nextTick.time, aheadAt) - this.getElapsed();
 
     if (wait > 100) {
       this.timerId = setTimeout(this.loop, wait - 80);
+    } else if (NATIVE_FRAME_MS > 0 && this.baseClickMuted && !this.preRenderedAudio) {
+      // Polygon's vertices are timed from these beats, so they share one precise queue.
+      this.cancelPreciseLoop?.();
+      this.cancelPreciseLoop = preciseTimers.add(this.measureStartTime + nextTick.time, this.loop);
     } else if (wait > 25) {
       this.timerId = setTimeout(this.loop, wait - 16);
     } else {
@@ -1751,6 +1940,7 @@ export class MetronomeEngine {
     }
 
     if (this.timerId) { clearTimeout(this.timerId); this.timerId = null; }
+    this.cancelPreciseLoop?.();
     this.cancelRAF();
     this.isRunning = true;
     if (this.schedule.length === 0 || this.scheduleDirty) {
@@ -1789,6 +1979,8 @@ export class MetronomeEngine {
     this.anchorWallTime = this.measureStartTime;
     this.anchorMeasureCount = 0;
     this.anchorMeasureDurationMs = this.measureDurationMs;
+    this.hapticIndex = this.scheduleIndex;
+    this.displayIndex = this.scheduleIndex;
     this.loop();
   }
 
@@ -1802,6 +1994,7 @@ export class MetronomeEngine {
       clearTimeout(this.timerId);
       this.timerId = null;
     }
+    this.cancelPreciseLoop?.();
     this.cancelRAF();
     this.clearPendingOffsetTimers();
     this.clearRealtimeAudioQueue();
@@ -1812,17 +2005,34 @@ export class MetronomeEngine {
     this.scheduleIndex = 0;
   }
 
+  /**
+   * Called when the app comes back to the front. The beat grid never moves: the
+   * sound kept its own time. Beats missed while timers were held are passed over
+   * silently, and a loop that kept up is left exactly as it is.
+   */
   resyncTiming() {
-    if (!this.isRunning || this.schedule.length === 0) return;
-    const currentTickTime =
-      this.scheduleIndex < this.schedule.length
-        ? this.schedule[this.scheduleIndex].time
-        : 0;
-    this.measureStartTime = performance.now() - currentTickTime;
-    // resync 후에는 anchor를 현재 마디 시작 시각으로 다시 고정한다.
-    this.anchorWallTime = this.measureStartTime;
-    this.anchorMeasureCount = this.measureCount;
-    this.anchorMeasureDurationMs = this.measureDurationMs;
+    if (!this.isRunning || this.externalBeatClock || this.schedule.length === 0) return;
+    const late = () => {
+      const next = this.schedule[this.scheduleIndex];
+      return this.getElapsed() - (next ? next.time : this.measureDurationMs);
+    };
+    if (late() <= MetronomeEngine.MISSED_BEAT_MS) return;
+    while (this.isRunning && late() > MetronomeEngine.MISSED_BEAT_MS) {
+      const next = this.schedule[this.scheduleIndex];
+      if (next) {
+        // The loop itself has to reach the beat that ends playback.
+        if (next.stopAfterThis && !this.repeatUntilSkipped) return;
+        this.realtimeScheduledTicks.delete(next);
+        this.scheduleIndex++;
+        this.hapticIndex = Math.max(this.hapticIndex, this.scheduleIndex);
+        this.displayIndex = Math.max(this.displayIndex, this.scheduleIndex);
+      } else if (this.shouldStopAtMeasureBoundary() || this.measureDurationMs <= 0) {
+        return;
+      } else {
+        this.rolloverToNextMeasure();
+        if (this.schedule.length === 0) return;
+      }
+    }
   }
 
   cleanup() {

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ScaleZoomContext } from "@/lib/scale-zoom";
 import {
   AppState,
   Image,
@@ -81,6 +82,7 @@ export function LandscapeMediaView({
   onEdit,
   error,
 }: LandscapeMediaViewProps) {
+  const zoom = useContext(ScaleZoomContext);
   const { colors: C } = useTheme();
   const { t } = useLanguage();
   const [reading, setReading] = useState<VideoReading | null>(null);
@@ -495,8 +497,8 @@ export function LandscapeMediaView({
             accessibilityLabel={label("empty")}
             style={styles.emptyPrompt}
           >
-            <Ionicons name="image-outline" size={20} color={C.textTertiary} />
-            <Text numberOfLines={1} style={[styles.emptyText, { color: C.textTertiary }]}>
+            <Ionicons name="image-outline" size={20 * zoom} color={C.textTertiary} />
+            <Text numberOfLines={1} style={[styles.emptyText, { color: C.textTertiary, fontSize: 12 * zoom }]}>
               {label("empty")}
             </Text>
           </Pressable>
@@ -507,9 +509,9 @@ export function LandscapeMediaView({
             accessibilityRole="button"
             accessibilityLabel={label("edit")}
             testID="landscape-media-edit"
-            style={[styles.emptyEdit, editLocked && styles.locked, { backgroundColor: C.background }]}
+            style={[styles.emptyEdit, editLocked && styles.locked, { backgroundColor: C.background, width: 36 * zoom, height: 36 * zoom, borderRadius: 18 * zoom }]}
           >
-            <Ionicons name="pencil" size={15} color={C.textSecondary} />
+            <Ionicons name="pencil" size={15 * zoom} color={C.textSecondary} />
           </Pressable>
         </View>
       )}

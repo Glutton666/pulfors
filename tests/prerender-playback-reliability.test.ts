@@ -39,6 +39,7 @@ const mockPlayWebRenderedLoop = jest.fn(
     isRunning: jest.fn(() => true),
   }),
 );
+const mockWebLoopTiming = jest.fn();
 const mockDecodeSampleFile = jest.fn(async (_uri: string) => new Float32Array([0.8, 0.4, 0.2]));
 const mockCreateAudioPlayer = jest.fn((_source: unknown) => ({ ...mockPlayer }));
 const mockSetPoolsVolume = jest.fn();
@@ -136,7 +137,11 @@ jest.mock("@/lib/audio-renderer", () => ({
     onEnded?: () => void,
     channel?: string,
     volume?: number,
-  ) => mockPlayWebRenderedLoop(pcm, onEnded, channel, volume),
+    ...timing: unknown[]
+  ) => {
+    mockWebLoopTiming(...timing);
+    return mockPlayWebRenderedLoop(pcm, onEnded, channel, volume);
+  },
   getWebAudioContext: jest.fn(() => ({
     state: "running",
     currentTime: 0,
@@ -186,6 +191,7 @@ jest.mock("@/lib/metronome-engine", () => ({
 }));
 
 jest.mock("@/lib/metronome-tone-dsp", () => ({
+  limitLinkedPCM: (pcm: unknown) => pcm,
   NEUTRAL: { x: 0, y: 0 },
   sanitizeTonePosition: (position?: { x?: number; y?: number }) => ({
     x: Math.max(-1, Math.min(1, Number.isFinite(position?.x) ? position!.x! : 0)),
@@ -306,6 +312,49 @@ function makeEngine() {
 }
 
 describe("pre-rendered playback reliability", () => {
+  it.each([["ios", false], ["web", false], ["ios", true]] as const)(
+    "matches offsets on a plain rendered 4/4 without touching saved patterns or logs (%s, bar mode %s)",
+    async (os, barMode) => {
+      (Platform as unknown as { OS: string }).OS = os;
+      const engine = makeEngine();
+      const state = {
+        getBpm: () => 97, getHalfTime: () => false, getHapticMode: () => "off", getBeatsPerMeasure: () => 7,
+        getBeatTypes: () => [], getAllBeatSubdivisions: () => ({}), getAllBarRepeats: () => ({}), getLoopBlocks: () => [],
+        getBlockPlayMode: () => "loop", getBarBpmOverrides: () => ({}),
+        setBpm: jest.fn(), setHalfTime: jest.fn(), setHapticMode: jest.fn(), setBeatsPerMeasure: jest.fn(),
+      };
+      Object.assign(engine, state);
+      const params = makePlaybackParams(engine, os === "web" ? null : mockPlayer);
+      params.barModeRef.current = barMode;
+      (params.barLoopModeRef as { current: string }).current = "once";
+      (params as { loggingEnabled: boolean }).loggingEnabled = true;
+      const { result, unmount } = renderHook(() => usePlaybackControl(params as any));
+      try {
+        await act(async () => { await result.current.startOffsetMatch(); });
+        expect(state.setBpm).toHaveBeenLastCalledWith(80);
+        expect(state.setHapticMode).toHaveBeenLastCalledWith("all");
+        expect(mockApplyDialConfigToEngine).toHaveBeenLastCalledWith(engine, expect.objectContaining({
+          beatsPerMeasure: 4, beatTypes: ["strong", "normal", "accent", "normal"],
+        }));
+        if (os !== "web") {
+          expect(params.prepareRenderedPlayer).toHaveBeenCalledWith(expect.objectContaining({ mode: "beat", bpm: 80 }));
+          expect(engine.start).toHaveBeenCalled();
+        }
+        expect(engine.requestStopAfterMeasure).not.toHaveBeenCalled();
+        expect(params.practiceSessionRef.current).toBeNull();
+
+        act(() => result.current.stopOffsetMatch());
+        expect(state.setBpm).toHaveBeenLastCalledWith(97);
+        expect(state.setHapticMode).toHaveBeenLastCalledWith("off");
+        expect(state.setBeatsPerMeasure).toHaveBeenLastCalledWith(7);
+        const calls = state.setBpm.mock.calls.length;
+        act(() => result.current.stopOffsetMatch());
+        expect(state.setBpm).toHaveBeenCalledTimes(calls);
+      } finally {
+        unmount();
+      }
+    });
+
   it("starts Polygon with its own beat clock after leaving an empty, play-once Bar", async () => {
     Platform.OS = "android";
     const engine = makeEngine();
@@ -398,6 +447,36 @@ describe("pre-rendered playback reliability", () => {
     })); });
     expect(engine.setVisualTimingProvider).toHaveBeenLastCalledWith(null);
     unmount();
+  });
+
+  it("matches the phone's sound delay on an engine made after the audio hook", async () => {
+    (Platform as unknown as { OS: string }).OS = "android";
+    jest.useFakeTimers();
+    let now = 10_000;
+    const clock = jest.spyOn(performance, "now").mockImplementation(() => now);
+    const engine = { ...makeEngine(), setOutputDelayProvider: jest.fn(), getRenderedClock: jest.fn() };
+    const params = makePipelineParams(engine);
+    // The screen makes its engine in an effect of its own, after this hook's effects.
+    params.engineRef.current = null as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params as any));
+    params.engineRef.current = engine as any;
+    try {
+      act(() => { result.current.setActiveAudioToneSnapshot(createAudioToneSnapshot({ volume: 0.75, defaultSoundSet: "classic" })); });
+      const provider = engine.setOutputDelayProvider.mock.calls.at(-1)?.[0] as () => number;
+      expect(provider).toEqual(expect.any(Function));
+      const startMs = now;
+      engine.getRenderedClock.mockReturnValue({ startMs, durationMs: 3000 });
+      result.current.outputOwner.publish({
+        release: jest.fn(), outputDelay: "usual", getPositionSeconds: () => (now - startMs - 110) / 1000,
+      });
+      expect(provider()).toBe(0);
+      for (let i = 0; i < 20; i++) { now += 100; jest.advanceTimersByTime(100); }
+      expect(provider()).toBe(110);
+    } finally {
+      unmount();
+      clock.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it("keeps active pool gain unchanged until an explicit snapshot replacement", () => {
@@ -774,6 +853,27 @@ describe("pre-rendered playback reliability", () => {
       metroChannelsByBeat: { "0": "left" },
     }));
     expect(mockCreateAudioPlayer.mock.results.at(-1)?.value.volume).toBe(0.4);
+  });
+
+  it("renders clicks only for the quiz, without the user's recorded sounds or silent bars", async () => {
+    const params = makePipelineParams(makeEngine());
+    params.noteSamplesRef = { current: { "0-0": "file:///mine.wav" } } as any;
+    params.barModeRef = { current: true } as any;
+    params.barMetronomeChannelRef = { current: "off" } as any;
+    params.noteSampleMetroChannelsRef = { current: { "0": "off" } } as any;
+    const { result, unmount } = renderHook(() => useAudioPipeline(params as any));
+    mockDecodeSampleFile.mockClear();
+    mockRenderMeasure.mockClear();
+    await act(async () => {
+      const rendered = await result.current.prepareRenderedPlayer(undefined, undefined, { clicksOnly: true });
+      expect(rendered.status).toBe("completed");
+      if (rendered.status === "completed") rendered.prepared.discard();
+    });
+    expect(mockDecodeSampleFile).not.toHaveBeenCalled();
+    expect(mockRenderMeasure).toHaveBeenCalledWith(expect.objectContaining({
+      metronomeChannel: "both", metroChannelsByBeat: undefined,
+    }));
+    unmount();
   });
 
   it("resolves legacy layer sound fallbacks from the supplied start snapshot", async () => {
@@ -1419,6 +1519,59 @@ describe("pre-rendered playback reliability", () => {
     expect(params.flushPlaybackVisuals.mock.invocationCallOrder[0])
       .toBeGreaterThan(params.setIsPlaying.mock.invocationCallOrder.at(-1)!);
     expect(params.showPlayingNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["android", undefined], ["ios", undefined], ["web", undefined], ["android", "scheduled"],
+  ] as const)("sounds the selected Bar, not the first one, when playback starts there (%s, %s)", async (os, scheduled) => {
+    (Platform as unknown as { OS: string }).OS = os;
+    process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO = "0";
+    const engine = makeEngine();
+    engine.getScheduleInfo.mockReturnValue({
+      ticks: [0, 1, 2].map((beat) => ({
+        time: beat * 500, type: "normal", beat, subBeat: 0, repeatIteration: 0, barRepeatIteration: 0,
+      })),
+      durationMs: 1500,
+    });
+    let loadChecks = 0;
+    const player = {
+      ...mockPlayer, play: jest.fn(),
+      seekTo: jest.fn(async () => { expect(loadChecks).toBeGreaterThan(2); }),
+    };
+    Object.defineProperty(player, "isLoaded", { get: () => ++loadChecks > 2 });
+    const params = makePlaybackParams(engine, player);
+    params.barModeRef.current = true;
+    (params.barStartBeatRef as { current: number | null }).current = 2;
+    params.barConfigRef.current = {
+      beatTypes: ["normal", "normal", "normal"], beatSubdivisions: {}, subdivisionPattern: ["accent"],
+      barRepeats: {}, loopBlocks: [], noteSamples: {}, noteSampleNames: {}, noteSampleSources: {},
+      noteSampleChannels: {},
+    } as any;
+    const { createNativeAudioOutput } = jest.requireActual("@/lib/native-audio-output") as typeof import("@/lib/native-audio-output");
+    params.prepareRenderedPlayer.mockImplementation(async () => {
+      mockCreateAudioPlayer.mockReturnValueOnce(player as any);
+      return params.audioRenderLifecycle.start()
+        .complete(createNativeAudioOutput().rendered("file:///loop.wav"), (output) => output.release()) as any;
+    });
+    mockWebLoopTiming.mockClear();
+    const { result, unmount } = renderHook(() => usePlaybackControl(params as any));
+    try {
+      await act(async () => {
+        expect(await (scheduled
+          ? result.current.startScheduledMetronome(performance.now() + 700)
+          : result.current.togglePlayPause())).toBe(true);
+      });
+      if (os === "web") {
+        expect(mockWebLoopTiming.mock.calls[0].at(-1)).toBe(1);
+      } else {
+        expect(player.seekTo).toHaveBeenCalledWith(1, 0, 0);
+        expect(player.seekTo.mock.invocationCallOrder[0]).toBeLessThan(player.play.mock.invocationCallOrder[0]);
+        expect(engine.start).toHaveBeenCalledWith(2);
+      }
+    } finally {
+      unmount();
+      delete process.env.EXPO_PUBLIC_ENABLE_ANDROID_SPARSE_AUDIO;
+    }
   });
 
   it("starts a selected Bar beat with a partial sparse period and replaces it with the full pass", async () => {

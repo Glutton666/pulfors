@@ -49,7 +49,7 @@ import { captureBreadcrumb, reportPlaybackFailure } from "@/lib/error-tracking";
 import { sanitizeDeepLinkEntry } from "@/lib/deep-link-import";
 import {
   loadCustomSoundSets,
-  loadPracticeBook, savePracticeBook, createPracticeEntry,
+  addPracticeEntry, tryAddPracticeEntry, createPracticeEntry,
   runStorageMigrations, clearAllAppStorage, loadTutorialState, DEFAULT_TUTORIAL_STATE,
   type TutorialMode,
   type TutorialState, type SoundSet,
@@ -65,7 +65,11 @@ import { usePremium } from "@/contexts/PremiumContext";
 import { getRoom, roomPlaybackEnded } from "@/lib/room/store";
 import { isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { useRoomPlayer } from "@/hooks/useRoomPlayer";
-import { selectInitialAllowedNoteIndex, selectNextAllowedNoteIndex } from "@/lib/premium-entitlement";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
+import { usePreNoteProfile } from "@/hooks/usePreNoteProfile";
+import { useNoteQueueHandoff, type NoteHandoff } from "@/hooks/useNoteQueueHandoff";
+import { useWarmNextNoteEntry } from "@/hooks/useWarmNextNoteEntry";
+import { selectInitialAllowedNoteIndex } from "@/lib/premium-entitlement";
 import { getTempoLabel as getTempoLabelI18n } from "@/lib/i18n";
 import { useScale } from "@/lib/scale";
 import { getResponsiveBeatDotLayout } from "@/lib/beat-indicator-layout";
@@ -114,12 +118,14 @@ import { useDialConfig } from "@/hooks/useBarDialConfig";
 import { useBarMode } from "@/hooks/useBarMode";
 import { useMetronomeEngine } from "@/hooks/useMetronomeEngine";
 import { useEasterEggQuiz } from "@/hooks/useEasterEggQuiz";
+import { useEasterEggBeatSetup } from "@/hooks/useEasterEggBeatSetup";
 import { playbackFailureText } from "@/lib/playback-failure-text";
 import {
   completeEasterEggBarSession,
   prepareEasterEggEngine,
   type EasterEggBarEngineSnapshot,
 } from "@/lib/easter-egg-engine-session";
+import { prepareWebQuizClicks, startEasterEggPlayback } from "@/lib/easter-egg-playback";
 import { applyDialConfigToEngine } from "@/lib/dial-engine-boundary";
 import { beatTypeToClickRole } from "@/lib/metronome-engine-pure";
 import { useFadeOutSession } from "@/hooks/useFadeOutSession";
@@ -156,7 +162,6 @@ import {
 } from "@/lib/mode-dial-logic";
 import type { ScoreDocument } from "@/lib/score-types";
 import { nextJumpPairId } from "@/components/bar-mode/BarModeTypes";
-import type { OnboardingResult } from "@/components/OnboardingModal";
 import {
   resolvePlaybackContext,
   type PlaybackContext,
@@ -167,9 +172,9 @@ import { loadNoteSamples, saveNoteSamples, sampleSlotKeys, loadNoteSampleNames, 
 import type { NoteSampleMetroChannelMap } from "@/lib/note-samples";
 import type { SampleChannel } from "@/lib/stereo-channel";
 import {
-  ensureWebClickBuffers,
   getWebAudioContext,
 } from "@/lib/audio-renderer";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 import { invalidatePCMCache } from "@/lib/pcm-cache";
 import {
   loadModeKeyBindings,
@@ -183,7 +188,7 @@ export function useMetronomeScreen() {
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const isLandscape = windowWidth > windowHeight;
-  const { setThemeColor, setCustomHex, colors: C, themeMode } = useTheme();
+  const { setThemeColor, colors: C, themeMode } = useTheme();
   const S = useScale();
   const styles = make_styles(C, S);
   const { language, t } = useLanguage();
@@ -195,7 +200,7 @@ export function useMetronomeScreen() {
   const baseBpmRef = useRef(120);
   const beatDenominatorRef = useRef<2 | 4 | 8>(4);
   const {
-    easterEggActive, setEasterEggActive,
+    easterEggActive, setEasterEggActive, closeEasterEgg,
     easterEggShakeCount, setEasterEggShakeCount,
     easterEggSuccessCount, setEasterEggSuccessCount,
     easterEggRevealBpm, setEasterEggRevealBpm,
@@ -375,7 +380,7 @@ export function useMetronomeScreen() {
   // volume / sampleVolume state → useSettings 소유. refs 는 파라미터로 여기서 생성.
   const volumeRef = useRef(0.75);
   /** 폴리곤 모드 비트 핸들러 ref — 엔진 오디오 콜백에서 매 비트마다 호출된다 */
-  const polygonOnBeatRef = useRef<(() => void) | null>(null);
+  const polygonOnBeatRef = useRef<((beatAt?: number) => void) | null>(null);
   const sampleVolumeRef = useRef(0.8);
   // 단일 활성 모달 상태 머신: null = 모달 없음. openExclusive로만 전환해 mutual exclusion 보장.
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -414,8 +419,10 @@ export function useMetronomeScreen() {
   // 단일 활성 모달 보장(태스크 #70)을 위해 두 모달의 동시 visible=true를 금지한다.
   const reopenSignalGenAfterTuningGuideRef = useRef(false);
   const [loggingEnabled, setLoggingEnabled] = useState(false);
-  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock, refreshLabUnlock } = useLabUnlock();
-  const { getAccess: getPremiumAccess } = usePremium();
+  const { labUnlocked, labUnlockedRef, unlockLab, resetLabUnlock } = useLabUnlock();
+  const { getAccess: getPremiumAccess, requirePremium } = usePremium();
+  const requireLabRef = useRef<() => boolean>(() => false);
+  requireLabRef.current = () => requirePremium("lab");
   // Voice count is free on every platform (not a Premium feature).
   const voiceCountEnabledRef = useRef(true);
   const premiumStaffNotebookRef = useRef(false);
@@ -485,6 +492,7 @@ export function useMetronomeScreen() {
     settingsReturnModalRef,
     menuItemReturnRef,
     menuItemReturnGenerationRef,
+    backInterceptorRef,
     markMenuItemReturn,
     clearMenuItemReturn,
     closeMenuItem,
@@ -578,6 +586,7 @@ export function useMetronomeScreen() {
     flashMode, setFlashMode, flashModeRef,
     hapticMode, setHapticMode,
     audioOffsetMs, setAudioOffsetMs,
+    hapticOffsetMs, setHapticOffsetMs,
     timerStopMode, setTimerStopMode,
     landscapeReversed, setLandscapeReversed,
     barLandscapeReversed, setBarLandscapeReversed,
@@ -598,7 +607,7 @@ export function useMetronomeScreen() {
     persistAudioSettingsCallbackRef,
     syncExternalSnapshot,
     updateVolume, updateSampleVolume, updateSoundSet, updateTonePosition,
-    updateFlashMode, updateHapticMode, updateAudioOffset,
+    updateFlashMode, updateHapticMode, updateAudioOffset, updateHapticOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode,
      updateBpm, updateTimerStopMode, updateUsername, updatePrimaryInstrumentId,
   } = useSettings({
     mode: settingsMode,
@@ -1475,11 +1484,15 @@ export function useMetronomeScreen() {
       commitVisualFrame(flushPendingVisuals);
     });
 
-    engine.setOnBeat((beat: number, isAccent: boolean) => {
-      // 폴리곤 모드: 메인 비트에서만 트리거 (서브비트·레이어비트 제외)
-      polygonOnBeatRef.current?.();
+    // A recording is matched to the sound, not to the screen's offset.
+    engine.setOnBeatSounded((beat: number, isAccent: boolean) => {
       const beatType = beatTypesRef.current[beat] ?? (isAccent ? "accent" : "normal");
       camRef.current?.recordBeatClick(beat, beatType, engine.getBpm(), soundSetRef.current);
+    });
+
+    engine.setOnBeat((beat: number, isAccent: boolean) => {
+      // 폴리곤 모드: 메인 비트에서만 트리거 (서브비트·레이어비트 제외)
+      polygonOnBeatRef.current?.(engine.getBeatDueAt());
       pendingBeat = beat;
       pendingAccent = isAccent;
       hasBeatUpdate = true;
@@ -1565,6 +1578,7 @@ export function useMetronomeScreen() {
       flushPendingPlaybackVisualsRef.current = () => {};
       discardPendingPlaybackVisualsRef.current = () => {};
       try { engine.setOnBeat(() => {}); } catch {}
+      try { engine.setOnBeatSounded(null); } catch {}
       try { engine.setOnSubBeat(null); } catch {}
       try { engine.setOnProgress(null); } catch {}
       try { engine.setOnScheduleRebuild(null); } catch {}
@@ -1592,44 +1606,23 @@ export function useMetronomeScreen() {
 
   // updateFlashMode / updateHapticMode / updateAudioOffset → useSettings 소유
 
-  const handleOnboardingComplete = useCallback(async (result: OnboardingResult) => {
-    if (result.beatStaffNotation !== undefined) updateBeatStaffNotation(result.beatStaffNotation);
+  // Look, sound and offsets were saved as they were chosen.
+  const handleOnboardingComplete = useCallback(async () => {
     setActiveModal(null);
+    const replayed = await AsyncStorage.getItem("metronome_onboarding_done").catch(() => null);
     AsyncStorage.setItem("metronome_onboarding_done", "1");
     if (tutorialShouldShow("beat")) openModeTutorial("beat");
-
-    setThemeColor(result.themeColor);
-    if (result.themeColor === "custom" && result.customHex) {
-      setCustomHex(result.customHex);
+    // Practice logging starts with the first run; a replay keeps the user's choice.
+    if (!replayed) {
+      setLoggingEnabled(true);
+      saveLoggingEnabled(true);
     }
-    persistSettings({ flashMode: result.flashMode, hapticMode: result.hapticMode });
-    setFlashMode(result.flashMode);
-    flashModeRef.current = result.flashMode;
-    setHapticMode(result.hapticMode);
-    engineRef.current?.setHapticMode(result.hapticMode);
-    setLoggingEnabled(result.loggingEnabled);
-    saveLoggingEnabled(result.loggingEnabled);
     trackEvent("onboarding_completed", {
-      logging_enabled: result.loggingEnabled,
-      flash_mode: result.flashMode,
-      haptic_mode: result.hapticMode,
+      logging_enabled: replayed ? loggingEnabled : true,
+      flash_mode: flashModeRef.current,
+      haptic_mode: hapticMode,
     });
-
-    if (result.username) {
-      setUsername(result.username);
-      persistSettings({ username: result.username });
-    }
-
-    if (result.practiceRoomName) {
-      try {
-        const { getOptionalPracticeRoomLocation, addPracticeRoom } = await import("@/lib/practice-room");
-        const location = await getOptionalPracticeRoomLocation();
-        if (await addPracticeRoom(result.practiceRoomName, location)) await refreshLabUnlock();
-      } catch (e) {
-        captureBreadcrumb({ category: "practice-room", message: "Failed to register practice room", level: "warning", data: { error: String(e) } });
-      }
-    }
-  }, [setThemeColor, setCustomHex, persistSettings, openModeTutorial, tutorialShouldShow, refreshLabUnlock, updateBeatStaffNotation]);
+  }, [openModeTutorial, tutorialShouldShow, loggingEnabled, hapticMode]);
 
   const handleResetApp = useCallback(async () => {
     try {
@@ -1721,6 +1714,7 @@ export function useMetronomeScreen() {
       flashModeRef.current = "accent";
       setHapticMode("all");
       setAudioOffsetMs(0);
+      setHapticOffsetMs(0);
       setTimerStopMode("end-of-cycle");
       setLandscapeReversed(false);
       setNoteNextSwapped(false);
@@ -1757,6 +1751,7 @@ export function useMetronomeScreen() {
         engine.setHalfTime(false);
         engine.setHapticMode("all");
         engine.setAudioOffsetMs(0);
+        engine.setHapticOffsetMs(0);
         applyDialConfigToEngine(engine, dialConfigRef.current);
         engine.flushSchedule();
       }
@@ -1784,6 +1779,11 @@ export function useMetronomeScreen() {
 
   // updateBpm → useSettings 소유
 
+  const { showQuizBeat, restoreBeats } = useEasterEggBeatSetup({
+    engineRef, dialConfigRef, barModeRef, beatsPerMeasure, beatTypes, beatSubdivisions,
+    setBeatsPerMeasure, setBeatTypes, setBeatSubdivisions,
+  });
+
   const restoreEasterEggEngine = useCallback((actual: number) => {
     const engine = engineRef.current;
     const barSnapshot = easterEggBarEngineSnapshotRef.current;
@@ -1799,12 +1799,28 @@ export function useMetronomeScreen() {
       return;
     }
 
+    restoreBeats();
     if (easterEggApplyBpmRef.current) {
       updateBpm(actual);
     } else {
       engine?.setBpm(easterEggPrevBpmRef.current);
     }
-  }, [easterEggApplyBpmRef, updateBpm]);
+  }, [easterEggApplyBpmRef, updateBpm, restoreBeats]);
+
+  const finishEasterEgg = useCallback((actual: number) => {
+    setTimeout(() => {
+      restoreEasterEggEngine(actual);
+      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
+      if (!easterEggWasPlayingRef.current) {
+        stopPlaybackAudio();
+        setIsPlaying(false);
+        isPlayingRef.current = false;
+        markAudioStopped();
+        resetPlaybackVisuals();
+      }
+      closeEasterEgg();
+    }, 2000);
+  }, [stopPlaybackAudio, resetPlaybackVisuals, restoreEasterEggEngine, closeEasterEgg]);
 
   const handleEasterEggGuess = useCallback((guess: number) => {
     const actual = easterEggActualBpmRef.current;
@@ -1814,27 +1830,13 @@ export function useMetronomeScreen() {
       setEasterEggGiveUpMode(false);
       setEasterEggHintDirection(null);
       setEasterEggRevealBpm(actual);
-      setTimeout(() => {
-        restoreEasterEggEngine(actual);
-        // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-        if (!easterEggWasPlayingRef.current) {
-          stopPlaybackAudio();
-          setIsPlaying(false);
-          isPlayingRef.current = false;
-          resetPlaybackVisuals();
-        }
-        setEasterEggActive(false);
-        setEasterEggRevealBpm(null);
-        setEasterEggGiveUpMode(false);
-        setEasterEggHintDirection(null);
-        setEasterEggApplyBpm(false);
-      }, 2000);
+      finishEasterEgg(actual);
     } else {
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       setEasterEggShakeCount(c => c + 1);
       setEasterEggHintDirection(guess < actual ? "up" : "down");
     }
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+  }, [finishEasterEgg, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUp = useCallback((stopEngine = false) => {
     const actual = easterEggActualBpmRef.current;
@@ -1848,24 +1850,11 @@ export function useMetronomeScreen() {
       setIsPlaying(false);
       isPlayingRef.current = false;
       setIsPreparing(false);
+      markAudioStopped();
       resetPlaybackVisuals();
     }
-    setTimeout(() => {
-      restoreEasterEggEngine(actual);
-      // 이스터에그 발동 전 재생 중이 아니었으면 엔진 정지
-      if (!easterEggWasPlayingRef.current) {
-        stopPlaybackAudio();
-        setIsPlaying(false);
-        isPlayingRef.current = false;
-        resetPlaybackVisuals();
-      }
-      setEasterEggActive(false);
-      setEasterEggRevealBpm(null);
-      setEasterEggGiveUpMode(false);
-      setEasterEggHintDirection(null);
-      setEasterEggApplyBpm(false);
-    }, 2000);
-  }, [stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection, restoreEasterEggEngine, setEasterEggApplyBpm]);
+    finishEasterEgg(actual);
+  }, [finishEasterEgg, stopPlaybackAudio, resetPlaybackVisuals, setEasterEggHintDirection]);
 
   const handleEasterEggGiveUpRef = useRef(handleEasterEggGiveUp);
   useEffect(() => { handleEasterEggGiveUpRef.current = handleEasterEggGiveUp; }, [handleEasterEggGiveUp]);
@@ -1945,13 +1934,15 @@ export function useMetronomeScreen() {
   }, []);
 
   const { notifyPlayState: notifyVoicePlayState } = useVoiceAssistant();
+  const onStopScheduledRef = useRef<() => void>(() => {});
+  const takeNoteHandoffRef = useRef<() => NoteHandoff | null>(() => null);
 
   const {
     togglePlayPause,
     togglePlayPauseRef,
     startMetronome,
-    startFadeOutPlayback,
-    startConfiguredPlayback,
+    startFadeOutPlayback, startOffsetMatch, stopOffsetMatch,
+    startConfiguredPlayback, continueWithHandoff,
     startScheduledMetronome,
     cancelScheduledMetronome,
     stopMetronome,
@@ -1963,6 +1954,7 @@ export function useMetronomeScreen() {
     seamlessNextEntryRef,
   } = usePlaybackControl({
     forceRenderedBeatPlayback: tempoTrainerConfig.enabled,
+    onStopScheduledRef,
     trainer: {
       config: tempoTrainerConfig,
       controller: trainerController,
@@ -2377,6 +2369,7 @@ export function useMetronomeScreen() {
     removeBarSubdivisionRef,
     barKeyboardActionsRef,
     beatEditActionsRef,
+    requireLabRef,
     noteNextRef,
     recorderKeyboardActionsRef,
     setBarStartBeat,
@@ -2397,6 +2390,7 @@ export function useMetronomeScreen() {
   const handleEasterEggTrigger = useCallback(async (isHighRange: boolean) => {
     const engine = engineRef.current;
     if (!engine) return;
+    if (easterEggActiveRef.current) return; // This round has to end first.
     const isBarMode = barModeRef.current;
 
     // 발동 직전 재생 상태 저장 (종료 시 복원용)
@@ -2425,15 +2419,7 @@ export function useMetronomeScreen() {
       eggBeatTypes,
       isBarMode,
     );
-    if (!isBarMode) {
-      setBeatsPerMeasure(1);
-      setBeatTypes(eggBeatTypes);
-      dialConfigRef.current = {
-        ...dialConfigRef.current,
-        beatTypes: eggBeatTypes,
-        beatSubdivisions: {},
-      };
-    }
+    if (!isBarMode) showQuizBeat(eggBeatTypes);
 
     if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     // 이전 라운드 잔여 상태 초기화 (2초 타이머가 아직 살아있어도 클린 상태로 시작)
@@ -2445,37 +2431,28 @@ export function useMetronomeScreen() {
     resetPlaybackVisuals();
     clearSamplePlayStates();
 
-    // ③ 오디오 준비 — web은 click buffer 로드 후 per-tick 경로로 직접 시작
+    // ③ 소리를 준비해 시작한다. 준비하는 동안 멈췄으면 시작하지 않는다.
     preparingCancelledRef.current = false;
-    if (Platform.OS === "web") {
-      try {
-        const ctx = getWebAudioContext();
-        if (ctx && ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-        const src = soundSets[soundSetRef.current as keyof typeof soundSets] || soundSets.classic;
-        const webReady = await ensureWebClickBuffers(src as any);
-        if (webReady) webClickReadyRef.current = true;
-        if (ctx && ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-      } catch (_) {}
-    }
-
+    if (Platform.OS === "web" && await prepareWebQuizClicks(soundSetRef.current)) webClickReadyRef.current = true;
     if (preparingCancelledRef.current) {
       markAudioStopped();
       return;
     }
-
-    // ④ pre-rendered loop 없이 per-tick으로 즉시 시작 (AudioContext 상태에 무관)
     engine.setPreRenderedAudio(false);
     engine.buildScheduleOnly();
     setIsPlaying(true);
     isPlayingRef.current = true;
-    engine.start();
+    if (!await startEasterEggPlayback({
+      engine, outputOwner, prepareRenderedPlayer, captureAudioToneSnapshot, setActiveAudioToneSnapshot,
+      perTick: Platform.OS === "web" || polygonOnBeatRef.current !== null,
+      isWanted: () => isPlayingRef.current && !preparingCancelledRef.current,
+    })) return;
     markAudioPlaying();
     armAudioWatchdogRef.current();
-  }, [stopPlaybackAudio, resetPlaybackVisuals, clearSamplePlayStates, setEasterEggApplyBpm]);
+  }, [
+    captureAudioToneSnapshot, clearSamplePlayStates, outputOwner, prepareRenderedPlayer, resetPlaybackVisuals,
+    setActiveAudioToneSnapshot, setEasterEggApplyBpm, showQuizBeat, stopPlaybackAudio,
+  ]);
 
   useEffect(() => {
     const engine = engineRef.current;
@@ -2579,6 +2556,8 @@ export function useMetronomeScreen() {
         }
         // ── 일반 정지 ─────────────────────────────────────────────────
         if (noteModeRef.current && noteIsPlayingRef.current) {
+          const handoff = takeNoteHandoffRef.current();
+          if (handoff) { noteAdvanceQueueRef.current(handoff); return; }
           // A rendered player loops independently from the engine. Leaving it
           // alive during the old one-beat queue delay replayed the first click
           // of the finished entry and could overlap the next entry's realtime
@@ -2783,31 +2762,11 @@ export function useMetronomeScreen() {
         };
       }
     } else {
-      const ref = dialRef.current as any;
-      if (ref?.measureInWindow) {
-        ref.measureInWindow(
-          (x: number, y: number, w: number, h: number) => {
-            if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: x + w / 2, y: y + h / 2, scale: w / S.dialSize };
-            }
-          }
-        );
-      } else if (ref?.measure) {
-        ref.measure(
-          (
-            _x: number,
-            _y: number,
-            w: number,
-            h: number,
-            pageX: number,
-            pageY: number
-          ) => {
-            if (w > 0 && h > 0) {
-              dialCenterRef.current = { x: pageX + w / 2, y: pageY + h / 2, scale: w / S.dialSize };
-            }
-          }
-        );
-      }
+      measureInTouchSpace(dialRef.current, (x, y, w, h) => {
+        if (w > 0 && h > 0) {
+          dialCenterRef.current = { x: x + w / 2, y: y + h / 2, scale: w / S.dialSize };
+        }
+      });
     }
   }, [S.dialSize]);
 
@@ -3058,9 +3017,21 @@ export function useMetronomeScreen() {
     );
   }, []);
 
-  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime) => {
+  const noteHandoff = useNoteQueueHandoff({
+    queue: noteQueue, playMode: notePlayMode, isPlaying: noteIsPlaying, queueRef: noteQueueRef, modeRef: notePlayModeRef,
+    indexRef: noteCurrentIndexRef, isPlayingRef: noteIsPlayingRef, shuffledRef: noteShuffledIndicesRef, shuffledPosRef: noteShuffledPosRef,
+    skipLockedOnlyRef: noteSkipLockedOnlyRef, canUseStaffNotebookRef: premiumStaffNotebookRef, denominatorRef: beatDenominatorRef,
+    engineRef, outputOwner, soundSetRef, sampleVolumeRef, customSoundSetsRef, layerSoundSetsRef, barModeRef, barMetronomeChannelRef,
+    getClickPCMs, getLayerClickPCMsForSchedule, getSamplePCMs, captureAudioToneSnapshot,
+    allowsMetronome: () => resolveNoteCameraAudioPolicy(camRef.current, practiceCameraSettingsRef.current).allowMetronome,
+  });
+  onStopScheduledRef.current = () => { if (noteModeRef.current) void noteHandoff.prepare(); };
+  takeNoteHandoffRef.current = noteHandoff.take;
+  const preNoteProfile = usePreNoteProfile({ barConfigRef, bpmRef, updateBpmRef });
+  const noteStartPlayingEntry = useCallback(async (index: number, shouldPlay = true, startAt?: StartTime, handoff?: NoteHandoff) => {
     const q = noteQueueRef.current;
     if (index < 0 || index >= q.length) return;
+    preNoteProfile.keep();
     const transitionEpoch = ++noteEntryTransitionEpochRef.current;
     const entry = q[index];
     const repeatEntry = noteQueueEntryRepeats(entry);
@@ -3070,7 +3041,7 @@ export function useMetronomeScreen() {
 
     cancelNoteSamplePreload();
     stopQueueMedia();
-    cancelPlaybackAttempt(false);
+    if (!handoff) cancelPlaybackAttempt(false);
 
     setNoteCurrentIndex(index);
     noteCurrentIndexRef.current = index;
@@ -3098,7 +3069,7 @@ export function useMetronomeScreen() {
     noteSampleVolumesRef.current = { ...(entry.noteSampleVolumes || {}) };
     noteSampleSpeedsRef.current = { ...(entry.noteSampleSpeeds || {}) };
     noteSampleChannelsRef.current = { ...(entry.noteSampleChannels || {}) };
-    if (shouldPlay) {
+    if (shouldPlay && !handoff) {
       // Publish preparation before preloading so a second toggle, reset, removal or mode exit can cancel startup.
       noteIsPlayingRef.current = true;
       isPreparingRef.current = true;
@@ -3107,7 +3078,9 @@ export function useMetronomeScreen() {
     }
     try {
       if (Object.keys(entrySamples).length > 0) {
-        await preloadNoteSampleSounds(entrySamples, true);
+        const loading = preloadNoteSampleSounds(entrySamples, true);
+        if (handoff) void loading.catch(() => {}); // Already in the prepared sound.
+        else await loading;
       } else {
         releaseNoteSampleResources(true);
       }
@@ -3218,13 +3191,15 @@ export function useMetronomeScreen() {
     // The engine can emit beat 0 synchronously inside the shared startup path.
     // The Note-specific ref was set before sample preparation so its measure
     // counter accepts that beat; visible playing state still waits for audio.
-    const started = await startConfiguredPlayback(!repeatEntry, startAt);
+    if (handoff && !continueWithHandoff(handoff, !repeatEntry)) return noteStartPlayingEntryRef.current(index);
+    const started = !!handoff || await startConfiguredPlayback(!repeatEntry, startAt);
     if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
     noteIsPlayingRef.current = started;
     setNoteIsPlaying(started);
     if (started) warmNextNoteQueueEntry(q, index, notePlayModeRef.current,
       noteShuffledIndicesRef.current[noteShuffledPosRef.current + 1], getSamplePCMs, ownsEntry);
-  }, [beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
+    if (started) void noteHandoff.prepare();
+  }, [continueWithHandoff, noteHandoff, beginNoteVideo, startQueueNotebook, stopQueueMedia, cancelNoteSamplePreload, cancelPlaybackAttempt, getSamplePCMs, preloadNoteSampleSounds, releaseNoteSampleResources, startConfiguredPlayback,
     releaseNoteVideoOutput, captureAudioToneSnapshot, setActiveAudioToneSnapshot, invalidateAudioStartupProbe, clearRealtimeWebAudio,
     clearSamplePlayStates, showRecoveryToast, dispatchNoteVideoClick, pauseNoteVideoPlayers, resetPlaybackVisuals]);
 
@@ -3255,37 +3230,30 @@ export function useMetronomeScreen() {
   noteStartPlayingEntryRef.current = noteStartPlayingEntry;
   finishNoteQueuePlaybackRef.current = finishNoteQueuePlayback;
 
-  const noteAdvanceQueue = useCallback(() => {
+  const noteAdvanceQueue = useCallback((handoff?: NoteHandoff) => {
     if (!noteIsPlayingRef.current) return;
     const q = noteQueueRef.current;
-    const mode = notePlayModeRef.current;
-    const ci = noteCurrentIndexRef.current;
     if (q.length === 0) {
       finishNoteQueuePlayback("measure_complete");
       return;
     }
 
-    const { nextIndex, shuffledIndices, shuffledPos } = selectNextAllowedNoteIndex({
-      queue: q,
-      currentIndex: ci,
-      playMode: mode,
-      skipLockedOnly: noteSkipLockedOnlyRef.current,
-      canUseStaffNotebook: premiumStaffNotebookRef.current,
-      shuffledIndices: noteShuffledIndicesRef.current,
-      shuffledPos: noteShuffledPosRef.current,
-      createShuffled: createShuffledIndices,
-    });
+    const { nextIndex, shuffledIndices, shuffledPos } = noteHandoff.selectNext();
     if (shuffledIndices) noteShuffledIndicesRef.current = shuffledIndices;
     if (shuffledPos !== undefined) noteShuffledPosRef.current = shuffledPos;
 
     if (nextIndex >= 0) {
-      void noteStartPlayingEntry(nextIndex);
+      void noteStartPlayingEntry(nextIndex, true, undefined, handoff);
     } else {
       finishNoteQueuePlayback("measure_complete");
     }
-  }, [noteStartPlayingEntry, createShuffledIndices, finishNoteQueuePlayback]);
+  }, [noteStartPlayingEntry, noteHandoff, finishNoteQueuePlayback]);
 
   useEffect(() => { noteAdvanceQueueRef.current = noteAdvanceQueue; }, [noteAdvanceQueue]);
+  useWarmNextNoteEntry({
+    queue: noteQueue, isPlaying: noteIsPlaying, indexRef: noteCurrentIndexRef, modeRef: notePlayModeRef, epochRef: noteEntryTransitionEpochRef,
+    shuffledRef: noteShuffledIndicesRef, shuffledPosRef: noteShuffledPosRef, warm: getSamplePCMs,
+  });
 
   const handleEnterNoteMode = useCallback(async (
     isCurrentTransition?: () => boolean,
@@ -3311,6 +3279,7 @@ export function useMetronomeScreen() {
     if (transitionToken !== undefined) {
       modeTransitionWriteTokenRef.current = transitionToken;
     }
+    preNoteProfile.forget();
     try {
       setNoteMode(true);
     } finally {
@@ -3339,6 +3308,7 @@ export function useMetronomeScreen() {
     }
     completePracticeSessionRef.current("manual");
     resetPlaybackVisuals();
+    preNoteProfile.restore();
     setNoteMode(false);
     setNoteIsPlaying(false);
     noteIsPlayingRef.current = false;
@@ -3633,8 +3603,7 @@ export function useMetronomeScreen() {
     if (q.length === 0) return false;
     try {
       const noteEntry = buildNotePracticeBookEntry(q, notePlayModeRef.current, username);
-      const existing = await loadPracticeBook();
-      await savePracticeBook([noteEntry, ...existing], { throwOnError: true });
+      await addPracticeEntry(noteEntry);
       trackEvent("practice_entry_saved", { mode: "note", bpm: q[0].bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       return true;
@@ -3694,7 +3663,7 @@ export function useMetronomeScreen() {
           };
           Alert.alert(
             t("main", "importSettings"),
-            `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${entry.beatsPerMeasure} ${t("practiceBook", "beatsUnit")}`,
+            `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${practiceEntrySize(entry, t)}`,
             [
               { text: t("main", "cancel"), style: "cancel" },
               {
@@ -3704,10 +3673,9 @@ export function useMetronomeScreen() {
               {
                 text: t("main", "saveAndApply"),
                 onPress: async () => {
-                  const existing = await loadPracticeBook();
-                  await savePracticeBook([entry, ...existing]);
+                  const saved = await tryAddPracticeEntry(entry);
                   handleLoadPracticeEntry(entry);
-                  Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
+                  if (saved) Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
                 },
               },
             ]
@@ -3744,7 +3712,7 @@ export function useMetronomeScreen() {
         };
         Alert.alert(
           t("main", "importSettings"),
-          `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${entry.beatsPerMeasure} ${t("practiceBook", "beatsUnit")}`,
+          `"${entry.label}" ${t("main", "importConfirm")}\n\n${t("practiceBook", "bpmUnit")}: ${entry.bpm} | ${practiceEntrySize(entry, t)}`,
           [
             { text: t("main", "cancel"), style: "cancel" },
             {
@@ -3754,10 +3722,9 @@ export function useMetronomeScreen() {
             {
               text: t("main", "saveAndApply"),
               onPress: async () => {
-                const existing = await loadPracticeBook();
-                await savePracticeBook([entry, ...existing]);
+                const saved = await tryAddPracticeEntry(entry);
                 handleLoadPracticeEntry(entry);
-                Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
+                if (saved) Alert.alert(t("main", "saved"), `"${entry.label}" ${t("main", "savedToNote")}`);
               },
             },
           ]
@@ -3895,6 +3862,7 @@ export function useMetronomeScreen() {
     clearMenuItemReturn,
     closeMenuItem,
     closeScoreMode,
+    backInterceptorRef,
     showSettings,
      showProfile,
      showAssistant,
@@ -3945,7 +3913,9 @@ export function useMetronomeScreen() {
     hapticMode,
     updateHapticMode,
     audioOffsetMs,
-    updateAudioOffset,
+    updateAudioOffset, updateAudioOffsetInEveryMode, updateSoundSetInEveryMode, startOffsetMatch, stopOffsetMatch,
+    hapticOffsetMs,
+    updateHapticOffset,
     timerStopMode,
     updateTimerStopMode,
     loggingEnabled,

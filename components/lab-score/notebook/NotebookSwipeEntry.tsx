@@ -10,6 +10,7 @@ import {
 import { NotebookGlyphPreview } from "./NotebookGlyph";
 import { themeNotebookStyles } from "./notebook-theme";
 import { notebookLedgerSteps } from "@/lib/notebook-ledger-lines";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 export type NotebookSwipeChoice = SwipeEntryResult;
 type Options = {
@@ -150,7 +151,7 @@ export function useNotebookSwipeEntry(options: Options) {
       suppressPress();
       setActive(true);
       latest.current.onBegin();
-      latest.current.dockRef.current?.measureInWindow((x, y) => {
+      measureInTouchSpace(latest.current.dockRef.current, (x, y) => {
         if (session.current !== current) return;
         current.dock = { x, y };
         setDisplay({ ...current });
@@ -201,7 +202,7 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
   const staffCenterY = staffHeight / 2;
   const ledgers = rest ? [] : notebookLedgerSteps(state.pitch);
   const cancelPoint = swipeCancelPoint(state);
-  const cancelWidth = state.stage === "role" ? 44 : state.stage === "pitch" ? 60 : 116;
+  const cancelWidth = state.stage === "role" ? 44 : state.stage === "pitch" ? 60 : 96;
   return <View testID="notebook-swipe-entry" dataSet={{ stage: state.stage, settling: String(state.settling), pitch: String(state.pitch), durationStep: String(state.durationStep) }} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.layer}>
     <View testID="notebook-swipe-summary" style={[styles.summary, local(summaryX, summaryY), { width: summaryWidth }, state.stage === "duration" && styles.durationSummary]}>
       {state.stage === "duration" && <View testID="notebook-swipe-selected-preview" style={styles.durationPreview}>
@@ -258,7 +259,7 @@ function SwipeOverlay({ state, dock, width, top, bottom, ko, styles, lineColor, 
       <Text style={styles.zoneText} numberOfLines={1}>{ko ? "이전" : "Back"}</Text>
     </View>}
     <View testID="notebook-swipe-cancel" dataSet={{ hovered: String(state.cancelHovered) }}
-      style={[styles.cancel, { width: cancelWidth, paddingHorizontal: state.stage === "duration" ? 6 : 2 }, local(cancelPoint.x - cancelWidth / 2, cancelPoint.y - 11), state.cancelHovered && styles.zoneActive]}>
+      style={[styles.cancel, { width: cancelWidth, paddingHorizontal: 2 }, local(cancelPoint.x - cancelWidth / 2, cancelPoint.y - 11), state.cancelHovered && styles.zoneActive]}>
       <Text style={styles.zoneText} numberOfLines={1}>
         {state.stage === "pitch" ? (ko ? "← 취소" : "← Cancel") : state.stage === "role" ? (ko ? "취소" : "Cancel") : (ko ? "여기서 놓으면 취소" : "Release to cancel")}
       </Text>

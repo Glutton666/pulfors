@@ -4,6 +4,7 @@ import { PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } 
 import { useTheme } from "@/contexts/ThemeContext";
 import { createEraserShake } from "@/lib/notebook-eraser-shake";
 import { notebookAccentContrast, themeNotebookStyles } from "./notebook-theme";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 type InkTool = "pen" | "erase" | "move";
 type Props = {
@@ -106,8 +107,8 @@ export function NotebookInkToolbar(props: Props) {
     if (measureFrame.current !== null) cancelAnimationFrame(measureFrame.current);
     measureFrame.current = requestAnimationFrame(() => {
       measureFrame.current = null;
-      rootRef.current?.measureInWindow((rootX, rootY, _rootWidth, rootHeight) => {
-        buttonRef.current?.measureInWindow((buttonX, buttonY, buttonWidth, buttonHeight) => {
+      measureInTouchSpace(rootRef.current, (rootX, rootY, _rootWidth, rootHeight) => {
+        measureInTouchSpace(buttonRef.current, (buttonX, buttonY, buttonWidth, buttonHeight) => {
           const menuWidth = Math.min(252, Math.max(200, windowWidth - 24));
           const menuHeight = 148;
           const roomAbove = rootY - props.pickerTop - 8;
@@ -285,7 +286,7 @@ export function NotebookInkToolbar(props: Props) {
   };
 
   const measureChoice = (tool: InkTool) => {
-    rowRefs.current[tool]?.measureInWindow((_x, y, _width, height) => {
+    measureInTouchSpace(rowRefs.current[tool], (_x, y, _width, height) => {
       rowBoxes.current[tool] = { y, height };
     });
   };

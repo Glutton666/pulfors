@@ -22,8 +22,12 @@ import {
   type BarRandomDisplayItem,
   type BarRandomSession,
 } from "@/lib/bar-random-session";
+import { getBarBlockRepeatText, getBarBlockSpans, getBarSymbolBadges } from "@/lib/bar-row-info";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 import { useScale } from "@/lib/scale";
+import { ScaleZoomContext } from "@/lib/scale-zoom";
+import { barSideZoom } from "@/lib/landscape-side-layout";
 import { FontSize, Spacing } from "@/constants/tokens";
 
 import {
@@ -159,6 +163,10 @@ export function BarModeView({
   onOpenSettings,
 }: BarModeViewProps) {
   const S = useScale();
+  const sideZoom = isLandscape ? barSideZoom(S) : 1;
+  // These sizes already grow a little with the screen; only add what is missing.
+  const sideMs = useCallback((size: number, factor?: number) =>
+    ms(size, factor) * Math.max(1, sideZoom / S.ms(1, 0.4)), [ms, sideZoom, S]);
   const listInSlot = isLandscape && landscapeMediaMain && !!landscapeMediaPanel;
   // On phones the slot is about one row high, so during play it shows just the bar being played.
   const singleRow = listInSlot && isPlaying && !S.isTablet;
@@ -199,19 +207,6 @@ export function BarModeView({
     if (!onBarAreaLayout) return;
     const ref = barAreaRef?.current as unknown as {
       getBoundingClientRect?: () => { top: number; height: number };
-      measureInWindow?: (
-        callback: (x: number, y: number, width: number, height: number) => void,
-      ) => void;
-      measure?: (
-        callback: (
-          x: number,
-          y: number,
-          width: number,
-          height: number,
-          pageX: number,
-          pageY: number,
-        ) => void,
-      ) => void;
     } | null;
 
     if (Platform.OS === "web" && ref?.getBoundingClientRect) {
@@ -219,15 +214,7 @@ export function BarModeView({
       onBarAreaLayout(rect.top, rect.height || layoutHeight);
       return;
     }
-    if (ref?.measureInWindow) {
-      ref.measureInWindow((_x, pageY, _width, height) => {
-        onBarAreaLayout(pageY, height || layoutHeight);
-      });
-      return;
-    }
-    ref?.measure?.((_x, _y, _width, height, _pageX, pageY) => {
-      onBarAreaLayout(pageY, height || layoutHeight);
-    });
+    measureInTouchSpace(ref, (_x, pageY, _width, height) => onBarAreaLayout(pageY, height || layoutHeight));
   }, [barAreaRef, onBarAreaLayout]);
 
   const handleDragStart = useCallback((beat: number) => {
@@ -356,33 +343,10 @@ export function BarModeView({
 
   // ─── Memos ────────────────────────────────────────────────────────────────
 
-  const blockForBeat = useMemo(() => {
-    const map = new Map<number, { blockIdx: number; isStart: boolean; isEnd: boolean; depth: number }[]>();
-    const nonLayered = loopBlocks.filter(b => b.layerOf === undefined);
-    const depths = new Map<number, number>();
-    nonLayered.forEach((block, i) => {
-      let depth = 0;
-      nonLayered.forEach((other, j) => {
-        if (i === j) return;
-        if (other.startBeat <= block.startBeat && other.endBeat >= block.endBeat &&
-          (other.endBeat - other.startBeat) > (block.endBeat - block.startBeat)) depth++;
-      });
-      depths.set(i, depth);
-    });
-    loopBlocks.forEach((block, idx) => {
-      if (block.layerOf !== undefined) return;
-      for (let b = block.startBeat; b <= Math.min(block.endBeat, beatsPerMeasure - 1); b++) {
-        const entry = {
-          blockIdx: idx,
-          isStart: b === block.startBeat,
-          isEnd: b === block.endBeat || b === beatsPerMeasure - 1,
-          depth: (depths.get(idx) || 0) + 1,
-        };
-        map.set(b, [...(map.get(b) || []), entry]);
-      }
-    });
-    return map;
-  }, [loopBlocks, beatsPerMeasure]);
+  const blockForBeat = useMemo(
+    () => getBarBlockSpans(loopBlocks, beatsPerMeasure),
+    [loopBlocks, beatsPerMeasure],
+  );
 
   const totalDurationDisplay = useMemo(() => {
     if (!bpm || bpm <= 0 || beatsPerMeasure <= 0) return null;
@@ -401,16 +365,6 @@ export function BarModeView({
     const ss = Math.round(totalSec % 60);
     return `${mm}:${String(ss).padStart(2, "0")}`;
   }, [bpm, beatsPerMeasure, barRepeats]);
-
-  const getSymbolBadges = useCallback((beat: number): string[] => {
-    const badges: string[] = [];
-    const rep = barRepeats[beat];
-    if (rep?.jumpFromId) badges.push(`→${rep.jumpFromId}`);
-    if (rep?.jumpToId) badges.push(`←${rep.jumpToId}`);
-    if (rep?.voltaMax) badges.push(t("barModeView", "voltaBadge").replace("{{n}}", String(rep.voltaMax)));
-    if (rep?.isEnd) badges.push("■");
-    return badges;
-  }, [barRepeats]);
 
   const selectedBarApplied = useMemo<Set<SymbolType>>(() => {
     const s = new Set<SymbolType>();
@@ -655,26 +609,8 @@ export function BarModeView({
           const blockStart = blockEntries.some(e => e.isStart);
           const blockEnd = blockEntries.some(e => e.isEnd);
           const startEntry = blockEntries.find(e => e.isStart);
-          const blockRepeatText = (() => {
-            if (isPlaying && progressInfo && progressInfo.blockIndex >= 0) {
-              const activeEndEntry = blockEntries.find(
-                e => e.isEnd && e.blockIdx === progressInfo.blockIndex,
-              );
-              if (activeEndEntry) {
-                const lb = loopBlocks[activeEndEntry.blockIdx];
-                if (lb?.type === "count" && lb.value > 1) {
-                  const remaining = progressInfo.blockRepeatTotal - progressInfo.blockRepeatCurrent;
-                  return remaining > 0 ? `×${remaining}` : null;
-                }
-              }
-            }
-            if (startEntry) {
-              const lb = loopBlocks[startEntry.blockIdx];
-              if (lb?.type === "count" && lb.value > 1) return `×${lb.value}`;
-            }
-            return null;
-          })();
-          const badges = getSymbolBadges(sourceBeat);
+          const blockRepeatText = getBarBlockRepeatText(blockEntries, loopBlocks, progressInfo, isPlaying);
+          const badges = getBarSymbolBadges(rep, t("barModeView", "voltaBadge"));
           const isCurrent = isPlaying && (
             isRandom
               ? item.randomSequenceIndex === randomBarSession?.cursor && currentBeat === sourceBeat
@@ -858,10 +794,11 @@ export function BarModeView({
         onCustomSoundSetsChange={onCustomSoundSetsChange}
         subdivisionBarElement={subdivisionBarElement}
         colors={C}
-        ms={ms}
+        ms={sideMs}
         t={t}
         isDragging={draggingBeat !== null}
         isLandscape={isLandscape}
+        zoom={sideZoom}
       />
   );
 
@@ -879,12 +816,14 @@ export function BarModeView({
             testID="bar-landscape-side-column"
             style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
           >
+            <ScaleZoomContext.Provider value={sideZoom}>
             {landscapeMediaPanel ? (
               <View testID="bar-landscape-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden", justifyContent: "center" }}>
-                {listInSlot ? barListSection : landscapeMediaPanel}
+                {listInSlot ? <ScaleZoomContext.Provider value={1}>{barListSection}</ScaleZoomContext.Provider> : landscapeMediaPanel}
               </View>
             ) : null}
             {editorPanel}
+            </ScaleZoomContext.Provider>
           </View>
         </View>
       ) : (

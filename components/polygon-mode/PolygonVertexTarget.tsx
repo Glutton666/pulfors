@@ -13,6 +13,8 @@ interface Props {
   slotMs: number;
   onTap: () => void;
   onHold: () => void;
+  /** Reaches side splitting without aiming at a line. */
+  onSplit?: () => void;
   onPreview: (preview: { ms: number; offset: number } | null) => void;
   onCommit: (offset: number) => void;
 }
@@ -73,7 +75,7 @@ export function PolygonVertexTarget(props: Props) {
     onPanResponderTerminationRequest: () => false,
   }));
 
-  const { x, y, radius, vertexIdx, offset, slotMs, onTap, onHold } = props;
+  const { x, y, radius, vertexIdx, offset, slotMs, onTap, onHold, onSplit } = props;
   const webKeyboard = Platform.OS === "web" ? ({
     tabIndex: 0,
     dataSet: { capturesKeys: "true" },
@@ -94,10 +96,12 @@ export function PolygonVertexTarget(props: Props) {
       accessibilityActions={[
         { name: "activate", label: t("polygon", "muteVertex") },
         { name: "editTiming", label: t("polygon", "editTiming") },
+        ...(onSplit ? [{ name: "splitSide", label: t("polygon", "splitVertexSide") }] : []),
       ]}
       onAccessibilityAction={({ nativeEvent }) => {
         if (nativeEvent.actionName === "activate") onTap();
         if (nativeEvent.actionName === "editTiming") onHold();
+        if (nativeEvent.actionName === "splitSide") onSplit?.();
       }}
       {...webKeyboard}
       {...responder.panHandlers}

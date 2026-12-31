@@ -296,7 +296,7 @@ export function EnsembleRoomView({ username, onClose, denominator }: {
 }
 
 /** Way back to a room that is still open behind the metronome. */
-export function EnsembleRoomPill({ onOpen, bottom }: { onOpen: () => void; bottom: number }) {
+export function EnsembleRoomPill({ onOpen, position }: { onOpen: () => void; position: { top: number } | { bottom: number } }) {
   const { colors: C } = useTheme();
   const tr = useTr();
   const state = useRoomState();
@@ -308,8 +308,8 @@ export function EnsembleRoomPill({ onOpen, bottom }: { onOpen: () => void; botto
   const waiting = state.preparing !== null ? membersPreparing(state).map((item) => item.name) : [];
   const starting = state.startAt !== null && state.startAt > performance.now() ? state.startAt : null;
   return (
-    <View style={[styles.pillLine, { bottom }]} pointerEvents="box-none">
-      <Pressable onPress={onOpen} accessibilityRole="button" accessibilityLabel={label} testID="room-pill"
+    <View style={[styles.pillLine, position]} pointerEvents="box-none">
+      <Pressable onPress={onOpen} hitSlop={4} accessibilityRole="button" accessibilityLabel={label} testID="room-pill"
         style={[styles.pill, { backgroundColor: C.surface, borderColor: C.border }]}>
         <Text style={{ color: C.text, fontWeight: "600" }}>{label}</Text>
         {state.preparing !== null && <Text style={{ color: C.accent, fontWeight: "600", flexShrink: 1 }} numberOfLines={1} testID="room-pill-loading">
@@ -318,7 +318,7 @@ export function EnsembleRoomPill({ onOpen, bottom }: { onOpen: () => void; botto
         {starting !== null && <Countdown startAt={starting} tr={tr} />}
       </Pressable>
       {host && state.playingCueId && state.nextCueId && state.preparing === null && (
-        <Pressable onPress={() => host.play()} disabled={!host.canPlay()} accessibilityRole="button" testID="room-pill-next"
+        <Pressable onPress={() => host.play()} hitSlop={4} disabled={!host.canPlay()} accessibilityRole="button" testID="room-pill-next"
           style={[styles.pill, { backgroundColor: C.accent, borderColor: C.accent, opacity: host.canPlay() ? 1 : 0.5 }]}>
           <Text style={{ color: onAccentColor(C.accent), fontWeight: "600" }}>{tr("다음 곡", "Next")}</Text>
         </Pressable>
@@ -336,5 +336,5 @@ const styles = StyleSheet.create({
   footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 16, paddingTop: 10, gap: 8 },
   countdown: { fontSize: 15, fontWeight: "700" },
   pillLine: { position: "absolute", left: 0, right: 0, zIndex: 350, flexDirection: "row", justifyContent: "center", gap: 8 },
-  pill: { minHeight: 44, borderRadius: 22, borderWidth: 1, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 8 },
+  pill: { minHeight: 36, borderRadius: 18, borderWidth: 1, paddingHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 8 },
 });

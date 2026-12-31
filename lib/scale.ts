@@ -1,5 +1,6 @@
 import { Dimensions, Platform, useWindowDimensions } from "react-native";
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
+import { ScaleZoomContext, zoomScale } from "@/lib/scale-zoom";
 
 const BASE_WIDTH = 375;
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get("window");
@@ -31,12 +32,15 @@ export interface ScaleValues {
   dotRadiusFromCenter: number;
   dotSize: number;
   contentMaxWidth: number | undefined;
+  /** How much the surrounding column enlarges its controls (1 = normal). */
+  zoom?: number;
 }
 
 const WEB_INSET_VERT = Platform.OS === "web" ? 101 : 0;
 
 export function useScale(): ScaleValues {
   const { width, height } = useWindowDimensions();
+  const zoom = useContext(ScaleZoomContext);
 
   return useMemo(() => {
     const minDim = Math.min(width, height);
@@ -179,9 +183,9 @@ export function useScale(): ScaleValues {
 
     const dialRadius = dialSize / 2;
     const dotRadiusFromCenter = dialRadius - ms(30, 0.4);
-    const dotSize = isTablet ? Math.max(ms(46, 0.4), dialSize * 0.115) : ms(40, 0.4);
+    const dotSize = isTablet ? Math.max(ms(46, 0.4), dialSize * 0.115) : ms(36, 0.4);
 
-    return {
+    const values: ScaleValues = {
       ms,
       screenWidth: width,
       screenHeight: height,
@@ -198,7 +202,8 @@ export function useScale(): ScaleValues {
       dotSize,
       contentMaxWidth,
     };
-  }, [width, height]);
+    return zoomScale(values, zoom);
+  }, [width, height, zoom]);
 }
 
 export { scale, moderateScale, SCREEN_WIDTH, SCREEN_HEIGHT, IS_TABLET, CONTENT_MAX_WIDTH };

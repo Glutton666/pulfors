@@ -7,6 +7,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useLabScoreNotebook } from "@/hooks/useLabScoreNotebook";
+import { useNotebookDraft } from "@/hooks/useNotebookDraft";
 import { useNotebookPlayback } from "@/hooks/useNotebookPlayback";
 import { DEFAULT_NOTEBOOK_SETTINGS, type NotebookSettings, type StaffNotebook, type StaffPage, type StaffPoint, type StaffStamp } from "@/lib/staff-notebook";
 import { loadPracticeBook, type PracticeEntry } from "@/lib/storage";
@@ -41,6 +42,10 @@ import { defaultFlam, flamPositions, notebookPercussionOrder, samePercussionTarg
 import { resolveNotebookPlacementTarget, sequentialNotebookPosition } from "@/lib/notebook-placement";
 import { staffStepAt, staffStepY } from "@/lib/notebook-swipe-entry";
 import { notebookPhotoBounds, notebookPhotoHandles, resizeNotebookPhoto, type PhotoResizeHandle } from "@/lib/notebook-photo-geometry";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
+
+/** Space above the paper in its scroll view, when it is not following playback. */
+const PAPER_TOP = 16;
 
 type Tool = "pen" | "erase" | "move" | "select";
 const keyboardTools: Tool[] = ["pen", "erase", "move", "select"];
@@ -91,6 +96,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     fresh: "새 노트", saved: "저장했어요", failed: "저장하지 못했어요", title: "노트 제목", savedNotes: "저장된 노트",
     page: "페이지", addPage: "페이지 추가", addStaff: "오선 추가", save: "저장", undo: "실행 취소", redo: "다시 실행",
     close: "패널 닫기", left: "노트와 재생", right: "필기 도구", confirm: "이 노트의 저장하지 않은 변경을 버릴까요?",
+    draftTitle: "저장하지 않은 노트가 있어요", draftMessage: "지난번에 저장하지 않고 닫힌 노트예요. 이어서 쓸까요?", draftContinue: "이어서 쓰기",
     discard: "버리기", cancel: "취소", loading: "불러오는 중", error: "연습장을 불러오지 못했어요.",
     start: "재생", stop: "정지", bpm: "BPM", source: "재생 소스", click: "기본 4분음표 클릭", loaded: "불러온 패턴",
     follow: "재생 따라가기", measure: "한 마디", phrase: "네 마디", zoom: "재생 확대", random: "줄 순서 섞기",
@@ -101,6 +107,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     fresh: "New notebook", saved: "Notebook saved", failed: "Could not save notebook", title: "Notebook title", savedNotes: "Saved notebooks",
     page: "Page", addPage: "Add page", addStaff: "Add staff", save: "Save", undo: "Undo", redo: "Redo",
     close: "Close panel", left: "Notebook & playback", right: "Writing tools", confirm: "Discard unsaved changes to this notebook?",
+    draftTitle: "Unsaved notebook found", draftMessage: "It closed last time before it was saved. Continue writing?", draftContinue: "Continue",
     discard: "Discard", cancel: "Cancel", loading: "Loading", error: "Could not load the practice book.",
     start: "Play", stop: "Stop", bpm: "BPM", source: "Playback source", click: "Simple quarter-note click", loaded: "Loaded pattern",
     follow: "Follow playback", measure: "One measure", phrase: "One phrase (4 measures)", zoom: "Playback zoom", random: "Shuffle staff order",
@@ -108,7 +115,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     settings: "Notebook settings", patterns: "Load pattern", notes: "My notebooks", nothing: "No saved notebooks yet.",
     playbackError: "Playback could not start.", pageCount: "Staves",
   }, [ko]);
-  const { notebooks, error, refresh, save, remove, create } = useLabScoreNotebook();
+  const { notebooks, error, refresh, save: saveNotebook, remove, create } = useLabScoreNotebook();
   const [note, setNote] = useState<StaffNotebook>(() => withDefaults(initialNotebook ?? create(ko ? "제목 없는 노트" : "Untitled notebook")));
   const [tool, setTool] = useState<Tool>("pen");
   const [keyboardCursor, setKeyboardCursor] = useState<KeyboardCursor | null>(null);
@@ -236,7 +243,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     paperScroll.current?.scrollTo({ y, animated: false });
   }, [viewport.width, viewport.height]);
   useEffect(() => {
-    const frame = requestAnimationFrame(() => paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y)));
+    const frame = requestAnimationFrame(() => measureInTouchSpace(paperStageRef.current, (_x, y) => setPaperTop(y)));
     return () => cancelAnimationFrame(frame);
   }, [viewport.width, viewport.height]);
   const drawingRef = useRef<StaffPoint[]>([]);
@@ -253,6 +260,28 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   /** Note a swipe entry released in the stack zone; the next swipe note joins its chord. */
   const swipeStackTarget = useRef<string | null>(null);
   const savedSnapshot = useRef(JSON.stringify(note));
+  const draft = useNotebookDraft({
+    note, savedSnapshot, active,
+    onFound: (found) => Alert.alert(t.draftTitle, `"${found.title}"\n${t.draftMessage}`, [
+      { text: t.discard, style: "destructive", onPress: draft.resume },
+      { text: t.draftContinue, onPress: () => {
+        // It stays marked as unsaved, so leaving still asks.
+        savedSnapshot.current = "";
+        setNote(withDefaults(found)); setPageIndex(0);
+        undoStack.current = []; redoStack.current = [];
+        draft.resume();
+      } },
+    ], { cancelable: false }),
+  });
+  const { release: releaseDraft, sync: syncDraft } = draft;
+  const save = useCallback(async (next: StaffNotebook) => {
+    if (await saveNotebook(next)) return true;
+    // The unsaved copy must never be what fills up the storage.
+    if (!(await releaseDraft())) return false;
+    const ok = await saveNotebook(next);
+    if (!ok) syncDraft();
+    return ok;
+  }, [saveNotebook, releaseDraft, syncDraft]);
   const selectionGesture = useRef<{ kind: "box" | "drag"; start: StaffPoint; selection: NotebookSelection; base: StaffPage; hitId?: string } | null>(null);
   const panStart = useRef<{ point: StaffPoint } | null>(null);
   useEffect(() => { if (pageIndex >= note.pages.length) setPageIndex(Math.max(0, note.pages.length - 1)); }, [pageIndex, note.pages.length]);
@@ -500,8 +529,8 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       if (!changed) { continueExit(); return; }
       Alert.alert(t.fresh, t.confirm, [
         { text: t.cancel, style: "cancel" },
-        { text: t.discard, style: "destructive", onPress: continueExit },
-        { text: t.save, onPress: () => { void save(editingNote).then((ok) => { if (ok) { savedSnapshot.current = JSON.stringify(editingNote); continueExit(); } }); } },
+        { text: t.discard, style: "destructive", onPress: () => { draft.close(); continueExit(); } },
+        { text: t.save, onPress: () => { void save(editingNote).then((ok) => { if (ok) { savedSnapshot.current = JSON.stringify(editingNote); draft.close(); continueExit(); } }); } },
       ]);
   };
   useEffect(() => {
@@ -607,6 +636,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     if (ok) {
       savedSnapshot.current = JSON.stringify(editingNote);
       setNote((previous) => previous === note ? editingNote : previous);
+      draft.sync();
     }
     Alert.alert(ok ? t.saved : t.failed);
   };
@@ -669,7 +699,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     }
     if (toolPopup || panel || decision || objectEditor) return;
     const holdPoint = { x: screen.x - paperScrollOffset.current.x,
-      y: screen.y + 72 - paperScrollOffset.current.y };
+      y: screen.y + PAPER_TOP - paperScrollOffset.current.y };
     if (phase !== "start" && noteHold.moveOrEnd(holdPoint, phase === "end")) return;
     if (noteHold.state) return;
     if (phase === "end" || phase === "move" && barHold.current &&
@@ -1464,7 +1494,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       style={[styles.root, { backgroundColor: C.background }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
-        paperStageRef.current?.measureInWindow((_x, y) => setPaperTop(y));
+        measureInTouchSpace(paperStageRef.current, (_x, y) => setPaperTop(y));
       }}>
         <ScrollView testID="notebook-horizontal-scroll" ref={horizontalScroll} horizontal style={styles.paperScroll}
           disableScrollViewPanResponder scrollEnabled={!noteHold.state && (Platform.OS === "web" || playback.running)}
@@ -1482,7 +1512,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
             if (paperScrollOffset.current.y !== event.nativeEvent.contentOffset.y) noteHold.cancel();
             paperScrollOffset.current.y = event.nativeEvent.contentOffset.y;
           }}
-          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : 16,
+          contentContainerStyle={[styles.paperContent, { paddingTop: following ? viewport.height / 2 : PAPER_TOP,
             paddingBottom: following ? viewport.height / 2 : 148 }]}
           nestedScrollEnabled showsVerticalScrollIndicator>
           <NotebookPaper

@@ -82,6 +82,8 @@ interface UseKeyboardShortcutsParams {
   appendBarSubdivisionRef: React.MutableRefObject<(type: BeatType) => boolean>;
   removeBarSubdivisionRef: React.MutableRefObject<() => boolean>;
   barKeyboardActionsRef: React.MutableRefObject<BarKeyboardActions>;
+  /** Asks for Premium like the Lab menu does; false keeps the Lab closed. */
+  requireLabRef: React.MutableRefObject<() => boolean>;
   noteNextRef: React.MutableRefObject<(phase: "down" | "up" | "cancel") => void>;
   recorderKeyboardActionsRef: React.MutableRefObject<RecorderKeyboardActions | null>;
   // Stable setters from useState (identity stable across renders)
@@ -116,7 +118,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
     showKbShortcutsRef, showNativeKbHintRef, engineRef, isPreparingRef, notebookOwnsKeyboardRef, beatEditActionsRef,
     togglePlayPauseRef, setNoteMode, handleBarModeChangeRef, setShowKbShortcuts, setShowNativeKbHint,
     handleAddBarRef, applyCurrentBeatSubdivisionRef, appendBarSubdivisionRef, removeBarSubdivisionRef,
-    barKeyboardActionsRef, noteNextRef, recorderKeyboardActionsRef,
+    barKeyboardActionsRef, requireLabRef, noteNextRef, recorderKeyboardActionsRef,
     setBarStartBeat, setActiveModal, setBarLoopMode, setBlockPlayMode, setBeatsPerMeasure, setBeatTypes,
     setBeatSubdivisions, setSubdivisionPattern, persistSettings,
   } = params;
@@ -240,6 +242,7 @@ export function useKeyboardShortcuts(params: UseKeyboardShortcutsParams): UseKey
       // Shift+P — open Pulse Polygon from the keyboard settings binding.
       if (matchesBinding(e, b.openPolygon)) {
         e.preventDefault();
+        if (!requireLabRef.current()) return;
         setActiveModal((prev) => (prev === "polygon" ? null : "polygon"));
         return;
       }

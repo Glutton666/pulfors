@@ -1,3 +1,4 @@
+import { ROW_HEIGHT } from "./staff-notebook-layout";
 import { DEFAULT_NOTEBOOK_SETTINGS, isNotebook, type StaffNotebook } from "./staff-notebook";
 import type { PracticeEntry } from "./storage";
 
@@ -50,4 +51,13 @@ export function createQueueNotebook(item: NoteQueueNotebook): PracticeEntry {
     beatTypes: [], beatSubdivisions: {}, barRepeats: {}, barLoopMode: "once", subdivisionPattern: [],
     queueNotebook: attachment,
   };
+}
+
+/**
+ * High notes of the first row and low notes of the last reach past the paper, so
+ * show them in the space left over. Between rows that would show the neighbours.
+ */
+export function notebookQueueMargins(first: number, visible: number, staffCount: number, height: number) {
+  const spare = Math.max(0, Math.min(ROW_HEIGHT / 2, (height - visible * ROW_HEIGHT) / 2));
+  return { above: first === 0 ? spare : 0, below: first + visible >= staffCount ? spare : 0 };
 }

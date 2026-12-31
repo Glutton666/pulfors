@@ -7,6 +7,7 @@
  *   3. 레이어 편집 패널
  *   4. 비트 모드와 같은 BPM 컨트롤
  *   5. 오프셋 팝업 (overlay)
+ * 가로 화면에서는 3·4가 캔버스 오른쪽에 놓인다.
  */
 
 import React, { useCallback, useState } from "react";
@@ -19,13 +20,17 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useScale } from "@/lib/scale";
+import { ScaleZoomContext, zoomScale } from "@/lib/scale-zoom";
+import { polygonSideLayout } from "@/lib/landscape-side-layout";
 import type { UsePolygonModeResult } from "@/hooks/usePolygonMode";
 import type { ClickPCMs } from "@/lib/audio-renderer";
 import { getWebAudioContext } from "@/lib/audio-renderer";
-import { polygonSlotDurationMs } from "@/lib/polygon-offset";
+import { polygonBarBeats, polygonVertexMs } from "@/lib/polygon-meter";
 import { PolygonCanvas } from "@/components/polygon-mode/PolygonCanvas";
 import { PolygonLayerEditor } from "@/components/polygon-mode/PolygonLayerEditor";
 import { PolygonOffsetPopup } from "@/components/polygon-mode/PolygonOffsetPopup";
+import { PolygonSplitPopup } from "@/components/polygon-mode/PolygonSplitPopup";
+import { polygonSidePieces, polygonVertexSlotMs } from "@/lib/polygon-vertices";
 import { BpmSlider } from "@/components/BpmSlider";
 
 interface PolygonModeViewProps {
@@ -34,18 +39,17 @@ interface PolygonModeViewProps {
   onClose: () => void;
   onTogglePlay?: () => void;
   bpm?: number;
-  beatsPerMeasure?: number;
   onBpmChange?: (bpm: number) => void;
   onPreviewSoundSet?: (key: string) => void;
 }
 
 const SHARED_SPEEDS = [
-  { rate: 2, label: "1/2 · ×2" },
-  { rate: 1, label: "1/4 · ×1" },
-  { rate: 0.5, label: "1/8 · ×0.5" },
+  { rate: 2, label: "×2" },
+  { rate: 1, label: "×1" },
+  { rate: 0.5, label: "×0.5" },
 ] as const;
 
-export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, beatsPerMeasure = 4, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
+export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay, bpm, onBpmChange, onPreviewSoundSet }: PolygonModeViewProps) {
   const { colors: C } = useTheme();
   const { t, language } = useLanguage();
   const S = useScale();
@@ -56,9 +60,12 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
   const {
     layers, editingLayerId, setEditingLayerId,
     activeVertices, offsetPopup, setOffsetPopup,
-    handleAddLayer, handleDeleteLayer, handleUpdateLayer, handleSetOffset,
+    handleAddLayer, handleDeleteLayer, handleUpdateLayer, handleSetOffset, handleSplitSide,
     handleVertexBeatTypeCycle, setLayerCustomSound,
   } = polygonMode;
+
+  const [splitSide, setSplitSide] = useState<{ layerId: string; side: number } | null>(null);
+  const splitLayer = splitSide && layers.find(l => l.id === splitSide.layerId);
 
   // Keep the drawing inside the actual space left by the controller, including
   // short landscape layouts where width alone would make it overflow.
@@ -66,16 +73,21 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
     canvasArea.width - S.ms(32, 0.3),
     canvasArea.height - S.ms(46, 0.3),
     width - S.ms(32, 0.3),
-    400,
+    S.isTablet ? 720 : 400,
   ));
   const isCompactHeight = height < 520;
   const isShortLandscape = isCompactHeight && width > height;
+  const side = polygonSideLayout(S);
+  const beside = isShortLandscape || side !== null;
+  const zoom = side?.zoom ?? 1;
+  const P = zoomScale(S, zoom);
   const speedIndex = SHARED_SPEEDS.findIndex(({ rate }) => rate === polygonMode.playbackRate);
   const speed = SHARED_SPEEDS[speedIndex];
   const cycleSharedSpeed = () => {
     polygonMode.setPlaybackRate(SHARED_SPEEDS[(speedIndex + 1) % SHARED_SPEEDS.length].rate);
   };
-  const getSlotMs = (sides: number) => polygonSlotDurationMs(bpm ?? 120, polygonMode.playbackRate, beatsPerMeasure, sides);
+  const barBeats = polygonBarBeats(layers);
+  const getSlotMs = (sides: number) => polygonVertexMs(bpm ?? 120, polygonMode.playbackRate, layers, sides);
 
   const handleLayerSelect = useCallback((id: string) => {
     setEditingLayerId(id === editingLayerId ? null : id);
@@ -198,7 +210,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
       <View style={{
         flex: 1,
         minHeight: 0,
-        flexDirection: isShortLandscape ? "row" : "column",
+        flexDirection: beside ? "row" : "column",
         alignItems: "stretch",
       }}>
         {/* ── 캔버스 영역 ── */}
@@ -235,6 +247,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
               onVertexPress={handleVertexBeatTypeCycle}
               onVertexLongPress={handleVertexLongPress}
               onVertexOffsetCommit={handleSetOffset}
+              onSidePress={(layerId, side) => setSplitSide({ layerId, side })}
               getSlotMs={getSlotMs}
               size={canvasSize}
             />
@@ -264,8 +277,10 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
             backgroundColor: C.surface,
             paddingBottom: insets.bottom + S.ms(8, 0.3),
             ...(isShortLandscape ? { width: "48%", maxWidth: 460 } : {}),
+            ...(side ? { width: side.width, justifyContent: "center", gap: S.ms(12, 0.3) } : {}),
           }}
         >
+        <ScaleZoomContext.Provider value={zoom}>
         <PolygonLayerEditor
           layers={layers}
           editingLayerId={editingLayerId}
@@ -276,9 +291,19 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
           onPickCustomSound={handlePickCustomSound}
           onPreviewSoundSet={isPlaying ? undefined : onPreviewSoundSet}
           compactHeight={isCompactHeight}
+          roomy={side !== null}
         />
         {bpm !== undefined && onBpmChange && (
-          <View style={{ paddingHorizontal: S.ms(16, 0.3), paddingTop: S.ms(5, 0.3) }}>
+          <View style={{ paddingHorizontal: P.ms(16, 0.3), paddingTop: P.ms(5, 0.3) }}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: P.ms(5, 0.3) }}>
+              {/* The first shape sets the bar, so its colour marks the line. */}
+              {layers.length > 0 && <View style={{ width: 7 * zoom, height: 7 * zoom, borderRadius: 4 * zoom, backgroundColor: layers[0].color }} />}
+              <Text testID="polygon-bar" numberOfLines={1} style={{ flexShrink: 1, fontFamily: "SpaceGrotesk_400Regular", fontSize: P.ms(11, 0.3), color: C.textSecondary }}>
+                {t("polygon", layers.length > 1 ? "barLengthShared" : "barLength")
+                  .replace("{{n}}", String(barBeats))
+                  .replace("{{s}}", (getSlotMs(1) / 1000).toFixed(1))}
+              </Text>
+            </View>
             <BpmSlider
               embedded
               bpm={bpm}
@@ -292,6 +317,7 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
             />
           </View>
         )}
+        </ScaleZoomContext.Provider>
         </View>
       </View>
 
@@ -302,9 +328,20 @@ export function PolygonModeView({ polygonMode, isPlaying, onClose, onTogglePlay,
           visible
           vertexIdx={offsetPopup.vertexIdx}
           currentOffset={currentPopupOffset}
-          slotMs={getSlotMs(currentPopupLayer.sides)}
+          slotMs={polygonVertexSlotMs(currentPopupLayer, offsetPopup.vertexIdx, getSlotMs(currentPopupLayer.sides))}
           onConfirm={(offset) => handleSetOffset(offsetPopup.layerId, offsetPopup.vertexIdx, offset)}
           onClose={() => setOffsetPopup(null)}
+        />
+      )}
+
+      {splitSide && splitLayer && (
+        <PolygonSplitPopup
+          side={splitSide.side}
+          sides={splitLayer.sides}
+          pieces={polygonSidePieces(splitLayer, splitSide.side)}
+          sideMs={getSlotMs(splitLayer.sides)}
+          onSelect={(pieces) => handleSplitSide(splitSide.layerId, splitSide.side, pieces)}
+          onClose={() => setSplitSide(null)}
         />
       )}
     </View>

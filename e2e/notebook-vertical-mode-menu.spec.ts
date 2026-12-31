@@ -1,10 +1,12 @@
 import { expect, test } from "@playwright/test";
+import { unlockPremium } from "./helpers/premium";
 
 if (process.env.SETTINGS_TEST_URL) test.use({ baseURL: process.env.SETTINGS_TEST_URL });
 if (process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH)
   test.use({ launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 
 test("notebook mode choices stack vertically and stay usable after rotation", async ({ page }) => {
+  await unlockPremium(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
     localStorage.setItem("metronome_onboarding_done", "1");

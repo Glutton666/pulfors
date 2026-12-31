@@ -1,9 +1,8 @@
 import { noteLessonContent, tutorialActions, tutorialTarget, tutorialUi } from "@/lib/tutorial/bridge";
-import { NoteStaffProgress } from "@/components/NoteStaffProgress";
+import { NoteEntryStage, NoteMetronomeBar } from "@/components/NoteEntryStage";
 import type { NoteNextButtonProps } from "@/hooks/useNoteNextPress";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
-  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -28,7 +27,8 @@ import { useTheme } from "@/contexts/ThemeContext";
 import { usePlaybackVisual } from "@/contexts/PlaybackVisualContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import type { PracticeEntry , NoteImageCrop } from "@/lib/storage";
-import type { BeatType } from "@/lib/metronome-engine";
+import type { BeatType, ProgressInfo } from "@/lib/metronome-engine";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { HintBanner } from "@/components/HintTooltip";
@@ -40,6 +40,9 @@ import { reconcileNoteSources } from "@/lib/note-mode-sources";
 import { noteQueueEntryRepeats } from "@/lib/note-queue-helpers";
 import { clampNoteImageCropToFrame, fitNoteImageFrame, normalizeNoteImageCrop } from "@/lib/note-image-crop";
 import { BarPlayButton } from "@/components/BarPlayButton";
+import { useRoomState } from "@/lib/room/store";
+import { NoteQueuePanels, noteQueueTabsHeight } from "@/components/NoteQueuePanels";
+import { NotePlaybackControls, noteControlsHeight } from "@/components/NotePlaybackControls";
 import { NoteVideoStage, useVideoText } from "@/components/NoteVideoControls";
 import { NoteVideoPreloadPool } from "@/components/NoteVideoPreloadPool";
 import { NoteMediaSetup as NoteVideoEditor } from "@/components/NoteMediaSetup";
@@ -64,6 +67,12 @@ interface NoteModeViewProps {
   activeSubNote: number;
   /** 현재 재생 중인 엔트리의 완료된 마디 수 (0-based) */
   playingBarIdx?: number;
+  /** Repeat counts of the bar entry being played. */
+  progressInfo?: ProgressInfo | null;
+  /** The person's own beat and bar mode display settings. */
+  beatDirection?: "cw" | "ccw";
+  barRowHeight?: number;
+  barCellOpacity?: number;
   onAddToQueue: (entry: PracticeEntry) => void;
   onRemoveFromQueue: (index: number) => void;
   onReorderQueue: (fromIndex: number, toIndex: number) => void;
@@ -493,7 +502,7 @@ function SourceItem({
           <Text style={styles.sourceItemLabel} numberOfLines={1}>{entry.label}</Text>
           <View style={styles.sourceItemMeta}>
             <Text style={styles.sourceItemBpm}>{entry.bpm} BPM</Text>
-            <Text style={styles.sourceItemBeats}>{entry.beatsPerMeasure} {t("practiceBook", "beatsUnit")}</Text>
+            <Text style={styles.sourceItemBeats}>{practiceEntrySize(entry, t)}</Text>
           </View>
         </View>
         <Ionicons name="add-circle-outline" size={S.ms(22, 0.4)} color={accentColor} />
@@ -514,6 +523,9 @@ function SourceItem({
 
 
 
+/** Room for the folded list tabs on both edges in landscape. */
+const EDGE_TAB = 48;
+
 export function NoteModeView({
   queue,
   barEntries,
@@ -524,6 +536,7 @@ export function NoteModeView({
   currentBeat,
   activeSubNote,
   playingBarIdx,
+  progressInfo, beatDirection, barRowHeight, barCellOpacity,
   onAddToQueue,
   onRemoveFromQueue,
   onReorderQueue,
@@ -573,6 +586,8 @@ export function NoteModeView({
   const { t } = useLanguage();
   const { width: winW, height: winH } = useWindowDimensions();
   const isLandscape = winW > winH;
+  const roomState = useRoomState();
+  const roomOpen = !!roomState && roomState.phase !== "ended";
   const [saved, setSaved] = useState(false);
 
   const handleSaveWithFeedback = useCallback(async () => {
@@ -696,99 +711,12 @@ export function NoteModeView({
   }, [onPlayModeChange, handlePlayButtonPress]);
 
   const currentEntry = queue[currentIndex];
-  const currentEntryRepeats = currentEntry ? noteQueueEntryRepeats(currentEntry) : false;
-  const prevEntry = currentIndex > 0 ? queue[currentIndex - 1] : (playMode === "loop" && queue.length > 0 ? queue[queue.length - 1] : null);
-  const nextEntry = currentIndex < queue.length - 1 ? queue[currentIndex + 1] : (playMode === "loop" && queue.length > 0 ? queue[0] : null);
   const totalBeats = Math.max(1, currentEntry?.beatsPerMeasure ?? 1);
   const visibleBeat = currentBeat >= 0 && currentBeat < totalBeats ? currentBeat : -1;
-  const activePattern = visibleBeat >= 0
-    ? currentEntry?.beatSubdivisions?.[String(visibleBeat)]?.length
-      ? currentEntry.beatSubdivisions[String(visibleBeat)]
-      : [currentEntry?.beatTypes?.[visibleBeat] ?? "normal"]
-    : [];
-
-  const renderBeatProgress = (compact = false, onPhoto = false) => currentEntry?.staffNotation ? (
-    <NoteStaffProgress entry={currentEntry} currentBeat={visibleBeat} activeSubNote={activeSubNote} compact={compact || isLandscape}
-      label={`${t("noteMode", "beatUnit")} ${visibleBeat >= 0 ? visibleBeat + 1 : "-"} / ${totalBeats}`} />
-  ) : (
-    <View
-      testID="note-beat-progress"
-      style={[
-        styles.beatProgress,
-        compact && styles.beatProgressCompact,
-        onPhoto && styles.beatProgressOnPhoto,
-      ]}
-      accessibilityRole="text"
-      accessibilityLabel={`${t("noteMode", "beatUnit")} ${visibleBeat >= 0 ? visibleBeat + 1 : "-"} / ${totalBeats}`}
-    >
-      <View style={[styles.beatNumberRow, compact && styles.beatNumberRowCompact]}>
-        <Text testID="note-current-beat" style={[styles.beatNumber, compact && styles.beatNumberCompact, onPhoto && { color: "#fff" }]}>
-          {visibleBeat >= 0 ? visibleBeat + 1 : "—"}
-        </Text>
-        <Text style={[styles.beatTotal, onPhoto && { color: "rgba(255,255,255,0.76)" }]}>/ {totalBeats}</Text>
-      </View>
-      <View testID="note-subdivision-progress" style={styles.beatSubdivisionRow}>
-        {activePattern.map((type, index) => (
-          <View
-            key={`${visibleBeat}-${index}`}
-            testID={`note-subdivision-${index}`}
-            style={[
-              styles.beatSubdivisionDot,
-              { backgroundColor: BEAT_COLORS[type] || C.textSecondary },
-              index === activeSubNote && styles.beatSubdivisionDotActive,
-              onPhoto && index !== activeSubNote && { opacity: 0.72 },
-            ]}
-          />
-        ))}
-      </View>
-    </View>
-  );
-
-  const renderPlayingStrip = () => (
-    <View style={[styles.playingStrip, isLandscape && { flexDirection: "column" as const }]}>
-      <View style={[styles.stripItem, styles.stripItemDim]}>
-        {prevEntry ? (
-          <>
-            {prevEntry.imageUri ? (
-              <Image source={{ uri: prevEntry.imageUri }} style={styles.stripThumb} />
-            ) : (
-              <View style={[styles.stripThumb, styles.stripThumbEmpty]}>
-                <Ionicons name="musical-note" size={S.ms(10, 0.4)} color={C.textTertiary} />
-              </View>
-            )}
-            <Text style={styles.stripLabel} numberOfLines={1}>{prevEntry.label}</Text>
-          </>
-        ) : <View style={{ flex: 1 }} />}
-      </View>
-      <View
-        testID="note-current-entry"
-        style={[styles.stripItem, styles.stripItemActive, { borderColor: C.accent }, currentEntryRepeats && { borderStyle: "dashed" }]}
-      >
-        {currentEntry?.imageUri ? (
-          <Image source={{ uri: currentEntry.imageUri }} style={styles.stripThumb} />
-        ) : (
-          <View style={[styles.stripThumb, styles.stripThumbEmpty, { borderColor: C.accent }]}>
-            <Ionicons name={currentEntryRepeats ? "repeat" : "play"} size={S.ms(12, 0.4)} color={C.accent} />
-          </View>
-        )}
-        <Text style={[styles.stripLabel, { color: C.accent, fontFamily: "SpaceGrotesk_600SemiBold" }]} numberOfLines={1}>{currentEntry?.label}</Text>
-      </View>
-      <View style={[styles.stripItem, styles.stripItemDim]}>
-        {nextEntry ? (
-          <>
-            {nextEntry.imageUri ? (
-              <Image source={{ uri: nextEntry.imageUri }} style={styles.stripThumb} />
-            ) : (
-              <View style={[styles.stripThumb, styles.stripThumbEmpty]}>
-                <Ionicons name="musical-note" size={S.ms(10, 0.4)} color={C.textTertiary} />
-              </View>
-            )}
-            <Text style={styles.stripLabel} numberOfLines={1}>{nextEntry.label}</Text>
-          </>
-        ) : <View style={{ flex: 1 }} />}
-      </View>
-    </View>
-  );
+  const entryView = currentEntry && {
+    entry: currentEntry, currentBeat: visibleBeat, activeSubNote, denominator: previewDenominator,
+    progressInfo, playbackVisual, beatDirection, barRowHeight, barCellOpacity,
+  };
 
   const videoActive = !!(videoSession && currentEntry && onVideoDriver && onVideoReading && onVideoSeek);
   const editingVideoEntryId = videoEditor !== null ? queue[videoEditor]?.id ?? null : null;
@@ -810,14 +738,20 @@ export function NoteModeView({
     return selected;
   }, [queue, currentIndex, playMode, isPlaying, videoSession, upcomingRandomIndices, editingVideoEntryId, currentEntry]);
 
-  const wrapWithPreloadPool = (content: React.ReactNode) => (
+  // A room plays its own single cue, so there is no queue to change there.
+  const showPanels = !roomOpen;
+  const controlsHeight = noteControlsHeight(S, isLandscape);
+  const bottomHeight = controlsHeight + (showPanels ? noteQueueTabsHeight(S, isLandscape) : 0);
+  // `controls` comes last and is pinned to the bottom, so it sits in the same place for every entry.
+  const wrapWithPreloadPool = (content: React.ReactNode, controls?: React.ReactNode) => (
     <View style={styles.container}>
       <View
         pointerEvents={videoActive ? "auto" : "none"}
         style={videoActive
-          ? { flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm, paddingHorizontal: 10, paddingTop: 10 }
+          ? { flex: 1, minHeight: 0, flexDirection: "column", gap: 6, paddingHorizontal: isLandscape ? EDGE_TAB : 10, paddingTop: 6 }
           : styles.hiddenVideoPool}
       >
+        {videoActive && entryView && <NoteMetronomeBar {...entryView} scaleBpm={(bpm) => noteMediaBpm(bpm, videoSession!.video, videoSession!.reading.rate)} />}
         {onVideoDriver && onVideoReading && preloadSlots.length > 0 && (
           <NoteVideoPreloadPool
             slots={preloadSlots}
@@ -836,11 +770,21 @@ export function NoteModeView({
         )}
       </View>
       {content}
+      {controls}
+      {controls && showPanels && <NoteQueuePanels landscape={isLandscape} width={Math.max(188, Math.min(250, winW * 0.29))} height={winH} bottom={controlsHeight}
+        waiting={barEntries} queue={queue} currentIndex={currentIndex} onAdd={onAddToQueue} onReorder={onReorderQueue} />}
     </View>
   );
 
+  const renderStopControls = (overMedia = false) => <NotePlaybackControls state="stop" overMedia={overMedia} label={t("barModeView", "stopLabel")} onToggle={onTogglePlay}
+    landscape={isLandscape} hasNext={queue.length > 1} nextButtonProps={nextButtonProps} />;
+
   if (isPlaying && currentEntry?.queueNotebook && !videoSession && notebookPlayback) {
-    return wrapWithPreloadPool(<View testID="note-notebook-playback" style={[styles.container, { gap: Spacing.sm }]}>
+    return wrapWithPreloadPool(<View testID="note-notebook-playback"
+      style={[styles.container, { gap: Spacing.sm, paddingBottom: bottomHeight, paddingTop: 6, paddingHorizontal: isLandscape ? EDGE_TAB : 0 }]}>
+      {entryView && <View style={{ paddingHorizontal: isLandscape ? 0 : 10 }}>
+        <NoteMetronomeBar {...entryView} notice={notebookPlayback.preparing ? videoText("준비 중…", "Preparing…") : undefined} />
+      </View>}
       <View style={{ flex: 1, minHeight: 0, flexDirection: isLandscape ? "row" : "column", gap: Spacing.sm }}>
       {currentEntry.imageUri && <FramedPracticeImage uri={currentEntry.imageUri} crop={currentEntry.imageCrop} style={{ flex: 1, minHeight: 0 }} />}
       {usesNotebookAudio(currentEntry)
@@ -849,17 +793,7 @@ export function NoteModeView({
         : <AttachedNotebookPaper key={`${currentIndex}:${currentEntry.id}`} item={currentEntry.queueNotebook}
           bpm={currentEntry.bpm} readClock={readNotebookClock} />}
       </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: C.text, fontWeight: "700" }} numberOfLines={1}>{currentEntry.label}</Text>
-          <Text style={{ color: C.textSecondary }}>{notebookPlayback.preparing
-            ? videoText("준비 중…", "Preparing…") : `${currentEntry.bpm} BPM · ${currentIndex + 1}/${queue.length}`}</Text>
-        </View>
-        <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={t("barModeView", "stopLabel")}
-          onPress={onTogglePlay} style={{ padding: 10 }}><Ionicons name="stop" size={23} color={C.accent} /></Pressable>
-        {queue.length > 1 && <Pressable testID="note-next-entry" {...nextButtonProps} accessibilityRole="button" accessibilityLabel={t("noteMode", "nextBeat")} style={{ padding: 10 }}><Ionicons name="play-skip-forward" size={23} color={C.accent} /></Pressable>}
-      </View>
-    </View>);
+    </View>, renderStopControls());
   }
 
   if (videoActive) {
@@ -871,104 +805,34 @@ export function NoteModeView({
       : audioOnly
         ? (paused ? videoText("음원과 메트로놈 재개", "Resume audio and metronome") : videoText("음원과 메트로놈 일시정지", "Pause audio and metronome"))
         : (paused ? videoText("영상과 메트로놈 재개", "Resume video and metronome") : videoText("영상과 메트로놈 일시정지", "Pause video and metronome"));
-    return wrapWithPreloadPool(
-      <NoteVideoStage omitPlayer session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape}>
-        <View style={{ flexDirection: isLandscape ? "row" : "column", alignItems: isLandscape ? "center" : "stretch", gap: Spacing.sm }}>
-          <View style={{ flex: isLandscape ? 1 : undefined, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={{ color: C.text, fontWeight: "700", fontSize: 16 }} numberOfLines={1}>{currentEntry.label}</Text>
-              <Text style={{ color: C.textSecondary }}>{noteMediaBpm(currentEntry.bpm, videoSession.video, videoSession.reading.rate).toFixed(1)} BPM · {currentIndex + 1}/{queue.length}</Text>
-            </View>
-            <Pressable testID="note-play-button" accessibilityRole="button" accessibilityLabel={label}
-              disabled={videoSession.reading.phase === "error"} onPress={onTogglePlay}
-              style={{ padding: 10, borderRadius: 9, backgroundColor: C.accent, opacity: videoSession.reading.phase === "error" ? 0.5 : 1 }}>
-              {preparing ? <ActivityIndicator size="small" color={C.background} />
-                : <Ionicons name={paused ? "play" : "pause"} size={23} color={C.background} />}
-            </Pressable>
-            {queue.length > 1 && <Pressable testID="note-next-entry" {...nextButtonProps} accessibilityRole="button"
-              accessibilityLabel={t("noteMode", "nextBeat")} style={{ padding: 9 }}>
-              <Ionicons name="play-skip-forward" size={22} color={C.accent} />
-            </Pressable>}
-            <Pressable testID="note-video-close" accessibilityRole="button" accessibilityLabel={audioOnly
-              ? videoText("음원 재생 종료", "Exit audio playback") : videoText("영상 재생 종료", "Exit video playback")}
-              onPress={onVideoClose} style={{ padding: 9 }}>
-              <Ionicons name="close" size={24} color={C.textSecondary} />
-            </Pressable>
-          </View>
-          {renderBeatProgress(true)}
-        </View>
-      </NoteVideoStage>
+    const controls = <NotePlaybackControls state={preparing ? "loading" : paused ? "play" : "pause"} label={label}
+          disabled={videoSession.reading.phase === "error"} onToggle={onTogglePlay}
+          landscape={isLandscape} hasNext={queue.length > 1} nextButtonProps={nextButtonProps} onClose={onVideoClose}
+          closeLabel={audioOnly ? videoText("음원 재생 종료", "Exit audio playback") : videoText("영상 재생 종료", "Exit video playback")} />;
+    const stage = (
+      <NoteVideoStage omitPlayer session={videoSession} driver={onVideoDriver} reading={onVideoReading} seek={onVideoSeek} compact={isLandscape} />
     );
+    return wrapWithPreloadPool(<View style={{ paddingBottom: bottomHeight, paddingHorizontal: isLandscape ? EDGE_TAB - 10 : 0 }}>{stage}</View>, controls);
   }
 
   if (isPlaying && queue.length > 0) {
     if (isLandscape) {
       const hasImgL = !!currentEntry?.imageUri;
       return wrapWithPreloadPool(
-        <View style={[styles.container, { flexDirection: "row" as const }]}>
-          {/* 가로모드: 사진이 있으면 전체 배경으로 */}
-          {hasImgL && (
-            <FramedPracticeImage
-              uri={currentEntry!.imageUri!}
-              crop={currentEntry?.imageCrop}
-              style={StyleSheet.absoluteFillObject}
-            />
-          )}
-          <View style={styles.landscapePlayingLeft}>
-            {!hasImgL && (
-              <View style={[styles.playingImageArea, { flex: 0, height: S.ms(140, 0.35) }]}>
-                <View style={styles.playingImagePlaceholder}>
-                  <Ionicons name="musical-notes" size={S.ms(36, 0.4)} color={C.textTertiary} />
-                  <Text testID="note-playing-title" style={[styles.playingImagePlaceholderText, { fontSize: S.ms(14, 0.3) }]}>{currentEntry?.label}</Text>
-                </View>
-              </View>
-            )}
-          </View>
-          <View style={[
-            styles.landscapePlayingRight,
-            hasImgL && { backgroundColor: "rgba(0,0,0,0.55)" },
-          ]}>
-            {renderBeatProgress(true, hasImgL)}
-            <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: S.ms(8, 0.3), marginBottom: S.ms(6, 0.3) }}>
-              <View style={[styles.progressBadge, { backgroundColor: hasImgL ? "rgba(0,0,0,0.45)" : C.accent + "22" }]}>
-                <Text style={[styles.progressText, { color: hasImgL ? "#fff" : C.accent }]}>{currentIndex + 1}/{queue.length}</Text>
-              </View>
-              <Pressable
-                style={[styles.playButton, { backgroundColor: C.danger, width: S.ms(36, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(18, 0.4) }]}
-                onPress={onTogglePlay}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={t("barModeView", "stopLabel")}
-                testID="note-play-button"
-              >
-                <Ionicons name="stop" size={S.ms(20, 0.4)} color="#fff" />
-              </Pressable>
-              {queue.length > 1 && (
-                <Pressable
-                  ref={tutorialTarget("note-next")}
-                  testID="note-next-entry" {...nextButtonProps}
-                  style={[styles.nextButton, { width: S.ms(44, 0.4), height: S.ms(36, 0.4), borderRadius: S.ms(8, 0.3) }]}
-                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={t("noteMode", "nextBeat")}
-                >
-                  <Ionicons name="play-skip-forward" size={S.ms(14, 0.3)} color={C.accent} />
-                  <Text style={[styles.nextButtonText, { color: C.accent, fontSize: S.ms(9, 0.3) }]}>
-                    {t("noteMode", "nextBeat")}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-            {renderPlayingStrip()}
-          </View>
-        </View>
+        <View style={[styles.container, !hasImgL && { paddingBottom: bottomHeight, paddingHorizontal: EDGE_TAB }]}>
+          {hasImgL && <FramedPracticeImage uri={currentEntry!.imageUri!} crop={currentEntry?.imageCrop} style={StyleSheet.absoluteFillObject} />}
+          {entryView && (hasImgL
+            ? <View style={{ paddingHorizontal: EDGE_TAB, paddingTop: 6 }}><NoteMetronomeBar {...entryView} /></View>
+            : <NoteEntryStage {...entryView} />)}
+        </View>,
+        renderStopControls(hasImgL)
       );
     }
 
     const hasImg = !!currentEntry?.imageUri;
 
     return wrapWithPreloadPool(
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingBottom: bottomHeight }]}>
         {/* 사진 전체 화면 배경 */}
         {hasImg && (
           <FramedPracticeImage
@@ -987,31 +851,10 @@ export function NoteModeView({
           />
         )}
 
-        <View style={styles.header}>
-          <View style={[styles.progressBadge, { backgroundColor: hasImg ? "rgba(0,0,0,0.45)" : C.accent + "22" }]}>
-            <Text style={[styles.progressText, { color: hasImg ? "#fff" : C.accent }]}>
-              {currentIndex + 1}/{queue.length}
-            </Text>
-          </View>
-        </View>
+        {hasImg && entryView && <View style={{ padding: Spacing.sm, zIndex: 2 }}><NoteMetronomeBar {...entryView} /></View>}
 
-        {hasImg && renderBeatProgress(true, true)}
-
-        {/* 이미지 없을 때만 플레이스홀더 표시 */}
-        {!hasImg && (
-          <View style={styles.noPhotoStage}>
-            <View style={styles.noPhotoCard}>
-              <View style={[styles.noPhotoIcon, { backgroundColor: C.accent + "18" }]}>
-                <Ionicons name="musical-notes" size={S.ms(24, 0.4)} color={C.accent} />
-              </View>
-              <Text testID="note-playing-title" style={styles.playingImagePlaceholderText} numberOfLines={2}>{currentEntry?.label}</Text>
-              <Text style={styles.nowPlayingBpm}>{currentEntry?.bpm} BPM</Text>
-              {renderBeatProgress()}
-            </View>
-          </View>
-        )}
-
-        <View style={{ flex: 1 }} />
+        {/* 사진이 없으면 저장했던 모드의 화면(다이얼·바 목록·오선)이 자리를 채운다. */}
+        {!hasImg && entryView ? <NoteEntryStage {...entryView} /> : <View style={{ flex: 1 }} />}
 
         {hasImg && (
           <LinearGradient
@@ -1021,35 +864,8 @@ export function NoteModeView({
           />
         )}
 
-        <View style={styles.playingStripContainer}>
-          {renderPlayingStrip()}
-          <View style={{ flexDirection: "row" as const, alignItems: "center" as const, gap: S.ms(8, 0.3) }}>
-            <Pressable
-              style={[styles.playButton, { backgroundColor: C.danger }]}
-              onPress={onTogglePlay}
-              accessibilityRole="button"
-              accessibilityLabel={t("barModeView", "stopLabel")}
-              testID="note-play-button"
-            >
-              <Ionicons name="stop" size={S.ms(28, 0.4)} color="#fff" />
-            </Pressable>
-            {queue.length > 1 && (
-              <Pressable
-                ref={tutorialTarget("note-next")}
-                testID="note-next-entry" {...nextButtonProps}
-                style={styles.nextButton}
-                accessibilityRole="button"
-                accessibilityLabel={t("noteMode", "nextBeat")}
-              >
-                <Ionicons name="play-skip-forward" size={S.ms(18, 0.4)} color={C.accent} />
-                <Text style={[styles.nextButtonText, { color: C.accent }]}>
-                  {t("noteMode", "nextBeat")}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        </View>
-      </View>
+      </View>,
+      renderStopControls(hasImg)
     );
   }
 
@@ -1419,7 +1235,7 @@ export function NoteModeView({
             styles.playButton,
             { backgroundColor: isPlaying ? C.danger : C.accent },
           ]}
-          sizeOverride={isLandscape ? { width: S.ms(60, 0.4), height: S.ms(30, 0.4), borderRadius: S.ms(8, 0.3) } : undefined}
+          sizeOverride={isLandscape ? { width: S.ms(60, 0.4), height: S.ms(44, 0.4), borderRadius: S.ms(10, 0.3) } : undefined}
           accentColor={C.accent}
           dangerColor="#fff"
           backgroundColor={C.background}
@@ -1729,7 +1545,7 @@ export function NoteModeView({
 
   if (isLandscape) {
     return wrapWithPreloadPool(
-      <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 900, alignSelf: "center" as const, width: "100%" as const }]}>
+      <View style={[styles.container, { flexDirection: "row" as const, gap: S.ms(8, 0.3) }, S.isTablet && { maxWidth: 1280, alignSelf: "center" as const, width: "100%" as const }]}>
         {videoEditorModal}
         {notebookModal}
         {onAirAudioPopup}
@@ -1779,12 +1595,6 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     opacity: 0.01,
     overflow: "hidden",
   },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: S.ms(12, 0.3),
-    marginBottom: S.ms(4, 0.3),
-  },
   title: {
     fontFamily: "SpaceGrotesk_700Bold",
     fontSize: S.ms(18, 0.3),
@@ -1813,88 +1623,6 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     fontSize: S.ms(14, 0.3),
     color: C.text,
     flex: 1,
-  },
-  nowPlayingBpm: {
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: S.ms(12, 0.3),
-    color: C.textSecondary,
-  },
-  progressBadge: {
-    borderRadius: S.ms(6, 0.3),
-    paddingHorizontal: S.ms(6, 0.3),
-    paddingVertical: S.ms(2, 0.3),
-  },
-  progressText: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: S.ms(11, 0.3),
-    color: C.text,
-  },
-  beatProgress: {
-    alignSelf: "center",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: S.ms(8, 0.3),
-    paddingHorizontal: S.ms(18, 0.3),
-    paddingVertical: S.ms(12, 0.3),
-    borderRadius: S.ms(16, 0.3),
-    backgroundColor: C.surfaceLight,
-    borderWidth: 1,
-    borderColor: C.accent + "55",
-  },
-  beatProgressCompact: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    gap: S.ms(10, 0.3),
-    paddingHorizontal: S.ms(10, 0.3),
-    paddingVertical: S.ms(5, 0.3),
-    borderRadius: S.ms(10, 0.3),
-    marginBottom: S.ms(6, 0.3),
-  },
-  beatProgressOnPhoto: {
-    backgroundColor: "rgba(0,0,0,0.58)",
-    borderColor: "rgba(255,255,255,0.25)",
-  },
-  beatNumberRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-  },
-  beatNumberRowCompact: {
-    minWidth: S.ms(48, 0.3),
-  },
-  beatNumber: {
-    fontFamily: "SpaceGrotesk_700Bold",
-    fontSize: S.ms(54, 0.4),
-    lineHeight: S.ms(58, 0.4),
-    color: C.accent,
-  },
-  beatNumberCompact: {
-    fontSize: S.ms(24, 0.4),
-    lineHeight: S.ms(28, 0.4),
-  },
-  beatTotal: {
-    marginLeft: S.ms(5, 0.3),
-    fontFamily: "SpaceGrotesk_500Medium",
-    fontSize: S.ms(14, 0.3),
-    color: C.textTertiary,
-  },
-  beatSubdivisionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: S.ms(5, 0.3),
-    minHeight: S.ms(12, 0.3),
-  },
-  beatSubdivisionDot: {
-    width: S.ms(8, 0.3),
-    height: S.ms(8, 0.3),
-    borderRadius: S.ms(4, 0.3),
-    opacity: 0.4,
-  },
-  beatSubdivisionDotActive: {
-    width: S.ms(12, 0.3),
-    height: S.ms(12, 0.3),
-    borderRadius: S.ms(6, 0.3),
-    opacity: 1,
   },
   playControls: {
     flexDirection: "row",
@@ -2098,119 +1826,12 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: 132,
+    height: 180,
     zIndex: 1,
-  },
-  playingImageArea: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    marginVertical: Spacing.sm,
-    borderRadius: 12,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    overflow: "hidden",
   },
   playingImage: {
     width: "100%",
     height: "100%",
-  },
-  playingImagePlaceholder: {
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 12,
-  },
-  noPhotoStage: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: S.ms(12, 0.3),
-  },
-  noPhotoCard: {
-    width: "100%",
-    maxWidth: S.ms(360, 0.25),
-    alignItems: "center",
-    justifyContent: "center",
-    gap: S.ms(8, 0.3),
-    paddingHorizontal: S.ms(18, 0.3),
-    paddingVertical: S.ms(20, 0.3),
-    borderRadius: S.ms(18, 0.3),
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  noPhotoIcon: {
-    width: S.ms(44, 0.4),
-    height: S.ms(44, 0.4),
-    borderRadius: S.ms(14, 0.3),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  playingImagePlaceholderText: {
-    fontFamily: "SpaceGrotesk_600SemiBold",
-    fontSize: S.ms(18, 0.3),
-    color: C.textTertiary,
-    textAlign: "center",
-    paddingHorizontal: S.ms(20, 0.3),
-  },
-  playingStripContainer: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: S.ms(12, 0.3),
-    marginTop: S.ms(8, 0.3),
-    marginBottom: S.ms(4, 0.3),
-  },
-  playingStrip: {
-    flex: 1,
-    flexDirection: "row",
-    gap: S.ms(6, 0.3),
-  },
-  stripItem: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: S.ms(6, 0.3),
-    paddingHorizontal: S.ms(8, 0.3),
-    paddingVertical: S.ms(6, 0.3),
-    borderRadius: S.ms(8, 0.3),
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-  },
-  stripItemActive: {
-    borderWidth: 1.5,
-    backgroundColor: "rgba(212,168,70,0.08)",
-  },
-  stripItemDim: {
-    opacity: 0.5,
-  },
-  stripThumb: {
-    width: S.ms(24, 0.4),
-    height: S.ms(24, 0.4),
-    borderRadius: S.ms(4, 0.3),
-    overflow: "hidden",
-  },
-  stripThumbEmpty: {
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.border,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stripLabel: {
-    flex: 1,
-    fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: S.ms(11, 0.3),
-    color: C.textSecondary,
-  },
-  landscapePlayingLeft: {
-    flex: 2,
-    marginRight: S.ms(10, 0.3),
-  },
-  landscapePlayingRight: {
-    flex: 1,
-    justifyContent: "center",
   },
   landscapeRightPanel: {
     flex: 1,

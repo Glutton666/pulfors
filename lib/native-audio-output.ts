@@ -1,4 +1,5 @@
 import { muteAtPassEnd } from "@/lib/native-loop-end";
+import { Platform } from "react-native";
 import { createAudioPlayer } from "expo-audio";
 import type { AudioPlayer , AudioSource } from "expo-audio";
 import { safePlayAndConfirm, safePlayWithVolume } from "./audio-utils";
@@ -23,7 +24,11 @@ export interface NativeOutputResource {
   setVolume: (volume: number) => void;
   isRunning: () => boolean;
   getPositionSeconds: () => number;
+  /** See lib/output-delay.ts. Only for positions that tell what is being heard. */
+  outputDelay?: "usual" | "aligned";
   endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
+  /** Before playing: begin inside the file. Later passes play from its start. */
+  startFrom?: (seconds: number) => Promise<void>;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
 
@@ -74,6 +79,8 @@ export function createNativeAudioOutput() {
         player.volume = Math.max(0, Math.min(1, nextVolume));
       },
       isRunning: () => player.playing,
+      // Android's player takes the output's delay out of its position; iOS is not known to.
+      outputDelay: Platform.OS === "android" ? "usual" : undefined,
       getPositionSeconds: () => {
         if (stopped || releasedResource) return NaN;
         try {
@@ -98,6 +105,15 @@ export function createNativeAudioOutput() {
           mute: () => { if (!stopped) player.volume = 0; },
         });
       },
+      startFrom: async (seconds) => {
+        // iOS raises an error for a seek on an item that is not ready yet.
+        const deadline = Date.now() + 2000;
+        while (!player.isLoaded) {
+          if (stopped || Date.now() > deadline) throw new Error("Rendered audio did not load in time");
+          await new Promise<void>((resolve) => setTimeout(resolve, 5));
+        }
+        await player.seekTo(seconds, 0, 0);
+      },
       playAndConfirm: (label = "native.output") => safePlayAndConfirm(player, label),
     };
   };
@@ -115,8 +131,12 @@ export function createNativeAudioOutput() {
       releasePlayer(player);
     }
   };
+  /** Players waiting silently at their start. */
+  const cued = new WeakSet<NativePlayer>();
   const stopPool = (pool: NativePool) => {
     for (const player of Object.values(pool) as NativePlayer[]) {
+      // Other modes share these players and may use them before polygon does again.
+      cued.delete(player);
       try { player.pause(); } catch {}
     }
   };
@@ -127,6 +147,19 @@ export function createNativeAudioOutput() {
     } catch {
       return false;
     }
+  };
+  /**
+   * A player that reached its end stays there: playing it again makes no sound
+   * until it is rewound. Pausing first keeps the rewind itself silent.
+   */
+  const cue = (player: NativePlayer | undefined) => {
+    if (!player || cued.has(player)) return;
+    try {
+      if (player.currentTime === 0) { cued.add(player); return; }
+      player.pause();
+      void Promise.resolve(player.seekTo(0)).catch(() => {});
+      cued.add(player);
+    } catch {}
   };
   const polygon = (
     pools: Record<string, NativePool>,
@@ -143,8 +176,15 @@ export function createNativeAudioOutput() {
     const key = `${soundSet}:${role}`;
     const index = cursors.get(key) ?? 0;
     cursors.set(key, (index + 1) % names.length);
-    const player = (pool as Record<string, NativePlayer>)[names[index]];
-    return !!player && play(player, volume);
+    const slots = pool as Record<string, NativePlayer>;
+    const player = slots[names[index]];
+    if (!player) return false;
+    cue(player);
+    cued.delete(player);
+    const played = play(player, volume);
+    // Rewinding takes a moment, so the next sound is made ready one hit ahead.
+    cue(slots[names[(index + 1) % names.length]]);
+    return played;
   };
   return { rendered, play, polygon, createPlayer, releasePlayer, createPool, stopPool, disposePool };
 }

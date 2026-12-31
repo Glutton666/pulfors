@@ -70,6 +70,12 @@ export function BeatLandscapeCameraView({
   const { t } = useLanguage();
   const label = (k: string) => camText(t, k);
 
+  // The parent passes new callbacks on every render. The gesture reads them here
+  // because replacing the responder mid-drag resets its distance, which cancels
+  // the hold and turns the release into a tap.
+  const liveRef = useRef({ status, onStartFromPreview, onTapPauseResume, onEnterReplay, onFinishTimelapse });
+  liveRef.current = { status, onStartFromPreview, onTapPauseResume, onEnterReplay, onFinishTimelapse };
+
   // Right-drag 4s hold state
   const holdStartRef = useRef<number | null>(null);
   const holdTriggeredRef = useRef(false);
@@ -112,10 +118,10 @@ export function BeatLandscapeCameraView({
       if (evalRes.completed && !holdTriggeredRef.current) {
         holdTriggeredRef.current = true;
         cancelEndHold();
-        onFinishTimelapse();
+        liveRef.current.onFinishTimelapse();
       }
     }, 60);
-  }, [cancelEndHold, onFinishTimelapse]);
+  }, [cancelEndHold]);
 
   // Reset triggered guard when a new recording starts
   useEffect(() => {
@@ -125,19 +131,20 @@ export function BeatLandscapeCameraView({
   // Live camera gesture responder: Tap = pause/resume, Left drag = Replay, Right drag hold 4s = End
   const leftEnteredRef = useRef(false);
   const liveResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onStartShouldSetPanResponder: () => status === "preview" || status === "recording" || status === "paused_manual",
-        onMoveShouldSetPanResponder: () => status === "preview" || status === "recording" || status === "paused_manual",
+    () => {
+      const acceptsTouch = () => ["preview", "recording", "paused_manual"].includes(liveRef.current.status);
+      return PanResponder.create({
+        onStartShouldSetPanResponder: acceptsTouch,
+        onMoveShouldSetPanResponder: acceptsTouch,
         onPanResponderGrant: () => {
           leftEnteredRef.current = false;
         },
         onPanResponderMove: (_evt, gesture) => {
-          if (status === "preview") return;
+          if (liveRef.current.status === "preview") return;
           if (gesture.dx <= -42 && !leftEnteredRef.current) {
             leftEnteredRef.current = true;
             cancelEndHold();
-            onEnterReplay();
+            liveRef.current.onEnterReplay();
             return;
           }
           if (gesture.dx >= 42) {
@@ -151,15 +158,17 @@ export function BeatLandscapeCameraView({
           const wasHolding = holdStartRef.current !== null;
           cancelEndHold();
           if (!wasHolding && !leftEnteredRef.current && Math.abs(gesture.dx) < 12 && Math.abs(gesture.dy) < 12) {
-            if (status === "preview") onStartFromPreview();
-            else onTapPauseResume();
+            const live = liveRef.current;
+            if (live.status === "preview") live.onStartFromPreview();
+            else live.onTapPauseResume();
           }
         },
         onPanResponderTerminate: () => {
           cancelEndHold();
         },
-      }),
-    [status, cancelEndHold, onEnterReplay, startEndHoldIfNeeded, onStartFromPreview, onTapPauseResume],
+      });
+    },
+    [cancelEndHold, startEndHoldIfNeeded],
   );
 
   const isPreview = status === "preview";

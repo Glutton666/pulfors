@@ -26,6 +26,8 @@ jest.mock("@/lib/metronome-engine", () => ({
   soundSets: {
     classic:   { high: "h1", low: "l1", strong: "s1" },
     woodblock: { high: "h2", low: "l2", strong: "s2" },
+    digital:   { high: "h3", low: "l3", strong: "s3" },
+    sine:      { high: "h4", low: "l4", strong: "s4" },
   },
 }));
 
@@ -88,5 +90,28 @@ describe("useAudioPlayers — setPoolsVolume", () => {
 
     act(() => { result.current.setPoolsVolume(-0.5); });
     expect(poolVolumes(result.current.allPlayersRef, "classic").every(v => v === 0)).toBe(true);
+  });
+});
+
+describe("useAudioPlayers — pool release", () => {
+  it("keeps only the current and previous sets while sets are tried one after another", () => {
+    const owner = createAudioOutputOwner();
+    const soundSetRef = { current: "classic" as const };
+    const { rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
+      initialProps: { set: "classic" },
+    });
+    for (const set of ["woodblock", "digital", "sine", "classic", "woodblock"]) rerender({ set });
+    expect(owner.snapshot().managedCount).toBe(2);
+  });
+
+  it("keeps a set that a layer has just played", () => {
+    const owner = createAudioOutputOwner();
+    const soundSetRef = { current: "classic" as const };
+    const { result, rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
+      initialProps: { set: "classic" },
+    });
+    const layer = (result.current.allPlayersRef.current as any).sine;
+    for (const set of ["woodblock", "digital"]) rerender({ set });
+    expect((result.current.allPlayersRef.current as any).sine).toBe(layer);
   });
 });

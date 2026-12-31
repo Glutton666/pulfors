@@ -136,6 +136,8 @@ jest.mock("@/lib/scale", () => ({
     isLandscape: true,
     width: 844,
     height: 390,
+    screenWidth: 844,
+    screenHeight: 390,
   }),
 }));
 

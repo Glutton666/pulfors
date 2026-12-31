@@ -267,6 +267,8 @@ export function selectNextAllowedNoteIndex(params: {
   const allowed = queue.map((_, i) => i).filter(isAllowed);
   if (allowed.length === 0) return { nextIndex: -1 };
   const nextShuffled = createShuffled(allowed.length).map((k) => allowed[k]);
+  // A new round must not open with the item that just played.
+  if (nextShuffled.length > 1 && nextShuffled[0] === currentIndex) nextShuffled.push(nextShuffled.shift()!);
   return { nextIndex: nextShuffled[0], shuffledIndices: nextShuffled, shuffledPos: 0 };
 }
 

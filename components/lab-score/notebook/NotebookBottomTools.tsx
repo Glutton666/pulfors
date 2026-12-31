@@ -20,6 +20,7 @@ import { NotebookMeterPicker } from "./NotebookMeterPicker";
 import { symbolCategories, type NotebookSymbolCategory } from "@/lib/notebook-keyboard";
 import { WEB_GESTURE_SURFACE } from "@/lib/web-gesture-style";
 import { themeNotebookStyles } from "./notebook-theme";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 export type NotebookToolsKeyboard = {
   route: (event: KeyboardEvent) => boolean;
@@ -119,7 +120,7 @@ export function NotebookBottomTools(props: Props) {
   // commit as well, otherwise an untouched marks drawer uses y=0 and collapses.
   useEffect(() => {
     if (mode !== "notes") return;
-    const frame = requestAnimationFrame(() => dockRef.current?.measureInWindow((x, y, width, height) => {
+    const frame = requestAnimationFrame(() => measureInTouchSpace(dockRef.current, (x, y, width, height) => {
       setDockWidth(width);
       setDockHeight(height);
       setDockPosition({ x, y });
@@ -279,7 +280,7 @@ export function NotebookBottomTools(props: Props) {
 
   if (mode === "notes") {
     return (
-      <View ref={dockRef} style={[styles.dock, styles.notesDock]} onLayout={() => dockRef.current?.measureInWindow((x, y, width, height) => {
+      <View ref={dockRef} style={[styles.dock, styles.notesDock]} onLayout={() => measureInTouchSpace(dockRef.current, (x, y, width, height) => {
         setDockWidth(width);
         setDockHeight(height);
         setDockPosition({ x, y });

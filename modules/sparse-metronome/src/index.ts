@@ -69,11 +69,15 @@ export interface MediaControls {
   fasterLabel: string;
 }
 
+export type BeatVibration = 'strong' | 'normal' | 'light';
+
 type NativeSparseMetronome = {
   acquireBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
   releaseBackgroundPlayback?(owner: string): Promise<SparseSessionAck>;
   setNotificationTimersEnabled?(enabled: boolean): Promise<void>;
   setMediaControls?(controls: MediaControls | null): Promise<void>;
+  supportsBeatVibration?(): boolean;
+  vibrateBeat?(strength: BeatVibration): Promise<void>;
   prepare(
     sessionId: string,
     clipDescriptors: SparseClipDescriptor[],
@@ -140,6 +144,20 @@ export const isMediaCardSupported = typeof nativeModule?.setMediaControls === 'f
 export async function setMediaControls(controls: MediaControls | null): Promise<void> {
   await nativeModule?.setMediaControls?.(controls);
 }
+
+/** One short, sharp vibration effect. False where the phone or the build has none. */
+export function vibrateBeat(strength: BeatVibration): boolean {
+  if (!nativeModule?.vibrateBeat) return false;
+  if (beatVibrationSupported === undefined) {
+    try { beatVibrationSupported = nativeModule.supportsBeatVibration?.() === true; }
+    catch { beatVibrationSupported = false; }
+  }
+  if (!beatVibrationSupported) return false;
+  nativeModule.vibrateBeat(strength).catch(() => {});
+  return true;
+}
+
+let beatVibrationSupported: boolean | undefined;
 
 /** Commands from the card, the lock screen and headset buttons. */
 export function addMediaControlListener(

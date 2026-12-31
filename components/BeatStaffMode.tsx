@@ -11,6 +11,7 @@ import { onAccentColor } from "@/lib/color-contrast";
 import { useMediaCountInBeat } from "@/lib/media-count-in";
 import { CountInNumber } from "@/components/CountInNumber";
 import type { BeatSlotSize } from "@/lib/beat-slot-layout";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 interface Props {
   beatsPerMeasure: number;
@@ -64,7 +65,7 @@ export function BeatStaffMode({
   latest.current = { isPlaying, beatsPerMeasure, onBeatsChange, onDeleteBeat };
   const measureCells = useCallback(() => {
     Object.entries(cellRefs.current).forEach(([key, node]) => {
-      node?.measureInWindow?.((x, y, w, h) => {
+      measureInTouchSpace(node, (x, y, w, h) => {
         cellRectsRef.current[Number(key)] = { x, y, w, h };
       });
     });

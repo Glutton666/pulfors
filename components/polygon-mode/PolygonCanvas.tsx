@@ -8,11 +8,12 @@
  * - 편집 모드: 비편집 레이어 opacity 0.25 dimmed
  * - 꼭짓점 탭: S/A/N/M 강세 순환 (onVertexPress)
  * - 꼭짓점 롱프레스: 오프셋 편집 (onVertexLongPress)
+ * - 변 탭: 변을 몇 조각으로 나눌지 고르기 (onSidePress)
  * - 꼭짓점 흔들기 + 드래그: 타이밍을 미리 보고 놓을 때 적용
  */
 
-import React, { useEffect, useId, useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import React, { useEffect, useId, useRef, useState } from "react";
+import { View, Text, StyleSheet, type GestureResponderEvent } from "react-native";
 import Svg, { Circle, Defs, RadialGradient, Stop, Polygon, G, Text as SvgText } from "react-native-svg";
 import Animated, {
   useSharedValue,
@@ -25,13 +26,15 @@ import type { PolygonLayer } from "./PolygonTypes";
 import { motionDuration, useReducedMotion } from "@/hooks/useReducedMotion";
 import { useTheme } from "@/contexts/ThemeContext";
 import { formatPolygonOffsetMs } from "@/lib/polygon-offset";
+import { listPolygonVertices, polygonVertexSlotMs } from "@/lib/polygon-vertices";
 import { PolygonVertexTarget } from "./PolygonVertexTarget";
 import {
   sortLayersForDisplay,
   computeLayerLayout,
   getVertexBeatType,
   BEAT_TYPE_LABEL,
-  computeVertexAngles,
+  computeVertexPoints,
+  findSideAt,
   computeHitTargets,
   computePulseLabelPosition,
 } from "./PolygonTypes";
@@ -47,6 +50,8 @@ interface PolygonCanvasProps {
   /** 편집 모드에서 꼭짓점 롱프레스 → 오프셋 편집 */
   onVertexLongPress: (layerId: string, vertexIdx: number) => void;
   onVertexOffsetCommit: (layerId: string, vertexIdx: number, offset: number) => void;
+  /** 변 탭 → 변 나누기 */
+  onSidePress: (layerId: string, side: number) => void;
   getSlotMs: (sides: number) => number;
   size: number; // 캔버스 크기 (정사각형)
 }
@@ -111,7 +116,7 @@ function getLabelPos(
 
 export function PolygonCanvas({
   layers, activeVertices, editingLayerId,
-  onVertexPress, onVertexLongPress, onVertexOffsetCommit, getSlotMs, size,
+  onVertexPress, onVertexLongPress, onVertexOffsetCommit, onSidePress, getSlotMs, size,
 }: PolygonCanvasProps) {
   const reduceMotion = useReducedMotion();
   const { colors: C } = useTheme();
@@ -120,15 +125,27 @@ export function PolygonCanvas({
   const sorted = sortLayersForDisplay(layers);
   const layouts = computeLayerLayout(sorted, size);
 
-  const VERTEX_R_NORMAL = 5;
-  const VERTEX_R_ACTIVE = 8;
+  // Marks grow with the drawing past the phone size, whose limit is 400.
+  const k = Math.max(1, size / 400);
+  const VERTEX_R_NORMAL = 5 * k;
+  const VERTEX_R_ACTIVE = 8 * k;
   const HIT_R = VERTEX_R_ACTIVE + 12;
-  const LABEL_OFFSET = 16; // 꼭짓점에서 레이블까지 거리 (px)
-  const LABEL_FONT_SIZE = 9;
+  const LABEL_OFFSET = 16 * k; // 꼭짓점에서 레이블까지 거리 (px)
+  const LABEL_FONT_SIZE = 9 * k;
 
   // ── 터치 오버레이 히트 타깃 (SVG G onLongPress는 웹에서 미동작) ──
   // 편집 모드에서는 편집 중인 레이어의 타깃만 활성화 (겹치는 꼭짓점 라우팅)
   const hitTargets = computeHitTargets(sorted, layouts, size, editingLayerId);
+  // The vertices of a split side sit closer than a full target, so they share the space.
+  const targetRadius = (target: (typeof hitTargets)[number], split: boolean) => split
+    ? Math.min(HIT_R, ...hitTargets
+      .filter(other => other !== target && other.layerId === target.layerId)
+      .map(other => Math.max(8, Math.hypot(other.x - target.x, other.y - target.y) / 2)))
+    : HIT_R;
+  // One surface under the vertices finds the nearest side, so crossing shapes stay reachable.
+  const pressedSide = useRef<{ side: ReturnType<typeof findSideAt>; pageX: number; pageY: number } | null>(null);
+  const sideAt = ({ nativeEvent: { locationX, locationY } }: GestureResponderEvent) =>
+    findSideAt(sorted, layouts, editingLayerId, locationX, locationY, HIT_R + 8);
   const renderedLayers = drag ? sorted.map(layer => {
     if (layer.id !== drag.layerId) return layer;
     const offsets = [...layer.offsets];
@@ -185,7 +202,7 @@ export function PolygonCanvas({
                     r={r}
                     fill="none"
                     stroke={layer.color}
-                    strokeWidth={isThisEditing ? 2.5 : 1.5}
+                    strokeWidth={(isThisEditing ? 2.5 : 1.5) * k}
                     strokeDasharray="4 4"
                   />
                 )}
@@ -229,18 +246,10 @@ export function PolygonCanvas({
           }
 
           // ── 다각형 렌더링 ──
-          // 활성(non-mute) 꼭짓점은 정 N각형 원래 위치 유지, 외곽선은 뮤트 꼭짓점을 건너뛰고 연결.
-          const { activeAngles, activeIndices, muteAngles, muteIndices } =
-            computeVertexAngles(layer);
-
-          const activeVerts = activeAngles.map((angle) => ({
-            x: cx + r * Math.cos(angle),
-            y: cy + r * Math.sin(angle),
-          }));
-          const muteGhostVerts = muteAngles.map((angle) => ({
-            x: cx + r * Math.cos(angle),
-            y: cy + r * Math.sin(angle),
-          }));
+          // 외곽선은 뮤트 꼭짓점을 건너뛰고 활성 꼭짓점만 연결한다.
+          const points = computeVertexPoints(layer, layouts[idx]).map((point, vi) => ({ ...point, vi }));
+          const activeVerts = points.filter((point) => !point.mute);
+          const muteGhostVerts = points.filter((point) => point.mute);
 
           const activePointsStr = activeVerts.map((v) => `${v.x},${v.y}`).join(" ");
 
@@ -252,14 +261,14 @@ export function PolygonCanvas({
                   points={activePointsStr}
                   fill="none"
                   stroke={layer.color}
-                  strokeWidth={isThisEditing ? 2.5 : 1.5}
+                  strokeWidth={(isThisEditing ? 2.5 : 1.5) * k}
                   strokeOpacity={0.7}
                 />
               )}
 
               {/* 활성 꼭짓점들: 도트 + 오프셋 링 + 레이블 */}
-              {activeVerts.map((av, k) => {
-                const vi = activeIndices[k];
+              {activeVerts.map((av) => {
+                const { vi } = av;
                 const isActive = vi === activeVertex;
                 const hasOffset = Math.abs(layer.offsets[vi] ?? 0) > 0.000001;
                 const beatType = getVertexBeatType(layer, vi);
@@ -303,8 +312,8 @@ export function PolygonCanvas({
               })}
 
               {/* 뮤트 꼭짓점들: 유령 위치에 M 레이블 + 히트 영역만 */}
-              {muteGhostVerts.map((gv, k) => {
-                const vi = muteIndices[k];
+              {muteGhostVerts.map((gv) => {
+                const { vi } = gv;
                 const labelPos = getLabelPos(gv.x, gv.y, cx, cy, LABEL_OFFSET);
                 return (
                   <G key={`mute-${vi}`}>
@@ -355,16 +364,34 @@ export function PolygonCanvas({
       )}
 
       {/* Keep hit targets at the committed positions until release. */}
+      <View
+        testID="polygon-side-surface"
+        style={StyleSheet.absoluteFill}
+        onStartShouldSetResponder={event => sideAt(event) !== null}
+        onResponderGrant={event => {
+          const { pageX, pageY } = event.nativeEvent;
+          pressedSide.current = { side: sideAt(event), pageX, pageY };
+        }}
+        onResponderRelease={({ nativeEvent: { pageX, pageY } }) => {
+          const press = pressedSide.current;
+          pressedSide.current = null;
+          if (press?.side && Math.hypot(pageX - press.pageX, pageY - press.pageY) < 10) {
+            onSidePress(press.side.layerId, press.side.side);
+          }
+        }}
+        onResponderTerminate={() => { pressedSide.current = null; }}
+      />
       <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {hitTargets.map((tgt) => {
           const layer = sorted.find(item => item.id === tgt.layerId)!;
           return (
             <PolygonVertexTarget
               key={tgt.key}
-              x={tgt.x} y={tgt.y} radius={HIT_R}
+              x={tgt.x} y={tgt.y} radius={targetRadius(tgt, layer.splits !== undefined)}
               vertexIdx={tgt.vertexIdx}
               offset={layer.offsets[tgt.vertexIdx] ?? 0}
-              slotMs={getSlotMs(layer.sides)}
+              slotMs={polygonVertexSlotMs(layer, tgt.vertexIdx, getSlotMs(layer.sides))}
+              onSplit={layer.sides > 1 ? () => onSidePress(tgt.layerId, listPolygonVertices(layer)[tgt.vertexIdx].side) : undefined}
               onTap={() => onVertexPress(tgt.layerId, tgt.vertexIdx)}
               onHold={() => onVertexLongPress(tgt.layerId, tgt.vertexIdx)}
               onPreview={preview => {

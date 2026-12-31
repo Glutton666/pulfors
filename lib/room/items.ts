@@ -8,7 +8,7 @@ import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { readNoteVideo } from "@/lib/note-video";
 import { reserveNoteMediaFile, resolveNoteVideoFile } from "@/lib/note-video-files";
 import Storage from "@/lib/profile-storage";
-import { loadPracticeBook, savePracticeBook, type PracticeEntry } from "@/lib/storage";
+import { updatePracticeBook, type PracticeEntry } from "@/lib/storage";
 import { MAX_BUNDLE_BYTES, MAX_MEDIA_BYTES, type RoomItem } from "./protocol";
 import { bundleFileId, mediaFileId, type PackedItem, type ReceivedItem } from "./session";
 
@@ -156,7 +156,7 @@ export async function keepRoomItems(kept: readonly { itemId: string; entry: Prac
         ? { ...buildNotePracticeBookEntry([copy], "once", username ?? ""), label: entry.label }
         : copy;
     });
-    await savePracticeBook([...own, ...await loadPracticeBook()], { throwOnError: true });
+    await updatePracticeBook((entries) => [...own, ...entries]);
   } catch (error) {
     received = { ...before, ...received };
     void saveReceived();

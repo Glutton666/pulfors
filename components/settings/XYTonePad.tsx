@@ -11,6 +11,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { FontSize, Radius, Spacing } from "@/constants/tokens";
 import type { TonePosition } from "@/lib/metronome-tone-dsp";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 export interface XYTonePadLabels {
   title: string;
@@ -103,7 +104,7 @@ export function XYTonePad({
           updateFromLocalPoint(locationX, locationY);
         } else {
           // Absolute page coordinates are not local coordinates.
-          padRef.current?.measureInWindow((left, top) => {
+          measureInTouchSpace(padRef.current, (left, top) => {
             if (gestureRef.current !== gesture) return;
             gesture.localX = pageX - left;
             gesture.localY = pageY - top;

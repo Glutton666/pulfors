@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process";
-import { access, mkdtemp, readFile, rm } from "node:fs/promises";
+import { spawn, spawnSync } from "node:child_process";
+import { access, cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Buffer } from "node:buffer";
@@ -86,6 +86,26 @@ async function verifyMissingBuildFails() {
     }
   } finally {
     await rm(emptyDir, { recursive: true, force: true });
+  }
+}
+
+// The public site is a plain static host: every route needs its own page file.
+async function verifyHostingPages() {
+  const dir = await mkdtemp(path.join(tmpdir(), "pulfors-hosting-"));
+  try {
+    await cp("static-build", dir, { recursive: true });
+    const run = spawnSync(process.execPath, ["scripts/prepare-web-hosting.mjs", dir], { encoding: "utf8" });
+    if (run.status !== 0) throw new Error(`Hosting pages were not prepared: ${run.stderr}`);
+    const index = await readFile(path.join(dir, "index.html"), "utf8");
+    // The host counts every file, so startup fonts and clicks travel inside the app file.
+    const packed = index.match(/\/_expo\/static\/js\/web\/entry-[\w-]+-packed\.js/)?.[0];
+    const code = packed ? await readFile(path.join(dir, packed), "utf8") : "";
+    if ((code.match(/"data:(?:font\/ttf|audio\/wav);base64,/g) ?? []).length < 10) throw new Error("Startup files were not packed for hosting.");
+    for (const page of ["practice.html", "+not-found.html"]) {
+      if (await readFile(path.join(dir, page), "utf8") !== index) throw new Error(`${page} is not the web app.`);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 }
 
@@ -335,6 +355,7 @@ async function verifyBuiltAppInBrowser(browserName) {
 
 try {
   await verifyMissingBuildFails();
+  await verifyHostingPages();
   await waitForServer();
   await verifyReferencedFiles(await expectWebApp("/"));
   await expectWebApp("/index.html");

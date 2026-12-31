@@ -52,6 +52,7 @@ export function createWebAudioOutput() {
     volume = 1,
     channel: SampleChannel = "both",
     startAtAudioTime?: number,
+    startOffsetSeconds = 0,
   ): WebOutputResource => {
     const endedListeners = new Set<() => void>();
     const ctx = getWebAudioContext();
@@ -68,6 +69,8 @@ export function createWebAudioOutput() {
       channel,
       volume,
       startAtAudioTime,
+      true,
+      startOffsetSeconds,
     );
     let stopKind: "none" | "scheduled" | "immediate" = "none";
     let released = false;

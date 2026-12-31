@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
+import { recordClip } from "./helpers/media";
 test.use({ baseURL: process.env.SETTINGS_TEST_URL, viewport: { width: 1440, height: 900 },
   launchOptions: { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } });
 async function start(page: Page) {
-  page.setDefaultTimeout(12000);
   await page.addInitScript(() => {
     if (!localStorage.getItem("local_profiles_v1")) {
       localStorage.setItem("metronome_onboarding_done", "1");
@@ -53,10 +53,16 @@ test("validated link persists, moves to the main area, and is removable", async 
 test("local video imports into profile storage, plays independently, and restores", async ({ page }) => {
   test.setTimeout(120000);
   await start(page);
+  const clip = await recordClip(page);
   await page.getByTestId("landscape-media-edit").click();
+  await page.getByTestId("landscape-media-open-setup").click();
   const chooser = page.waitForEvent("filechooser");
-  await page.getByTestId("landscape-media-pick-video").click();
-  await (await chooser).setFiles("attached_assets/Screen_Recording_20261119_183333_YouTube_1795102038034.mp4");
+  await page.getByTestId("note-video-pick").click();
+  await (await chooser).setFiles({ name: "practice.webm", mimeType: "video/webm", buffer: clip });
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-next").click();
+  await page.getByTestId("note-media-setup-complete").click();
+  await expect(page.getByTestId("note-media-setup")).toHaveCount(0);
   const video = page.locator("video");
   await expect(video).toBeVisible({ timeout: 30000 });
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.readyState)).toBeGreaterThanOrEqual(2);
@@ -76,24 +82,29 @@ test("local video imports into profile storage, plays independently, and restore
   await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "true");
   await page.getByTestId("landscape-media-play").click();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
-  await video.evaluate(el => el.setAttribute("data-stable-player", "yes"));
-  // Preserve the existing stopped-only settings policy. Video playback itself
-  // remains independent while the metronome is running and after it stops.
+  // Stopping the metronome stops the media with it.
   await page.getByTestId("play-button").click();
   await expect(page.getByTestId("play-button")).toHaveText(stopped!);
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   await page.getByTestId("open-beat-settings").click();
   await page.getByText(/^(테마|Theme)$/).click();
   await page.getByTestId("settings-landscape-media-swap").scrollIntoViewIfNeeded();
   await page.getByTestId("settings-landscape-media-swap").click();
   await page.getByTestId("settings-close").click();
-  await expect(video).toHaveAttribute("data-stable-player", "yes");
+  // In the main area the media stays usable next to the stopped metronome.
+  await expect(page.getByTestId("beat-media-main").locator("video")).toBeVisible();
   await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "false");
+  await page.getByTestId("landscape-media-play").click();
   await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+  await expect(page.getByTestId("play-button")).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("mode-cycle-label").click();
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("beat-indicator-bar-mode")).toBeVisible();
-  await expect(video).toHaveCount(0);
+  // Bar shows the same media beside it, stopped.
+  await expect(page.getByTestId("beat-media-main")).toHaveCount(0);
+  await expect(video).toBeVisible();
+  await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator("video")).toBeVisible({ timeout: 60000 });
   await expect.poll(() => page.locator("video").evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);

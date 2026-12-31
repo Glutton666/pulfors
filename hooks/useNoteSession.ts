@@ -3,8 +3,9 @@ import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { NoteImageCrop , PracticeEntry } from "@/lib/storage";
 import { loadPracticeBook } from "@/lib/storage";
 import { isNoteSourceEntry } from "@/lib/note-mode-sources";
-import { applyQueueInsert } from "@/lib/index.helpers";
+import { applyQueueInsert, remapShuffledIndicesOnMove } from "@/lib/index.helpers";
 import { normalizeNoteImageCrop } from "@/lib/note-image-crop";
+import type { NoteHandoff } from "@/hooks/useNoteQueueHandoff";
 import type { NoteVideoAttachment } from "@/lib/note-video";
 import { readQueueNotebook, type NoteQueueNotebook } from "@/lib/note-queue-notebook";
 
@@ -35,7 +36,7 @@ export interface UseNoteSessionResult {
   noteFirstBeatFiredRef: MutableRefObject<boolean>;
   noteBarEntries: PracticeEntry[];
   setNoteBarEntries: Dispatch<SetStateAction<PracticeEntry[]>>;
-  noteAdvanceQueueRef: MutableRefObject<() => void>;
+  noteAdvanceQueueRef: MutableRefObject<(handoff?: NoteHandoff) => void>;
   noteEntryTransitionEpochRef: MutableRefObject<number>;
   noteShuffledIndicesRef: MutableRefObject<number[]>;
   noteShuffledPosRef: MutableRefObject<number>;
@@ -88,7 +89,7 @@ export function useNoteSession({
   const noteMeasureCountRef = useRef(0);
   const noteFirstBeatFiredRef = useRef(false);
   const [noteBarEntries, setNoteBarEntries] = useState<PracticeEntry[]>([]);
-  const noteAdvanceQueueRef = useRef<() => void>(() => {});
+  const noteAdvanceQueueRef = useRef<(handoff?: NoteHandoff) => void>(() => {});
   const noteEntryTransitionEpochRef = useRef(0);
   const noteShuffledIndicesRef = useRef<number[]>([]);
   const noteShuffledPosRef = useRef(0);
@@ -140,6 +141,7 @@ export function useNoteSession({
     const [moved] = updated.splice(fromIndex, 1);
     if (!moved) return;
     updated.splice(toIndex, 0, moved);
+    noteShuffledIndicesRef.current = remapShuffledIndicesOnMove(noteShuffledIndicesRef.current, fromIndex, toIndex);
     noteQueueRef.current = updated;
     setNoteQueue(updated);
     const currentIndex = noteCurrentIndexRef.current;

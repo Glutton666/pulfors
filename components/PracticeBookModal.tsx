@@ -22,11 +22,12 @@ import { useTheme } from "@/contexts/ThemeContext";
 import type { PracticeEntry } from "@/lib/storage";
 import {
   loadPracticeBook,
-  savePracticeBook,
+  updatePracticeBook,
   createPracticeEntry,
 } from "@/lib/storage";
 import type { BeatType } from "@/lib/metronome-engine";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { practiceEntrySize } from "@/lib/practice-entry-size";
 import { useScale } from "@/lib/scale";
 import {
   MODE_HEADER_TOP_PADDING,
@@ -42,6 +43,7 @@ import {
   type PracticeBookItem,
   type PracticeBookMode,
 } from "@/lib/practice-book-filter";
+import { notifyStorageError } from "@/lib/storage-notifier";
 import { useLabScoreNotebook } from "@/hooks/useLabScoreNotebook";
 import type { StaffNotebook } from "@/lib/staff-notebook";
 import { NotebookEntryCard } from "@/components/practice-book/NotebookEntryCard";
@@ -521,10 +523,9 @@ function GridItem({
             : isRhythmMode ? t("practiceBook", "badgeRhythm")
             : isScoreMode ? t("practiceBook", "badgeScore")
             : isBeatMode ? t("practiceBook", "badgeBeat")
-            : t("practiceBook", "badgeBar")}
-          {" · "}
-          {isNoteMode ? `${(item.noteQueueEntries || item.noteQueueEntryIds || []).length}` : `${item.beatsPerMeasure}`}
-          {!isNoteMode && ` ${t("practiceBook", "beatsUnit")}`}
+            : practiceEntrySize(item, t)}
+          {isNoteMode ? ` · ${(item.noteQueueEntries || item.noteQueueEntryIds || []).length}`
+            : isRhythmMode || isScoreMode || isBeatMode ? ` · ${practiceEntrySize(item, t)}` : null}
         </Text>
         <Text style={gridStyles.cardPlayMode} numberOfLines={1}>{playModeText}</Text>
       </View>
@@ -596,22 +597,29 @@ export function PracticeBookModal({
     }
   }, [visible, fixedFilter, refreshNotebooks]);
 
+  /** Applies one change to the stored notebook; the list on screen may be older than it. */
+  const changeBook = useCallback(async (change: (book: PracticeEntry[]) => PracticeEntry[]): Promise<boolean> => {
+    try {
+      setEntries(await updatePracticeBook(change));
+      return true;
+    } catch (error) {
+      notifyStorageError({ key: "practice_book", operation: "save", error });
+      return false;
+    }
+  }, []);
+
   const handleSave = useCallback(async () => {
     if (!currentConfig || !saveLabel.trim()) return;
     const entry = createPracticeEntry(saveLabel.trim(), currentConfig, username || undefined);
-    const updated = [entry, ...entries];
-    setEntries(updated);
-    await savePracticeBook(updated);
+    if (!(await changeBook((book) => [entry, ...book]))) return;
     setSaveLabel("");
     setShowSaveInput(false);
-  }, [currentConfig, saveLabel, entries, username]);
+  }, [currentConfig, saveLabel, changeBook, username]);
 
   const handleDelete = useCallback(
     (id: string) => {
       const doDelete = async () => {
-        const updated = entries.filter((e) => e.id !== id);
-        setEntries(updated);
-        await savePracticeBook(updated);
+        await changeBook((book) => book.filter((e) => e.id !== id));
       };
       confirmDestructive(t("practiceBook", "deleteConfirm"), {
         title: t("practiceBook", "delete"),
@@ -620,7 +628,7 @@ export function PracticeBookModal({
         onConfirm: doDelete,
       });
     },
-    [entries]
+    [changeBook]
   );
 
   const handleRename = useCallback(
@@ -629,14 +637,10 @@ export function PracticeBookModal({
         setEditingId(null);
         return;
       }
-      const updated = entries.map((e) =>
-        e.id === id ? { ...e, label: editLabel.trim() } : e
-      );
-      setEntries(updated);
-      await savePracticeBook(updated);
-      setEditingId(null);
+      const label = editLabel.trim();
+      if (await changeBook((book) => book.map((e) => e.id === id ? { ...e, label } : e))) setEditingId(null);
     },
-    [entries, editLabel]
+    [changeBook, editLabel]
   );
 
   const handleStartRename = useCallback((id: string) => {

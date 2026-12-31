@@ -57,6 +57,8 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   const settingsReturnModalRef = useRef<ActiveModal>(null);
   const menuItemReturnRef = useRef(false);
   const menuItemReturnGenerationRef = useRef(0);
+  // The screen sets this for layers only it knows about, such as the open dial.
+  const backInterceptorRef = useRef<(() => boolean) | null>(null);
 
   const markMenuItemReturn = useCallback(() => {
     menuItemReturnGenerationRef.current += 1;
@@ -83,6 +85,13 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
     if (modal === "polygon") p.playbackModeRef.current = "polygon";
     setActiveModal(modal);
   }, [p.playbackModeRef, setActiveModal, p.tuningGuideOnSelectRef]);
+
+  // Polygon only borrows the clock. Left as "polygon" after closing, Beat would
+  // keep playing each click by itself instead of one steady loop.
+  const { showPolygon, coreMode, playbackModeRef } = p;
+  useEffect(() => {
+    if (!showPolygon && playbackModeRef.current === "polygon") playbackModeRef.current = coreMode;
+  }, [showPolygon, coreMode, playbackModeRef]);
 
   const tutorialShouldShow = useCallback((mode: TutorialMode, state = p.tutorialStateRef.current) => {
     if (mode === "practice") return false;
@@ -141,6 +150,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   useEffect(() => {
     if (Platform.OS !== "android") return;
     const onBack = () => {
+      if (backInterceptorRef.current?.()) return true;
       if (p.showSettings) { setActiveModal(null); return true; }
       if (p.showProfile || p.showAssistant) { closeMenuItem(); return true; }
       if (p.showTuningGuide) {
@@ -200,7 +210,7 @@ export function useScreenNavigation(p: UseScreenNavigationParams) {
   ]);
 
   return {
-    settingsReturnModalRef, menuItemReturnRef, menuItemReturnGenerationRef,
+    settingsReturnModalRef, menuItemReturnRef, menuItemReturnGenerationRef, backInterceptorRef,
     markMenuItemReturn, clearMenuItemReturn, closeMenuItem, closeScoreMode,
     openExclusive, tutorialShouldShow, openModeTutorial,
     completeTutorialStep, finishModeTutorial, skipModeTutorial, resetModeTutorials,

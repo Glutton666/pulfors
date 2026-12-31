@@ -10,11 +10,15 @@ export type AudioOutputResource = {
   setVolume?: (volume: number, atAudioTime?: number) => void;
   isRunning?: () => boolean;
   getPositionSeconds?: () => number;
+  /** See lib/output-delay.ts. */
+  outputDelay?: "usual" | "aligned";
   getPresentedPositionSeconds?: () => number;
   getNextBoundaryTime?: () => number;
   getDurationSeconds?: () => number;
   /** Play the current loop pass to its end, then fall silent. */
   endAtLoopBoundary?: (remainingSeconds: number, passSeconds: number) => void;
+  /** Before playing: begin inside the file. Later passes play from its start. */
+  startFrom?: (seconds: number) => Promise<void>;
   playAndConfirm?: (label?: string) => Promise<boolean>;
   uri?: string;
   onEnded?: (listener: () => void) => void;

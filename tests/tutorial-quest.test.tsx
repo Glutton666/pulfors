@@ -164,6 +164,8 @@ const settingsProps = (overrides: Record<string, unknown> = {}) => ({
   hapticMode: "off" as const,
   onHapticModeChange: jest.fn(),
   audioOffsetMs: 0,
+  hapticOffsetMs: 0,
+  onHapticOffsetChange: jest.fn(),
   onAudioOffsetChange: jest.fn(),
   timerStopMode: "immediate" as const,
   onTimerStopModeChange: jest.fn(),

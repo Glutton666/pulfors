@@ -25,6 +25,7 @@ import { useScale } from "@/lib/scale";
 import type { ScaleValues } from "@/lib/scale";
 import { FontSize, Spacing } from "@/constants/tokens";
 import { motionDuration, useReducedMotion } from "@/hooks/useReducedMotion";
+import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
 
 interface BpmSliderProps {
   bpm: number;
@@ -120,7 +121,7 @@ export function BpmSlider({ bpm, onBpmChange, onTapTempo, onDenominatorCycle, ce
   }, [reduceMotion]);
 
   const measureLayout = useCallback(() => {
-    touchViewRef.current?.measureInWindow((x, y, width, height) => {
+    measureInTouchSpace(touchViewRef.current, (x, y, width, height) => {
       if (width > 0) {
         layoutRef.current = { x, y, width, height };
       }
@@ -476,7 +477,7 @@ const make_styles = (C: typeof Colors, S: ScaleValues) => StyleSheet.create({
   },
   hint: {
     fontFamily: "SpaceGrotesk_400Regular",
-    fontSize: FontSize.caption,
+    fontSize: FontSize.caption * (S.zoom ?? 1),
     letterSpacing: 1,
     opacity: 0.5,
   },

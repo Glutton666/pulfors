@@ -4,8 +4,7 @@ import * as Haptics from "expo-haptics";
 import { captureBreadcrumb } from "@/lib/error-tracking";
 import { trackEvent } from "@/lib/analytics";
 import {
-  loadPracticeBook,
-  savePracticeBook,
+  tryAddPracticeEntry,
   createPracticeEntry,
   type PracticeEntry,
  BarRepeatEntry } from "@/lib/storage";
@@ -79,8 +78,7 @@ export function useBeatQuickSave(params: UseBeatQuickSaveParams): UseBeatQuickSa
         ...(staffNotation ? { staffNotation } : {}),
       };
       const entry = createPracticeEntry(label, config, username);
-      const existing = await loadPracticeBook();
-      await savePracticeBook([entry, ...existing]);
+      if (!(await tryAddPracticeEntry(entry))) return;
       trackEvent("practice_entry_saved", { mode: "beat", bpm });
       if (Platform.OS !== "web") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       showBeatQuickSaveToast(t("main", "quickSavedMsg"));

@@ -71,6 +71,9 @@ type SoundSetDef = { high: AudioSource; low: AudioSource; strong: AudioSource };
 // 훅
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** A pool the engine used this recently may belong to a layer or a block. */
+const RECENT_USE_MS = 10_000;
+
 /**
  * 빌트인 사운드셋 플레이어 풀 — 지연(lazy) 생성 + 캐시 방식.
  *
@@ -85,6 +88,8 @@ type SoundSetDef = { high: AudioSource; low: AudioSource; strong: AudioSource };
  *   - 사운드셋을 바꾸면 useEffect가 새 세트를 미리(warm-up) 만들어 두어
  *     첫 틱에서 지연이 없다.
  *   - 보통 사용자는 12개, 레이어/블록에서 세트를 3개 쓰면 36개만 생성된다.
+ *   - 세트를 바꾸면 현재, 직전, 최근에 소리를 낸 세트만 남기고 해제한다.
+ *     세트를 여러 개 눌러 보기만 해도 앱당 트랙 한도(40개)가 차기 때문이다.
  *   - 언마운트 시 모든 캐시된 플레이어를 해제한다.
  *
  * allPlayers / allPlayersRef는 Proxy로 구현돼 기존 allPlayersRef.current[key]
@@ -101,6 +106,8 @@ export function useAudioPlayers(
   const playerOutput = owner.nativeAdapter;
   // soundset key → SoundSetPlayers 캐시
   const cacheRef = useRef<Map<string, SoundSetPlayers>>(new Map());
+  const lastUsedRef = useRef<Map<string, number>>(new Map());
+  const previousSetRef = useRef<string>(soundSet);
   // Tracks the last volume set via setPoolsVolume so newly created pools
   // inherit the correct volume rather than starting at the default (1.0).
   const currentVolumeRef = useRef(1);
@@ -164,7 +171,10 @@ export function useAudioPlayers(
   const allPlayers = useMemo<BuiltinPlayers>(
     () =>
       new Proxy({} as BuiltinPlayers, {
-        get: (_t, prop: string) => getOrCreate(prop),
+        get: (_t, prop: string) => {
+          lastUsedRef.current.set(prop, Date.now());
+          return getOrCreate(prop);
+        },
         has: (_t, prop: string) => prop in soundSets,
       }),
     [getOrCreate],
@@ -185,6 +195,15 @@ export function useAudioPlayers(
   useEffect(() => {
     playerOwner.activate();
     soundSetRef.current = soundSet;
+    // Release first: the new pool may need the tracks the old ones hold.
+    const now = Date.now();
+    for (const [key, players] of cacheRef.current) {
+      const recentlyUsed = now - (lastUsedRef.current.get(key) ?? -Infinity) < RECENT_USE_MS;
+      if (key === soundSet || key === previousSetRef.current || recentlyUsed) continue;
+      cacheRef.current.delete(key);
+      playerOwner.releaseManaged(players);
+    }
+    previousSetRef.current = soundSet;
     getOrCreate(soundSet);
   }, [soundSet, getOrCreate, playerOwner]);
 
