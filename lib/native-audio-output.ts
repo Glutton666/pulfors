@@ -29,8 +29,15 @@ export interface NativeOutputResource {
   endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => void;
   /** Before playing: begin inside the file. Later passes play from its start. */
   startFrom?: (seconds: number) => Promise<void>;
+  /** Resolves once play() will sound without loading first, or after a short limit. */
+  ready?: () => Promise<void>;
   playAndConfirm: (label?: string) => Promise<boolean>;
 }
+
+/** A sound is still on its way to the speaker after the player has handed it over. */
+const PLAY_OUT_MS = 150;
+/** A sound that loads for longer than this starts without waiting any further. */
+const READY_LIMIT_MS = 1500;
 
 export function createNativeAudioOutput() {
   const released = new WeakSet<object>();
@@ -114,6 +121,12 @@ export function createNativeAudioOutput() {
         }
         await player.seekTo(seconds, 0, 0);
       },
+      ready: async () => {
+        const deadline = Date.now() + READY_LIMIT_MS;
+        while (!stopped && !player.isLoaded && Date.now() < deadline) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 5));
+        }
+      },
       playAndConfirm: (label = "native.output") => safePlayAndConfirm(player, label),
     };
   };
@@ -133,10 +146,18 @@ export function createNativeAudioOutput() {
   };
   /** Players waiting silently at their start. */
   const cued = new WeakSet<NativePlayer>();
+  /** Players polygon has started before. */
+  const used = new WeakSet<NativePlayer>();
+  const rewinds = new Map<NativePlayer, ReturnType<typeof setTimeout>>();
+  const cancelRewind = (player: NativePlayer) => {
+    clearTimeout(rewinds.get(player));
+    rewinds.delete(player);
+  };
   const stopPool = (pool: NativePool) => {
     for (const player of Object.values(pool) as NativePlayer[]) {
       // Other modes share these players and may use them before polygon does again.
       cued.delete(player);
+      cancelRewind(player);
       try { player.pause(); } catch {}
     }
   };
@@ -152,14 +173,22 @@ export function createNativeAudioOutput() {
    * A player that reached its end stays there: playing it again makes no sound
    * until it is rewound. Pausing first keeps the rewind itself silent.
    */
-  const cue = (player: NativePlayer | undefined) => {
-    if (!player || cued.has(player)) return;
+  const cue = (player: NativePlayer) => {
     try {
-      if (player.currentTime === 0) { cued.add(player); return; }
-      player.pause();
-      void Promise.resolve(player.seekTo(0)).catch(() => {});
+      // Not at its start any more when another mode has used it since.
+      if (cued.has(player) && player.currentTime === 0) return;
+      // A sound that has only just started also reads 0, so this holds for unused players only.
+      if (used.has(player) || player.currentTime !== 0) {
+        player.pause();
+        void Promise.resolve(player.seekTo(0)).catch(() => {});
+      }
       cued.add(player);
     } catch {}
+  };
+  /** How long a player is left alone after its start, so that a rewind never cuts its sound. */
+  const ringMs = (player: NativePlayer) => {
+    const lengthMs = Number(player.duration) * 1000;
+    return (lengthMs > 0 ? Math.min(lengthMs, 600) : 100) + PLAY_OUT_MS;
   };
   const polygon = (
     pools: Record<string, NativePool>,
@@ -179,11 +208,17 @@ export function createNativeAudioOutput() {
     const slots = pool as Record<string, NativePlayer>;
     const player = slots[names[index]];
     if (!player) return false;
+    cancelRewind(player);
+    // Only needed for its first sound, or when more sounds ring at once than there are players.
     cue(player);
     cued.delete(player);
     const played = play(player, volume);
-    // Rewinding takes a moment, so the next sound is made ready one hit ahead.
-    cue(slots[names[(index + 1) % names.length]]);
+    used.add(player);
+    // Rewinding takes a moment, so it is done as soon as the sound is over, not at the next hit.
+    rewinds.set(player, setTimeout(() => {
+      rewinds.delete(player);
+      cue(player);
+    }, ringMs(player)));
     return played;
   };
   return { rendered, play, polygon, createPlayer, releasePlayer, createPool, stopPool, disposePool };

@@ -102,6 +102,12 @@ test("a very short loop keeps the known value", () => {
   expect(new Set(listen(tracker, () => 118, 30_000, "usual", 400))).toEqual(new Set([118]));
 });
 
+test("one beat a measure is enough to find the delay", () => {
+  const tracker = createOutputDelay();
+  // 1/4 at 86 BPM.
+  expect(listen(tracker, () => 112, 5000, "usual", 698).at(-1)).toBe(112);
+});
+
 test("nothing keeps running after the output is gone", () => {
   listen(createOutputDelay(), () => 118, 3000);
   expect(jest.getTimerCount()).toBe(0);

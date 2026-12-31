@@ -1265,7 +1265,11 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
             // safePlayAndConfirm invokes play() synchronously before returning its
             // confirmation promise. Start the engine in the same turn so rendered
             // audio and visual scheduling share one launch anchor; only publishing
-            // the playing UI waits for confirmation.
+            // the playing UI waits for confirmation. A player that is still
+            // loading sounds some 140 ms after play(), while the engine already
+            // runs, so loading comes first: every start is then equally late.
+            await p.outputOwner.active()?.ready?.();
+            if (cancelled()) return false;
             await waitForScheduledStart();
             if (cancelled()) {
               return false;
