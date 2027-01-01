@@ -48,7 +48,8 @@ export interface AndroidFocusProbeController {
 export interface SupplementalPlaybackInterruptionHandler {
   isRunning: () => boolean;
   pauseForInterruption: () => void;
-  finishInterruption: (shouldResume: boolean) => void;
+  /** "skipped" when this player does not start again. */
+  finishInterruption: (shouldResume: boolean) => void | "skipped";
 }
 
 const activeCallers: Map<string, SessionMode> = new Map();
@@ -156,12 +157,15 @@ function pauseSupplementalPlayback(): boolean {
   return pausedAny;
 }
 
-function finishSupplementalInterruption(shouldResume: boolean): void {
-  if (!supplementalPlaybackWasInterrupted) return;
+/** Returns whether anything plays again. */
+function finishSupplementalInterruption(shouldResume: boolean): boolean {
+  if (!supplementalPlaybackWasInterrupted) return false;
   supplementalPlaybackWasInterrupted = false;
+  let resumed = false;
   for (const handler of supplementalPlaybackHandlers) {
-    handler.finishInterruption(shouldResume);
+    if (handler.finishInterruption(shouldResume) !== "skipped") resumed = true;
   }
+  return resumed && shouldResume;
 }
 
 function needsRecordingCategory(): boolean {
@@ -265,9 +269,10 @@ export async function releaseAudioSession(callerId: string): Promise<void> {
         if (!wasUserToggled && autoResumeAfterInterruption) {
           markAudioRecovering("interruption");
         }
-        finishSupplementalInterruption(!wasUserToggled && autoResumeAfterInterruption);
+        const resumed = finishSupplementalInterruption(!wasUserToggled && autoResumeAfterInterruption);
         if (!wasUserToggled && autoResumeAfterInterruption && !resumesMetronome) {
-          markAudioRecoverySucceeded();
+          if (resumed) markAudioRecoverySucceeded();
+          else markAudioStopped();
         }
       }
     } catch (e) {
@@ -390,7 +395,7 @@ export function notifyInterruptionEnd(): void {
     metronomeWasInterrupted = false;
     const resumesSupplemental = supplementalPlaybackWasInterrupted;
     if (resumesSupplemental) markAudioRecovering("interruption");
-    finishSupplementalInterruption(true);
+    const resumedSupplemental = finishSupplementalInterruption(true);
     if (resumesMetronome && bridge && !bridge.isRunning()) {
       markAudioRecovering("interruption");
       suppressUserToggle++;
@@ -406,7 +411,8 @@ export function notifyInterruptionEnd(): void {
     } else if (resumesMetronome && bridge) {
       logger.info("[audioSession] interruption end → metronome already running, no-op");
     } else if (resumesSupplemental) {
-      markAudioRecoverySucceeded();
+      if (resumedSupplemental) markAudioRecoverySucceeded();
+      else markAudioStopped();
       logger.info("[audioSession] interruption end → supplemental playback resumed");
     }
   } catch (e) {

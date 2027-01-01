@@ -325,7 +325,8 @@ export function useScorePlayback(doc: ScoreDocument): ScorePlaybackState {
     finishInterruption: (shouldResume) => {
       const shouldRestart = resumeAfterInterruptionRef.current && shouldResume;
       resumeAfterInterruptionRef.current = false;
-      if (shouldRestart) play();
+      if (!shouldRestart) return "skipped";
+      play();
     },
   }), [pause, play, releaseBackgroundLease, updatePreparing]);
 

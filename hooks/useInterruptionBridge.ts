@@ -14,8 +14,6 @@ interface InterruptionBridgeParams {
   noteVideoSession: { paused: boolean } | null;
   handleNoteTogglePlayRef: RefObject<(() => void) | null>;
   noteStartPlayingEntryRef: RefObject<(index: number) => Promise<void>>;
-  /** The camera pauses and resumes the queue itself while it records. */
-  isCameraDrivingNoteQueue: () => boolean;
   /** The recording waits for the user, or counts in, and starts the queue itself. */
   isCameraHoldingNoteQueue: () => boolean;
 }
@@ -23,7 +21,8 @@ interface InterruptionBridgeParams {
 /**
  * How a call, an alarm or lost earphones pause the metronome and bring it back.
  * The note queue keeps its own playing state, so in note mode it has to be the
- * one that stops, and it continues with the item that was playing.
+ * one that stops, and it continues with the item that was playing. A camera
+ * recording goes on meanwhile, as it does when the user stops the queue.
  */
 export function useInterruptionBridge(params: InterruptionBridgeParams): void {
   const paramsRef = useRef(params);
@@ -33,9 +32,8 @@ export function useInterruptionBridge(params: InterruptionBridgeParams): void {
     const p = () => paramsRef.current;
     const isMetronomeRunning = () =>
       p().isPreparingRef.current || (p().engineRef.current?.getIsRunning() ?? false);
-    const ownsNoteQueue = () => p().noteModeRef.current && !p().isCameraDrivingNoteQueue();
     const isNoteQueueRunning = () =>
-      ownsNoteQueue() && p().noteIsPlayingRef.current && !p().noteVideoSession?.paused;
+      p().noteModeRef.current && p().noteIsPlayingRef.current && !p().noteVideoSession?.paused;
 
     let pausedInNoteMode: boolean | null = null;
 
@@ -51,7 +49,7 @@ export function useInterruptionBridge(params: InterruptionBridgeParams): void {
         // Another mode would start something the user never played.
         if (pausedInNoteMode !== null && pausedInNoteMode !== p().noteModeRef.current) return "skipped";
         if (p().noteModeRef.current && p().isCameraHoldingNoteQueue()) return "skipped";
-        if (!ownsNoteQueue()) return p().togglePlayPauseRef.current?.();
+        if (!p().noteModeRef.current) return p().togglePlayPauseRef.current?.();
         // A paused video keeps its place.
         if (p().noteVideoSession?.paused) return p().handleNoteTogglePlayRef.current?.();
         await p().noteStartPlayingEntryRef.current(p().noteCurrentIndexRef.current);

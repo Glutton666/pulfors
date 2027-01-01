@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { createAudioPlayer } from "expo-audio";
 import { File, Paths } from "expo-file-system";
 import type { NativeOutputResource, NativePlayer } from "@/lib/native-audio-output";
@@ -11,6 +12,11 @@ export const NATIVE_PREROLL_MIN_MS = 40;
 export const NATIVE_PREROLL_TARGET_MS = 2400;
 /** Upper bound (ms) for prepended silence in a single pre-roll WAV. */
 export const NATIVE_PREROLL_MAX_MS = 2500;
+
+/** The loop takes over from the lead-in file earlier by the start lag, up to this much. */
+const HANDOFF_LEAD_LIMIT_SECONDS = 0.1;
+/** Larger lags come from loading, not from the way to the speaker. */
+const MUTE_LEAD_LIMIT_SECONDS = 0.2;
 
 /** Time a player needs after play() or a jump before its position is steady. */
 const ALIGN_SETTLE_MS = 350;
@@ -194,7 +200,7 @@ export function createScheduledPrerollNativeOutput(
     const byClock = leadInSeconds + loopDurationSeconds - expectedPosition();
     const behind = expectedPosition() - leadPlayer.currentTime;
     const trusted = leadPlayer.playing && Math.abs(behind) < 0.5 ? behind : 0;
-    const remaining = byClock + trusted - Math.min(0.1, Math.max(0, startLagSeconds));
+    const remaining = byClock + trusted - Math.min(HANDOFF_LEAD_LIMIT_SECONDS, Math.max(0, startLagSeconds));
     handoffTimer = setTimeout(handoffToLoop, Math.max(0, remaining * 1000));
   };
 
@@ -272,14 +278,18 @@ export function createScheduledPrerollNativeOutput(
     },
     endAtLoopBoundary: (remainingSeconds: number, passSeconds: number) => {
       if (stopped || released) return;
+      // Beat one is heard on time because the player runs ahead by its lag, and
+      // Android takes the next pass's click that much before it is heard.
+      const ahead = (limit: number) =>
+        Platform.OS === "android" ? Math.min(limit, Math.max(0, startLagSeconds)) : 0;
       if (activePhase === "loop") {
-        loopOutput.endAtLoopBoundary(remainingSeconds, passSeconds);
+        loopOutput.endAtLoopBoundary(remainingSeconds - ahead(HANDOFF_LEAD_LIMIT_SECONDS), passSeconds);
         return;
       }
       cancelLoopEnd?.();
       cancelLoopEnd = muteAtPassEnd({
         readPosition: () => leadPlayer.currentTime,
-        originSeconds: leadInSeconds,
+        originSeconds: leadInSeconds - ahead(MUTE_LEAD_LIMIT_SECONDS),
         remainingSeconds,
         passSeconds,
         mute: () => {

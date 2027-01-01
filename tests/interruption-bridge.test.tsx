@@ -6,7 +6,7 @@ import {
   _resetAudioSessionForTests, notifyInterruptionBegin, notifyInterruptionEnd, notifyOutputLost,
 } from "@/lib/audio-session";
 
-function renderBridge(options: { noteMode: boolean; video?: boolean; cameraRecords?: boolean; cameraHolds?: boolean }) {
+function renderBridge(options: { noteMode: boolean; video?: boolean; cameraHolds?: boolean }) {
   const engine = { running: !options.video };
   const noteIsPlayingRef = { current: options.noteMode };
   const params = {
@@ -28,7 +28,6 @@ function renderBridge(options: { noteMode: boolean; video?: boolean; cameraRecor
       engine.running = false;
     }) },
     noteStartPlayingEntryRef: { current: jest.fn(async () => { noteIsPlayingRef.current = true; engine.running = true; }) },
-    isCameraDrivingNoteQueue: () => options.cameraRecords ?? false,
     isCameraHoldingNoteQueue: () => options.cameraHolds ?? false,
   };
   const hook = renderHook(() => useInterruptionBridge(params));
@@ -84,13 +83,22 @@ test.each([true, false])("nothing starts when the user changed the mode during t
 });
 
 test("the queue stays silent after a call while its recording waits for the user", async () => {
-  const options = { noteMode: true, cameraRecords: true, cameraHolds: false };
+  const options = { noteMode: true, cameraHolds: false };
   const { params, engine } = renderBridge(options);
   await call(notifyInterruptionBegin);
   // Answering the call closes the camera, which then waits for the user.
-  Object.assign(options, { cameraRecords: false, cameraHolds: true });
+  Object.assign(options, { cameraHolds: true });
   params.noteIsPlayingRef.current = false;
   await call(notifyInterruptionEnd);
   expect(engine.running).toBe(false);
   expect(params.noteStartPlayingEntryRef.current).not.toHaveBeenCalled();
+});
+
+test("lost earphones pause a note video, and nothing brings it back", async () => {
+  const { params, hook } = renderBridge({ noteMode: true, video: true });
+  await call(notifyOutputLost);
+  expect(params.noteVideoSession).toEqual({ paused: true });
+  hook.rerender();
+  await call(notifyInterruptionEnd);
+  expect(params.noteVideoSession).toEqual({ paused: true });
 });

@@ -7,11 +7,13 @@ import { getNotebookPatternSchedule, renderNotebookPatternPCM } from "@/lib/audi
 import { getWebAudioContext, playWebRenderedLoop, releaseRenderedWav, saveRenderedWav } from "@/lib/audio-renderer";
 import { loadClockedSound } from "@/lib/sync/clocked-output";
 import { getMatchedPlayback } from "@/lib/sync/matched-start";
+import { registerSupplementalPlaybackInterruptionHandler, setPlaybackWatched } from "@/lib/audio-session";
 import { awaitStart, isStartGate, type StartTime } from "@/lib/sync/start-gate";
 import { prepareNotebookPatternOutput } from "@/lib/notebook-pattern-output";
 
 let fileId = 0;
-export function useNotebookPlayback(note: StaffNotebook | undefined, active: boolean) {
+/** `inQueue`: the note queue owns this player, and pauses and resumes it itself. */
+export function useNotebookPlayback(note: StaffNotebook | undefined, active: boolean, inQueue = false) {
   const [running, setRunning] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [error, setError] = useState("");
@@ -206,6 +208,19 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
     if (Platform.OS === "web") document.addEventListener("visibilitychange", hidden);
     return () => { sub.remove(); if (Platform.OS === "web") document.removeEventListener("visibilitychange", hidden); stop(); };
   }, [stop]);
+  const busy = running || preparing;
+  const busyRef = useRef(busy); busyRef.current = busy;
+  useEffect(() => {
+    if (inQueue) return;
+    // Calls, alarms and lost earphones stop the sheet for good, as leaving the app does.
+    return registerSupplementalPlaybackInterruptionHandler({
+      isRunning: () => busyRef.current,
+      pauseForInterruption: stop,
+      finishInterruption: () => "skipped",
+    });
+  }, [inQueue, stop]);
+  useEffect(() => { if (!inQueue) setPlaybackWatched("notebook", busy); }, [busy, inQueue]);
+  useEffect(() => () => { if (!inQueue) setPlaybackWatched("notebook", false); }, [inQueue]);
   const requestStopAfterMeasure = useCallback(() => requestBoundary.current?.() ?? false, []);
   return { running, preparing, error, rows, position, measure, start, stop, requestStopAfterMeasure };
 }

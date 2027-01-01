@@ -3536,7 +3536,6 @@ export function useMetronomeScreen() {
   useInterruptionBridge({
     engineRef, isPreparingRef, togglePlayPauseRef, isPlaying, noteModeRef, noteIsPlayingRef, noteIsPlaying, noteCurrentIndexRef,
     noteVideoSession, handleNoteTogglePlayRef, noteStartPlayingEntryRef,
-    isCameraDrivingNoteQueue: () => camRef.current?.owner === "note_normal" && camRef.current.status === "recording",
     isCameraHoldingNoteQueue: () => camRef.current?.owner === "note_normal" && ["paused_background", "count_in"].includes(camRef.current.status),
   });
 
