@@ -199,7 +199,9 @@ export function useAudioPlayers(
     const now = Date.now();
     for (const [key, players] of cacheRef.current) {
       const recentlyUsed = now - (lastUsedRef.current.get(key) ?? -Infinity) < RECENT_USE_MS;
-      if (key === soundSet || key === previousSetRef.current || recentlyUsed) continue;
+      // At start the first set is only the default that stood in for the saved one.
+      const wasHeard = key === previousSetRef.current && lastUsedRef.current.has(key);
+      if (key === soundSet || wasHeard || recentlyUsed) continue;
       cacheRef.current.delete(key);
       playerOwner.releaseManaged(players);
     }

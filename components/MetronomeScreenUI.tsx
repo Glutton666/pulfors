@@ -705,6 +705,11 @@ export function MetronomeScreenUI(props: Props) {
       onEdit={() => setLandscapeImageModalVisible(true)} error={landscapeMediaError} />
   );
 
+  // A short window leaves the dial less room than its own size, and the ad takes more of it.
+  const [compactDialRoom, setCompactDialRoom] = useState<{ width: number; height: number } | null>(null);
+  const compactDialSlot: BeatSlotSize | undefined = S.isCompactPortrait && !barMode && compactDialRoom && compactDialRoom.height < S.dialSize
+    ? { ...compactDialRoom, dial: Math.max(120, compactDialRoom.height) }
+    : undefined;
   const renderBeatIndicator = (slotSize?: BeatSlotSize) => (
     <BeatIndicator
       beatsPerMeasure={beatsPerMeasure}
@@ -2307,6 +2312,10 @@ export function MetronomeScreenUI(props: Props) {
         }>
         <View
           testID={isDesktopWeb && !barMode ? "metronome-primary-practice" : undefined}
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setCompactDialRoom(room => room?.width === width && room.height === height ? room : { width, height });
+          }}
           style={
           isLandscape
             ? barMode
@@ -2328,7 +2337,7 @@ export function MetronomeScreenUI(props: Props) {
             <View testID="beat-media-main" style={{ flex: 1, alignSelf: "stretch" as const, minHeight: 0, paddingTop: mediaMainTopGap, paddingLeft: beatTimerTabGap, paddingRight: 12 }}>
               {landscapeMediaPanel}
             </View>
-          ) : renderBeatIndicator()}
+          ) : renderBeatIndicator(compactDialSlot)}
           {beatReplay && (
             <View style={[StyleSheet.absoluteFillObject, { zIndex: 40, gap: 6, backgroundColor: C.background }, beatReplayControlsBeside && { paddingLeft: beatTimerTabGap, paddingRight: 12 }]}>
               <BeatReplayVideo

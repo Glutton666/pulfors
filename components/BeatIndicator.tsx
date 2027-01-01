@@ -434,18 +434,7 @@ export function BeatIndicator({
   const EASTER_EGG_THRESHOLD = 2520; // 7 full rotations
   const commitAndReset = useCallback(() => {
     const delta = lastDeltaAngleRef.current;
-    const progress = Math.min(Math.abs(delta) / ANGLE_THRESHOLD, 1);
-    if (progress >= 1) {
-      const canAdd = beatsRef.current < MAX_BEATS;
-      const canRemove = beatsRef.current > MIN_BEATS;
-      if (delta > 0 && canAdd) {
-        if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        onBeatsChangeRef.current(beatsRef.current + 1);
-      } else if (delta < 0 && canRemove) {
-        if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        onBeatsChangeRef.current(beatsRef.current - 1);
-      }
-    }
+    let openedQuiz = false;
 
     // 이스터에그 회전 카운터: 7바퀴 같은 방향으로 돌리면 트리거
     if (easterEggEnabled && !easterEggLockRef.current && Math.abs(delta) > 10) {
@@ -462,7 +451,23 @@ export function BeatIndicator({
         totalRotationRef.current = 0;
         easterEggLockRef.current = true;
         setTimeout(() => { easterEggLockRef.current = false; }, 3000);
+        openedQuiz = true;
         onEasterEggTriggerRef.current?.(isHighRange);
+      }
+    }
+
+    // The turn that opens the quiz is not a change of the beat count: the quiz
+    // brings the dial back as it was, so a saved extra beat would only appear
+    // after the next app start.
+    if (!openedQuiz && Math.abs(delta) >= ANGLE_THRESHOLD) {
+      const canAdd = beatsRef.current < MAX_BEATS;
+      const canRemove = beatsRef.current > MIN_BEATS;
+      if (delta > 0 && canAdd) {
+        if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        onBeatsChangeRef.current(beatsRef.current + 1);
+      } else if (delta < 0 && canRemove) {
+        if (Platform.OS !== "web") Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        onBeatsChangeRef.current(beatsRef.current - 1);
       }
     }
 

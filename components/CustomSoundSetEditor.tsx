@@ -15,7 +15,6 @@ import { confirmDestructive } from "@/lib/confirm";
 import * as Haptics from "expo-haptics";
 import * as DocumentPicker from "expo-document-picker";
 import {
-  useAudioPlayer,
   useAudioRecorder,
   createAudioPlayer,
   RecordingPresets,
@@ -29,6 +28,7 @@ import { soundSets } from "@/lib/metronome-engine";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { safePlay } from "@/lib/audio-utils";
+import { createPreviewPlayerCache } from "@/lib/preview-player-cache";
 import { logger } from "@/lib/logger";
 import { useScale } from "@/lib/scale";
 import Colors from "@/constants/colors";
@@ -62,6 +62,9 @@ const defaultSample = (role: SoundRole): CustomSoundSample => ({
   duration: 0.5,
 });
 
+const builtinSource = (sourceSet: BuiltinSoundSet, sourceRole: SoundRole): number | undefined =>
+  (soundSets as Partial<Record<BuiltinSoundSet, Partial<Record<SoundRole, number>>>>)[sourceSet]?.[sourceRole];
+
 const ROLE_OPTIONS: { value: SoundRole; label: string }[] = [
   { value: "strong", label: "STRONG" },
   { value: "high", label: "ACCENT" },
@@ -72,12 +75,10 @@ type DraftSampleTokens = Record<SampleSlot, string | null>;
 
 /**
  * 이 편집기는 Bar 모드 하단 패널에 항상 마운트돼 있고 `visible`은 모달 표시만
- * 제어한다. 본문이 마운트되는 순간 미리듣기용 useAudioPlayer를 33개(사운드셋
- * 11개 × 3역할) 한꺼번에 만들어서, 그 순간 ExoPlayer/AudioTrack이 33개 생긴다.
- * 기기의 AudioTrack 슬롯이 한계에 다다르면 재생용 풀 생성이
- * createTrack_l -12(no control block)로 실패해 무음이 된다
- * (2026-10-10 실기기: 재생 시작 62ms 안에 ExoPlayer 33개 생성 후 실패).
- * 그래서 열려 있을 때만(닫힘 애니메이션 동안만 잠깐 더) 본문을 마운트한다.
+ * 제어한다. 본문이 열릴 때마다 미리듣기 플레이어를 모두 만들면 기기의 AudioTrack
+ * 한도(앱당 40개)를 넘어 메트로놈까지 무음이 된다(2026-10-10 실기기에서 확인).
+ * 미리듣기 플레이어는 소리를 들을 때만 몇 개까지 만들고(preview-player-cache),
+ * 본문도 열려 있을 때만(닫힘 애니메이션 동안만 잠깐 더) 마운트한다.
  */
 export function CustomSoundSetEditor(props: CustomSoundSetEditorProps) {
   const [mounted, setMounted] = useState(props.visible);
@@ -127,10 +128,7 @@ function CustomSoundSetEditorBody({
   const [recordDuration, setRecordDuration] = useState(0);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const builtInPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
-  const builtInPreviewListenerRef = useRef<{ remove: () => void } | null>(null);
-  const builtInPreviewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const builtInPreviewGenerationRef = useRef(0);
+  const [builtinPreviews] = useState(() => createPreviewPlayerCache());
   const measureTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const customPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
   const toDraftSample = (sample: CustomSoundSample, role: SampleSlot): CustomSoundSample =>
@@ -204,86 +202,6 @@ function CustomSoundSetEditorBody({
   const clearSetupDraft = setupDraft.clear;
   const flushSetupDraft = setupDraft.flush;
 
-  // 빌트인 미리듣기 플레이어 (21개)
-  const classicStrong = useAudioPlayer(soundSets.classic.strong);
-  const classicHigh   = useAudioPlayer(soundSets.classic.high);
-  const classicLow    = useAudioPlayer(soundSets.classic.low);
-  const woodblockStrong = useAudioPlayer(soundSets.woodblock.strong);
-  const woodblockHigh   = useAudioPlayer(soundSets.woodblock.high);
-  const woodblockLow    = useAudioPlayer(soundSets.woodblock.low);
-  const cowbellStrong = useAudioPlayer(soundSets.cowbell.strong);
-  const cowbellHigh   = useAudioPlayer(soundSets.cowbell.high);
-  const cowbellLow    = useAudioPlayer(soundSets.cowbell.low);
-  const digitalStrong = useAudioPlayer(soundSets.digital.strong);
-  const digitalHigh   = useAudioPlayer(soundSets.digital.high);
-  const digitalLow    = useAudioPlayer(soundSets.digital.low);
-  const jamblockStrong = useAudioPlayer(soundSets.jamblock.strong);
-  const jamblockHigh   = useAudioPlayer(soundSets.jamblock.high);
-  const jamblockLow    = useAudioPlayer(soundSets.jamblock.low);
-  const sineStrong = useAudioPlayer(soundSets.sine.strong);
-  const sineHigh   = useAudioPlayer(soundSets.sine.high);
-  const sineLow    = useAudioPlayer(soundSets.sine.low);
-  const blipStrong = useAudioPlayer(soundSets.blip.strong);
-  const blipHigh   = useAudioPlayer(soundSets.blip.high);
-  const blipLow    = useAudioPlayer(soundSets.blip.low);
-  const claveStrong = useAudioPlayer(soundSets.clave.strong);
-  const claveHigh   = useAudioPlayer(soundSets.clave.high);
-  const claveLow    = useAudioPlayer(soundSets.clave.low);
-  const cajonStrong = useAudioPlayer(soundSets.cajon.strong);
-  const cajonHigh   = useAudioPlayer(soundSets.cajon.high);
-  const cajonLow    = useAudioPlayer(soundSets.cajon.low);
-  const clearClickStrong = useAudioPlayer(soundSets.clearClick.strong);
-  const clearClickHigh = useAudioPlayer(soundSets.clearClick.high);
-  const clearClickLow = useAudioPlayer(soundSets.clearClick.low);
-  const brightTickStrong = useAudioPlayer(soundSets.brightTick.strong);
-  const brightTickHigh = useAudioPlayer(soundSets.brightTick.high);
-  const brightTickLow = useAudioPlayer(soundSets.brightTick.low);
-  const sparkTapStrong = useAudioPlayer(soundSets.sparkTap.strong);
-  const sparkTapHigh = useAudioPlayer(soundSets.sparkTap.high);
-  const sparkTapLow = useAudioPlayer(soundSets.sparkTap.low);
-  const crispSnapStrong = useAudioPlayer(soundSets.crispSnap.strong);
-  const crispSnapHigh = useAudioPlayer(soundSets.crispSnap.high);
-  const crispSnapLow = useAudioPlayer(soundSets.crispSnap.low);
-  const roundTapStrong = useAudioPlayer(soundSets.roundTap.strong);
-  const roundTapHigh = useAudioPlayer(soundSets.roundTap.high);
-  const roundTapLow = useAudioPlayer(soundSets.roundTap.low);
-  const marimbaStrong = useAudioPlayer(soundSets.marimba.strong);
-  const marimbaHigh   = useAudioPlayer(soundSets.marimba.high);
-  const marimbaLow    = useAudioPlayer(soundSets.marimba.low);
-  const stickStrong = useAudioPlayer(soundSets.stick.strong);
-  const stickHigh   = useAudioPlayer(soundSets.stick.high);
-  const stickLow    = useAudioPlayer(soundSets.stick.low);
-
-  const previewPlayers: Partial<Record<BuiltinSoundSet, typeof classicStrong[]>> = {
-    classic:   [classicStrong, classicHigh, classicLow],
-    woodblock: [woodblockStrong, woodblockHigh, woodblockLow],
-    cowbell:   [cowbellStrong, cowbellHigh, cowbellLow],
-    digital:   [digitalStrong, digitalHigh, digitalLow],
-    jamblock:  [jamblockStrong, jamblockHigh, jamblockLow],
-    sine:      [sineStrong, sineHigh, sineLow],
-    blip:      [blipStrong, blipHigh, blipLow],
-    clave:     [claveStrong, claveHigh, claveLow],
-    cajon:     [cajonStrong, cajonHigh, cajonLow],
-    clearClick: [clearClickStrong, clearClickHigh, clearClickLow],
-    brightTick: [brightTickStrong, brightTickHigh, brightTickLow],
-    sparkTap: [sparkTapStrong, sparkTapHigh, sparkTapLow],
-    crispSnap: [crispSnapStrong, crispSnapHigh, crispSnapLow],
-    roundTap: [roundTapStrong, roundTapHigh, roundTapLow],
-    marimba:   [marimbaStrong, marimbaHigh, marimbaLow],
-    stick:     [stickStrong, stickHigh, stickLow],
-  };
-  const previewPlayersRef = useRef(previewPlayers);
-  previewPlayersRef.current = previewPlayers;
-  const stopOnDemandBuiltinPreview = useCallback(() => {
-    builtInPreviewGenerationRef.current += 1;
-    if (builtInPreviewTimerRef.current) clearTimeout(builtInPreviewTimerRef.current);
-    builtInPreviewTimerRef.current = null;
-    builtInPreviewListenerRef.current?.remove();
-    builtInPreviewListenerRef.current = null;
-    try { builtInPreviewRef.current?.pause(); builtInPreviewRef.current?.remove(); } catch {}
-    builtInPreviewRef.current = null;
-  }, []);
-
   const sampleRecorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const sampleRecorderRef = useRef(sampleRecorder);
   const sampleRecordingActiveRef = useRef(false);
@@ -293,20 +211,17 @@ function CustomSoundSetEditorBody({
     return () => {
       if (recordTimerRef.current) clearInterval(recordTimerRef.current);
       if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
-      stopOnDemandBuiltinPreview();
+      builtinPreviews.release();
       measureTimersRef.current.forEach(timer => clearTimeout(timer));
       try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
       Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
-      Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
-        try { player.pause(); } catch {}
-      }));
       if (sampleRecordingActiveRef.current) {
         sampleRecordingActiveRef.current = false;
         try { void sampleRecorderRef.current.stop(); } catch {}
       }
       void releaseAudioSession("cseRec");
     };
-  }, [stopOnDemandBuiltinPreview]);
+  }, [builtinPreviews]);
 
   useEffect(() => {
     if (visible) return;
@@ -315,14 +230,11 @@ function CustomSoundSetEditorBody({
     measureTimersRef.current = [];
     if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
     previewStopTimerRef.current = null;
-    stopOnDemandBuiltinPreview();
+    builtinPreviews.release();
     try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
     customPreviewRef.current = null;
     Object.values(draftTokensRef.current).forEach(token => { if (token) releaseSetupDraftFileLease(token); });
-    Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
-      try { player.pause(); } catch {}
-    }));
-  }, [visible, stopOnDemandBuiltinPreview]);
+  }, [visible, builtinPreviews]);
 
   useEffect(() => {
     if (!visible || !slot) return;
@@ -353,7 +265,7 @@ function CustomSoundSetEditorBody({
   }, [visible, slot]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const playCustomSampleUri = useCallback(async (uri: string, duration: number) => {
-    stopOnDemandBuiltinPreview();
+    builtinPreviews.stop();
     if (previewStopTimerRef.current) {
       clearTimeout(previewStopTimerRef.current);
       previewStopTimerRef.current = null;
@@ -371,76 +283,42 @@ function CustomSoundSetEditorBody({
     } catch (e) {
       logger.warn("CSE preview failed:", e);
     }
-  }, [stopOnDemandBuiltinPreview]);
+  }, [builtinPreviews]);
 
   const stopAllPreviews = useCallback(() => {
     measureTimersRef.current.forEach(timer => clearTimeout(timer));
     measureTimersRef.current = [];
-    stopOnDemandBuiltinPreview();
+    builtinPreviews.stop();
     if (previewStopTimerRef.current) clearTimeout(previewStopTimerRef.current);
     previewStopTimerRef.current = null;
     try { customPreviewRef.current?.pause(); customPreviewRef.current?.remove(); } catch {}
     customPreviewRef.current = null;
-    Object.values(previewPlayersRef.current).forEach(players => players?.forEach(player => {
-      try { player.pause(); } catch {}
-    }));
-  }, [stopOnDemandBuiltinPreview]);
+  }, [builtinPreviews]);
 
   const previewBuiltin = useCallback((sourceSet: BuiltinSoundSet, sourceRole: SoundRole) => {
-    const players = previewPlayersRef.current[sourceSet];
-    const idx = sourceRole === "strong" ? 0 : sourceRole === "high" ? 1 : 2;
-    if (players?.[idx]) {
-      stopOnDemandBuiltinPreview();
-      try { players[idx].seekTo(0); } catch {}
-      safePlay(players[idx], "cse.previewBuiltin");
-      return;
-    }
-    const source = (soundSets as Partial<Record<BuiltinSoundSet, Partial<Record<SoundRole, number>>>>)[sourceSet]?.[sourceRole];
+    const source = builtinSource(sourceSet, sourceRole);
     if (source == null) return;
-    stopOnDemandBuiltinPreview();
-    try {
-      const player = createAudioPlayer(source, { updateInterval: 80 });
-      builtInPreviewRef.current = player;
-      const generation = builtInPreviewGenerationRef.current;
-      let started = false;
-      const finish = () => {
-        if (generation !== builtInPreviewGenerationRef.current) {
-          try { player.remove(); } catch {}
-          return;
-        }
-        stopOnDemandBuiltinPreview();
-      };
-      const subscription = player.addListener("playbackStatusUpdate", (status) => {
-        if (generation !== builtInPreviewGenerationRef.current) return;
-        if (!started && status.isLoaded && !status.isBuffering) {
-          started = true;
-          player.play();
-        }
-        if (started && status.didJustFinish) finish();
-      });
-      builtInPreviewListenerRef.current = subscription;
-      builtInPreviewTimerRef.current = setTimeout(finish, 1400);
-      if (player.isLoaded && !player.isBuffering) {
-        started = true;
-        player.play();
-      }
-    } catch (error) {
-      logger.warn("CSE built-in preview failed:", error);
-      stopOnDemandBuiltinPreview();
-    }
-  }, [stopOnDemandBuiltinPreview]);
+    builtinPreviews.stop();
+    builtinPreviews.play(source, "cse.previewBuiltin");
+  }, [builtinPreviews]);
 
   const playMeasure = useCallback(() => {
     stopAllPreviews();
     const order = [customStrong, customNormal, customAccent, customNormal];
     const pulse = 60000 / Math.max(30, Math.min(300, previewBpm));
+    const roles: SoundRole[] = ["strong", "low", "high", "low"];
+    order.forEach((sample, index) => {
+      if (sample.type === "custom" && sample.sampleUri) return;
+      const source = builtinSource(sample.sourceSet || "classic", sample.sourceRole || roles[index]);
+      if (source != null) builtinPreviews.prepare(source);
+    });
     order.forEach((sample, index) => {
       measureTimersRef.current.push(setTimeout(() => {
         if (sample.type === "custom" && sample.sampleUri) void playCustomSampleUri(sample.sampleUri, sample.duration);
-        else previewBuiltin(sample.sourceSet || "classic", sample.sourceRole || (index === 0 ? "strong" : index === 2 ? "high" : "low"));
+        else previewBuiltin(sample.sourceSet || "classic", sample.sourceRole || roles[index]);
       }, pulse * index));
     });
-  }, [stopAllPreviews, customStrong, customNormal, customAccent, playCustomSampleUri, previewBuiltin, previewBpm]);
+  }, [stopAllPreviews, customStrong, customNormal, customAccent, playCustomSampleUri, previewBuiltin, previewBpm, builtinPreviews]);
 
   const probeUriDuration = useCallback(async (uri: string): Promise<number> => {
     return new Promise((resolve) => {

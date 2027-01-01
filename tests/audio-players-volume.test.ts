@@ -94,14 +94,32 @@ describe("useAudioPlayers — setPoolsVolume", () => {
 });
 
 describe("useAudioPlayers — pool release", () => {
-  it("keeps only the current and previous sets while sets are tried one after another", () => {
+  it("keeps only the current set while sets are chosen without a sound, as at app start", () => {
     const owner = createAudioOutputOwner();
     const soundSetRef = { current: "classic" as const };
     const { rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
       initialProps: { set: "classic" },
     });
     for (const set of ["woodblock", "digital", "sine", "classic", "woodblock"]) rerender({ set });
+    expect(owner.snapshot().managedCount).toBe(1);
+  });
+
+  it("keeps the previous set too once it has made sound, and no older one", () => {
+    const now = jest.spyOn(Date, "now");
+    let clock = 1_000_000;
+    now.mockImplementation(() => clock);
+    const owner = createAudioOutputOwner();
+    const soundSetRef = { current: "classic" as const };
+    const { result, rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
+      initialProps: { set: "classic" },
+    });
+    for (const set of ["woodblock", "digital", "sine"]) {
+      void (result.current.allPlayersRef.current as any)[soundSetRef.current];
+      clock += 20_000;
+      rerender({ set });
+    }
     expect(owner.snapshot().managedCount).toBe(2);
+    now.mockRestore();
   });
 
   it("keeps a set that a layer has just played", () => {

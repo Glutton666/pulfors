@@ -142,7 +142,7 @@ export function useBeatTypeControls(
         dialConfigRef.current.beatsPerMeasure = beats;
         dialConfigRef.current.beatTypes = newTypes;
         dialConfigRef.current.beatSubdivisions = cleaned;
-        persistSettings({ beatsPerMeasure: beats, beatSubdivisions: cleaned });
+        persistSettings({ beatsPerMeasure: beats, beatTypes: newTypes, beatSubdivisions: cleaned });
       }
       scheduleReRender();
     },
@@ -180,9 +180,12 @@ export function useBeatTypeControls(
       if (engine) {
         engine.setBeatTypes(nextTypes);
       }
+      if (!barModeRef.current) {
+        persistSettings({ beatTypes: nextTypes, beatSubdivisions: nextSubdivisions });
+      }
       scheduleReRender();
     },
-    [scheduleReRender]
+    [persistSettings, scheduleReRender]
   );
 
   return { updateTimeSignature, handleBeatTypeChange };

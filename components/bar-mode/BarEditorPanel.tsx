@@ -99,6 +99,8 @@ export interface BarEditorPanelProps {
   isLandscape?: boolean;
   /** Enlarges the fixed sizes; `ms` arrives already enlarged. */
   zoom?: number;
+  /** The column gave up width for the mode label: a smaller play button keeps BPM − free. */
+  narrow?: boolean;
 }
 
 const MAX_LAYERS = 6;
@@ -111,9 +113,10 @@ export function BarEditorPanel({
   loopBlocks, onLoopBlocksChange,
   soundSet = "classic", onSoundSetChange, layerSoundSets = {}, onLayerSoundSetsChange,
   onPreviewSoundSet, customSoundSets = {}, onCustomSoundSetsChange,
-  subdivisionBarElement, colors: C, ms, t, isDragging, isLandscape = false, zoom = 1,
+  subdivisionBarElement, colors: C, ms, t, isDragging, isLandscape = false, zoom = 1, narrow = false,
 }: BarEditorPanelProps) {
   const styles = useMemo(() => makeStyles(zoom), [zoom]);
+  const playSize = (narrow ? 62 : 76) * zoom;
   const insets = useSafeAreaInsets();
   const editingLockedRef = useRef(isPlaying || isPreparing);
   editingLockedRef.current = isPlaying || isPreparing;
@@ -874,7 +877,7 @@ export function BarEditorPanel({
                 blockPlayMode={blockPlayMode}
                 onBlockPlayModeChange={onBlockPlayModeChange}
                 baseStyle={[styles.playBtn, isLandscape && styles.playBtnLandscape, { backgroundColor: C.backgroundSecondary }]}
-                sizeOverride={{ width: 76 * zoom, height: 76 * zoom, borderRadius: 38 * zoom }}
+                sizeOverride={{ width: playSize, height: playSize, borderRadius: playSize / 2 }}
                 accentColor={C.accent}
                 dangerColor={C.danger}
                 backgroundColor={C.background}

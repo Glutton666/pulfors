@@ -36,6 +36,7 @@ describe("useBeatTypeControls hook smoke test", () => {
         : updater;
     });
     const scheduleReRender = jest.fn();
+    const persistSettings = jest.fn();
 
     const { result } = renderHook(() => useBeatTypeControls({
       engineRef: { current: engine as any },
@@ -55,7 +56,7 @@ describe("useBeatTypeControls hook smoke test", () => {
       setBeatsPerMeasure: jest.fn(),
       setBeatTypes,
       setBeatSubdivisions,
-      persistSettings: jest.fn() as any,
+      persistSettings: persistSettings as any,
       scheduleReRender,
     }));
 
@@ -65,5 +66,7 @@ describe("useBeatTypeControls hook smoke test", () => {
     expect(beatSubdivisions["1"][0]).toBe("accent");
     expect(engine.setBeatTypes).toHaveBeenCalled();
     expect(scheduleReRender).toHaveBeenCalledTimes(1);
+    // Without this the tapped strength was gone after the next app start.
+    expect(persistSettings).toHaveBeenCalledWith({ beatTypes, beatSubdivisions });
   });
 });

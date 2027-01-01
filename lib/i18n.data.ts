@@ -669,6 +669,7 @@ export const translations = {
     kick: { ko: "킥", en: "Kick" },
     snare: { ko: "스네어", en: "Snare" },
     clap: { ko: "클랩", en: "Clap" },
+    hihat: { ko: "하이햇", en: "Hi-hat" },
     openhat: { ko: "오픈햇", en: "Open Hat" },
     tom: { ko: "탐탐", en: "Tom" },
     crash: { ko: "크래쉬", en: "Crash" },
