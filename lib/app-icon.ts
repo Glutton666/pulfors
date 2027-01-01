@@ -3,6 +3,7 @@ import { requireOptionalNativeModule } from "expo-modules-core";
 import type { ThemeColor } from "@/constants/colors";
 import { closestPreset } from "@/lib/brand-theme";
 import { logger } from "@/lib/logger";
+import appLeft from "@/modules/app-left/src";
 
 interface AlternateAppIconsModule {
   supportsAlternateIcons: boolean;
@@ -26,6 +27,13 @@ export function appIconFor(themeColor: ThemeColor, customHex: string, followsThe
 let wanted: string | null | undefined;
 let changedByUser = false;
 
+let inUse = false;
+
+/** While the camera records, the app must stay open even when it is not on screen. */
+export function setAppInUse(value: boolean): void {
+  inUse = value;
+}
+
 /** Remembers the icon that fits the theme; `applyAppIcon` switches to it at a quiet moment. */
 export function wantAppIcon(name: string | null): void {
   if (wanted !== undefined && wanted !== name) changedByUser = true;
@@ -33,7 +41,8 @@ export function wantAppIcon(name: string | null): void {
 }
 
 /**
- * Android swaps icons silently, so it waits until the app is left. iOS only
+ * Android closes the app's screen when its icon is swapped, so it waits until the
+ * person has gone somewhere else and nothing is playing or recording. iOS only
  * allows it in the foreground and announces every change, so there it runs when
  * the user finishes choosing, and never for a theme they did not just change.
  */
@@ -43,7 +52,9 @@ export async function applyAppIcon(moment: "left-app" | "finished-choosing"): Pr
   if (Platform.OS === "ios" && !changedByUser) return;
   changedByUser = false;
   try {
-    if (nativeIcons.getAppIconName() !== wanted) await nativeIcons.setAlternateAppIcon(wanted);
+    if (nativeIcons.getAppIconName() === wanted) return;
+    if (Platform.OS === "android" && (inUse || !(await appLeft?.confirm()) || inUse)) return;
+    await nativeIcons.setAlternateAppIcon(wanted);
   } catch (error) {
     logger.warn("App icon change failed:", error);
   }

@@ -114,6 +114,7 @@ import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
 import { BeatReplayControls, BeatReplayVideo } from "@/components/BeatReplayView";
 import { NoteRecordingCamera } from "@/components/NoteRecordingCamera";
+import { setAppInUse } from "@/lib/app-icon";
 import {
   CameraAnglePreviewModal,
   NoteRecordingSaveModal,
@@ -332,6 +333,11 @@ export function MetronomeScreenUI(props: Props) {
   };
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
+  const keepScreenOpen = playbackEditsLocked || !["idle", "error"].includes(practiceCamera.status);
+  useEffect(() => {
+    setAppInUse(keepScreenOpen);
+    return () => setAppInUse(false);
+  }, [keepScreenOpen]);
   const beatCameraRunning = practiceCamera.owner === "beat_timelapse" &&
     !["idle", "error"].includes(practiceCamera.status);
   const beatCameraVisible = beatCameraRunning &&
