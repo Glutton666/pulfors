@@ -13,6 +13,10 @@ import { make_styles } from "./SettingsModal.styles";
 import { useScale } from "@/lib/scale";
 import { Spacing } from "@/constants/tokens";
 import { useTheme } from "@/contexts/ThemeContext";
+import { LogoBanner } from "@/components/brand/LogoBanner";
+import { logoBannerHeight } from "@/components/brand/logo-banner-layout";
+import { applyAppIcon } from "@/lib/app-icon";
+import { baseAccent, logoColors } from "@/lib/brand-theme";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -188,7 +192,7 @@ export function SettingsModal({
   practiceBookContent,
   profileContent,
 }: SettingsModalProps) {
-  const { colors: C } = useTheme();
+  const { colors: C, themeColor, customHex, themeMode } = useTheme();
   const S = useScale();
   const styles = make_styles(C);
   const { t } = useLanguage();
@@ -199,6 +203,8 @@ export function SettingsModal({
   // unmount a draft or unexpectedly dismiss the child modal.
   const [editingCustomSlot, setEditingCustomSlot] = useState<string | null>(null);
   useEffect(() => { if (!visible) setEditingCustomSlot(null); }, [visible]);
+  // Runs when the screen closes, whether it is hidden or unmounted.
+  useEffect(() => visible ? () => { void applyAppIcon("finished-choosing"); } : undefined, [visible]);
   const handleCustomSoundSetsChange = useCallback((configs: Record<string, CustomSoundSetConfig>) => {
     const removed = new Set(Object.keys(customSoundSets).filter(slot => !(slot in configs)));
     if (removed.size) {
@@ -417,7 +423,7 @@ export function SettingsModal({
       ref={scrollRef}
       testID="settings-scroll"
       style={{ flex: 1 }}
-      contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingTop: wide ? Spacing.sm : Spacing.md, paddingBottom: Spacing.xxl }}
+      contentContainerStyle={{ paddingHorizontal: Spacing.lg, paddingTop: wide ? Spacing.sm : Spacing.md, paddingBottom: Spacing.xxl, flexGrow: 1 }}
       showsVerticalScrollIndicator={false}
       bounces={false}
       nestedScrollEnabled
@@ -425,6 +431,14 @@ export function SettingsModal({
       <Animated.View style={{ width: "100%", maxWidth: 640, opacity: tabFadeAnim, transform: [{ translateX: tabSlideAnim }] }}>
         {renderTabContent()}
       </Animated.View>
+      <View style={[{ marginTop: "auto", paddingTop: Spacing.xxl, width: "100%", maxWidth: 640 }, !wide && { width: winW - insets.left - insets.right, marginHorizontal: -Spacing.lg }]}>
+        <LogoBanner
+          testID="settings-logo-banner"
+          colors={logoColors(baseAccent(themeColor, customHex), themeMode)}
+          height={wide ? 120 : logoBannerHeight(winW, 160)}
+          style={wide && { borderRadius: 14 }}
+        />
+      </View>
     </ScrollView>
   );
 

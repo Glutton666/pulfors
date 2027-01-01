@@ -30,7 +30,7 @@ test("loadSettings: 기본값 반환", async () => {
   const s = await loadSettings();
   assert.equal(s.bpm, 120);
   assert.equal(s.beatsPerMeasure, 4);
-  assert.equal(s.themeColor, "gold");
+  assert.equal(s.themeColor, "pulfors");
   assert.equal(s.circularSubdivisionEnabled, true);
 });
 
@@ -61,7 +61,7 @@ test("saveSettings + loadSettings: 라운드트립 + 기본값 병합", async ()
   const s = await loadSettings();
   assert.equal(s.bpm, 90);
   assert.equal(s.beatsPerMeasure, 3);
-  assert.equal(s.themeColor, "gold");
+  assert.equal(s.themeColor, "pulfors");
   assert.equal(s.flashMode, "accent");
 });
 

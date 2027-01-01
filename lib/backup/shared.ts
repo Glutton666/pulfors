@@ -66,6 +66,7 @@ export const ALL_KEYS = [
   "lab_notebook_keyboard_v1",
   "metronome_quick_add_v1",
   "metronome_theme_mode",
+  "metronome_icon_follows_theme",
   "metronome_landscape_image",
   "metronome_lab_unlocked",
   "metronome_tutorial_state_v1",

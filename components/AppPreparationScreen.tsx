@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,10 +7,13 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { Asset } from "expo-asset";
-import { Image as ExpoImage } from "expo-image";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { detectDeviceLanguage } from "@/lib/i18n";
+import { getColors } from "@/constants/colors";
+import { baseAccent, logoColors } from "@/lib/brand-theme";
+import { onAccentColor } from "@/lib/color-contrast";
+import { DEFAULT_STARTUP_THEME, type StartupTheme } from "@/lib/startup-theme";
+import { LogoBanner } from "./brand/LogoBanner";
 import { getAppPreparationLayout } from "./app-preparation-layout";
 
 export type PreparationStage =
@@ -29,31 +31,10 @@ export interface AppPreparationScreenProps {
   onRetry?: () => void;
   onContinue?: () => void;
   language?: PreparationLanguage;
+  /** The saved theme, read ahead of the rest of the settings. */
+  theme?: StartupTheme;
   testID?: string;
 }
-
-const APP_ICON = require("../assets/images/icon.png");
-
-function resolveWebAssetUrl(src: number): string {
-  const asset = Asset.fromModule(src);
-  if (asset.uri) return asset.uri;
-
-  const metadata = asset as typeof asset & {
-    httpServerLocation?: string;
-    name?: string;
-    type?: string;
-  };
-  if (!metadata.httpServerLocation || !metadata.name || !metadata.type) {
-    return "";
-  }
-
-  const relativePath = `${metadata.httpServerLocation.replace(/^\//, "")}/${metadata.name}.${metadata.type}`;
-  return `/assets?unstable_path=${encodeURIComponent(relativePath)}`;
-}
-
-const APP_ICON_URI = resolveWebAssetUrl(APP_ICON);
-const APP_ICON_SOURCE =
-  Platform.OS === "web" && APP_ICON_URI ? { uri: APP_ICON_URI } : APP_ICON;
 
 const copy = {
   ko: {
@@ -85,8 +66,8 @@ const copy = {
 } as const;
 
 /**
- * The first visible surface while app resources are being prepared. The icon
- * stays centered while the resource currently being prepared is reported.
+ * The first visible surface while app resources are being prepared. The logo
+ * runs across the middle while the resource being prepared is reported.
  * The bottom status reports the resource currently being prepared.
  */
 export function AppPreparationScreen({
@@ -95,6 +76,7 @@ export function AppPreparationScreen({
   onRetry,
   onContinue,
   language = detectDeviceLanguage(),
+  theme = DEFAULT_STARTUP_THEME,
   testID = "preparation-screen",
 }: AppPreparationScreenProps) {
   const { width, height } = useWindowDimensions();
@@ -102,36 +84,31 @@ export function AppPreparationScreen({
   const labels = copy[language];
   const isError = stage === "error";
   const layout = getAppPreparationLayout(width, height, insets.top, insets.bottom);
+  const C = getColors(theme.themeColor, theme.customHex, theme.themeMode);
   const currentStatus = isError ? null : labels.stages[stage];
+  const banner = (
+    <LogoBanner
+      testID={`${testID}-icon`}
+      colors={logoColors(baseAccent(theme.themeColor, theme.customHex), theme.themeMode)}
+      height={layout.bannerHeight}
+    />
+  );
   const content = (
     <View style={[styles.content, { maxWidth: layout.contentMaxWidth }]}>
-      <View
-        style={[styles.iconFrame, { width: layout.iconSize, height: layout.iconSize }]}
-        testID={`${testID}-icon`}
-      >
-        <ExpoImage
-          source={APP_ICON_SOURCE}
-          style={styles.icon}
-          contentFit="cover"
-          accessibilityRole="image"
-          accessibilityLabel="PULPOR app icon"
-        />
-      </View>
-
       {isError ? (
         <View style={styles.errorContent}>
-          <Text style={styles.errorTitle}>{labels.errorTitle}</Text>
-          <Text style={styles.errorBody}>{onContinue ? labels.errorBody : labels.retryOnlyBody}</Text>
-          {error ? <Text style={styles.errorDetail}>{error}</Text> : null}
+          <Text style={[styles.errorTitle, { color: C.text }]}>{labels.errorTitle}</Text>
+          <Text style={[styles.errorBody, { color: C.textSecondary }]}>{onContinue ? labels.errorBody : labels.retryOnlyBody}</Text>
+          {error ? <Text style={[styles.errorDetail, { color: C.textTertiary }]}>{error}</Text> : null}
           <View style={styles.actions}>
             {onRetry && (
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={labels.retry}
                 onPress={onRetry}
-                style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.primaryButton, { backgroundColor: C.accent }, pressed && styles.pressed]}
               >
-                <Text style={styles.primaryButtonText}>{labels.retry}</Text>
+                <Text style={[styles.primaryButtonText, { color: onAccentColor(C.accent) }]}>{labels.retry}</Text>
               </Pressable>
             )}
             {onContinue && (
@@ -139,9 +116,9 @@ export function AppPreparationScreen({
                 accessibilityRole="button"
                 accessibilityLabel={labels.continue}
                 onPress={onContinue}
-                style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
+                style={({ pressed }) => [styles.secondaryButton, { borderColor: C.border }, pressed && styles.pressed]}
               >
-                <Text style={styles.secondaryButtonText}>{labels.continue}</Text>
+                <Text style={[styles.secondaryButtonText, { color: C.text }]}>{labels.continue}</Text>
               </Pressable>
             )}
           </View>
@@ -154,6 +131,7 @@ export function AppPreparationScreen({
     <View
       style={[
         styles.screen,
+        { backgroundColor: C.background },
         isError && {
           justifyContent: "flex-start",
           paddingTop: Math.max(insets.top, 16),
@@ -171,9 +149,10 @@ export function AppPreparationScreen({
           showsVerticalScrollIndicator
           keyboardShouldPersistTaps="handled"
         >
+          {banner}
           {content}
         </ScrollView>
-      ) : content}
+      ) : banner}
       {!isError ? (
         <View
           style={[styles.statusArea, { bottom: layout.statusBottom }]}
@@ -181,7 +160,7 @@ export function AppPreparationScreen({
           accessibilityLiveRegion="polite"
         >
           <Text
-            style={[styles.status, { fontSize: layout.statusFontSize }]}
+            style={[styles.status, { fontSize: layout.statusFontSize, color: C.textSecondary }]}
             testID={`${testID}-status`}
           >
             {currentStatus}
@@ -197,8 +176,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#05070B",
-    paddingHorizontal: 24,
   },
   errorScroll: {
     width: "100%",
@@ -215,14 +192,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: "100%",
     maxWidth: 420,
-  },
-  iconFrame: {
-    overflow: "hidden",
-    backgroundColor: "#05070B",
-  },
-  icon: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 1,
+    paddingHorizontal: 24,
   },
   statusArea: {
     position: "absolute",
@@ -233,7 +203,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
   },
   status: {
-    color: "#8B949E",
     textAlign: "center",
   },
   errorContent: {
@@ -241,21 +210,18 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   errorTitle: {
-    color: "#F0F6FC",
     fontSize: 22,
     fontWeight: "700",
     marginTop: 28,
     textAlign: "center",
   },
   errorBody: {
-    color: "#8B949E",
     fontSize: 15,
     lineHeight: 22,
     marginTop: 8,
     textAlign: "center",
   },
   errorDetail: {
-    color: "#484F58",
     fontSize: 11,
     marginTop: 12,
     maxWidth: 360,
@@ -271,11 +237,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#D4A846",
     paddingHorizontal: 20,
   },
   primaryButtonText: {
-    color: "#0D1117",
     fontSize: 15,
     fontWeight: "700",
   },
@@ -283,13 +247,11 @@ const styles = StyleSheet.create({
     minHeight: 46,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#30363D",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 20,
   },
   secondaryButtonText: {
-    color: "#F0F6FC",
     fontSize: 15,
     fontWeight: "600",
   },

@@ -1,6 +1,7 @@
 import { ACCENT_PRESETS, type ThemeColor } from "@/constants/colors";
 
 export type PresetColorLabelKey =
+  | "colorPulfors"
   | "colorGold"
   | "colorBlue"
   | "colorGreen"
@@ -22,6 +23,7 @@ export interface PresetColor {
 }
 
 export const PRESET_COLORS: PresetColor[] = [
+  { value: "pulfors", labelKey: "colorPulfors", color: ACCENT_PRESETS.pulfors.accent },
   { value: "gold", labelKey: "colorGold", color: ACCENT_PRESETS.gold.accent },
   { value: "blue", labelKey: "colorBlue", color: ACCENT_PRESETS.blue.accent },
   { value: "green", labelKey: "colorGreen", color: ACCENT_PRESETS.green.accent },

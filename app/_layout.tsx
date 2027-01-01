@@ -47,6 +47,8 @@ import {
 } from "@expo-google-fonts/space-grotesk";
 
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
+import { AppIconSync } from "@/components/brand/AppIconSync";
+import { DEFAULT_STARTUP_THEME, peekStartupTheme } from "@/lib/startup-theme";
 import { AppPreparationScreen, type PreparationStage } from "@/components/AppPreparationScreen";
 import { ProfileRecoveryPanel } from "@/components/ProfileRecoveryPanel";
 import { PlatformKeyboardProvider } from "@/components/PlatformKeyboardProvider";
@@ -63,6 +65,7 @@ export default function RootLayout() {
   const [appIsReady, setAppIsReady] = useState(false);
   const [preparationStage, setPreparationStage] = useState<PreparationStage>("fonts");
   const [preparationError, setPreparationError] = useState<string | null>(null);
+  const [startupTheme, setStartupTheme] = useState(DEFAULT_STARTUP_THEME);
   const preparationRunRef = React.useRef(false);
 
   const [fontsLoaded, fontError] = useFonts({
@@ -172,6 +175,7 @@ export default function RootLayout() {
         // The native splash covers React until it is explicitly hidden. Hide it
         // once the font decision is known so the in-app preparation surface can
         // remain visible while icon fonts and audio finish loading.
+        setStartupTheme(await peekStartupTheme());
         await SplashScreen.hideAsync();
         setPreparationStage("icons");
         await loadIconFonts();
@@ -215,6 +219,7 @@ export default function RootLayout() {
     };
     const preparation = (
       <AppPreparationScreen
+        theme={startupTheme}
         language={typeof navigator !== "undefined" && navigator.language?.startsWith("ko") ? "ko" : "en"}
         stage={preparationError ? "error" : preparationStage}
         error={preparationError}
@@ -238,6 +243,7 @@ export default function RootLayout() {
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
+          <AppIconSync />
           <LanguageProvider>
             <PremiumProvider>
             <DeepLinkProvider>

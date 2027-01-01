@@ -1,4 +1,4 @@
-export type ThemeColor = "gold" | "blue" | "green" | "red" | "purple" | "cyan" | "orange" | "pink" | "rose" | "neon" | "saintspurple" | "deepred" | "beige" | "custom";
+export type ThemeColor = "pulfors" | "gold" | "blue" | "green" | "red" | "purple" | "cyan" | "orange" | "pink" | "rose" | "neon" | "saintspurple" | "deepred" | "beige" | "custom";
 
 export type ThemeMode = "day" | "night";
 
@@ -8,7 +8,15 @@ export interface AccentColors {
   accentMuted: string;
 }
 
+/** The color the logo was drawn in; new installs start with it. */
+export const DEFAULT_THEME_COLOR = "pulfors" satisfies ThemeColor;
+
 const ACCENT_PRESETS: Record<Exclude<ThemeColor, "custom">, AccentColors> = {
+  pulfors: {
+    accent: "#3BE07F",
+    accentDim: "rgba(59, 224, 127, 0.15)",
+    accentMuted: "rgba(59, 224, 127, 0.4)",
+  },
   gold: {
     accent: "#D4A846",
     accentDim: "rgba(212, 168, 70, 0.15)",

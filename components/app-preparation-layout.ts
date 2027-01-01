@@ -1,6 +1,8 @@
+import { logoBannerHeight } from "./brand/logo-banner-layout";
+
 export interface AppPreparationLayout {
   roomy: boolean;
-  iconSize: number;
+  bannerHeight: number;
   contentMaxWidth: number;
   statusFontSize: number;
   statusBottom: number;
@@ -9,7 +11,7 @@ export interface AppPreparationLayout {
 /**
  * Responsive geometry for the app's first-load surface.
  * Phone sizing deliberately follows the established dimensions; roomy tablet
- * and browser viewports get a larger icon, status label, and text column.
+ * and browser viewports get a larger logo, status label, and text column.
  */
 export function getAppPreparationLayout(
   width: number,
@@ -23,7 +25,7 @@ export function getAppPreparationLayout(
   if (!roomy) {
     return {
       roomy: false,
-      iconSize: Math.max(120, Math.min(240, width * 0.56, height * 0.48)),
+      bannerHeight: logoBannerHeight(width, Math.min(200, height * 0.45)),
       contentMaxWidth: 420,
       statusFontSize: 13,
       statusBottom: Math.max(safeBottom, 24),
@@ -33,10 +35,7 @@ export function getAppPreparationLayout(
   const usableHeight = Math.max(0, height - safeTop - safeBottom);
   return {
     roomy: true,
-    iconSize: Math.max(
-      120,
-      Math.min(360, width * 0.48, usableHeight * 0.7),
-    ),
+    bannerHeight: logoBannerHeight(width, Math.min(260, usableHeight * 0.4)),
     contentMaxWidth: Math.min(560, width * 0.78),
     statusFontSize: 18,
     statusBottom: Math.max(safeBottom, 24),

@@ -9,7 +9,7 @@ import { sanitizePracticeCameraSettings } from "./practice-camera-state";
 import * as Crypto from "expo-crypto";
 import type { BeatType } from "./metronome-engine";
 import { clampHapticOffsetMs } from "./metronome-engine-pure";
-import type { ThemeColor } from "@/constants/colors";
+import { DEFAULT_THEME_COLOR, type ThemeColor } from "@/constants/colors";
 import type { SampleChannel } from "./stereo-channel";
 import type { BarRandomStrategy } from "./bar-random-session";
 import { normalizeSampleChannel } from "./stereo-channel";
@@ -454,7 +454,7 @@ const DEFAULT_SETTINGS: MetronomeSettings = {
   hapticMode: "all",
   audioOffsetMs: 0,
   hapticOffsetMs: 0,
-  themeColor: "gold",
+  themeColor: DEFAULT_THEME_COLOR,
   timerStopMode: "end-of-cycle",
   username: "",
   primaryInstrumentId: undefined,

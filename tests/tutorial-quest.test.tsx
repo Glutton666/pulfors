@@ -12,6 +12,7 @@ let mockLanguage: "en" | "ko" = "en";
 
 // This suite exercises tutorial/settings navigation, not the native SVG editor.
 // Extraction is covered by its own real-browser workflow and lifecycle tests.
+jest.mock("../components/brand/LogoBanner", () => ({ LogoBanner: () => null }));
 jest.mock("@/components/sample-extraction/SampleExtractionModal", () => ({
   SampleExtractionModal: () => null,
 }));

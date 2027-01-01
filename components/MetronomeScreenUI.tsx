@@ -1982,7 +1982,7 @@ export function MetronomeScreenUI(props: Props) {
           alignItems: "center",
           zIndex: 9999,
         }}>
-          <Ionicons name="refresh" size={S.ms(36, 0.4)} color="#D4A846" />
+          <Ionicons name="refresh" size={S.ms(36, 0.4)} color={C.accent} />
           <Text style={{
             color: "#8B949E",
             fontSize: 14,
