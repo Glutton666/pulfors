@@ -809,12 +809,21 @@ export class MetronomeEngine {
     };
   }
 
-  /** Note video transport owns the clock. Do not start the regular timer. */
-  emitVideoClick(tick: ScheduledTick) {
+  /**
+   * Note video transport owns the clock. Do not start the regular timer. The
+   * vibration waits for the moment the click is heard, like presentPulse().
+   */
+  emitVideoClick(tick: ScheduledTick, outputDelayMs = 0) {
     if (tick.layerIndex === 0) this.currentBeat = tick.beat;
     const strong = tick.type === "strong";
     this.playTickAudio(tick.beat, tick.subBeat, strong, strong || tick.type === "accent",
       tick.type === "mute", tick.layerIndex, tick.blockIndex, tick.layerSoundSet);
+    if (Platform.OS === "web") return;
+    const id = setTimeout(() => {
+      this.pendingOffsetTimers.delete(id);
+      this.fireHapticFor(tick);
+    }, Math.max(0, outputDelayMs - this.requestedAudioOffsetMs + this.hapticOffsetMs));
+    this.pendingOffsetTimers.add(id);
   }
 
   /** Length of one displayed beat at the given tempo, including the half-time setting. */

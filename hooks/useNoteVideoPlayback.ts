@@ -7,6 +7,7 @@ import { ensureWebClickBuffers, getWebAudioContext } from "@/lib/audio-renderer"
 import type { PracticeEntry } from "@/lib/storage";
 import { getMatchedPlayback } from "@/lib/sync/matched-start";
 import { isStartGate, type StartGate, type StartTime } from "@/lib/sync/start-gate";
+import { outputDelay } from "@/lib/output-delay";
 import { createNoteMediaClock, effectiveNoteMetronomeRate, readNoteMediaClock, type NoteMediaClock } from "@/lib/note-media-speed";
 
 interface Request {
@@ -128,6 +129,10 @@ function stepRehearsal(item: Active, driver: VideoDriver, now: number): boolean 
 
 /** YouTube reports its position only about every 250 ms; without this, beats in between are lost. */
 const YOUTUBE_CLOCK_REACH_MS = 320;
+/** A beat older than this is left out rather than played late. */
+const LATE_BEAT_MS = 35;
+/** The first report of a player that just started can be this old; the beat at the start still sounds. */
+const LATE_FIRST_BEAT_MS = 120;
 const MIN_START_BUFFER_SECONDS = 0.9;
 const MAX_START_BUFFER_WAIT_MS = 1200;
 
@@ -207,7 +212,7 @@ export async function startNoteVideoOutput(options: {
   const key = begin({
     video, ...engine.getScheduleInfo(), repeat, beats: Math.max(1, entry.beatsPerMeasure),
     beatMs: 60000 / toEngineBpm(entry.bpm, denominator),
-    fire: (tick) => { dispatch(() => engine.emitVideoClick(tick)); if (tick.layerIndex === 0) observe(tick); },
+    fire: (tick) => { dispatch(() => engine.emitVideoClick(tick, outputDelay.getRemembered() ?? 0)); if (tick.layerIndex === 0) observe(tick); },
     cue: (beat) => dispatch(() => engine.emitVideoCountIn(beat)),
     silence, done: () => { if (isCurrent()) done(); },
     waitForOutput: true,
@@ -349,7 +354,7 @@ export function useNoteVideoPlayback() {
         const rate = effectiveNoteMetronomeRate(item.video, item.reading.rate);
         const position = (item.tailStartedPosition ?? 0) + Math.max(0, now - (item.tailStartedAt ?? now)) * rate;
         if (item.advanceAt !== null && position >= item.advanceAt) { stop(); item.done(); return; }
-        const floor = Math.max(position - 35, item.cursor ?? -Infinity);
+        const floor = Math.max(position - LATE_BEAT_MS, item.cursor ?? -Infinity);
         const next = nextVideoTick(item.ticks, item.durationMs, 0, floor, true);
         if (next && next.atMs <= position) {
           for (let index = next.index; item.ticks[index]?.time === item.ticks[next.index].time; index++) {
@@ -385,7 +390,10 @@ export function useNoteVideoPlayback() {
       const anchor = 0;
       if (item.advanceAt !== null && position >= item.advanceAt) { stop(); item.done(); return; }
       if (!item.repeat && position >= anchor + item.durationMs) { stop(); item.done(); return; }
-      const floor = Math.max(position - 35, item.cursor ?? -Infinity);
+      const sinceStart = (mediaPosition - item.video.startSeconds * 1000) *
+        effectiveNoteMetronomeRate(item.video, item.reading.rate) / item.reading.rate;
+      const late = item.cursor === null && sinceStart <= LATE_FIRST_BEAT_MS ? Math.max(LATE_BEAT_MS, sinceStart + 1) : LATE_BEAT_MS;
+      const floor = Math.max(position - late, item.cursor ?? -Infinity);
       const next = nextVideoTick(item.ticks, item.durationMs, anchor, floor, item.repeat);
       if (!next || next.atMs > position) return;
       // Deliver simultaneous layered ticks together, but never replay a backlog.

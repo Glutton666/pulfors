@@ -44,6 +44,12 @@ it("plays every beat evenly although YouTube's clock moves in 250 ms steps", () 
   for (const gap of gaps) expect(Math.abs(gap - beatMs)).toBeLessThan(40);
 });
 
+it("plays the beat at the start although the first report comes a little late", () => {
+  const { fired, beatMs } = play(3000, (ms) => 0.06 + Math.floor(ms / 250) * 0.25);
+  expect(fired[0]).toBeLessThan(40);
+  expect(Math.abs(fired[1] - (beatMs - 60))).toBeLessThan(40);
+});
+
 it("does not run on while an advert keeps the clock still", () => {
   const { fired } = play(5000, () => 0);
   expect(fired.length).toBeLessThanOrEqual(1);
