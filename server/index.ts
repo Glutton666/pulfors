@@ -411,7 +411,8 @@ export async function startServer() {
     {
       port,
       host: "0.0.0.0",
-      reusePort: true,
+      // Windows has no such option and refuses to listen with it.
+      reusePort: process.platform !== "win32",
     },
     () => {
       log(`express server serving on port ${port}`);
