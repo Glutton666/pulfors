@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, Text, TextInput, Pressable, StyleSheet } from "react-native";
 import { useTheme } from "@/contexts/ThemeContext";
+import { isScreenHidden } from "@/lib/screen-hidden";
 import { useScale } from "@/lib/scale";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { getScheduledPreparationDelay, SCHEDULED_PREPARE_LEAD_MS } from "@/lib/scheduled-start";
@@ -152,7 +153,7 @@ export function TotCounterControls({
     if (!enabled) return;
     setNowText(formatClock(new Date()));
     const id = setInterval(() => {
-      setNowText(formatClock(new Date()));
+      if (!isScreenHidden()) setNowText(formatClock(new Date()));
       // A default left to go stale would reserve the same time tomorrow.
       if (!targetEditedRef.current && !reservationActiveRef.current) applyDefaultTarget();
     }, 1000);
@@ -252,7 +253,7 @@ export function TotCounterControls({
 
     tickTimerRef.current = setInterval(() => {
       const rem = fireAt - Date.now();
-      setCountdownMs(Math.max(0, rem));
+      if (!isScreenHidden() || rem <= 50) setCountdownMs(Math.max(0, rem));
       if (rem <= 50 && tickTimerRef.current) {
         clearInterval(tickTimerRef.current);
         tickTimerRef.current = null;

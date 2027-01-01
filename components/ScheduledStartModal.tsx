@@ -12,6 +12,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { Radius, Spacing, FontSize } from "@/constants/tokens";
+import { isScreenHidden } from "@/lib/screen-hidden";
 import { getScheduledPreparationDelay } from "@/lib/scheduled-start";
 import { reserveStart, type StartGate } from "@/lib/sync/start-gate";
 import { SetupWizard } from "@/components/setup/SetupWizard";
@@ -280,7 +281,7 @@ export function ScheduledStartModal({
 
     tickTimerRef.current = setInterval(() => {
       const remaining = fireAt - Date.now();
-      setCountdownMs(Math.max(0, remaining));
+      if (!isScreenHidden() || remaining <= 50) setCountdownMs(Math.max(0, remaining));
       if (remaining <= 50) {
         clearInterval(tickTimerRef.current!);
         tickTimerRef.current = null;
