@@ -1,3 +1,4 @@
+import { isScreenHidden } from "@/lib/screen-hidden";
 import { tutorialActions, tutorialTarget, tutorialUi, type TutorialActions } from "@/lib/tutorial/bridge";
 import React, { useState, useRef, useCallback, useEffect, useMemo, useImperativeHandle } from "react";
 import {
@@ -153,7 +154,8 @@ function StopwatchTimer({
   const timerMinInputRef = useRef("");
   const timerSecInputRef = useRef("");
   const startTimerRef = useRef<(() => void) | null>(null);
-  const bumpTick = useCallback(() => setTick((t) => (t + 1) | 0), []);
+  // The time is read from the clock on each draw, so a tick nobody sees can be left out.
+  const bumpTick = useCallback(() => { if (!isScreenHidden()) setTick((t) => (t + 1) | 0); }, []);
   useTempoTrainer({
     trainer: tempoTrainer,
     running: state === "running",
@@ -558,7 +560,7 @@ function StopwatchTimer({
         timerDuration,
         now
       );
-      thermoHeight.value = fraction;
+      if (!isScreenHidden()) thermoHeight.value = fraction;
       bumpTick();
       if (expired) {
         clearInterval(intervalRef.current!);

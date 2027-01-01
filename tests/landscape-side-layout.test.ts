@@ -2,7 +2,7 @@
 import { renderHook } from "@testing-library/react";
 import { Platform, useWindowDimensions } from "react-native";
 import { useScale } from "@/lib/scale";
-import { barSideZoom, beatSideLayout, betweenBpmMarks, drumPadSize, MIN_MEDIA_BETWEEN_MARKS, polygonSideLayout, type BeatSideInput } from "@/lib/landscape-side-layout";
+import { barSideLift, barSideZoom, beatSideLayout, betweenBpmMarks, drumPadSize, MIN_MEDIA_BETWEEN_MARKS, polygonSideLayout, type BeatSideInput } from "@/lib/landscape-side-layout";
 
 jest.mock("react-native", () => ({
   Platform: { OS: "web" },
@@ -75,6 +75,17 @@ test("the bar editor grows only where there is room", () => {
   expect(barSideZoom(scaleAt(384, 832, "android"))).toBe(1);
   expect(barSideZoom(scaleAt(1280, 800, "android"))).toBeGreaterThan(1.2);
   expect(barSideZoom(scaleAt(1693, 791, "web"))).toBeGreaterThan(1.3);
+});
+
+test("the bar column rises beside the mode label only where the editor does not fit", () => {
+  const phone = { rightEdge: 816, labelCenter: 432, zoom: 1 };
+  const short = barSideLift({ ...phone, workspaceHeight: 260 });
+  expect(260 + short.lift).toBeGreaterThanOrEqual(84 + 205);
+  expect(816 - short.maxWidth!).toBeGreaterThan(432 + 30);
+  expect(barSideLift({ ...phone, workspaceHeight: 320 })).toEqual({ lift: 0 });
+  // Before the first layout nothing is known, so nothing moves.
+  expect(barSideLift({ ...phone, workspaceHeight: 0 })).toEqual({ lift: 0 });
+  expect(barSideLift({ ...phone, workspaceHeight: 150 }).lift).toBe(60);
 });
 
 test.each(SCREENS.filter(([w]) => w >= 1024))("the media fits between the BPM marks at %s×%s (%s)", (w, h, os) => {

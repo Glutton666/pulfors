@@ -44,7 +44,42 @@ it("plays every beat evenly although YouTube's clock moves in 250 ms steps", () 
   for (const gap of gaps) expect(Math.abs(gap - beatMs)).toBeLessThan(40);
 });
 
+it("plays the beat at the start although the first report comes a little late", () => {
+  const { fired, beatMs } = play(3000, (ms) => 0.06 + Math.floor(ms / 250) * 0.25);
+  expect(fired[0]).toBeLessThan(40);
+  expect(Math.abs(fired[1] - (beatMs - 60))).toBeLessThan(40);
+});
+
 it("does not run on while an advert keeps the clock still", () => {
   const { fired } = play(5000, () => 0);
   expect(fired.length).toBeLessThanOrEqual(1);
+});
+
+it.each([0, 0.05])("plays the first beat of a repeated part once when the video returns at %s s", (late) => {
+  const hook = renderHook(() => useNoteVideoPlayback());
+  const fired: number[] = [];
+  let key = 0, playing = false, seconds = 0;
+  const driver = {
+    play: () => { if (!playing) { playing = true; seconds = late; } },
+    pause: () => { playing = false; },
+    seek: (to: number) => { seconds = to; },
+  };
+  act(() => {
+    key = hook.result.current.begin({
+      video: { source: { kind: "youtube", videoId: "abcdefghijk" }, startSeconds: 0, endSeconds: 1.7, firstBeatSeconds: 0, countInMeasures: 0, offsetMs: 0 },
+      ticks: [0, 1, 2, 3].map((beat) => ({ beat, time: beat * 500, type: "normal" })) as any,
+      durationMs: 2000, beats: 4, beatMs: 500, repeat: true,
+      fire: (tick) => { fired.push(tick.beat); }, cue: jest.fn(), silence: jest.fn(), done: jest.fn(),
+    });
+    hook.result.current.onDriver(key, driver);
+  });
+  for (let ms = 0; ms < 4900; ms += 50) {
+    act(() => hook.result.current.onReading(key, {
+      phase: playing ? "playing" : "ready", seconds, duration: 600, rate: 1, bufferedAheadSeconds: 9,
+    }));
+    act(() => { jest.advanceTimersByTime(50); });
+    if (playing) seconds += 0.05;
+  }
+  hook.unmount();
+  expect(fired.slice(0, 10)).toEqual([0, 1, 2, 3, 0, 1, 2, 3, 0, 1]);
 });

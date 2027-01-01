@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   View,
@@ -10,6 +10,7 @@ import {
   type NativeSyntheticEvent,
   type NativeTouchEvent,
 } from "react-native";
+import { releaseSpareAudioPools } from "@/lib/spare-audio-pools";
 import { Alert } from "@/lib/alert";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -98,6 +99,14 @@ function padSourceToAudioSource(config: DrumPadConfig): AudioSource | null {
   return { uri: config.source.uri };
 }
 
+type Translate = ReturnType<typeof useLanguage>["t"];
+
+const builtinSetLabel = (t: Translate, setName: BuiltinSoundSet) => t("soundSets", setName as keyof typeof import("@/lib/i18n.data").translations.soundSets) || setName;
+const builtinRoleLabel = (t: Translate, role: SoundRole) =>
+  t("beatTypes", role === "strong" ? "strong" : role === "high" ? "accent" : "normal");
+const builtinPadLabel = (t: Translate, source: { setName: BuiltinSoundSet; role: SoundRole }) =>
+  `${builtinSetLabel(t, source.setName)} · ${builtinRoleLabel(t, source.role)}`;
+
 async function cleanupDraftSource(uri: string): Promise<void> {
   if (isSetupDraftFileToken(uri)) await cleanupSetupDraftFiles([uri]);
   else await FileSystem.deleteAsync(uri, { idempotent: true });
@@ -148,6 +157,7 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
   ref,
 ) {
   const player = useAudioPlayer(null) as AudioPlayer;
+  const { t } = useLanguage();
   const lastSourceRef = useRef<string>("");
 
   useEffect(() => {
@@ -181,8 +191,9 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
   }), [config, player]);
 
   const label = !config ? "" : config.source.type === "builtin"
-    ? `${config.source.setName.slice(0, 4)}/${config.source.role[0]}`
+    ? builtinSetLabel(t, config.source.setName)
     : (config.source.name || (config.source.type === "recording" ? "REC" : "FILE"));
+  const labelScale = Math.max(1, Math.min(1.5, size / 80));
 
   return (
     <View
@@ -203,7 +214,12 @@ const DrumPad = React.memo(React.forwardRef<DrumPadHandle, DrumPadProps>(functio
         <Ionicons name="add" size={Math.max(18, size * 0.35)} color={textTertiary} />
       ) : (
         <>
-          <Text style={[styles.padLabel, { color: textColor, fontSize: FontSize.caption * Math.max(1, Math.min(1.5, size / 80)) }]} numberOfLines={1}>{label}</Text>
+          <Text style={[styles.padLabel, { color: textColor, fontSize: FontSize.caption * labelScale }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+          {config.source.type === "builtin" && (
+            <Text style={[styles.padLabel, { color: textTertiary, fontSize: FontSize.micro * labelScale }]} numberOfLines={1} adjustsFontSizeToFit>
+              {builtinRoleLabel(t, config.source.role)}
+            </Text>
+          )}
           {config.source.type !== "builtin" && (
             <Ionicons
               name={config.source.type === "recording" ? "mic" : "document-text-outline"}
@@ -230,6 +246,8 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
   const [mapping, setMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [showSoundLibrary, setShowSoundLibrary] = useState(false);
   useEffect(() => { if (!visible) setShowSoundLibrary(false); }, [visible]);
+  // Before the pads load their own 16 players.
+  useLayoutEffect(() => { if (visible) releaseSpareAudioPools(); }, [visible]);
   const [retiredTokens, setRetiredTokens] = useState<string[]>([]);
   const [savedMapping, setSavedMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [flashingPads, setFlashingPads] = useState<Set<number>>(new Set());
@@ -770,7 +788,7 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
               step={assignWizardStep}
               steps={[
                 { id: "source", title: t("drumKit", "assignTitle"), summary: assignSlot === null ? "" : `${t("drumKit", "assignTitle")} · ${assignSlot + 1}`, valid: assignmentChosen, content: null },
-                { id: "preview", title: t("drumKit", "tapToPlay"), summary: !pendingConfig ? t("drumKit", "clear") : pendingConfig.source.type === "builtin" ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}` : pendingConfig.source.name || pendingConfig.source.type, valid: assignmentChosen, content: null },
+                { id: "preview", title: t("drumKit", "tapToPlay"), summary: !pendingConfig ? t("drumKit", "clear") : pendingConfig.source.type === "builtin" ? builtinPadLabel(t, pendingConfig.source) : pendingConfig.source.name || pendingConfig.source.type, valid: assignmentChosen, content: null },
               ]}
               onStepChange={next => {
                 if (next > 0 && !assignmentChosen) return;
@@ -788,7 +806,7 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
                 <Text style={{ color: C.text, fontWeight: "600" }}>
                   {!pendingConfig ? t("drumKit", "clear")
                     : pendingConfig.source.type === "builtin"
-                      ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}`
+                      ? builtinPadLabel(t, pendingConfig.source)
                       : pendingConfig.source.name || pendingConfig.source.type}
                 </Text>
                 <Text style={{ color: C.textSecondary }}>{t("drumKit", "tapToPlay")}</Text>
@@ -831,7 +849,7 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
                   <Text style={{ color: C.text, fontWeight: "600" }}>
                     {!pendingConfig ? t("drumKit", "clear")
                       : pendingConfig.source.type === "builtin"
-                        ? `${pendingConfig.source.setName} · ${pendingConfig.source.role}`
+                        ? builtinPadLabel(t, pendingConfig.source)
                         : pendingConfig.source.name || pendingConfig.source.type}
                   </Text>
                   {pendingConfig && <DraftPreview active={visible && !showBuiltinPicker && assignWizardStep === 1}
@@ -861,7 +879,7 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
                 >
                   <MaterialCommunityIcons name="music-note" size={S.ms(18, 0.4)} color={C.accent} />
                   <Text style={[styles.assignItemText, { color: C.text }]}>
-                    {item.setName} · {item.role}
+                    {builtinPadLabel(t, item)}
                   </Text>
                 </Pressable>
               )}

@@ -260,4 +260,19 @@ describe("usePracticeCamera lifecycle guarantees", () => {
     expect(cancels.every((cancel) => cancel.mock.calls.length === 1)).toBe(true);
     expect(pauseNoteQueueForCamera).toHaveBeenCalled();
   });
+
+  test("the recorded time leaves out the time away from the app", async () => {
+    const { result } = createHook({});
+    await act(async () => { await result.current.openNotePreview(); });
+    act(() => { result.current.startNoteRecording(); jest.advanceTimersByTime(10_000); });
+    const appState = jest.requireMock("react-native").AppState.addEventListener as jest.Mock;
+    const change = appState.mock.calls[appState.mock.calls.length - 1][1] as (state: string) => void;
+    act(() => { change("background"); jest.advanceTimersByTime(60_000); change("active"); });
+    act(() => { result.current.resumeNoteRecordingWithCountIn(); });
+    act(() => { jest.advanceTimersByTime(2300); });
+    expect(result.current.status).toBe("recording");
+    act(() => { jest.advanceTimersByTime(5000); result.current.stopNoteRecording(); });
+    expect(result.current.pendingNoteSave?.durationSec).toBeGreaterThanOrEqual(15);
+    expect(result.current.pendingNoteSave?.durationSec).toBeLessThanOrEqual(18);
+  });
 });

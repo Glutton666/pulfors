@@ -9,6 +9,9 @@ import {
   notifyUserMetronomeToggle,
   notifyInterruptionBegin,
   notifyInterruptionEnd,
+  notifyOutputLost,
+  registerAndroidFocusProbeController,
+  setPlaybackWatched,
   setAutoResumeAfterInterruption,
   _resetAudioSessionForTests,
   _audioSessionDebugState,
@@ -505,4 +508,47 @@ test("cancelling an automatic resume is not reported as a recovery failure", asy
   await Promise.resolve();
   await Promise.resolve();
   assert.deepEqual(getAudioLifecycleSnapshot(), { phase: "idle", reason: null });
+});
+
+test("losing the earphones pauses like the user does and never resumes by itself", () => {
+  _resetAudioSessionForTests();
+  const { state, bridge } = makeBridge(true);
+  registerMetronomeBridge(bridge);
+  notifyOutputLost();
+  assert.equal(state.pauseCount, 1);
+  assert.equal(_audioSessionDebugState().pausedByInterruption, false);
+  notifyInterruptionEnd();
+  assert.equal(state.resumeCount, 0);
+  notifyOutputLost();
+  assert.equal(state.pauseCount, 1, "nothing plays, so nothing is pressed");
+});
+
+test("earphones lost during a call keep the metronome off after the call", () => {
+  _resetAudioSessionForTests();
+  const { state, bridge } = makeBridge(true);
+  registerMetronomeBridge(bridge);
+  notifyInterruptionBegin();
+  notifyOutputLost();
+  notifyInterruptionEnd();
+  assert.equal(state.pauseCount, 1);
+  assert.equal(state.resumeCount, 0);
+});
+
+test("calls stay watched while anything plays, and through the interruption itself", () => {
+  _resetAudioSessionForTests();
+  const { bridge } = makeBridge(true);
+  registerMetronomeBridge(bridge);
+  const calls: string[] = [];
+  registerAndroidFocusProbeController({ start: async () => { calls.push("start"); }, stop: () => { calls.push("stop"); } });
+  setPlaybackWatched("metronome", true);
+  setPlaybackWatched("score", true);
+  setPlaybackWatched("metronome", false);
+  assert.deepEqual(calls, ["start", "start"], "the score still plays");
+  setPlaybackWatched("score", false);
+  assert.deepEqual(calls, ["start", "start", "stop"]);
+
+  setPlaybackWatched("metronome", true);
+  notifyInterruptionBegin();
+  setPlaybackWatched("metronome", false);
+  assert.equal(calls.at(-1), "start", "stopping the watch now would hide the end of the call");
 });

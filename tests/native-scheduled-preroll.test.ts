@@ -1,3 +1,5 @@
+import { Platform } from "react-native";
+import { outputDelay } from "@/lib/output-delay";
 import {
   prependSilenceToWavBytes,
   createScheduledPrerollNativeOutput,
@@ -176,13 +178,14 @@ function slowPlayer(startLagMs: number, seekCostMs: number) {
   return player;
 }
 
+const endLoop = jest.fn();
 function scheduled(lead: ReturnType<typeof slowPlayer>, leadIn: number, loopSeconds: number) {
   const loopStartedAt: number[] = [];
   const loop = { volume: 1, playing: false, currentTime: 0, pause: jest.fn(),
     play: jest.fn(() => { loopStartedAt.push(performance.now()); }) };
   const beatOneAt = performance.now() + leadIn * 1000;
   const output = createScheduledPrerollNativeOutput(
-    { player: loop, uri: "file:///loop.wav", stop: jest.fn(), release: jest.fn() } as unknown as NativeOutputResource,
+    { player: loop, uri: "file:///loop.wav", stop: jest.fn(), release: jest.fn(), endAtLoopBoundary: endLoop } as unknown as NativeOutputResource,
     "file:///lead.wav", leadIn, loopSeconds,
     {
       createPlayer: () => lead as unknown as NativePlayer,
@@ -246,5 +249,44 @@ describe("slow first playback", () => {
     await jest.advanceTimersByTimeAsync(7000);
     expect(lead.seekTo).not.toHaveBeenCalled();
     expect(loopStartedAt).toHaveLength(0);
+  });
+});
+
+describe("ending after a pass", () => {
+  const platform = Platform.OS as string;
+  beforeEach(() => { jest.useFakeTimers(); Object.assign(Platform, { OS: "android" }); endLoop.mockClear(); });
+  afterEach(() => { jest.useRealTimers(); jest.restoreAllMocks(); Object.assign(Platform, { OS: platform }); });
+
+  it("keeps the last notes when most of the start lag was loading", async () => {
+    jest.spyOn(outputDelay, "getRemembered").mockReturnValue(30);
+    const lead = slowPlayer(200, 60);
+    const { output, beatOneAt } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm();
+    await jest.advanceTimersByTimeAsync(beatOneAt - performance.now() + 500);
+    output.endAtLoopBoundary(1.5, 2);
+    await jest.advanceTimersByTimeAsync(1500 - 110);
+    expect(lead.volume).toBe(1);
+    await jest.advanceTimersByTimeAsync(80);
+    expect(lead.volume).toBe(0);
+  });
+
+  it("mutes before Android takes the next pass's click, which is ahead of what is heard", async () => {
+    const lead = slowPlayer(120, 60);
+    const { output, beatOneAt } = scheduled(lead, 2.4, 4);
+    await output.playAndConfirm();
+    await jest.advanceTimersByTimeAsync(beatOneAt - performance.now() + 500);
+    output.endAtLoopBoundary(1.5, 2);
+    await jest.advanceTimersByTimeAsync(1500 - 250);
+    expect(lead.volume).toBe(1);
+    await jest.advanceTimersByTimeAsync(120);
+    expect(lead.volume).toBe(0);
+  });
+
+  it("does the same for the loop that took over early", async () => {
+    const { output, beatOneAt } = scheduled(slowPlayer(120, 60), 2.4, 4);
+    await output.playAndConfirm();
+    await jest.advanceTimersByTimeAsync(beatOneAt - performance.now() + 4500);
+    output.endAtLoopBoundary(1.5, 2);
+    expect(endLoop.mock.calls[0][0]).toBeCloseTo(1.4, 2);
   });
 });

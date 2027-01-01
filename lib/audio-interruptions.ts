@@ -13,16 +13,22 @@ function loadNative(): AudioInterruptionsNative | null {
 }
 
 /**
- * Reports real interruptions: calls and alarms, on iOS also Siri. Returns an
+ * Reports real interruptions: calls and alarms, on iOS also Siri. On Android it
+ * also reports earphones that are unplugged or disconnected. Returns an
  * unsubscribe function, or null when this app build cannot detect them.
  */
-export function watchAudioInterruptions(onBegin: () => void, onEnd: () => void): (() => void) | null {
+export function watchAudioInterruptions(
+  onBegin: () => void,
+  onEnd: () => void,
+  onOutputLost?: () => void,
+): (() => void) | null {
   const native = loadNative();
   if (!native) return null;
   try {
     const subscription = native.addListener("onInterruption", ({ type }) => {
       logger.info(`[audioInterruption] ${type}`);
       if (type === "began") onBegin();
+      else if (type === "outputLost") onOutputLost?.();
       else onEnd();
     });
     native.start();

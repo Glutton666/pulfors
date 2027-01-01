@@ -13,7 +13,7 @@ const settingsSoundSource = readFileSync(
 );
 
 // Regression (2026-10-10): the editor is permanently mounted inside the Bar
-// editor panel, and its body creates 33 preview players (11 sets x 3 roles).
+// editor panel, and its body once created a preview player per built-in sound.
 // Mounting them at app/mode start exhausted Android AudioTrack slots
 // (createTrack_l -12) and silenced the metronome. The body must only mount
 // while the editor is visible.
@@ -23,13 +23,11 @@ test("CustomSoundSetEditor mounts its preview-player body only while visible", (
   assert.match(source, /<CustomSoundSetEditorBody \{\.\.\.props\} \/>/);
 });
 
-test("preview useAudioPlayer hooks live only in the lazily mounted body", () => {
-  const wrapperStart = source.indexOf("export function CustomSoundSetEditor(");
-  const bodyStart = source.indexOf("function CustomSoundSetEditorBody(");
-  assert.ok(wrapperStart >= 0 && bodyStart > wrapperStart);
-  const wrapper = source.slice(wrapperStart, bodyStart);
-  assert.equal(wrapper.includes("useAudioPlayer("), false);
-  assert.ok(source.slice(bodyStart).includes("useAudioPlayer("));
+// Regression (2027-01-02): 48 preview players at once passed the 40 tracks Android
+// gives one app. Players are made when a sound is asked for, a few at a time.
+test("no preview player is made just by opening the editor", () => {
+  assert.equal(source.includes("useAudioPlayer("), false);
+  assert.match(source, /createPreviewPlayerCache\(\)/);
 });
 
 test("the setup wizard owns the staged inputs and keeps save out of the form body", () => {

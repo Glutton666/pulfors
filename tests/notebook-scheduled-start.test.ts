@@ -2,6 +2,8 @@
 import { act, renderHook } from "@testing-library/react";
 import { useNotebookPlayback } from "@/hooks/useNotebookPlayback";
 import { setMatchedPlayback } from "@/lib/sync/matched-start";
+import { getAudioLifecycleSnapshot } from "@/lib/audio-lifecycle";
+import { _resetAudioSessionForTests, notifyInterruptionBegin, notifyInterruptionEnd, notifyOutputLost } from "@/lib/audio-session";
 import { createStartGate } from "@/lib/sync/start-gate";
 
 const mockLog: string[] = [];
@@ -68,4 +70,33 @@ test("a start called off while loading never sounds", async () => {
   await act(async () => { expect(await started).toBe(false); });
   expect(mockBook).not.toHaveBeenCalled();
   unmount();
+});
+
+describe("calls, alarms and lost earphones", () => {
+  const play = async (inQueue: boolean) => {
+    _resetAudioSessionForTests();
+    mockPosition = 0.1;
+    const hook = renderHook(() => useNotebookPlayback(undefined, true, inQueue));
+    await act(async () => { expect(await hook.result.current.start({} as any, { startAt: performance.now() })).toBe(true); });
+    expect(hook.result.current.running).toBe(true);
+    return hook;
+  };
+
+  test.each([["a call", notifyInterruptionBegin], ["lost earphones", notifyOutputLost]])("%s stops a sheet played on its own screen for good", async (_name, event) => {
+    const { result, unmount } = await play(false);
+    act(() => event());
+    expect(mockBooked.stop).toHaveBeenCalled();
+    expect(result.current.running).toBe(false);
+    act(() => notifyInterruptionEnd());
+    expect(result.current.running).toBe(false);
+    expect(getAudioLifecycleSnapshot().phase).toBe("idle");
+    unmount();
+  });
+
+  test("the note queue stops its own sheet", async () => {
+    const { result, unmount } = await play(true);
+    act(() => notifyOutputLost());
+    expect(result.current.running).toBe(true);
+    unmount();
+  });
 });

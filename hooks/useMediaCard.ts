@@ -118,18 +118,19 @@ export function useMediaCard(params: UseMediaCardParams): void {
       }
       restarting = true;
       pauseRequested = false;
-      const current = p().getPlaybackContextRef.current();
+      const edited = pending.context;
       await keepMediaCardPlaying(async () => {
         await toggle();
         commitPendingBpm();
         await wait(TEMPO_COMMIT_MS);
         if (pauseRequested || removed || isActive()) return;
-        // Continue from the bar that was playing. The toggle reads this ref
-        // before it first waits, so the user's own start bar is kept.
+        // Continue with the bar whose tempo was changed, not with the next one
+        // that may have begun meanwhile: it can have a BPM of its own. The toggle
+        // reads this ref before it first waits, so the user's own start bar is kept.
         const { barStartBeatRef } = p();
         const ownStart = barStartBeatRef.current;
-        if (current.mode === "bar" && current.activeBarIndex !== undefined) {
-          barStartBeatRef.current = current.activeBarIndex;
+        if (edited.mode === "bar" && edited.activeBarIndex !== undefined) {
+          barStartBeatRef.current = edited.activeBarIndex;
         }
         const starting = toggle();
         barStartBeatRef.current = ownStart;
@@ -144,7 +145,9 @@ export function useMediaCard(params: UseMediaCardParams): void {
       // One tap is 1 BPM; a quick second tap tops it up to 5.
       const isDoubleTap = lastTap?.control === control && Date.now() - lastTap.at <= DOUBLE_TAP_MS;
       lastTap = isDoubleTap ? null : { control, at: Date.now() };
-      const base = pending?.bpm ?? (isActive() ? getMediaCard()?.bpm : undefined) ?? context.bpm;
+      // The card keeps the BPM of the first bar, which another bar may not share.
+      const shown = isActive() && context.mode !== "bar" ? getMediaCard()?.bpm : undefined;
+      const base = pending?.bpm ?? shown ?? context.bpm;
       const bpm = Math.max(20, Math.min(300, base + sign * (isDoubleTap ? 4 : 1)));
       pending = { bpm, context };
       const active = isActive() || restarting;

@@ -186,6 +186,8 @@ export function usePracticeCamera({
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const noteChunksRef = useRef<Blob[]>([]);
   const noteStartedAtRef = useRef<number>(0);
+  /** When the app left the screen; that time is not in the recording. */
+  const notePausedAtRef = useRef<number | null>(null);
 
   const prePauseSnapshotRef = useRef<PrePauseSnapshot>({
     cameraWasRecording: false,
@@ -410,6 +412,7 @@ export function usePracticeCamera({
     clearTimeout(noteCameraWaitRef.current);
     noteCameraWaitRef.current = null;
     noteStartedAtRef.current = Date.now();
+    notePausedAtRef.current = null;
     setElapsedSec(0);
     if (!isNoteQueuePlayingRef.current) startNoteQueue();
   }, [startNoteQueue]);
@@ -1002,6 +1005,7 @@ export function usePracticeCamera({
       return;
     }
     noteStartedAtRef.current = Date.now();
+    notePausedAtRef.current = null;
     if (isNativeCam) {
       noteVideoRecorderRef.current = new NoteVideoRecorder({
         video: getPracticeVideoNative(),
@@ -1119,6 +1123,10 @@ export function usePracticeCamera({
       }
       // The camera closed its file in the background; go on in a new one.
       noteVideoRecorderRef.current?.start();
+      if (notePausedAtRef.current !== null) {
+        noteStartedAtRef.current += Date.now() - notePausedAtRef.current;
+        notePausedAtRef.current = null;
+      }
       setStatus("recording");
       statusRef.current = "recording";
     }, !isNoteQueuePlayingRef.current);
@@ -1139,7 +1147,7 @@ export function usePracticeCamera({
     if (ownerRef.current !== "note_normal") return;
     cancelNoteCountIn();
     clearTimers();
-    const durationSec = Math.max(1, Math.round((Date.now() - noteStartedAtRef.current) / 1000));
+    const durationSec = Math.max(1, Math.round(((notePausedAtRef.current ?? Date.now()) - noteStartedAtRef.current) / 1000));
     if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
       const recorder = noteVideoRecorderRef.current;
       if (!recorder) return; // Already closing its file.
@@ -1256,6 +1264,7 @@ export function usePracticeCamera({
             /* ignore */
           }
           if (isNoteQueuePlayingRef.current) pauseNoteQueueForCamera();
+          notePausedAtRef.current ??= Date.now();
           setStatus("paused_background");
         }
       }

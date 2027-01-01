@@ -52,6 +52,7 @@ export function EasterEggQuiz({
   const styles = make_styles(C, S);
 
   const [input, setInput] = useState("");
+  const [lastGuess, setLastGuess] = useState("000");
   const inputRef = useRef<TextInput>(null);
   const { ref: liftRef, liftStyle } = useKeyboardLift();
 
@@ -63,6 +64,7 @@ export function EasterEggQuiz({
   const handleSubmit = useCallback(() => {
     const val = parseInt(input, 10);
     if (!isNaN(val) && val >= 20 && val <= 300) {
+      setLastGuess(input);
       onGuess(val);
     }
   }, [input, onGuess]);
@@ -75,6 +77,10 @@ export function EasterEggQuiz({
   useEffect(() => {
     if (shakeCount > prevShakeRef.current) {
       prevShakeRef.current = shakeCount;
+      // The next guess starts from an empty field. The wrong one stays visible
+      // as the placeholder, next to the higher or lower hint.
+      setInput("");
+      inputRef.current?.focus();
       offsetX.value = withSequence(
         withTiming(-14, { duration: 55 }),
         withTiming(14, { duration: 55 }),
@@ -188,7 +194,7 @@ export function EasterEggQuiz({
                 value={input}
                 onChangeText={setInput}
                 keyboardType="numeric"
-                placeholder="000"
+                placeholder={lastGuess}
                 placeholderTextColor={C.textTertiary}
                 returnKeyType="done"
                 onSubmitEditing={handleSubmit}

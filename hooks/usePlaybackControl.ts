@@ -45,6 +45,7 @@ import type {
   NoteSampleVolumeMap,
 } from "@/lib/note-samples";
 
+import { NO_BARS_REASON } from "@/lib/playback-failure-text";
 import { BAR_COUNT_IN_BEATS, startMediaCountIn, type MediaCountIn } from "@/lib/media-count-in";
 import { schedulePracticeCameraCountInClick } from "@/lib/practice-camera-web";
 import type { PlaybackContext } from "@/lib/playback-context";
@@ -1428,6 +1429,11 @@ export function usePlaybackControl(p: UsePlaybackControlParams) {
       return;
     }
 
+    if (p.barConfigRef.current.beatsPerMeasure === 0 && p.getPlaybackContext().mode === "bar") {
+      // Without bars it would count as playing and stay silent.
+      p.showPlaybackStartFailure(NO_BARS_REASON);
+      return false;
+    }
     const androidProbeReady = p.notifyUserToggle();
     const startBeat = p.barModeRef.current ? p.barStartBeatRef.current : undefined;
     const countIn = beginCountIn(engine, startBeat ?? undefined);

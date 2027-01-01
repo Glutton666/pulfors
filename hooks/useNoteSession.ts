@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { NoteImageCrop , PracticeEntry } from "@/lib/storage";
 import { loadPracticeBook } from "@/lib/storage";
+import { isScreenHidden } from "@/lib/screen-hidden";
 import { isNoteSourceEntry } from "@/lib/note-mode-sources";
 import { applyQueueInsert, remapShuffledIndicesOnMove } from "@/lib/index.helpers";
 import { normalizeNoteImageCrop } from "@/lib/note-image-crop";
@@ -85,8 +87,18 @@ export function useNoteSession({
   useEffect(() => {
     noteIsPlayingRef.current = noteIsPlaying;
   }, [noteIsPlaying]);
-  const [noteMeasureCount, setNoteMeasureCount] = useState(0);
+  const [noteMeasureCount, showNoteMeasureCount] = useState(0);
   const noteMeasureCountRef = useRef(0);
+  // The ref keeps counting while the phone's screen is off; the screen catches up on return.
+  const setNoteMeasureCount = useCallback<Dispatch<SetStateAction<number>>>((next) => {
+    if (!isScreenHidden()) showNoteMeasureCount(next);
+  }, []);
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") showNoteMeasureCount(noteMeasureCountRef.current);
+    });
+    return () => sub.remove();
+  }, []);
   const noteFirstBeatFiredRef = useRef(false);
   const [noteBarEntries, setNoteBarEntries] = useState<PracticeEntry[]>([]);
   const noteAdvanceQueueRef = useRef<(handoff?: NoteHandoff) => void>(() => {});

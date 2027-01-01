@@ -11,6 +11,7 @@ import { renderHook, act } from "@testing-library/react";
 
 import { useAudioPlayers } from "../hooks/useAudioPlayers";
 import { createAudioOutputOwner } from "@/lib/audio-output-owner";
+import { releaseSpareAudioPools } from "@/lib/spare-audio-pools";
 
 // ── expo-audio stub ──────────────────────────────────────────────────────────
 // Variable name must start with "mock" to be accessible inside jest.mock factories.
@@ -94,14 +95,58 @@ describe("useAudioPlayers — setPoolsVolume", () => {
 });
 
 describe("useAudioPlayers — pool release", () => {
-  it("keeps only the current and previous sets while sets are tried one after another", () => {
+  it("keeps only the current set while sets are chosen without a sound, as at app start", () => {
     const owner = createAudioOutputOwner();
     const soundSetRef = { current: "classic" as const };
     const { rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
       initialProps: { set: "classic" },
     });
     for (const set of ["woodblock", "digital", "sine", "classic", "woodblock"]) rerender({ set });
+    expect(owner.snapshot().managedCount).toBe(1);
+  });
+
+  it("keeps the previous set too once it has made sound, and no older one", () => {
+    const now = jest.spyOn(Date, "now");
+    let clock = 1_000_000;
+    now.mockImplementation(() => clock);
+    const owner = createAudioOutputOwner();
+    const soundSetRef = { current: "classic" as const };
+    const { result, rerender } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
+      initialProps: { set: "classic" },
+    });
+    for (const set of ["woodblock", "digital", "sine"]) {
+      void (result.current.allPlayersRef.current as any)[soundSetRef.current];
+      clock += 20_000;
+      rerender({ set });
+    }
     expect(owner.snapshot().managedCount).toBe(2);
+    now.mockRestore();
+  });
+
+  it("gives back every set but the chosen one when the drum kit needs the tracks", () => {
+    const now = jest.spyOn(Date, "now");
+    let clock = 1_000_000;
+    now.mockImplementation(() => clock);
+    const owner = createAudioOutputOwner();
+    const soundSetRef = { current: "classic" as const };
+    const { result, rerender, unmount } = renderHook(({ set }) => useAudioPlayers(set as "classic", soundSetRef, owner), {
+      initialProps: { set: "classic" },
+    });
+    const pools = () => result.current.allPlayersRef.current as any;
+    const first = pools().classic;
+    rerender({ set: "woodblock" });
+    const chosen = pools().woodblock;
+    clock += 1_000;
+    releaseSpareAudioPools();
+    expect(owner.snapshot().managedCount).toBe(2); // both may still be sounding
+    clock += 5_000;
+    releaseSpareAudioPools();
+    expect(owner.snapshot().managedCount).toBe(1);
+    expect(first.highA.remove).toHaveBeenCalled();
+    expect(pools().woodblock).toBe(chosen);
+    expect(pools().classic).not.toBe(first); // made again when asked for
+    unmount();
+    now.mockRestore();
   });
 
   it("keeps a set that a layer has just played", () => {

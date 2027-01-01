@@ -101,6 +101,37 @@ export function betweenBpmMarks(S: ScaleValues, columnWidth: number, zoom: numbe
   return Math.round(columnWidth - edge * zoom * 2);
 }
 
+/** Height of the bar editor at its normal size, and the least its media slot needs. */
+const BAR_EDITOR_HEIGHT = 205;
+export const BAR_SLOT_MIN_HEIGHT = 84;
+/** Half of the mode label as drawn, plus a gap. */
+const MODE_LABEL_HALF_WIDTH = 40;
+/** The free strip beside the mode label, above the bar workspace and below the status bar. */
+const MAX_BAR_LIFT = 60;
+
+/**
+ * Bar mode on a phone on its side: the media slot and the whole editor are
+ * taller than the room below the mode label, and the sound row at the bottom
+ * was cut off. The column then starts higher, beside the label, and gets as
+ * narrow as it must to stay clear of it.
+ */
+export function barSideLift(input: {
+  /** Height and right edge of the workspace below the mode label. */
+  workspaceHeight: number;
+  rightEdge: number;
+  /** Centre of the mode label. */
+  labelCenter: number;
+  zoom: number;
+}): { lift: number; maxWidth?: number } {
+  if (input.workspaceHeight <= 0) return { lift: 0 };
+  const missing = BAR_SLOT_MIN_HEIGHT + BAR_EDITOR_HEIGHT * input.zoom + 8 - input.workspaceHeight;
+  if (missing <= 0) return { lift: 0 };
+  return {
+    lift: Math.min(MAX_BAR_LIFT, Math.ceil(missing)),
+    maxWidth: Math.floor(input.rightEdge - input.labelCenter - MODE_LABEL_HALF_WIDTH),
+  };
+}
+
 /**
  * Bar mode on its side: the editor keeps its phone size on any screen, so on
  * tall ones nearly all the room goes to the media. Grow the editor instead,
@@ -109,8 +140,7 @@ export function betweenBpmMarks(S: ScaleValues, columnWidth: number, zoom: numbe
 export function barSideZoom(S: ScaleValues): number {
   if (!S.isLandscape) return 1;
   const EDITOR_WIDTH = 400;
-  const EDITOR_HEIGHT = 205;
   const columnWidth = (Math.min(S.screenWidth, S.contentMaxWidth ?? S.screenWidth) - 32) / 2.15;
-  const zoom = Math.min(MAX_ZOOM, columnWidth / EDITOR_WIDTH, (S.screenHeight - 80) * 0.42 / EDITOR_HEIGHT);
+  const zoom = Math.min(MAX_ZOOM, columnWidth / EDITOR_WIDTH, (S.screenHeight - 80) * 0.42 / BAR_EDITOR_HEIGHT);
   return Math.round(Math.max(1, zoom) * 100) / 100;
 }

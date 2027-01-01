@@ -25,9 +25,10 @@ import {
 import { getBarBlockRepeatText, getBarBlockSpans, getBarSymbolBadges } from "@/lib/bar-row-info";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { measureInTouchSpace } from "@/lib/measure-in-touch-space";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useScale } from "@/lib/scale";
 import { ScaleZoomContext } from "@/lib/scale-zoom";
-import { barSideZoom } from "@/lib/landscape-side-layout";
+import { BAR_SLOT_MIN_HEIGHT, barSideLift, barSideZoom } from "@/lib/landscape-side-layout";
 import { FontSize, Spacing } from "@/constants/tokens";
 
 import {
@@ -164,6 +165,17 @@ export function BarModeView({
 }: BarModeViewProps) {
   const S = useScale();
   const sideZoom = isLandscape ? barSideZoom(S) : 1;
+  const insets = useSafeAreaInsets();
+  const [workspace, setWorkspace] = useState({ width: 0, height: 0 });
+  const sideLift = isLandscape && landscapeMediaPanel
+    ? barSideLift({
+        workspaceHeight: workspace.height,
+        // The workspace is centred in the window; the mode label between the insets.
+        rightEdge: (S.screenWidth + workspace.width) / 2,
+        labelCenter: (S.screenWidth + insets.left - insets.right) / 2,
+        zoom: sideZoom,
+      })
+    : { lift: 0 };
   // These sizes already grow a little with the screen; only add what is missing.
   const sideMs = useCallback((size: number, factor?: number) =>
     ms(size, factor) * Math.max(1, sideZoom / S.ms(1, 0.4)), [ms, sideZoom, S]);
@@ -799,6 +811,7 @@ export function BarModeView({
         isDragging={draggingBeat !== null}
         isLandscape={isLandscape}
         zoom={sideZoom}
+        narrow={sideLift.maxWidth !== undefined}
       />
   );
 
@@ -807,6 +820,10 @@ export function BarModeView({
       {isLandscape ? (
         <View
           testID="bar-landscape-workspace"
+          onLayout={(event) => {
+            const { width, height } = event.nativeEvent.layout;
+            setWorkspace(size => size.width === width && size.height === height ? size : { width, height });
+          }}
           style={{ flex: 1, minHeight: 0, flexDirection: "row", gap: Spacing.sm }}
         >
           <View testID="bar-landscape-main-column" style={{ flex: 1.15, minWidth: 0, minHeight: 0 }}>
@@ -814,11 +831,11 @@ export function BarModeView({
           </View>
           <View
             testID="bar-landscape-side-column"
-            style={{ flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", gap: Spacing.xs }}
+            style={{ flex: 1, minWidth: 0, maxWidth: sideLift.maxWidth, minHeight: 0, marginTop: -sideLift.lift, overflow: "hidden", gap: Spacing.xs }}
           >
             <ScaleZoomContext.Provider value={sideZoom}>
             {landscapeMediaPanel ? (
-              <View testID="bar-landscape-slot" style={{ flex: 1, minHeight: 84, minWidth: 0, overflow: "hidden", justifyContent: "center" }}>
+              <View testID="bar-landscape-slot" style={{ flex: 1, minHeight: BAR_SLOT_MIN_HEIGHT, minWidth: 0, overflow: "hidden", justifyContent: "center" }}>
                 {listInSlot ? <ScaleZoomContext.Provider value={1}>{barListSection}</ScaleZoomContext.Provider> : landscapeMediaPanel}
               </View>
             ) : null}

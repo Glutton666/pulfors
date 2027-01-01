@@ -13,7 +13,7 @@ type QueueNotebookEvents = {
 };
 
 export function useNoteQueueNotebookPlayback(stopVideo: () => void) {
-  const player = useNotebookPlayback(undefined, true);
+  const player = useNotebookPlayback(undefined, true, true);
   const { start, stop } = player;
   const stopQueueMedia = useCallback(() => {
     stopVideo();

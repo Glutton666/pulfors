@@ -29,8 +29,11 @@ export type SessionMode = "playback" | "recording" | "mic";
 export interface MetronomeBridge {
   isRunning: () => boolean;
   pause: () => boolean | void | Promise<boolean | void>;
-  resume: () => boolean | void | Promise<boolean | void>;
+  /** "skipped": what was paused is no longer there to continue, which is not a failure. */
+  resume: () => ResumeResult | Promise<ResumeResult>;
 }
+
+type ResumeResult = boolean | void | "skipped";
 
 /** Android 오디오 포커스 프로브의 start/stop 진입점. */
 export interface AndroidFocusProbeController {
@@ -45,7 +48,8 @@ export interface AndroidFocusProbeController {
 export interface SupplementalPlaybackInterruptionHandler {
   isRunning: () => boolean;
   pauseForInterruption: () => void;
-  finishInterruption: (shouldResume: boolean) => void;
+  /** "skipped" when this player does not start again. */
+  finishInterruption: (shouldResume: boolean) => void | "skipped";
 }
 
 const activeCallers: Map<string, SessionMode> = new Map();
@@ -89,7 +93,7 @@ let backgroundPlayEnabled = true;
 let autoResumeAfterInterruption = true;
 
 function settleAutomaticResume(
-  result: boolean | void | Promise<boolean | void>,
+  result: ResumeResult | Promise<ResumeResult>,
   reason: "session" | "interruption",
 ): void {
   const togglesAtStart = userToggleCount;
@@ -101,6 +105,8 @@ function settleAutomaticResume(
         if (getAudioLifecycleSnapshot().phase === "recovering" && !bridge?.isRunning()) {
           markAudioStopped();
         }
+      } else if (didStart === "skipped") {
+        markAudioStopped();
       } else if (didStart === false) {
         markAudioRecoveryFailed(reason);
       } else {
@@ -151,12 +157,15 @@ function pauseSupplementalPlayback(): boolean {
   return pausedAny;
 }
 
-function finishSupplementalInterruption(shouldResume: boolean): void {
-  if (!supplementalPlaybackWasInterrupted) return;
+/** Returns whether anything plays again. */
+function finishSupplementalInterruption(shouldResume: boolean): boolean {
+  if (!supplementalPlaybackWasInterrupted) return false;
   supplementalPlaybackWasInterrupted = false;
+  let resumed = false;
   for (const handler of supplementalPlaybackHandlers) {
-    handler.finishInterruption(shouldResume);
+    if (handler.finishInterruption(shouldResume) !== "skipped") resumed = true;
   }
+  return resumed && shouldResume;
 }
 
 function needsRecordingCategory(): boolean {
@@ -260,9 +269,10 @@ export async function releaseAudioSession(callerId: string): Promise<void> {
         if (!wasUserToggled && autoResumeAfterInterruption) {
           markAudioRecovering("interruption");
         }
-        finishSupplementalInterruption(!wasUserToggled && autoResumeAfterInterruption);
+        const resumed = finishSupplementalInterruption(!wasUserToggled && autoResumeAfterInterruption);
         if (!wasUserToggled && autoResumeAfterInterruption && !resumesMetronome) {
-          markAudioRecoverySucceeded();
+          if (resumed) markAudioRecoverySucceeded();
+          else markAudioStopped();
         }
       }
     } catch (e) {
@@ -385,7 +395,7 @@ export function notifyInterruptionEnd(): void {
     metronomeWasInterrupted = false;
     const resumesSupplemental = supplementalPlaybackWasInterrupted;
     if (resumesSupplemental) markAudioRecovering("interruption");
-    finishSupplementalInterruption(true);
+    const resumedSupplemental = finishSupplementalInterruption(true);
     if (resumesMetronome && bridge && !bridge.isRunning()) {
       markAudioRecovering("interruption");
       suppressUserToggle++;
@@ -401,13 +411,55 @@ export function notifyInterruptionEnd(): void {
     } else if (resumesMetronome && bridge) {
       logger.info("[audioSession] interruption end → metronome already running, no-op");
     } else if (resumesSupplemental) {
-      markAudioRecoverySucceeded();
+      if (resumedSupplemental) markAudioRecoverySucceeded();
+      else markAudioStopped();
       logger.info("[audioSession] interruption end → supplemental playback resumed");
     }
   } catch (e) {
     markAudioRecoveryFailed("interruption");
     logger.warn("[audioSession] interruption resume failed:", e);
   }
+}
+
+/**
+ * Earphones were unplugged or lost their connection. Stops as if the user had
+ * pressed pause: the sound must not go on through the speaker, and it does not
+ * come back by itself.
+ */
+export function notifyOutputLost(): void {
+  if (pausedByInterruption) {
+    userToggledDuringInterruption = true;
+    return;
+  }
+  try {
+    for (const handler of supplementalPlaybackHandlers) {
+      if (!handler.isRunning()) continue;
+      handler.pauseForInterruption();
+      handler.finishInterruption(false);
+    }
+    if (bridge?.isRunning()) bridge.pause();
+    logger.info("[audioSession] earphones lost → playback paused");
+  } catch (e) {
+    logger.warn("[audioSession] pause after losing earphones failed:", e);
+  }
+}
+
+const playbackWatchOwners = new Set<string>();
+
+/**
+ * Keeps calls, alarms and lost earphones watched while `owner` plays. The
+ * play button already starts the watch; this covers playback that starts
+ * elsewhere, such as the note queue and the score.
+ */
+export function setPlaybackWatched(owner: string, playing: boolean): void {
+  if (playing) {
+    playbackWatchOwners.add(owner);
+    if (!needsRecordingCategory()) void androidProbe?.start();
+    return;
+  }
+  if (!playbackWatchOwners.delete(owner) || playbackWatchOwners.size > 0) return;
+  // The watch must survive an interruption, or its end would go unnoticed.
+  if (!pausedByInterruption) androidProbe?.stop();
 }
 
 /** 모달이 에러로 종료되어도 finally에서 안전하게 호출할 수 있는 헬퍼. */
@@ -436,6 +488,7 @@ export function _resetAudioSessionForTests() {
   userToggledDuringInterruption = false;
   androidProbe = null;
   supplementalPlaybackHandlers.clear();
+  playbackWatchOwners.clear();
   supplementalPlaybackWasInterrupted = false;
   deferredSupplementalInterruptionEnd = false;
   backgroundPlayEnabled = true;

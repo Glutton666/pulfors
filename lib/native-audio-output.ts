@@ -106,7 +106,10 @@ export function createNativeAudioOutput() {
         if (stopped) return;
         cancelLoopEnd?.();
         cancelLoopEnd = muteAtPassEnd({
-          readPosition: () => player.currentTime,
+          // Android reports what is being heard, while the click of the next pass
+          // is handed over some 100 ms before that. The measure clock started
+          // with the player, so it tells the moment in time.
+          readPosition: () => (Platform.OS === "android" ? NaN : player.currentTime),
           remainingSeconds,
           passSeconds,
           mute: () => { if (!stopped) player.volume = 0; },

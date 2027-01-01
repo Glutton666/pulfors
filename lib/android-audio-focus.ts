@@ -73,6 +73,7 @@ let probe: ProbeState | null = null;
 let probeGeneration = 0;
 let _onFocusLoss: FocusCallback | null = null;
 let _onFocusGain: FocusCallback | null = null;
+let _onOutputLost: FocusCallback | null = null;
 
 // 네이티브 인터럽션 구독 — stopAndroidFocusProbe 시 반드시 해제해야 한다.
 let interruptionWatch: (() => void) | null = null;
@@ -123,10 +124,12 @@ function handlePlaybackStatus(status: AudioStatus): void {
 export function initAndroidFocusCallbacks(
   onFocusLoss: FocusCallback,
   onFocusGain: FocusCallback,
+  onOutputLost: FocusCallback | null = null,
 ): void {
   if (Platform.OS !== "android") return;
   _onFocusLoss = onFocusLoss;
   _onFocusGain = onFocusGain;
+  _onOutputLost = onOutputLost;
 }
 
 /**
@@ -149,6 +152,7 @@ export async function startAndroidFocusProbe(): Promise<void> {
   const unsubscribe = watchAudioInterruptions(
     () => _onFocusLoss?.(),
     () => _onFocusGain?.(),
+    () => _onOutputLost?.(),
   );
   if (unsubscribe) {
     interruptionWatch = unsubscribe;
@@ -257,4 +261,5 @@ export function _resetAndroidFocusForTests(): void {
   interruptionWatch = null;
   _onFocusLoss = null;
   _onFocusGain = null;
+  _onOutputLost = null;
 }

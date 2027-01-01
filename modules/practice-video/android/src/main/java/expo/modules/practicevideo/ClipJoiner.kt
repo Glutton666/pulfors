@@ -18,6 +18,7 @@ internal object ClipJoiner {
   class Clip(val path: String, val startUs: Long, val endUs: Long)
 
   private const val DEFAULT_FRAME_US = 33_333L
+  private const val DEFAULT_AUDIO_FRAME_US = 21_334L
   private const val MIN_BUFFER_BYTES = 4 * 1024 * 1024
 
   /** Returns the length of the joined file in milliseconds. */
@@ -70,8 +71,9 @@ internal object ClipJoiner {
       val buffer = ByteBuffer.allocateDirect(bufferBytes)
       val info = MediaCodec.BufferInfo()
       var baseUs = -1L
-      var lastVideoUs = 0L
-      var frameUs = DEFAULT_FRAME_US
+      // Last sample and sample length of each track, by "is video".
+      val lastUs = mutableMapOf<Boolean, Long>()
+      val frameUs = mutableMapOf(true to DEFAULT_FRAME_US, false to DEFAULT_AUDIO_FRAME_US)
       while (true) {
         val track = extractor.sampleTrackIndex
         if (track < 0) break
@@ -89,14 +91,15 @@ internal object ClipJoiner {
           val isKeyFrame = extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
           info.set(0, size, offsetUs + relativeUs, if (isKeyFrame) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
           muxer.writeSampleData(outputTracks.getValue(isVideo), buffer, info)
-          if (isVideo) {
-            if (relativeUs > lastVideoUs) frameUs = relativeUs - lastVideoUs
-            lastVideoUs = max(lastVideoUs, relativeUs)
-          }
+          val previousUs = lastUs[isVideo]
+          if (previousUs != null && relativeUs > previousUs) frameUs[isVideo] = relativeUs - previousUs
+          lastUs[isVideo] = max(previousUs ?: 0L, relativeUs)
         }
         if (!extractor.advance()) break
       }
-      if (baseUs < 0) 0L else lastVideoUs + frameUs
+      // The sound often ends after the picture. The next part has to start after
+      // both, or the muxer refuses its first sound sample and the join fails.
+      lastUs.maxOfOrNull { (isVideo, last) -> last + frameUs.getValue(isVideo) } ?: 0L
     }
 
   private fun rotationOf(path: String): Int {

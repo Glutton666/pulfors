@@ -44,7 +44,7 @@ import {
   cancelAnimation,
 } from "react-native-reanimated";
 import { safePlayAndConfirm, notifyAudioPoolFallback, detectPoolCutoffRisk } from "@/lib/audio-utils";
-import { registerMetronomeBridge, notifyUserMetronomeToggle } from "@/lib/audio-session";
+import { notifyUserMetronomeToggle } from "@/lib/audio-session";
 import { captureBreadcrumb, reportPlaybackFailure } from "@/lib/error-tracking";
 import { sanitizeDeepLinkEntry } from "@/lib/deep-link-import";
 import {
@@ -94,6 +94,7 @@ import { useVoiceAssistant } from "@/contexts/VoiceAssistantContext";
 import { make_styles } from "@/lib/index.styles";
 import { defaultBeatTypes, hydrateDialConfigFromSettings, createShuffledIndices as createShuffledIndicesPure, beatSubdivisionCounts as beatSubdivisionCountsPure, selectCurrentBarConfig, applyEntryToEngine as applyEntryToEngineCore, migrateLayerBlocks } from "@/lib/index.helpers";
 import { buildNotePracticeBookEntry, noteQueueEntryRepeats, parseSampleTimingFragment, resolveNextNoteQueueIndex, warmNextNoteQueueEntry } from "@/lib/note-queue-helpers";
+import { useInterruptionBridge } from "@/hooks/useInterruptionBridge";
 import { resumeNoteVideoAudio, startNoteVideoOutput, useNoteVideoPlayback } from "@/hooks/useNoteVideoPlayback";
 import { useNoteQueueNotebookPlayback } from "@/hooks/useNoteQueueNotebookPlayback";
 import { staffNotationFields, useSavableConfig } from "@/lib/practice-staff";
@@ -2099,22 +2100,6 @@ export function useMetronomeScreen() {
     }
   }, [audioLifecycle, startOrResumePracticeSession]);
 
-  useEffect(() => {
-    registerMetronomeBridge({
-      isRunning: () => isPreparingRef.current || (engineRef.current?.getIsRunning() ?? false),
-      pause: () => {
-        if (isPreparingRef.current || engineRef.current?.getIsRunning()) {
-          return togglePlayPauseRef.current?.();
-        }
-      },
-      resume: () => {
-        if (!isPreparingRef.current && !engineRef.current?.getIsRunning()) {
-          return togglePlayPauseRef.current?.();
-        }
-      },
-    });
-    return () => { registerMetronomeBridge(null); };
-  }, []);
   const updateBpmRef = useRef(updateBpm);
   useEffect(() => { updateBpmRef.current = updateBpm; }, [updateBpm]);
   const tempoTrainer: TempoTrainerBindings = {
@@ -3548,6 +3533,12 @@ export function useMetronomeScreen() {
   const handleCloseNoteVideo = useCallback(() => finishNoteQueuePlayback("manual"), [finishNoteQueuePlayback]);
 
   useEffect(() => { handleNoteTogglePlayRef.current = handleNoteTogglePlay; }, [handleNoteTogglePlay]);
+  useInterruptionBridge({
+    engineRef, isPreparingRef, togglePlayPauseRef, isPlaying, noteModeRef, noteIsPlayingRef, noteIsPlaying, noteCurrentIndexRef,
+    noteVideoSession, handleNoteTogglePlayRef, noteStartPlayingEntryRef,
+    isCameraRecordingNoteQueue: () => camRef.current?.owner === "note_normal" && camRef.current.status === "recording",
+    isCameraHoldingNoteQueue: () => camRef.current?.owner === "note_normal" && ["paused_background", "count_in"].includes(camRef.current.status),
+  });
 
   const runNoteNext = useCallback((long: boolean) => {
     const q = noteQueueRef.current;
