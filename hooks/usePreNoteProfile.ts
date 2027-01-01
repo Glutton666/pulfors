@@ -16,10 +16,11 @@ export function usePreNoteProfile({ barConfigRef, bpmRef, updateBpmRef }: {
   }, [barConfigRef, bpmRef]);
   const forget = useCallback(() => { kept.current = null; }, []);
   const restore = useCallback(() => {
-    if (!kept.current) return;
+    if (!kept.current) return false;
     barConfigRef.current = kept.current.bar;
     updateBpmRef.current(kept.current.bpm);
     kept.current = null;
+    return true;
   }, [barConfigRef, updateBpmRef]);
   return useRef({ keep, forget, restore }).current;
 }

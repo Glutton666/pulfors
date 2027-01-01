@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { usesNotebookAudio } from "@/lib/note-queue-notebook";
 import { readNoteVideo } from "@/lib/note-video";
 import { usePracticeCamera } from "@/hooks/usePracticeCamera";
@@ -10,6 +11,7 @@ import {
 } from "@/lib/practice-camera-types";
 import { loadSettings, type MetronomeSettings } from "@/lib/storage";
 import type { LanguageCode } from "@/lib/i18n";
+import type { MetronomeEngine } from "@/lib/metronome-engine";
 import type { PracticeEntry } from "@/lib/storage";
 
 interface UseMetronomePracticeCameraArgs {
@@ -29,6 +31,7 @@ interface UseMetronomePracticeCameraArgs {
   beatDenominatorRef: React.MutableRefObject<2 | 4 | 8>;
   noteStartPlayingEntry: (index: number, shouldPlay?: boolean, startAtPerformanceTime?: number) => Promise<void> | void;
   finishNoteQueuePlayback: (reason?: "manual" | "measure_complete") => void;
+  engineRef: React.MutableRefObject<Pick<MetronomeEngine, "emitVideoCountIn"> | null>;
 }
 
 export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs) {
@@ -49,6 +52,7 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
     beatDenominatorRef,
     noteStartPlayingEntry,
     finishNoteQueuePlayback,
+    engineRef,
   } = args;
 
   // Notebook and video entries run their own transport: they start when the count-in ends.
@@ -131,7 +135,10 @@ export function useMetronomePracticeCamera(args: UseMetronomePracticeCameraArgs)
       if (!practiceCameraSettingsRef.current.noteRecordMetronomeEnabled) {
         return () => {};
       }
-      return schedulePracticeCameraCountInClick(isAccent, volume, atPerformanceTime);
+      if (Platform.OS === "web") return schedulePracticeCameraCountInClick(isAccent, volume, atPerformanceTime);
+      const timer = setTimeout(() => engineRef.current?.emitVideoCountIn(isAccent ? 0 : 1),
+        Math.max(0, atPerformanceTime - performance.now()));
+      return () => clearTimeout(timer);
     },
     getCurrentNoteCountInSpec: () => {
       const q = noteQueueRef.current;

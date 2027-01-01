@@ -56,6 +56,7 @@ import {
   stopNativeVideoRecording,
 } from "@/lib/practice-camera-native";
 import { NativePracticeRecorder } from "@/lib/practice-camera-recorder";
+import { NoteVideoRecorder } from "@/lib/note-video-recorder";
 import { logger } from "@/lib/logger";
 import { acquireAudioSession, releaseAudioSession } from "@/lib/audio-session";
 
@@ -84,6 +85,8 @@ const AUDIO_SESSION_CALLER = "practiceCamera";
 
 /** Room before the first count-in click so scheduling never lands in the past. */
 const NOTE_COUNT_IN_LEAD_MS = 150;
+/** Longest wait for the camera before the queue starts without it. */
+const NOTE_CAMERA_WAIT_MS = 4000;
 
 export interface PendingTimelapseSave {
   frames: string[];
@@ -169,8 +172,9 @@ export function usePracticeCamera({
   const audioAcquiredRef = useRef(false);
   /** File joined for the replay that is open now. */
   const nativeReplayRef = useRef<{ uri: string; durationMs: number } | null>(null);
-  const nativeVideoPromiseRef = useRef<Promise<string | null> | null>(null);
-  const nativeVideoRecordingRef = useRef(false);
+  const noteVideoRecorderRef = useRef<NoteVideoRecorder | null>(null);
+  /** Set while the queue waits for the camera, so the video has its first beat. */
+  const noteCameraWaitRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ringBufferRef = useRef<CompressedChunkRingBuffer>(new CompressedChunkRingBuffer());
   const frozenReplayRef = useRef<FrozenReplaySnapshot | null>(null);
   const replayBlobRef = useRef<Blob | null>(null);
@@ -229,6 +233,10 @@ export function usePracticeCamera({
     if (elapsedTimerRef.current) {
       clearInterval(elapsedTimerRef.current);
       elapsedTimerRef.current = null;
+    }
+    if (noteCameraWaitRef.current) {
+      clearTimeout(noteCameraWaitRef.current);
+      noteCameraWaitRef.current = null;
     }
   }, []);
 
@@ -318,6 +326,8 @@ export function usePracticeCamera({
       nativeRecorderRef.current.dispose();
       nativeRecorderRef.current = null;
     }
+    noteVideoRecorderRef.current?.discard();
+    noteVideoRecorderRef.current = null;
     releaseCameraAudio();
     discardNativeReplay();
     ringBufferRef.current.clear();
@@ -394,19 +404,21 @@ export function usePracticeCamera({
     timelapseTimerRef.current = setInterval(captureOne, intervalMs);
   }, [settings.timelapseIntervalSec, settings.resolution]);
 
+  /** Starts the queue that waited for the camera. */
+  const startWaitingNoteQueue = useCallback(() => {
+    if (!noteCameraWaitRef.current) return;
+    clearTimeout(noteCameraWaitRef.current);
+    noteCameraWaitRef.current = null;
+    noteStartedAtRef.current = Date.now();
+    setElapsedSec(0);
+    if (!isNoteQueuePlayingRef.current) startNoteQueue();
+  }, [startNoteQueue]);
+
   const onNativeCameraReady = useCallback(() => {
-    if (
-      ownerRef.current === "note_normal" &&
-      statusRef.current === "recording" &&
-      !nativeVideoRecordingRef.current
-    ) {
-      const recPromise = startNativeVideoRecording(nativeCameraRef);
-      if (recPromise) {
-        nativeVideoRecordingRef.current = true;
-        nativeVideoPromiseRef.current = recPromise;
-      }
-    }
-  }, []);
+    if (ownerRef.current !== "note_normal") return;
+    if (statusRef.current !== "recording" && statusRef.current !== "count_in") return;
+    if (noteVideoRecorderRef.current?.start()) startWaitingNoteQueue();
+  }, [startWaitingNoteQueue]);
 
   const acquirePreviewStream = useCallback(
     async (mode: PracticeCameraMode): Promise<boolean> => {
@@ -991,8 +1003,12 @@ export function usePracticeCamera({
     }
     noteStartedAtRef.current = Date.now();
     if (isNativeCam) {
-      nativeVideoRecordingRef.current = false;
-      nativeVideoPromiseRef.current = null;
+      noteVideoRecorderRef.current = new NoteVideoRecorder({
+        video: getPracticeVideoNative(),
+        record: () => startNativeVideoRecording(nativeCameraRef),
+        stopRecording: () => stopNativeVideoRecording(nativeCameraRef),
+        deleteFile: deleteNativeFile,
+      });
       setElapsedSec(0);
       setStatus("recording");
       statusRef.current = "recording";
@@ -1002,23 +1018,12 @@ export function usePracticeCamera({
           setElapsedSec((prev) => prev + 1);
         }
       }, 1000);
-      if (!isNoteQueuePlayingRef.current) {
-        startNoteQueue();
-      }
-      // Fallback start in case CameraView was already ready before this tick.
-      setTimeout(() => {
-        if (
-          ownerRef.current === "note_normal" &&
-          statusRef.current === "recording" &&
-          !nativeVideoRecordingRef.current
-        ) {
-          const recPromise = startNativeVideoRecording(nativeCameraRef);
-          if (recPromise) {
-            nativeVideoRecordingRef.current = true;
-            nativeVideoPromiseRef.current = recPromise;
-          }
-        }
-      }, 350);
+      // The queue starts from onNativeCameraReady. A camera that never answers must not block practice.
+      if (noteCameraWaitRef.current) clearTimeout(noteCameraWaitRef.current);
+      noteCameraWaitRef.current = setTimeout(() => {
+        noteVideoRecorderRef.current?.start();
+        startWaitingNoteQueue();
+      }, NOTE_CAMERA_WAIT_MS);
       return;
     }
     if (typeof MediaRecorder === "undefined" || !streamRef.current) return;
@@ -1046,7 +1051,7 @@ export function usePracticeCamera({
     if (!isNoteQueuePlayingRef.current) {
       startNoteQueue();
     }
-  }, [platformSupport, startNoteQueue]);
+  }, [platformSupport, startNoteQueue, startWaitingNoteQueue]);
 
   /**
    * Plays a one-measure count-in, then hands off to the queue. Clicks and the
@@ -1057,6 +1062,10 @@ export function usePracticeCamera({
   const runNoteCountIn = useCallback(
     (onReady: () => void, startQueue: boolean) => {
       cancelNoteCountIn();
+      if (noteCameraWaitRef.current) {
+        clearTimeout(noteCameraWaitRef.current);
+        noteCameraWaitRef.current = null;
+      }
       const spec = getCurrentNoteCountInSpec();
       if (!spec || spec.beatsPerMeasure <= 0) {
         if (startQueue) startNoteQueue();
@@ -1108,6 +1117,8 @@ export function usePracticeCamera({
       } catch {
         /* ignore */
       }
+      // The camera closed its file in the background; go on in a new one.
+      noteVideoRecorderRef.current?.start();
       setStatus("recording");
       statusRef.current = "recording";
     }, !isNoteQueuePlayingRef.current);
@@ -1130,11 +1141,10 @@ export function usePracticeCamera({
     clearTimers();
     const durationSec = Math.max(1, Math.round((Date.now() - noteStartedAtRef.current) / 1000));
     if (platformSupport.supported && platformSupport.engine === "native_expo_camera") {
-      const pendingPromise = nativeVideoPromiseRef.current;
-      nativeVideoRecordingRef.current = false;
-      nativeVideoPromiseRef.current = null;
-      stopNativeVideoRecording(nativeCameraRef);
-      const finishNative = (uri: string | null) => {
+      const recorder = noteVideoRecorderRef.current;
+      if (!recorder) return; // Already closing its file.
+      noteVideoRecorderRef.current = null;
+      void recorder.finish().then((uri) => {
         setStatus("saving");
         setPendingNoteSave({
           blob: null,
@@ -1142,12 +1152,7 @@ export function usePracticeCamera({
           durationSec,
           saveError: uri ? null : "Recording file unavailable.",
         });
-      };
-      if (pendingPromise) {
-        void pendingPromise.then(finishNative);
-      } else {
-        finishNative(null);
-      }
+      });
       return;
     }
     const rec = recorderRef.current;
@@ -1240,6 +1245,10 @@ export function usePracticeCamera({
       } else if (currentOwner === "note_normal") {
         // Background pauses BOTH Note recording AND Note queue; cancels any pending count-in.
         cancelNoteCountIn();
+        if (noteCameraWaitRef.current) {
+          clearTimeout(noteCameraWaitRef.current);
+          noteCameraWaitRef.current = null;
+        }
         if (currentStatus === "recording" || currentStatus === "count_in") {
           try {
             if (recorderRef.current?.state === "recording") recorderRef.current.pause();

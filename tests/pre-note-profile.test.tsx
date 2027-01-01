@@ -20,14 +20,14 @@ it("gives back the bars and tempo from before the first of several queue items",
   const t = setup();
   t.playItem(4, 80);
   t.playItem(5, 119);
-  t.profile.restore();
+  expect(t.profile.restore()).toBe(true);
   expect(t.barConfigRef.current).toEqual({ beatsPerMeasure: 2, beatTypes: ["accent", "normal"], barLoopMode: "once" });
   expect(t.bpmRef.current).toBe(96);
 });
 
 it("changes nothing when no item was played, and restores only once", () => {
   const t = setup();
-  t.profile.restore();
+  expect(t.profile.restore()).toBe(false);
   expect(t.updateBpmRef.current).not.toHaveBeenCalled();
   t.playItem(4, 80);
   t.profile.restore();

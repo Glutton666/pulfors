@@ -779,6 +779,7 @@ export function useMetronomeScreen() {
     barLoopModeRef,
     blockPlayModeRef,
     handleBarModeChange: barModeHandleBarModeChange,
+    showDialProfile,
     handleBarBpmChange,
     handleBarRepeatChange,
     handleBarMeterChange,
@@ -3070,7 +3071,7 @@ export function useMetronomeScreen() {
     noteSampleSpeedsRef.current = { ...(entry.noteSampleSpeeds || {}) };
     noteSampleChannelsRef.current = { ...(entry.noteSampleChannels || {}) };
     if (shouldPlay && !handoff) {
-      // Publish preparation before preloading so a second toggle, reset, removal or mode exit can cancel startup.
+      // Publish preparation before preloading so a toggle, reset, removal or mode exit can cancel startup.
       noteIsPlayingRef.current = true;
       isPreparingRef.current = true;
       setIsPreparing(true);
@@ -3188,9 +3189,9 @@ export function useMetronomeScreen() {
       return;
     }
 
-    // The engine can emit beat 0 synchronously inside the shared startup path.
-    // The Note-specific ref was set before sample preparation so its measure
-    // counter accepts that beat; visible playing state still waits for audio.
+    // The engine can emit beat 0 inside the shared startup path.
+    // The Note ref is already set, so its measure counter accepts that beat;
+    // the visible playing state still waits for audio.
     if (handoff && !continueWithHandoff(handoff, !repeatEntry)) return noteStartPlayingEntryRef.current(index);
     const started = !!handoff || await startConfiguredPlayback(!repeatEntry, startAt);
     if (transitionEpoch !== noteEntryTransitionEpochRef.current) return;
@@ -3308,7 +3309,7 @@ export function useMetronomeScreen() {
     }
     completePracticeSessionRef.current("manual");
     resetPlaybackVisuals();
-    preNoteProfile.restore();
+    if (preNoteProfile.restore()) showDialProfile();
     setNoteMode(false);
     setNoteIsPlaying(false);
     noteIsPlayingRef.current = false;
@@ -3433,7 +3434,7 @@ export function useMetronomeScreen() {
       throw error;
     }
     // An older async mode entry (notably note-mode practice-book loading)
-    // must not perform any post-transition work after a newer selection wins.
+    // must not do post-transition work after a newer selection wins.
     if (!modeTransitionCoordinatorRef.current.isCurrent(transitionGeneration)) {
       modeTransitionCoordinatorRef.current.finish(transitionGeneration);
       return;
@@ -3742,7 +3743,7 @@ export function useMetronomeScreen() {
   const cam = useMetronomePracticeCamera({
     isPlaying, isPlayingRef, bpm, volume, audioOffsetMs, language,
     persistSettings, startMetronome, stopMetronome, noteIsPlaying, noteIsPlayingRef,
-    noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback,
+    noteQueueRef, noteCurrentIndexRef, beatDenominatorRef, noteStartPlayingEntry, finishNoteQueuePlayback, engineRef,
   });
   camRef.current = cam.practiceCamera;
   practiceCameraSettingsRef.current = cam.practiceCameraSettings;
@@ -3755,10 +3756,8 @@ export function useMetronomeScreen() {
 
   const tempoLabel = getTempoLabelI18n(bpm, language);
 
-
   const webTopInset = Platform.OS === "web" ? 67 : 0;
   const webBottomInset = Platform.OS === "web" ? 34 : 0;
-
 
   return {
     // Layout

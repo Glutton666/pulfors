@@ -113,7 +113,7 @@ import { ScaleZoomContext, zoomScale } from "@/lib/scale-zoom";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
 import { BeatReplayControls, BeatReplayVideo } from "@/components/BeatReplayView";
-import { NativeCameraPreviewView } from "@/lib/practice-camera-native";
+import { NoteRecordingCamera } from "@/components/NoteRecordingCamera";
 import {
   CameraAnglePreviewModal,
   NoteRecordingSaveModal,
@@ -1299,7 +1299,7 @@ export function MetronomeScreenUI(props: Props) {
           </Text>
         </View>
       ) : null}
-      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !((isMediaCountIn || totStartPending) && audioLifecycle.phase === "preparing") ? (
+      {audioLifecycle.phase !== "idle" && audioLifecycle.phase !== "playing" && !((isMediaCountIn || totStartPending || practiceCamera.status === "count_in") && audioLifecycle.phase === "preparing") ? (
         <View
           pointerEvents={audioLifecycle.phase === "recoveryFailed" ? "auto" : "none"}
           accessibilityRole="alert"
@@ -1686,11 +1686,10 @@ export function MetronomeScreenUI(props: Props) {
             pointerEvents="none"
             style={{ position: "absolute", width: 1, height: 1, opacity: 0.01, overflow: "hidden" }}
           >
-            <NativeCameraPreviewView
+            <NoteRecordingCamera
               cameraRef={practiceCamera.nativeCameraRef}
               facing={practiceCameraSettings.facing}
               micEnabled={practiceCameraSettings.micEnabled}
-              mode="video"
               onCameraReady={practiceCamera.onNativeCameraReady}
             />
           </View>

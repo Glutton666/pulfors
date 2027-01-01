@@ -42,6 +42,12 @@ interface Active extends Request {
   bufferWaitUntil: number | null;
   deadline: number;
   observedAt: number;
+  /**
+   * YouTube only: media time at performance time 0, known while the player's clock
+   * moves (an advert keeps it still). Reports arrive up to 50 ms late by a varying
+   * amount, so the earliest ones set the pace and the beats stay even.
+   */
+  clockZeroMs?: number;
   advanceAt: number | null;
   tailStartedAt?: number;
   tailStartedPosition?: number;
@@ -120,6 +126,8 @@ function stepRehearsal(item: Active, driver: VideoDriver, now: number): boolean 
   return true;
 }
 
+/** YouTube reports its position only about every 250 ms; without this, beats in between are lost. */
+const YOUTUBE_CLOCK_REACH_MS = 320;
 const MIN_START_BUFFER_SECONDS = 0.9;
 const MAX_START_BUFFER_WAIT_MS = 1200;
 
@@ -360,7 +368,11 @@ export function useNoteVideoPlayback() {
       if (item.phase !== "media" || item.reading.phase !== "playing") return;
       // Extrapolate only a small distance from a recent player timestamp. A stalled
       // decoder, a suspended browser, or an ad/seek discontinuity must not free-run.
-      const mediaPosition = item.reading.seconds * 1000 + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate;
+      const reported = item.reading.seconds * 1000;
+      const mediaPosition = item.clockZeroMs === undefined
+        ? reported + Math.min(45, Math.max(0, now - item.observedAt)) * item.reading.rate
+        : Math.min(reported + YOUTUBE_CLOCK_REACH_MS * item.reading.rate,
+          Math.max(reported, item.clockZeroMs + now * item.reading.rate));
       if (item.video.endSeconds !== undefined && mediaPosition >= item.video.endSeconds * 1000) {
         if (!item.repeat) { stop(); item.done(); return; }
         const position = readNoteMediaClock(item.musicalClock, item.video.endSeconds * 1000, item.reading.rate, item.video);
@@ -415,6 +427,14 @@ export function useNoteVideoPlayback() {
       item.silence();
     }
     if (reading.seconds !== before.seconds || reading.phase !== before.phase || reading.rate !== before.rate) item.observedAt = performance.now();
+    const step = reading.seconds - before.seconds;
+    if (item.video.source.kind !== "youtube" || reading.phase !== "playing" || reading.rate !== before.rate ||
+        step < 0 || step > 0.30) item.clockZeroMs = undefined;
+    else if (step > 0) {
+      const zero = reading.seconds * 1000 - item.observedAt * reading.rate;
+      const late = (item.clockZeroMs ?? zero) - zero;
+      item.clockZeroMs = late > 0 && late < 80 ? item.clockZeroMs! - late * 0.05 : zero;
+    }
     item.reading = reading;
     const musicalTimeMs = Math.max(0, readNoteMediaClock(item.musicalClock, reading.seconds * 1000, reading.rate, item.video));
     // The clock samples quickly; UI needs updates only on status changes or a
