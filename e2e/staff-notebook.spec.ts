@@ -196,6 +196,8 @@ test("notebook keyboard preserves modal, symbol-list, text input and focused-but
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("notebook-panel-close")).toHaveCount(0);
   await expect(page.getByTestId("notebook-workspace")).toBeVisible();
+  // Closing the panel hands focus back one frame later; wait, or it takes the focus set below.
+  await expect(page.getByTestId("notebook-right-toggle")).toBeFocused();
   const toggle = page.getByTestId("notebook-playback-collapse");
   await toggle.focus();
   await page.keyboard.press("Space");

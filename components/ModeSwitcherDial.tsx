@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useImperativeHandle, forwardRef } from "react";
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback, useImperativeHandle, forwardRef } from "react";
 import {
   View,
   Text,
@@ -492,7 +492,8 @@ function ModeSwitcherDial({
   const fanAccessibilityRef = useRef<View>(null);
   const isOpenRef = useRef(false);
   useEffect(() => { isOpenRef.current = isOpen; }, [isOpen]);
-  useEffect(() => { onOpenChange?.(isOpen); }, [isOpen, onOpenChange]);
+  // Before paint: once the dial is visible, its host must already ignore shortcut keys.
+  useLayoutEffect(() => { onOpenChange?.(isOpen); }, [isOpen, onOpenChange]);
   useEffect(() => {
     if (Platform.OS !== "web" || !isOpen) return;
     const frame = requestAnimationFrame(() => {

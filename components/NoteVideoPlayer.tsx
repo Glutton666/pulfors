@@ -1,10 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { isNoteAudioSource, readVideoReading, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import { resolveNoteVideoFile } from "@/lib/note-video-files";
-import { useVideoText } from "./NoteVideoControls";
 import { NoteVideoLocal, NoteVideoFrame } from "./NoteVideoPlatform";
 
 export interface VideoPlayerCallbacks {
@@ -80,8 +80,8 @@ export function frameHtml(id: string, origin: string, loadingLabel: string) {
 export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, onReading }: VideoPlayerCallbacks & {
   source: NoteVideoSource; volume: number; playbackRate?: number;
 }) {
-  const { colors: C } = useTheme(), tr = useVideoText();
-  const loadingLabel = tr("영상 불러오는 중…", "Loading video…");
+  const { colors: C } = useTheme(), { language } = useLanguage();
+  const loadingLabel = language === "ko" ? "영상 불러오는 중…" : "Loading video…";
   const [resolved, setResolved] = useState<{ id: string; uri: string } | null>(null);
   const callbacks = useRef({ onDriver, onReading });
   callbacks.current = { onDriver, onReading };
