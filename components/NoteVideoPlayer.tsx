@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { useLanguage } from "@/contexts/LanguageContext";
 import { useTheme } from "@/contexts/ThemeContext";
 import { isNoteAudioSource, readVideoReading, type NoteVideoSource, type VideoDriver, type VideoReading } from "@/lib/note-video";
 import { resolveNoteVideoFile } from "@/lib/note-video-files";
@@ -11,13 +12,24 @@ export interface VideoPlayerCallbacks {
   onReading: (reading: VideoReading) => void;
 }
 
-// Only the validated video ID and our own origin enter this document.
-function frameHtml(id: string, origin: string) {
+// Only the validated video ID, our own origin and our own label enter this document.
+// The embed starts loading right away, next to the API script instead of after it. Until it
+// paints, its transparent frame lets the thumbnail and the label behind it show through, so
+// nothing ever covers the player.
+export function frameHtml(id: string, origin: string, loadingLabel: string) {
+  const embed = `https://www.youtube.com/embed/${id}?playsinline=1&amp;rel=0&amp;enablejsapi=1&amp;origin=${encodeURIComponent(origin)}`;
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
-  <style>html,body,#player,iframe{width:100%;height:100%;margin:0;background:#000;border:0;display:block}</style>
-  </head><body><div id="player"></div><script>
+  <style>html,body,#player{width:100%;height:100%;margin:0;border:0;display:block}
+  body{background:#000 url("https://i.ytimg.com/vi/${id}/hqdefault.jpg") center/cover no-repeat}
+  #player{position:relative;z-index:1;background:transparent}
+  #loading{position:fixed;left:0;right:0;bottom:12px;text-align:center;font:600 13px sans-serif;color:#fff}
+  #loading span{display:inline-block;padding:6px 12px;border-radius:14px;background:#000b}</style>
+  </head><body><div id="loading" role="status"><span>${loadingLabel}</span></div>
+  <iframe id="player" title="YouTube" allow="autoplay; encrypted-media; fullscreen" allowfullscreen
+    referrerpolicy="strict-origin-when-cross-origin" src="${embed}"></iframe><script>
   let p, failed='', ready=false, wasPlaying=false, seeking=false, held=false, silent=false;
   const send=(phase)=>{
+    if(phase==='ready'||phase==='error')document.getElementById('loading').hidden=true;
     const seconds=Number(p?.getCurrentTime?.())||0;
     const duration=Number(p?.getDuration?.())||0;
     const loaded=duration*(Number(p?.getVideoLoadedFraction?.())||0);
@@ -53,7 +65,7 @@ function frameHtml(id: string, origin: string) {
     if(event.source===window.parent && event.origin===${JSON.stringify(origin)})window.noteVideoCommand(event.data);
   });
   window.onYouTubeIframeAPIReady=()=>{
-    p=new YT.Player('player',{videoId:${JSON.stringify(id)},playerVars:{playsinline:1,rel:0,origin:${JSON.stringify(origin)}},
+    p=new YT.Player('player',{
       events:{
         onReady:()=>{ready=true;send('ready');setInterval(sample,50)},
         onStateChange:(e)=>{if(e.data===1){failed='';wasPlaying=true}else if(e.data===2||e.data===0)wasPlaying=false;sample()},
@@ -68,7 +80,8 @@ function frameHtml(id: string, origin: string) {
 export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, onReading }: VideoPlayerCallbacks & {
   source: NoteVideoSource; volume: number; playbackRate?: number;
 }) {
-  const { colors: C } = useTheme();
+  const { colors: C } = useTheme(), { language } = useLanguage();
+  const loadingLabel = language === "ko" ? "영상 불러오는 중…" : "Loading video…";
   const [resolved, setResolved] = useState<{ id: string; uri: string } | null>(null);
   const callbacks = useRef({ onDriver, onReading });
   callbacks.current = { onDriver, onReading };
@@ -92,7 +105,7 @@ export function NoteVideoPlayer({ source, volume, playbackRate = 1, onDriver, on
   const origin = Platform.OS === "web" && typeof window !== "undefined"
     ? window.location.origin
     : "https://com.pulfors.app";
-  const html = useMemo(() => id ? frameHtml(id, origin) : null, [id, origin]);
+  const html = useMemo(() => id ? frameHtml(id, origin, loadingLabel) : null, [id, origin, loadingLabel]);
   const receive = (value: unknown) => {
     const reading = readVideoReading(value);
     if (reading) onReading(reading);
