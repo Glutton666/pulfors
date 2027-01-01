@@ -47,6 +47,24 @@ it("previews the real entry schedule with independent gain and stops all owned o
   hook.unmount();
   Object.defineProperty(Platform, "OS", { configurable: true, value: old });
 });
+it("prepares the click sounds only once across previews, and again after a failure", async () => {
+  const old = Platform.OS; Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+  const load = loadAssetPCM as jest.Mock;
+  load.mockClear().mockRejectedValueOnce(new Error("offline"));
+  const hook = renderHook(() => useMediaSetupPreview(entry, "classic", 4, 1, 1));
+  await act(async () => { await hook.result.current.start(video); });
+  expect(hook.result.current.failed).toBe(true);
+  expect(load).toHaveBeenCalledTimes(3);
+  const before = mockBegin.mock.calls.length;
+  for (let i = 0; i < 3; i++) {
+    await act(async () => { await hook.result.current.start(video); });
+    act(() => hook.result.current.stop());
+  }
+  expect(mockBegin).toHaveBeenCalledTimes(before + 3);
+  expect(load).toHaveBeenCalledTimes(4);
+  hook.unmount();
+  Object.defineProperty(Platform, "OS", { configurable: true, value: old });
+});
 it("cancels audio preparation when the panel closes", async () => {
   const old = Platform.OS; Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
   const resolvers: ((pcm: Float32Array) => void)[] = [];

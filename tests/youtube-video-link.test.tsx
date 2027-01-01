@@ -58,7 +58,7 @@ jest.mock("@/components/NoteVideoPlatform", () => {
 import { isNoteAudioSource, readNoteVideo, type NoteVideoSource } from "@/lib/note-video";
 import { sanitizeBackupData } from "@/lib/backup/shared";
 import { isLandscapeAudioMedia, readLandscapeMedia } from "@/lib/landscape-media";
-import { NoteVideoPlayer } from "@/components/NoteVideoPlayer";
+import { frameHtml, NoteVideoPlayer } from "@/components/NoteVideoPlayer";
 import { LandscapeMediaPicker } from "@/components/LandscapeMediaPicker";
 
 afterEach(() => {
@@ -108,6 +108,15 @@ describe("YouTube links always show the video", () => {
     );
     expect(view.getByTestId("mock-youtube-frame").parentElement).toBe(view.getByTestId("note-video-player"));
     expect(view.queryByTestId("note-audio-card")).toBeNull();
+  });
+
+  it("loads the embed without waiting for the API script, over a thumbnail and a label", () => {
+    const page = new DOMParser().parseFromString(frameHtml("dQw4w9WgXcQ", "https://app.test", "영상 불러오는 중…"), "text/html");
+    const src = new URL(page.querySelector("iframe#player")!.getAttribute("src")!);
+    expect(src.origin + src.pathname).toBe("https://www.youtube.com/embed/dQw4w9WgXcQ");
+    expect(Object.fromEntries(src.searchParams)).toEqual({ playsinline: "1", rel: "0", enablejsapi: "1", origin: "https://app.test" });
+    expect(page.getElementById("loading")!.textContent).toBe("영상 불러오는 중…");
+    expect(page.querySelector("style")!.textContent).toContain("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
   });
 
   it("applies a link from the picker without an audio-only choice", () => {

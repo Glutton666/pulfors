@@ -20,6 +20,9 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
   const driver = useRef<VideoDriver | null>(null);
   const reading = useRef<VideoReading>(INITIAL_VIDEO_READING);
   const release = useRef<() => void>(() => {});
+  // Click sounds are decoded once and kept until the panel closes, so only the first preview waits for them.
+  const sounds = useRef(new Map<string, Promise<Float32Array>>());
+  const closing = useRef(new AbortController());
   const gain = useRef(1); gain.current = getNoteMediaVolume(masterVolume) * getNoteMediaVolume(balance);
   const stop = useCallback(() => {
     generation.current++;
@@ -39,7 +42,15 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
   const start = useCallback(async (video: NoteVideoAttachment) => {
     stop(); setFailed(false); setPreparing(true);
     const token = generation.current;
-    const controller = new AbortController();
+    const loadPCM = (id: string, source: string | number) => {
+      const name = `${id}:${source}`;
+      const kept = sounds.current.get(name);
+      if (kept) return kept;
+      const loading = loadAssetPCM(source, closing.current.signal);
+      sounds.current.set(name, loading);
+      loading.catch(() => { if (sounds.current.get(name) === loading) sounds.current.delete(name); });
+      return loading;
+    };
     const engine = new MetronomeEngine();
     const sources = new Set<{ stop(): void }>();
     const native: ReturnType<typeof createAudioPlayer>[] = [];
@@ -49,7 +60,7 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
       for (const player of native) { try { player.pause(); } catch {} }
     };
     release.current = () => {
-      controller.abort(); silence();
+      silence();
       for (const player of native) { try { player.remove(); } catch {} }
       native.length = 0;
     };
@@ -68,7 +79,6 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
         await ctx.resume();
       }
       await Promise.all([...names].flatMap(name => (["strong", "high", "low"] as Role[]).map(async role => {
-        if (controller.signal.aborted) return;
         const builtin = soundSets[name as keyof typeof soundSets];
         const custom = customs[name]?.[role === "high" ? "accent" : role === "low" ? "normal" : "strong"];
         const source = builtin?.[role] ?? (custom?.type === "custom" ? custom.sampleUri
@@ -76,7 +86,7 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
         if (!source) throw new Error("Sound unavailable");
         const id = `${name}:${role}`;
         if (ctx) {
-          const pcm = await loadAssetPCM(source, controller.signal);
+          const pcm = await loadPCM(id, source);
           if (token !== generation.current) return;
           const buffer = ctx.createBuffer(1, pcm.length, 44100);
           buffer.getChannelData(0).set(pcm);
@@ -134,6 +144,12 @@ export function useMediaSetupPreview(entry: PracticeEntry, soundSet: string, den
       if (token === generation.current) { stop(); setFailed(true); }
     } finally { if (token === generation.current) setPreparing(false); }
   }, [entry, soundSet, denominator, begin, registerDriver, registerReading, stop]);
+  useEffect(() => {
+    // Effects can run twice for one mount; an aborted controller must not be reused.
+    if (closing.current.signal.aborted) closing.current = new AbortController();
+    const controller = closing.current, kept = sounds.current;
+    return () => { controller.abort(); kept.clear(); };
+  }, []);
   useEffect(() => {
     const sub = AppState.addEventListener("change", state => { if (state !== "active") stop(); });
     const hidden = () => { if (document.hidden) stop(); };
