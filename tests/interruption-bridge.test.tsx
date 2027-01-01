@@ -1,11 +1,12 @@
 /** @jest-environment jsdom */
 import { act, renderHook } from "@testing-library/react";
 import { useInterruptionBridge } from "@/hooks/useInterruptionBridge";
+import { getAudioLifecycleSnapshot } from "@/lib/audio-lifecycle";
 import {
   _resetAudioSessionForTests, notifyInterruptionBegin, notifyInterruptionEnd, notifyOutputLost,
 } from "@/lib/audio-session";
 
-function renderBridge(options: { noteMode: boolean; video?: boolean; cameraRecords?: boolean }) {
+function renderBridge(options: { noteMode: boolean; video?: boolean; cameraRecords?: boolean; cameraHolds?: boolean }) {
   const engine = { running: !options.video };
   const noteIsPlayingRef = { current: options.noteMode };
   const params = {
@@ -28,6 +29,7 @@ function renderBridge(options: { noteMode: boolean; video?: boolean; cameraRecor
     }) },
     noteStartPlayingEntryRef: { current: jest.fn(async () => { noteIsPlayingRef.current = true; engine.running = true; }) },
     isCameraDrivingNoteQueue: () => options.cameraRecords ?? false,
+    isCameraHoldingNoteQueue: () => options.cameraHolds ?? false,
   };
   const hook = renderHook(() => useInterruptionBridge(params));
   return { params, hook, engine };
@@ -67,4 +69,28 @@ test("beat mode uses the play button's own path, and lost earphones do not resum
   await call(notifyInterruptionEnd);
   expect(engine.running).toBe(false);
   expect(params.togglePlayPauseRef.current).toHaveBeenCalledTimes(3);
+});
+
+test.each([true, false])("nothing starts when the user changed the mode during the call (from note mode: %s)", async (noteMode) => {
+  const { params, engine } = renderBridge({ noteMode });
+  await call(notifyInterruptionBegin);
+  params.noteModeRef.current = !noteMode;
+  params.togglePlayPauseRef.current.mockClear();
+  await call(notifyInterruptionEnd);
+  expect(engine.running).toBe(false);
+  expect(params.togglePlayPauseRef.current).not.toHaveBeenCalled();
+  expect(params.noteStartPlayingEntryRef.current).not.toHaveBeenCalled();
+  expect(getAudioLifecycleSnapshot().phase).toBe("idle");
+});
+
+test("the queue stays silent after a call while its recording waits for the user", async () => {
+  const options = { noteMode: true, cameraRecords: true, cameraHolds: false };
+  const { params, engine } = renderBridge(options);
+  await call(notifyInterruptionBegin);
+  // Answering the call closes the camera, which then waits for the user.
+  Object.assign(options, { cameraRecords: false, cameraHolds: true });
+  params.noteIsPlayingRef.current = false;
+  await call(notifyInterruptionEnd);
+  expect(engine.running).toBe(false);
+  expect(params.noteStartPlayingEntryRef.current).not.toHaveBeenCalled();
 });

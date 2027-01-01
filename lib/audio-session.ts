@@ -29,8 +29,11 @@ export type SessionMode = "playback" | "recording" | "mic";
 export interface MetronomeBridge {
   isRunning: () => boolean;
   pause: () => boolean | void | Promise<boolean | void>;
-  resume: () => boolean | void | Promise<boolean | void>;
+  /** "skipped": what was paused is no longer there to continue, which is not a failure. */
+  resume: () => ResumeResult | Promise<ResumeResult>;
 }
+
+type ResumeResult = boolean | void | "skipped";
 
 /** Android 오디오 포커스 프로브의 start/stop 진입점. */
 export interface AndroidFocusProbeController {
@@ -89,7 +92,7 @@ let backgroundPlayEnabled = true;
 let autoResumeAfterInterruption = true;
 
 function settleAutomaticResume(
-  result: boolean | void | Promise<boolean | void>,
+  result: ResumeResult | Promise<ResumeResult>,
   reason: "session" | "interruption",
 ): void {
   const togglesAtStart = userToggleCount;
@@ -101,6 +104,8 @@ function settleAutomaticResume(
         if (getAudioLifecycleSnapshot().phase === "recovering" && !bridge?.isRunning()) {
           markAudioStopped();
         }
+      } else if (didStart === "skipped") {
+        markAudioStopped();
       } else if (didStart === false) {
         markAudioRecoveryFailed(reason);
       } else {

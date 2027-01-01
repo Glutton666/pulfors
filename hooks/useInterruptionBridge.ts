@@ -16,6 +16,8 @@ interface InterruptionBridgeParams {
   noteStartPlayingEntryRef: RefObject<(index: number) => Promise<void>>;
   /** The camera pauses and resumes the queue itself while it records. */
   isCameraDrivingNoteQueue: () => boolean;
+  /** The recording waits for the user, or counts in, and starts the queue itself. */
+  isCameraHoldingNoteQueue: () => boolean;
 }
 
 /**
@@ -35,14 +37,20 @@ export function useInterruptionBridge(params: InterruptionBridgeParams): void {
     const isNoteQueueRunning = () =>
       ownsNoteQueue() && p().noteIsPlayingRef.current && !p().noteVideoSession?.paused;
 
+    let pausedInNoteMode: boolean | null = null;
+
     registerMetronomeBridge({
       isRunning: () => isNoteQueueRunning() || isMetronomeRunning(),
       pause: () => {
+        pausedInNoteMode = p().noteModeRef.current;
         if (isNoteQueueRunning()) return p().handleNoteTogglePlayRef.current?.();
         if (isMetronomeRunning()) return p().togglePlayPauseRef.current?.();
       },
       resume: async () => {
         if (isNoteQueueRunning() || isMetronomeRunning()) return;
+        // Another mode would start something the user never played.
+        if (pausedInNoteMode !== null && pausedInNoteMode !== p().noteModeRef.current) return "skipped";
+        if (p().noteModeRef.current && p().isCameraHoldingNoteQueue()) return "skipped";
         if (!ownsNoteQueue()) return p().togglePlayPauseRef.current?.();
         // A paused video keeps its place.
         if (p().noteVideoSession?.paused) return p().handleNoteTogglePlayRef.current?.();
