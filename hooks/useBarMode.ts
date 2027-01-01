@@ -298,6 +298,8 @@ export interface UseBarModeResult {
 
   // ── Callbacks ─────────────────────────────────────────────────────────────
   handleBarModeChange: (toBarMode: boolean) => void;
+  /** Shows the Beat mode setup again after something else used the shared fields. */
+  showDialProfile: () => void;
   /** Sets bar-mode BPM, updates engine and notifies parent via onBarBpmChange. */
   handleBarBpmChange: (newBpm: number) => void;
   handleBarRepeatChange: (beat: number, repeat: BarRepeat | null) => void;
@@ -402,6 +404,30 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
   // ─────────────────────────────────────────────────────────────────────────
   // handleBarModeChange
   // ─────────────────────────────────────────────────────────────────────────
+
+  /** Shows the Beat mode setup again after bars or a note queue item used the shared fields. */
+  const showDialProfile = useCallback(() => {
+    const dc = p.dialConfigRef.current;
+    p.setBeatsPerMeasure(dc.beatsPerMeasure);
+    p.setBeatTypes([...dc.beatTypes]);
+    p.setBeatSubdivisions({ ...dc.beatSubdivisions });
+    p.setSubdivisionPattern([...(dc.subdivisionPattern ?? ["accent"])]);
+    setBarRepeats({});
+    setLoopBlocks([]);
+    p.setNoteSamples({ ...dc.noteSamples });
+    p.noteSamplesRef.current = { ...dc.noteSamples };
+    p.setNoteSampleNames({ ...dc.noteSampleNames });
+    p.noteSampleNamesRef.current = { ...dc.noteSampleNames };
+    p.setNoteSampleSources({ ...dc.noteSampleSources });
+    p.noteSampleSourcesRef.current = { ...dc.noteSampleSources };
+    p.setNoteSampleChannels({ ...(dc.noteSampleChannels || {}) });
+    p.noteSampleChannelsRef.current = { ...(dc.noteSampleChannels || {}) };
+    p.setNoteSampleVolumes({ ...(dc.noteSampleVolumes || {}) });
+    p.noteSampleVolumesRef.current = { ...(dc.noteSampleVolumes || {}) };
+    p.setNoteSampleSpeeds({ ...(dc.noteSampleSpeeds || {}) });
+    p.noteSampleSpeedsRef.current = { ...(dc.noteSampleSpeeds || {}) };
+    if (p.engineRef.current) applyDialConfigToEngine(p.engineRef.current, dc);
+  }, []);
 
   const handleBarModeChange = useCallback(
     (toBarMode: boolean) => {
@@ -517,26 +543,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
       } else {
         // Bar editors update barConfigRef synchronously. Preserve that canonical
         // snapshot and restore the independent dial profile from its own ref.
-        const dc = p.dialConfigRef.current;
-        p.setBeatsPerMeasure(dc.beatsPerMeasure);
-        p.setBeatTypes([...dc.beatTypes]);
-        p.setBeatSubdivisions({ ...dc.beatSubdivisions });
-        p.setSubdivisionPattern([...(dc.subdivisionPattern ?? ["accent"])]);
-        setBarRepeats({});
-        setLoopBlocks([]);
-        p.setNoteSamples({ ...dc.noteSamples });
-        p.noteSamplesRef.current = { ...dc.noteSamples };
-        p.setNoteSampleNames({ ...dc.noteSampleNames });
-        p.noteSampleNamesRef.current = { ...dc.noteSampleNames };
-        p.setNoteSampleSources({ ...dc.noteSampleSources });
-        p.noteSampleSourcesRef.current = { ...dc.noteSampleSources };
-        p.setNoteSampleChannels({ ...(dc.noteSampleChannels || {}) });
-        p.noteSampleChannelsRef.current = { ...(dc.noteSampleChannels || {}) };
-        p.setNoteSampleVolumes({ ...(dc.noteSampleVolumes || {}) });
-        p.noteSampleVolumesRef.current = { ...(dc.noteSampleVolumes || {}) };
-        p.setNoteSampleSpeeds({ ...(dc.noteSampleSpeeds || {}) });
-        p.noteSampleSpeedsRef.current = { ...(dc.noteSampleSpeeds || {}) };
-        applyDialConfigToEngine(engine, dc);
+        showDialProfile();
       }
 
       void releaseAllStereoArtifacts();
@@ -1415,6 +1422,7 @@ export function useBarMode(p: UseBarModeParams): UseBarModeResult {
     barLoopModeRef,
     blockPlayModeRef,
     handleBarModeChange,
+    showDialProfile,
     handleBarBpmChange,
     handleBarRepeatChange,
     handleBarMeterChange,

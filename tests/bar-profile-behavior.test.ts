@@ -53,6 +53,15 @@ test("first Bar entry starts empty, stops old output and preserves Beat's canoni
   expect(dial).toEqual(before);
 });
 
+test("leaving Note mode can show Beat's own setup again after a queue item used the shared fields", () => {
+  const { result, params, engine, dial } = setup();
+  engine.setBeatsPerMeasure(5);
+  act(() => result.current.showDialProfile());
+  expect(params.setBeatsPerMeasure).toHaveBeenLastCalledWith(dial.beatsPerMeasure);
+  expect(params.setBeatTypes).toHaveBeenLastCalledWith(dial.beatTypes);
+  expect(engine.getBeatsPerMeasure()).toBe(dial.beatsPerMeasure);
+});
+
 test("Beat/Bar round trips restore independent strong notes, subdivisions and samples in UI and engine", () => {
   const { result, params, engine, dial } = setup();
   const bar = { ...createInitialBarConfig(3), hasBeenConfigured: true };

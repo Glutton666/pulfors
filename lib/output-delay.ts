@@ -23,8 +23,8 @@ const EARLIEST_MS = -60;
 const LATEST_MS = 400;
 /** Smaller differences are left alone, so the screen and the vibration stay steady. */
 const MOVE_MS = 15;
-/** Shorter loops cannot tell a long delay from a short one. */
-const CLEAR_LOOP_MS = 1000;
+/** Shorter loops cannot tell a long delay from a short one. One beat at 100 BPM still can. */
+const CLEAR_LOOP_MS = 600;
 /** Without a trustworthy value for this long, nothing is corrected any more. */
 const GIVE_UP_MS = 15_000;
 

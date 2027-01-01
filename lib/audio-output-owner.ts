@@ -19,6 +19,8 @@ export type AudioOutputResource = {
   endAtLoopBoundary?: (remainingSeconds: number, passSeconds: number) => void;
   /** Before playing: begin inside the file. Later passes play from its start. */
   startFrom?: (seconds: number) => Promise<void>;
+  /** See NativeOutputResource.ready. */
+  ready?: () => Promise<void>;
   playAndConfirm?: (label?: string) => Promise<boolean>;
   uri?: string;
   onEnded?: (listener: () => void) => void;

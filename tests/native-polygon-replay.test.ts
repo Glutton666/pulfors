@@ -58,3 +58,59 @@ it("makes no sound by itself when the files are exchanged", () => {
   output.polygon({ classic: pool }, "classic", "high", 1, cursors);
   expect(heard).toHaveLength(7);
 });
+
+/** Its sound is over a while after the start, and a rewind before that cuts it off. */
+class RingingPlayer {
+  volume = 1;
+  duration = 0.02;
+  isLoaded = true;
+  private at: number | null = null;
+  private wantsPlay = false;
+  constructor(private log: { heard: number; cut: number }) {}
+  play() { this.wantsPlay = true; if (this.at === null) { this.at = performance.now(); this.log.heard++; } }
+  pause() { if (this.wantsPlay && this.at !== null && performance.now() - this.at < 130) this.log.cut++; this.wantsPlay = false; }
+  async seekTo() { this.at = null; }
+  get currentTime() { return this.at === null || performance.now() === this.at ? 0 : 0.02; }
+}
+
+it("keeps every sound when four of the same kind start together", () => {
+  jest.useFakeTimers();
+  const log = { heard: 0, cut: 0 };
+  const pool = Object.fromEntries(["strong", "high", "low"].flatMap(role =>
+    ["A", "B", "C", "D"].map(slot => [`${role}${slot}`, new RingingPlayer(log)]))) as never;
+  const output = createNativeAudioOutput();
+  const cursors = new Map<string, number>();
+  // One bar of a split shape over three others, as played on the phone.
+  const bar = [0, 0, 0, 0, 466, 930, 930, 1240, 1395, 1550, 1860, 1860, 1860, 2093];
+  for (let round = 0; round < 5; round++) {
+    let at = 0;
+    for (const next of bar) {
+      jest.advanceTimersByTime(next - at);
+      at = next;
+      output.polygon({ classic: pool }, "classic", "high", 1, cursors);
+    }
+    jest.advanceTimersByTime(2791 - at);
+  }
+  expect(log).toEqual({ heard: bar.length * 5, cut: 0 });
+  expect(jest.getTimerCount()).toBe(0);
+  jest.useRealTimers();
+});
+
+it("waits for loading before a start, but not forever", async () => {
+  jest.useFakeTimers();
+  const player = { loop: false, volume: 1, isLoaded: false, pause: jest.fn(), play: jest.fn() };
+  (jest.requireMock("expo-audio").createAudioPlayer as jest.Mock).mockReturnValue(player);
+  const output = createNativeAudioOutput().rendered("file:///a.wav");
+  const done = jest.fn();
+  void output.ready!().then(done);
+  await jest.advanceTimersByTimeAsync(140);
+  expect(done).not.toHaveBeenCalled();
+  player.isLoaded = true;
+  await jest.advanceTimersByTimeAsync(10);
+  expect(done).toHaveBeenCalledTimes(1);
+  player.isLoaded = false;
+  void output.ready!().then(done);
+  await jest.advanceTimersByTimeAsync(2000);
+  expect(done).toHaveBeenCalledTimes(2);
+  jest.useRealTimers();
+});
