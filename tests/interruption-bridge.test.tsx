@@ -6,7 +6,7 @@ import {
   _resetAudioSessionForTests, notifyInterruptionBegin, notifyInterruptionEnd, notifyOutputLost,
 } from "@/lib/audio-session";
 
-function renderBridge(options: { noteMode: boolean; video?: boolean; cameraHolds?: boolean }) {
+function renderBridge(options: { noteMode: boolean; video?: boolean; cameraHolds?: boolean; cameraRecords?: boolean }) {
   const engine = { running: !options.video };
   const noteIsPlayingRef = { current: options.noteMode };
   const params = {
@@ -29,6 +29,7 @@ function renderBridge(options: { noteMode: boolean; video?: boolean; cameraHolds
     }) },
     noteStartPlayingEntryRef: { current: jest.fn(async () => { noteIsPlayingRef.current = true; engine.running = true; }) },
     isCameraHoldingNoteQueue: () => options.cameraHolds ?? false,
+    isCameraRecordingNoteQueue: () => options.cameraRecords ?? false,
   };
   const hook = renderHook(() => useInterruptionBridge(params));
   return { params, hook, engine };
@@ -101,4 +102,14 @@ test("lost earphones pause a note video, and nothing brings it back", async () =
   hook.rerender();
   await call(notifyInterruptionEnd);
   expect(params.noteVideoSession).toEqual({ paused: true });
+});
+
+test.each([true, false])("after a call the queue goes on only if the recording still runs: %s", async (stillRecords) => {
+  const options = { noteMode: true, cameraRecords: true };
+  const { params, engine } = renderBridge(options);
+  await call(notifyInterruptionBegin);
+  options.cameraRecords = stillRecords;
+  await call(notifyInterruptionEnd);
+  expect(engine.running).toBe(stillRecords);
+  expect(params.noteStartPlayingEntryRef.current).toHaveBeenCalledTimes(stillRecords ? 1 : 0);
 });
