@@ -22,7 +22,7 @@ import {
   endBackgroundPlaybackLease,
   type BackgroundPlaybackLease,
 } from "@/lib/background-playback-lease";
-import { registerSupplementalPlaybackInterruptionHandler } from "@/lib/audio-session";
+import { registerSupplementalPlaybackInterruptionHandler, setPlaybackWatched } from "@/lib/audio-session";
 
 // RAF는 ~16ms마다 실행되므로 50ms 이내 지각 음표는 즉시 발음 허용
 const LATE_THRESHOLD_MS = 50;
@@ -328,6 +328,11 @@ export function useScorePlayback(doc: ScoreDocument): ScorePlaybackState {
       if (shouldRestart) play();
     },
   }), [pause, play, releaseBackgroundLease, updatePreparing]);
+
+  useEffect(() => {
+    setPlaybackWatched("score", isPlaying);
+    return () => setPlaybackWatched("score", false);
+  }, [isPlaying]);
 
   // 다른 악보로 전환 시 재생 중지
   const docIdRef = useRef(doc.id);

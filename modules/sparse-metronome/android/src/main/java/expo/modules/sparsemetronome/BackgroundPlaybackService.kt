@@ -245,7 +245,11 @@ class BackgroundPlaybackService : Service() {
 
   private fun renderAppIcon(): Bitmap {
     val bitmap = Bitmap.createBitmap(ARTWORK_SIZE_PX, ARTWORK_SIZE_PX, Bitmap.Config.ARGB_8888)
-    applicationInfo.loadIcon(packageManager).apply {
+    // The launcher entry carries the icon colour the user chose; the application itself does not.
+    val launcher = packageManager.getLaunchIntentForPackage(packageName)?.component
+    val icon = launcher?.let { runCatching { packageManager.getActivityIcon(it) }.getOrNull() }
+      ?: applicationInfo.loadIcon(packageManager)
+    icon.apply {
       setBounds(0, 0, ARTWORK_SIZE_PX, ARTWORK_SIZE_PX)
       draw(Canvas(bitmap))
     }

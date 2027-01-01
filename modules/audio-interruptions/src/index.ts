@@ -1,7 +1,8 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 
 export interface AudioInterruptionEvent {
-  type: "began" | "ended";
+  /** "outputLost" (Android): earphones were unplugged or disconnected. */
+  type: "began" | "ended" | "outputLost";
 }
 
 export interface AudioInterruptionsNative {

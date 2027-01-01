@@ -1,6 +1,6 @@
 import { playbackFailureText } from "../lib/playback-failure-text";
 
-const t = (_ns: "main", key: "audioRecoveryFailed" | "audioPatternTooLarge") => `<${key}>`;
+const t = (_ns: "main", key: Parameters<Parameters<typeof playbackFailureText>[0]>[1]) => `<${key}>`;
 
 describe("playbackFailureText", () => {
   test("no reason shows the plain retry hint", () => {

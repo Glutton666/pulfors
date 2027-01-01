@@ -1,6 +1,9 @@
 package expo.modules.audiointerruptions
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
@@ -14,7 +17,8 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import java.util.concurrent.Executor
 
 /**
- * Reports calls and alarms while the metronome plays. It takes no audio focus:
+ * Reports calls and alarms while the metronome plays, and earphones that are
+ * unplugged or lost, so that the sound does not jump to the speaker. It takes no audio focus:
  * the metronome is meant to sound together with music, and without focus the
  * system never tells an app about a call.
  */
@@ -29,6 +33,15 @@ class AudioInterruptionsModule : Module() {
   private var alertPlaying = false
   private var playbackCallback: Any? = null
   private var modeListener: Any? = null
+  private val noisyReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      if (watching && intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+        sendEvent(EVENT, mapOf("type" to "outputLost"))
+      }
+    }
+  }
+  /** The context that holds the receiver; null while it is not registered. */
+  private var noisyContext: Context? = null
   private val checkMode = object : Runnable {
     override fun run() {
       update()
@@ -51,6 +64,7 @@ class AudioInterruptionsModule : Module() {
   private fun startWatching() {
     if (watching) return
     watching = true
+    registerNoisyReceiver()
     val manager = audioManager
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       val callback = PlaybackCallback { configs ->
@@ -71,9 +85,22 @@ class AudioInterruptionsModule : Module() {
     }
   }
 
+  private fun registerNoisyReceiver() {
+    val context = appContext.reactContext?.applicationContext ?: return
+    val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      context.registerReceiver(noisyReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+    } else {
+      context.registerReceiver(noisyReceiver, filter)
+    }
+    noisyContext = context
+  }
+
   private fun stopWatching() {
     if (!watching) return
     watching = false
+    noisyContext?.unregisterReceiver(noisyReceiver)
+    noisyContext = null
     handler.removeCallbacks(checkMode)
     handler.removeCallbacks(reportEnd)
     val manager = audioManager

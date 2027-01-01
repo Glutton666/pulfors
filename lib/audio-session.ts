@@ -410,6 +410,47 @@ export function notifyInterruptionEnd(): void {
   }
 }
 
+/**
+ * Earphones were unplugged or lost their connection. Stops as if the user had
+ * pressed pause: the sound must not go on through the speaker, and it does not
+ * come back by itself.
+ */
+export function notifyOutputLost(): void {
+  if (pausedByInterruption) {
+    userToggledDuringInterruption = true;
+    return;
+  }
+  try {
+    for (const handler of supplementalPlaybackHandlers) {
+      if (!handler.isRunning()) continue;
+      handler.pauseForInterruption();
+      handler.finishInterruption(false);
+    }
+    if (bridge?.isRunning()) bridge.pause();
+    logger.info("[audioSession] earphones lost → playback paused");
+  } catch (e) {
+    logger.warn("[audioSession] pause after losing earphones failed:", e);
+  }
+}
+
+const playbackWatchOwners = new Set<string>();
+
+/**
+ * Keeps calls, alarms and lost earphones watched while `owner` plays. The
+ * play button already starts the watch; this covers playback that starts
+ * elsewhere, such as the note queue and the score.
+ */
+export function setPlaybackWatched(owner: string, playing: boolean): void {
+  if (playing) {
+    playbackWatchOwners.add(owner);
+    if (!needsRecordingCategory()) void androidProbe?.start();
+    return;
+  }
+  if (!playbackWatchOwners.delete(owner) || playbackWatchOwners.size > 0) return;
+  // The watch must survive an interruption, or its end would go unnoticed.
+  if (!pausedByInterruption) androidProbe?.stop();
+}
+
 /** 모달이 에러로 종료되어도 finally에서 안전하게 호출할 수 있는 헬퍼. */
 export async function withAudioSession<T>(
   callerId: string,
@@ -436,6 +477,7 @@ export function _resetAudioSessionForTests() {
   userToggledDuringInterruption = false;
   androidProbe = null;
   supplementalPlaybackHandlers.clear();
+  playbackWatchOwners.clear();
   supplementalPlaybackWasInterrupted = false;
   deferredSupplementalInterruptionEnd = false;
   backgroundPlayEnabled = true;

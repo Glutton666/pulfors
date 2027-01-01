@@ -1221,6 +1221,7 @@ export const translations = {
     voiceCountUnavailable: { ko: "음성 카운트를 준비하지 못해 클릭 소리로 재생해요", en: "The voice count isn't ready, so clicks play instead" },
     audioRecoveryFailed: { ko: "소리가 들리지 않으면 정지한 뒤 재생을 다시 눌러 주세요", en: "No sound? Stop and press play again" },
     audioPatternTooLarge: { ko: "패턴이 너무 길거나 복잡해서 재생할 수 없어요. 마디 수나 잘게 나눈 박을 줄여 주세요", en: "This pattern is too long or complex to play. Use fewer bars or subdivisions" },
+    barsNeededToPlay: { ko: "재생할 바가 없어요. 아래 박자 칸을 위로 밀어 바를 추가해 주세요", en: "There are no bars to play. Swipe the beat cell below up to add one" },
     audioStatusPreparing: { ko: "재생을 준비하는 중…", en: "Preparing playback…" },
     audioStatusInterrupted: { ko: "오디오가 중단됐어요", en: "Audio was interrupted" },
     audioStatusRecovering: { ko: "오디오를 복구하는 중…", en: "Recovering audio…" },

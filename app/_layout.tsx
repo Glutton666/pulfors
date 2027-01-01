@@ -27,6 +27,7 @@ import { rollbackPendingRestoreIfAny } from "@/lib/backup/full";
 import { initializeProfiles } from "@/lib/profiles";
 import {
   notifyInterruptionBegin,
+  notifyOutputLost,
   notifyInterruptionEnd,
   registerAndroidFocusProbeController,
 } from "@/lib/audio-session";
@@ -128,7 +129,7 @@ export default function RootLayout() {
   // 백업과 중복 호출돼도 안전하다.
   useEffect(() => {
     if (Platform.OS !== "android") return;
-    initAndroidFocusCallbacks(notifyInterruptionBegin, notifyInterruptionEnd);
+    initAndroidFocusCallbacks(notifyInterruptionBegin, notifyInterruptionEnd, notifyOutputLost);
     registerAndroidFocusProbeController({
       start: () => startAndroidFocusProbe(),
       stop: () => { void stopAndroidFocusProbe(); },

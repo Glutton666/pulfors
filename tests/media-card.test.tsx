@@ -41,7 +41,7 @@ const lastCard = () => mockCards[mockCards.length - 1];
 const originalOS = Platform.OS;
 
 /** A small stand-in for the screen: same refs, same calls, same order. */
-function renderMetronome(options: { mode?: string; canStart?: boolean; activeBarIndex?: number } = {}) {
+function renderMetronome(options: { mode?: string; canStart?: boolean; activeBarIndex?: number; barBpms?: number[] } = {}) {
   const mode = options.mode ?? "beat";
   const state = { bpm: 120, startedAt: [] as { bpm: number; bar: number | null }[], stops: 0 };
   const isPlayingRef = { current: false };
@@ -76,8 +76,13 @@ function renderMetronome(options: { mode?: string; canStart?: boolean; activeBar
   const noteToggle = jest.fn();
   const hook = renderHook(() => useMediaCard({
     languageRef: { current: "ko" },
-    getPlaybackContextRef: { current: () => ({ bpm: state.bpm, modeLabel: mode, mode, activeBarIndex: options.activeBarIndex }) as never },
-    setPlaybackBpmRef: { current: (bpm: number) => { state.bpm = bpm; } },
+    getPlaybackContextRef: { current: () => ({
+      bpm: options.barBpms?.[options.activeBarIndex ?? 0] ?? state.bpm, modeLabel: mode, mode, activeBarIndex: options.activeBarIndex,
+    }) as never },
+    setPlaybackBpmRef: { current: (bpm: number, context: { activeBarIndex?: number }) => {
+      if (options.barBpms) options.barBpms[context.activeBarIndex ?? 0] = bpm;
+      state.bpm = bpm;
+    } },
     isPlayingRef,
     isPreparingRef,
     togglePlaybackRef: { current: toggle },
@@ -168,6 +173,20 @@ test("a tempo change in bar mode continues from the playing bar and keeps the us
   await settle();
   expect(state.startedAt).toEqual([{ bpm: 120, bar: 1 }, { bpm: 119, bar: 3 }]);
   expect(barStartBeatRef.current).toBe(1);
+});
+
+test("a bar with its own BPM is changed from that BPM, and playback goes on from that bar", async () => {
+  const options = { mode: "bar", activeBarIndex: 0, barBpms: [95, 160] };
+  const { state, toggle } = renderMetronome(options);
+  state.bpm = 95;
+  await act(async () => { await toggle(); });
+  options.activeBarIndex = 1;
+  await press("BPM_UP");
+  options.activeBarIndex = 0; // The next pass begins before the taps have settled.
+  await settle();
+  expect(options.barBpms).toEqual([95, 161]);
+  expect(state.startedAt[1]).toEqual({ bpm: 161, bar: 1 });
+  expect(lastCard()).toMatchObject({ title: "161 BPM", playing: true });
 });
 
 test("pausing right after a BPM tap stays paused and keeps the new tempo", async () => {
