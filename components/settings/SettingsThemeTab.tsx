@@ -17,6 +17,7 @@ import * as ImagePicker from "expo-image-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useScale } from "@/lib/scale";
 import { Radius, FontSize, Spacing } from "@/constants/tokens";
+import { supportsThemedAppIcon } from "@/lib/app-icon";
 import { PRESET_COLORS, HUE_COLORS } from "@/constants/color-presets";
 import { useTheme } from "@/contexts/ThemeContext";
 import { SettingsGroup } from "@/components/setup/SettingsGroup";
@@ -106,7 +107,7 @@ export function SettingsThemeTab({
   practiceCameraSettings = DEFAULT_PRACTICE_CAMERA_SETTINGS,
   onPracticeCameraSettingsChange,
 }: SettingsThemeTabProps) {
-  const { themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors: C, addHubImage } = useTheme();
+  const { themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors: C, addHubImage, iconFollowsTheme, setIconFollowsTheme } = useTheme();
   const S = useScale();
   const insets = useSafeAreaInsets();
   const styles = make_styles(C);
@@ -536,6 +537,17 @@ export function SettingsThemeTab({
                 autoCapitalize="characters"
               />
             </View>
+          </View>
+        )}
+        {supportsThemedAppIcon && (
+          <View style={[styles.sectionHeader, { marginTop: Spacing.md, marginBottom: 0 }]}>
+            <Ionicons name="apps-outline" size={S.ms(18, 0.4)} color={C.accent} />
+            <Text style={[styles.sectionLabel, { color: C.text }]}>{t("settings", "appIconFollowsTheme")}</Text>
+            <HelpIcon title={t("settings", "appIconFollowsTheme")} message={t("settings", "appIconFollowsThemeHint")} />
+            <Switch testID="settings-app-icon-follows-theme" accessibilityLabel={t("settings", "appIconFollowsTheme")} value={iconFollowsTheme}
+              onValueChange={(value) => { setIconFollowsTheme(value); void Haptics.selectionAsync(); }}
+              trackColor={{ false: C.surfaceLight, true: C.accentMuted }} thumbColor={iconFollowsTheme ? C.accent : C.textSecondary}
+              style={{ transform: [{ scale: 0.85 }] }} />
           </View>
         )}
       </View>

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,6 +11,7 @@ import { SoundStep } from "@/components/onboarding/SoundStep";
 import { TermWheel } from "@/components/onboarding/TermWheel";
 import { Spacing } from "@/constants/tokens";
 import { useLanguage } from "@/contexts/LanguageContext";
+import { applyAppIcon } from "@/lib/app-icon";
 import { useTheme } from "@/contexts/ThemeContext";
 import type { PrepareTonePreview } from "@/hooks/useTonePreview";
 import { onAccentColor } from "@/lib/color-contrast";
@@ -79,6 +80,9 @@ export function OnboardingModal({
   const { land, z } = layout;
   const last = step === LAST_STEP;
   const { icon, title, subtitle } = STEPS[step];
+
+  // Runs when the screen closes, whether it is hidden or unmounted.
+  useEffect(() => visible ? () => { void applyAppIcon("finished-choosing"); } : undefined, [visible]);
 
   // Leaving the last step stops its playback, which has to happen before a lesson opens.
   const { stop } = match;

@@ -72,7 +72,7 @@
         }
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#0D1117",
+        "backgroundColor": "#0E2A23",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -90,8 +90,8 @@
       [
         "expo-notifications",
         {
-          "icon": "./assets/images/android-icon-monochrome.png",
-          "color": "#0D1117",
+          "icon": "./assets/images/notification-icon.png",
+          "color": "#0E2A23",
           "sounds": []
         }
       ],
@@ -126,6 +126,129 @@
           "iosAppId": "ca-app-pub-3940256099942544~1458002511",
           "delayAppMeasurementInit": true
         }
+      ],
+      "./plugins/with-single-deep-link-target",
+      [
+        "expo-alternate-app-icons",
+        [
+          {
+            "name": "Gold",
+            "ios": "./assets/images/app-icons/gold-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/gold-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/gold-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Blue",
+            "ios": "./assets/images/app-icons/blue-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/blue-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/blue-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Green",
+            "ios": "./assets/images/app-icons/green-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/green-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/green-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Red",
+            "ios": "./assets/images/app-icons/red-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/red-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/red-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Purple",
+            "ios": "./assets/images/app-icons/purple-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/purple-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/purple-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Cyan",
+            "ios": "./assets/images/app-icons/cyan-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/cyan-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/cyan-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Orange",
+            "ios": "./assets/images/app-icons/orange-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/orange-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/orange-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Pink",
+            "ios": "./assets/images/app-icons/pink-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/pink-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/pink-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Rose",
+            "ios": "./assets/images/app-icons/rose-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/rose-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/rose-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Neon",
+            "ios": "./assets/images/app-icons/neon-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/neon-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/neon-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Saintspurple",
+            "ios": "./assets/images/app-icons/saintspurple-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/saintspurple-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/saintspurple-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Deepred",
+            "ios": "./assets/images/app-icons/deepred-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/deepred-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/deepred-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          },
+          {
+            "name": "Beige",
+            "ios": "./assets/images/app-icons/beige-ios.png",
+            "android": {
+              "foregroundImage": "./assets/images/app-icons/beige-foreground.png",
+              "backgroundImage": "./assets/images/app-icons/beige-background.png",
+              "monochromeImage": "./assets/images/android-icon-monochrome.png"
+            }
+          }
+        ]
       ]
     ],
     "experiments": {

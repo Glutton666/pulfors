@@ -2,7 +2,10 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { StyleSheet, View } from "react-native";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, runOnJS } from "react-native-reanimated";
 import AsyncStorage from "@/lib/profile-storage";
-import Colors, { getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
+import Colors, { DEFAULT_THEME_COLOR, getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
+import {
+  CUSTOM_HEX_KEY, ICON_FOLLOWS_THEME_KEY, SETTINGS_KEY, THEME_KEY, THEME_MODE_KEY, resolveSavedThemeColor,
+} from "@/lib/startup-theme";
 import { Duration } from "@/constants/tokens";
 import { isNoteVideoAssetId, parseYouTubeVideo, type NoteVideoSource } from "@/lib/note-video";
 import {
@@ -18,11 +21,8 @@ import {
   saveLocalHubMotionSets,
 } from "@/lib/hub-motion-storage";
 
-const THEME_KEY = "metronome_theme_color";
-const CUSTOM_HEX_KEY = "metronome_custom_hex";
 const HUB_IMAGES_KEY = "metronome_hub_images";
 const HUB_MEDIA_KEY = "metronome_hub_media";
-const THEME_MODE_KEY = "metronome_theme_mode";
 
 export type BeatTypeKey = "normal" | "accent" | "strong";
 
@@ -42,6 +42,10 @@ interface ThemeContextValue {
   themeColor: ThemeColor;
   customHex: string;
   themeMode: ThemeMode;
+  /** False until the saved theme has been read. */
+  themeLoaded: boolean;
+  iconFollowsTheme: boolean;
+  setIconFollowsTheme: (value: boolean) => void;
   setThemeColor: (color: ThemeColor) => void;
   setCustomHex: (hex: string) => void;
   setThemeMode: (mode: ThemeMode) => void;
@@ -95,9 +99,11 @@ function readHubMedia(raw: string | null): HubMedia | null {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeColor, setThemeColorState] = useState<ThemeColor>("gold");
+  const [themeColor, setThemeColorState] = useState<ThemeColor>(DEFAULT_THEME_COLOR);
   const [customHex, setCustomHexState] = useState<string>("#D4A846");
   const [themeMode, setThemeModeState] = useState<ThemeMode>("night");
+  const [themeLoaded, setThemeLoaded] = useState(false);
+  const [iconFollowsTheme, setIconFollowsThemeState] = useState(true);
   const [hubImages, setHubImagesState] = useState<HubImage[]>([]);
   const [hubMedia, setHubMediaState] = useState<HubMedia | null>(null);
   const [hubMotionSets, setHubMotionSetsState] = useState<HubMotionSetMap>({});
@@ -110,13 +116,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [saved, savedHex, savedImages, savedMode, savedMedia, savedHubRatio, localMotion] = await Promise.all([
+        const [saved, savedHex, savedImages, savedMode, savedMedia, savedHubRatio, savedSettings, savedIconFollows, localMotion] = await Promise.all([
           AsyncStorage.getItem(THEME_KEY),
           AsyncStorage.getItem(CUSTOM_HEX_KEY),
           AsyncStorage.getItem(HUB_IMAGES_KEY),
           AsyncStorage.getItem(THEME_MODE_KEY),
           AsyncStorage.getItem(HUB_MEDIA_KEY),
           AsyncStorage.getItem("metronome_hub_size_ratio_v1"),
+          AsyncStorage.getItem(SETTINGS_KEY),
+          AsyncStorage.getItem(ICON_FOLLOWS_THEME_KEY),
           loadLocalHubMotionState(),
         ]);
         setHubMotionSetsState(localMotion.sets);
@@ -125,9 +133,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
           const parsedRatio = Number(savedHubRatio);
           if (Number.isFinite(parsedRatio)) setHubSizeRatioState(clampHubSizeRatio(parsedRatio));
         }
-        if (saved) setThemeColorState(saved as ThemeColor);
+        const color = resolveSavedThemeColor(saved, savedSettings);
+        setThemeColorState(color);
+        // Settings saved from now on carry the new default, so an older install
+        // has to record the color it was showing.
+        if (!saved && savedSettings) AsyncStorage.setItem(THEME_KEY, color).catch(() => {});
+        setIconFollowsThemeState(savedIconFollows !== "false");
         if (savedHex) setCustomHexState(savedHex);
         if (savedMode === "day" || savedMode === "night") setThemeModeState(savedMode);
+        setThemeLoaded(true);
         if (savedImages) {
           try {
             const parsed = JSON.parse(savedImages);
@@ -156,6 +170,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setThemeMode = useCallback((mode: ThemeMode) => {
     setThemeModeState(mode);
     AsyncStorage.setItem(THEME_MODE_KEY, mode).catch(() => {});
+  }, []);
+
+  const setIconFollowsTheme = useCallback((value: boolean) => {
+    setIconFollowsThemeState(value);
+    AsyncStorage.setItem(ICON_FOLLOWS_THEME_KEY, String(value)).catch(() => {});
   }, []);
 
   const addHubImage = useCallback((uri: string) => {
@@ -269,12 +288,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
+      themeColor, customHex, themeMode, themeLoaded, iconFollowsTheme, setIconFollowsTheme, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
       hubMedia, setHubMedia,
       hubMotionSets, hubDisplaySource, setHubDisplaySource, hubSizeRatio, setHubSizeRatio, saveHubMotionSet, removeHubMotionSet,
     }),
-    [themeColor, customHex, themeMode, setThemeColor, setCustomHex, setThemeMode, colors,
+    [themeColor, customHex, themeMode, themeLoaded, iconFollowsTheme, setIconFollowsTheme, setThemeColor, setCustomHex, setThemeMode, colors,
       hubImages, addHubImage, removeHubImage, updateHubImageBeatTypes, getImageForBeatType,
       hubMedia, setHubMedia,
       hubMotionSets, hubDisplaySource, setHubDisplaySource, hubSizeRatio, setHubSizeRatio, saveHubMotionSet, removeHubMotionSet]

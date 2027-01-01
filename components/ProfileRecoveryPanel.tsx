@@ -181,8 +181,8 @@ export function ProfileRecoveryPanel({ onRecovered, language = "en" }: ProfileRe
       testID={testID}
       style={({ pressed }) => ({
         minHeight: 46, justifyContent: "center", alignItems: "center", paddingHorizontal: 14,
-        borderWidth: 1, borderColor: primary ? "#D4A846" : "#45413A", borderRadius: 11,
-        backgroundColor: primary ? "#D4A846" : "transparent", opacity: busy ? 0.55 : pressed ? 0.72 : 1,
+        borderWidth: 1, borderColor: primary ? "#3BE07F" : "#45413A", borderRadius: 11,
+        backgroundColor: primary ? "#3BE07F" : "transparent", opacity: busy ? 0.55 : pressed ? 0.72 : 1,
       })}
     >
       <Text style={{ color: primary ? "#171613" : "#E9E1D2", fontSize: 14, fontWeight: primary ? "700" : "600", textAlign: "center" }}>{label}</Text>
@@ -199,8 +199,8 @@ export function ProfileRecoveryPanel({ onRecovered, language = "en" }: ProfileRe
       <Text accessibilityRole="header" style={{ color: "#F1EBDD", fontSize: 24, fontWeight: "700" }}>{text.title}</Text>
       <Text style={{ color: "#B8B1A5", fontSize: 15, lineHeight: 22 }}>{text.intro}</Text>
       {error ? <Text accessibilityRole="alert" testID="recovery-error" style={{ color: "#E58D7C", lineHeight: 21 }}>{error}</Text> : null}
-      {notice ? <Text accessibilityLiveRegion="polite" testID="recovery-notice" style={{ color: "#D4A846", lineHeight: 21 }}>{notice}</Text> : null}
-      {busy ? <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><ActivityIndicator color="#D4A846" /><Text style={{ color: "#B8B1A5" }}>{text.working}</Text></View> : null}
+      {notice ? <Text accessibilityLiveRegion="polite" testID="recovery-notice" style={{ color: "#3BE07F", lineHeight: 21 }}>{notice}</Text> : null}
+      {busy ? <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 10 }}><ActivityIndicator color="#3BE07F" /><Text style={{ color: "#B8B1A5" }}>{text.working}</Text></View> : null}
 
       <View style={{ padding: 14, borderWidth: 1, borderColor: "#45413A", borderRadius: 14, gap: 10 }}>
         {button(text.rawExport, rawExport, "recovery-export-raw", true)}
@@ -217,7 +217,7 @@ export function ProfileRecoveryPanel({ onRecovered, language = "en" }: ProfileRe
           <View key={candidate.id} testID={`recovery-candidate-${candidate.id}`} style={{ padding: 14, gap: 10, borderWidth: 1, borderColor: candidate.issue ? "#805246" : "#45413A", borderRadius: 13 }}>
             <View style={{ gap: 4 }}>
               <Text style={{ color: "#F1EBDD", fontSize: 16, fontWeight: "600" }}>{candidate.name || (ko ? "이름 없는 프로필" : "Unnamed profile")}</Text>
-              <Text style={{ color: candidate.issue ? "#E58D7C" : "#D4A846", fontSize: 13 }}>{candidate.issue ? `${text.issueLabel}: ${candidate.issue}` : text.healthyLabel}</Text>
+              <Text style={{ color: candidate.issue ? "#E58D7C" : "#3BE07F", fontSize: 13 }}>{candidate.issue ? `${text.issueLabel}: ${candidate.issue}` : text.healthyLabel}</Text>
             </View>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {candidate.issue ? button(text.repair, () => { setError(""); setPending({ kind: "repair", candidate }); }, `recovery-repair-${candidate.id}`) : null}

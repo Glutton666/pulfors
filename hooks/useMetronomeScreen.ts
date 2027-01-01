@@ -634,7 +634,6 @@ export function useMetronomeScreen() {
       if (settingsMode !== "bar") {
         dialConfigRef.current = hydrateDialConfigFromSettings(dialConfigRef.current, settings);
       }
-      if (settings.themeColor) setThemeColor(settings.themeColor);
       if (settings.showLandscapeImage !== undefined) setShowLandscapeImage(settings.showLandscapeImage);
       if (settings.landscapeContentType) setLandscapeContentType(settings.landscapeContentType);
       loadCustomSoundSets().then(setCustomSoundSets);
@@ -1757,7 +1756,7 @@ export function useMetronomeScreen() {
         engine.flushSchedule();
       }
 
-      setThemeColor("gold");
+      setThemeColor("pulfors");
       setShowReboot(true);
       setTimeout(() => {
         setShowReboot(false);

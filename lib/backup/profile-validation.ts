@@ -7,7 +7,7 @@ import { LANDSCAPE_MEDIA_KEY, readLandscapeMedia } from "../landscape-media";
 import { POLYGON_LAYERS_KEY, readPolygonSetup } from "../polygon-layer-storage";
 
 const plainTextKeys = new Set([
-  "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode",
+  "metronome_theme_color", "metronome_custom_hex", "metronome_theme_mode", "metronome_icon_follows_theme",
   "metronome_language", "metronome_landscape_image", "metronome_onboarding_done",
   "metronome_onboarding_lang_done", "metronome_lab_unlocked",
   "metronome_voice_assistant_v1", "rhythm_lab_entry_mode_v1",

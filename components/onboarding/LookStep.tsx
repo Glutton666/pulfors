@@ -11,7 +11,7 @@ import type { OnboardingLayout } from "@/lib/onboarding-layout";
 import { HueBar } from "./HueBar";
 import { SectionLabel } from "./SectionLabel";
 
-const COLUMNS = 7;
+const COLUMNS = 8;
 const tick = () => { if (Platform.OS !== "web") void Haptics.selectionAsync(); };
 
 /** Day or night and the accent color, applied to the app as they are chosen. */
@@ -59,6 +59,7 @@ export function LookStep({ layout }: { layout: OnboardingLayout }) {
                 </View>}
             </Pressable>;
           })}
+          {Array.from({ length: Math.max(0, from + COLUMNS - chips.length) }, (_, gap) => <View key={gap} style={{ width: size }} />)}
         </View>)}
       </View>
       {custom && <HueBar hex={customHex} onChange={setCustomHex} label={t("onboarding", "customColor")} zoom={layout.zoom}

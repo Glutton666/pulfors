@@ -6,6 +6,11 @@ import { AppPreparationScreen } from "../components/AppPreparationScreen";
 jest.mock("expo-image", () => ({
   Image: () => <div data-testid="preparation-image" />,
 }));
+jest.mock("react-native-svg", () => ({
+  __esModule: true,
+  default: ({ children }: { children?: React.ReactNode }) => <svg>{children}</svg>,
+  Path: ({ fill }: { fill?: string }) => <path fill={fill} />,
+}));
 jest.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -20,6 +25,17 @@ test.each(["fonts", "icons", "audio", "settings"] as const)(
     expect(screen.queryByRole("button")).toBeNull();
   },
 );
+
+test("the logo takes the colors of the saved theme", () => {
+  const fills = (theme?: React.ComponentProps<typeof AppPreparationScreen>["theme"]) => {
+    const screen = render(<AppPreparationScreen stage="fonts" language="en" theme={theme} />);
+    const colors = [...screen.container.querySelectorAll("path")].map((path) => path.getAttribute("fill"));
+    screen.unmount();
+    return colors;
+  };
+  expect(fills()).toContain("#3BE07F");
+  expect(fills({ themeColor: "blue", customHex: "#D4A846", themeMode: "night" })).toContain("#58A6FF");
+});
 
 test("error actions retain their original callbacks in the scrollable surface", () => {
   const retry = jest.fn();
