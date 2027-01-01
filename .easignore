@@ -46,6 +46,8 @@ android/
 !modules/audio-interruptions/ios/**
 !modules/room-link/android/
 !modules/room-link/android/**
+!modules/app-left/android/
+!modules/app-left/android/**
 !modules/room-link/ios/
 !modules/room-link/ios/**
 *.orig.*
