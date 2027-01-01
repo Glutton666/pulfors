@@ -36,6 +36,8 @@ class AppLeftModule : Module() {
     if (!power.isInteractive) return false
     val audio = activity.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     if (audio.isMusicActive) return false
+    // A recording makes no sound, and closing the screen would lose it.
+    if (audio.activeRecordingConfigurations.isNotEmpty()) return false
     // A picker that will return a result sits on top in our own task.
     val manager = activity.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
     val top = manager.appTasks.firstOrNull()?.taskInfo?.topActivity

@@ -29,7 +29,7 @@ let changedByUser = false;
 
 let inUse = false;
 
-/** While the camera records, the app must stay open even when it is not on screen. */
+/** While something plays, the camera records or a room is open, the app must stay open off screen too. */
 export function setAppInUse(value: boolean): void {
   inUse = value;
 }

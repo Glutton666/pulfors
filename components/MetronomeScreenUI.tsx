@@ -115,6 +115,7 @@ import { BeatLandscapeCameraView } from "@/components/BeatLandscapeCameraView";
 import { BeatReplayControls, BeatReplayVideo } from "@/components/BeatReplayView";
 import { NoteRecordingCamera } from "@/components/NoteRecordingCamera";
 import { setAppInUse } from "@/lib/app-icon";
+import { useRoomState } from "@/lib/room/store";
 import {
   CameraAnglePreviewModal,
   NoteRecordingSaveModal,
@@ -333,7 +334,9 @@ export function MetronomeScreenUI(props: Props) {
   };
   const playbackEditsLocked = isPlaying || isPreparing || noteIsPlaying;
   usePlaybackKeepAwake(playbackEditsLocked);
-  const keepScreenOpen = playbackEditsLocked || !["idle", "error"].includes(practiceCamera.status);
+  // Members of an ensemble room would lose the connection, even before the first song.
+  const roomOpen = useRoomState() !== null;
+  const keepScreenOpen = playbackEditsLocked || roomOpen || !["idle", "error"].includes(practiceCamera.status);
   useEffect(() => {
     setAppInUse(keepScreenOpen);
     return () => setAppInUse(false);
