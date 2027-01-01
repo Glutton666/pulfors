@@ -31,6 +31,8 @@ interface Active extends Request {
   phase: "setup" | "media" | "tail" | "paused";
   reading: VideoReading;
   cursor: number | null;
+  /** When the cycle's closing beat, which is also the next round's first, sounded before the media came back. */
+  boundaryBeatAt?: number;
   seekTo: number | null;
   outputReady: boolean;
   /** Reserved start on the performance clock; media stays paused at its start until then. */
@@ -361,6 +363,7 @@ export function useNoteVideoPlayback() {
             item.fire(item.ticks[index]);
           }
           item.cursor = next.atMs + 0.01;
+          if (Math.abs(next.atMs - (item.tailBoundary ?? Infinity)) < 1) item.boundaryBeatAt = now;
         }
         if (position >= (item.tailBoundary ?? Infinity)) {
           restartMediaLoop(item, now);
@@ -396,6 +399,10 @@ export function useNoteVideoPlayback() {
       const floor = Math.max(position - late, item.cursor ?? -Infinity);
       const next = nextVideoTick(item.ticks, item.durationMs, anchor, floor, item.repeat);
       if (!next || next.atMs > position) return;
+      const halfBeat = item.beatMs / 2 / effectiveNoteMetronomeRate(item.video, item.reading.rate);
+      const alreadyPlayed = item.cursor === null && next.atMs < 1 && now - (item.boundaryBeatAt ?? -Infinity) < halfBeat;
+      item.boundaryBeatAt = undefined;
+      if (alreadyPlayed) { item.cursor = next.atMs + 0.01; return; }
       // Deliver simultaneous layered ticks together, but never replay a backlog.
       for (let index = next.index; item.ticks[index]?.time === item.ticks[next.index].time; index++) {
         item.fire(item.ticks[index]);
