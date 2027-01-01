@@ -4,6 +4,7 @@ import { soundSets } from "@/lib/metronome-engine";
 import type { SoundSet } from "@/lib/storage";
 import type { AudioOutputOwner } from "@/lib/audio-output-owner";
 import { loadPCM } from "@/lib/pcm-loader";
+import { registerSpareAudioPools } from "@/lib/spare-audio-pools";
 import { getDecodedPCM } from "@/lib/pcm-cache";
 
 /**
@@ -73,6 +74,8 @@ type SoundSetDef = { high: AudioSource; low: AudioSource; strong: AudioSource };
 
 /** A pool the engine used this recently may belong to a layer or a block. */
 const RECENT_USE_MS = 10_000;
+/** The same when another screen needs the tracks: only what is sounding right now. */
+const SOUNDING_MS = 2_000;
 
 /**
  * 빌트인 사운드셋 플레이어 풀 — 지연(lazy) 생성 + 캐시 방식.
@@ -208,6 +211,16 @@ export function useAudioPlayers(
     previousSetRef.current = soundSet;
     getOrCreate(soundSet);
   }, [soundSet, getOrCreate, playerOwner]);
+
+  // A pool given back here is simply made again when it is next asked for.
+  useEffect(() => registerSpareAudioPools(() => {
+    const now = Date.now();
+    for (const [key, players] of cacheRef.current) {
+      if (key === soundSetRef.current || now - (lastUsedRef.current.get(key) ?? -Infinity) < SOUNDING_MS) continue;
+      cacheRef.current.delete(key);
+      playerOwner.releaseManaged(players);
+    }
+  }), [playerOwner, soundSetRef]);
 
   // PCM preparation is deliberately separate from pool creation and gain.
   useEffect(() => {

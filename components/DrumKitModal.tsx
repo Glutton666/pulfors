@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   View,
@@ -10,6 +10,7 @@ import {
   type NativeSyntheticEvent,
   type NativeTouchEvent,
 } from "react-native";
+import { releaseSpareAudioPools } from "@/lib/spare-audio-pools";
 import { Alert } from "@/lib/alert";
 import { AnimatedModal } from "@/components/AnimatedModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -245,6 +246,8 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
   const [mapping, setMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [showSoundLibrary, setShowSoundLibrary] = useState(false);
   useEffect(() => { if (!visible) setShowSoundLibrary(false); }, [visible]);
+  // Before the pads load their own 16 players.
+  useLayoutEffect(() => { if (visible) releaseSpareAudioPools(); }, [visible]);
   const [retiredTokens, setRetiredTokens] = useState<string[]>([]);
   const [savedMapping, setSavedMapping] = useState<DrumKitMapping>(createDefaultDrumKitMapping());
   const [flashingPads, setFlashingPads] = useState<Set<number>>(new Set());

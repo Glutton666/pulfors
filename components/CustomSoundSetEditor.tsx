@@ -1,4 +1,4 @@
-import React, { useRef, useCallback, useState, useEffect } from "react";
+import React, { useRef, useCallback, useState, useEffect, useLayoutEffect } from "react";
 import {
   View,
   Text,
@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { releaseSpareAudioPools } from "@/lib/spare-audio-pools";
 import { Alert } from "@/lib/alert";
 import { Ionicons } from "@expo/vector-icons";
 import { confirmDestructive } from "@/lib/confirm";
@@ -129,6 +130,7 @@ function CustomSoundSetEditorBody({
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const previewStopTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [builtinPreviews] = useState(() => createPreviewPlayerCache());
+  useLayoutEffect(() => { if (visible) releaseSpareAudioPools(); }, [visible]);
   const measureTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
   const customPreviewRef = useRef<ReturnType<typeof createAudioPlayer> | null>(null);
   const toDraftSample = (sample: CustomSoundSample, role: SampleSlot): CustomSoundSample =>

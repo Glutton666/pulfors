@@ -1,6 +1,7 @@
 /** @jest-environment jsdom */
 
 import { act, renderHook } from "@testing-library/react";
+import { AppState, Platform } from "react-native";
 import type { PracticeEntry } from "@/lib/storage";
 import { useNoteSession } from "@/hooks/useNoteSession";
 
@@ -39,6 +40,39 @@ const addEntries = (
 };
 
 describe("useNoteSession behavioral boundaries", () => {
+  it("shows no measure count while the phone's screen is off, and the current one on return", () => {
+    const os = jest.replaceProperty(Platform, "OS", "android");
+    let change: (state: string) => void = () => {};
+    const listen = jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, cb: typeof change) => {
+      change = cb;
+      return { remove: jest.fn() };
+    }) as never);
+    const before = Object.getOwnPropertyDescriptor(AppState, "currentState");
+    const appState = (value: string) => Object.defineProperty(AppState, "currentState", { value, configurable: true });
+    const { result, unmount } = renderNoteSession();
+    const count = (next: number) => act(() => {
+      result.current.noteMeasureCountRef.current = next;
+      result.current.setNoteMeasureCount(next);
+    });
+
+    appState("active");
+    count(1);
+    expect(result.current.noteMeasureCount).toBe(1);
+    appState("background");
+    count(2);
+    count(3);
+    expect(result.current.noteMeasureCount).toBe(1);
+    appState("active");
+    act(() => change("active"));
+    expect(result.current.noteMeasureCount).toBe(3);
+
+    unmount();
+    if (before) Object.defineProperty(AppState, "currentState", before);
+    else delete (AppState as { currentState?: string }).currentState;
+    listen.mockRestore();
+    os.restore();
+  });
+
   it("edits the queue without starting playback or changing transition ownership", () => {
     const startPlayingEntry = jest.fn().mockResolvedValue(undefined);
     const { result } = renderNoteSession(startPlayingEntry);
