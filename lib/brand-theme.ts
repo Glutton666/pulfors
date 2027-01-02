@@ -2,7 +2,7 @@ import { ACCENT_PRESETS, hexToRgb, type ThemeColor, type ThemeMode } from "@/con
 import { contrastRatio } from "@/lib/color-contrast";
 
 export interface LogoColors {
-  /** Wall behind the letters where the light falls; shadows are drawn over it. */
+  /** Deep (night) or pale (day) tint the other colors must stay readable on. Not drawn behind the logo. */
   wall: string;
   letters: string;
   signal: string;
@@ -10,7 +10,7 @@ export interface LogoColors {
   lit: string;
   shadedLetters: string;
   shadedSignal: string;
-  /** How strongly the pre-rendered shadows darken the wall. */
+  /** How strongly the pre-rendered shadows darken the background. */
   shadeOpacity: number;
 }
 
