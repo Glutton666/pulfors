@@ -35,6 +35,7 @@ import { isEditableTarget } from "@/lib/keyboard-bindings";
 import { defaultNotebookBindings, loadNotebookBindings, notebookKeyAction, saveNotebookBindings, type NotebookBindings, type NotebookSymbolCategory } from "@/lib/notebook-keyboard";
 import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/NotebookKeyboardDialog";
 import { NotebookRudimentDialog } from "@/components/lab-score/notebook/NotebookRudimentDialog";
+import { isChordEasterEggTitle } from "@/lib/pitch-quiz";
 import { isRudimentEasterEggTitle, isRudimentNotebook, randomRudimentSeed, rudimentNotebook, type RudimentOptions } from "@/lib/rudiment-generator";
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
@@ -88,9 +89,10 @@ type Props = {
   initialNotebook?: StaffNotebook;
   keyboardObscured?: boolean;
   onRegisterExit?: (handler: ((next: () => void) => void) | null) => void;
+  onChordQuiz?: () => void;
 };
 
-export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboardObscured, onRegisterExit }: Props) {
+export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboardObscured, onRegisterExit, onChordQuiz }: Props) {
   const { colors: C } = useTheme();
   const { language } = useLanguage();
   const ko = language === "ko";
@@ -607,10 +609,11 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     setRudimentOpen(true);
   };
   const changeTitle = (title: string) => {
-    if (!isRudimentEasterEggTitle(title)) { setNote((previous) => ({ ...previous, title })); return; }
+    const chordQuiz = !!onChordQuiz && isChordEasterEggTitle(title);
+    if (!chordQuiz && !isRudimentEasterEggTitle(title)) { setNote((previous) => ({ ...previous, title })); return; }
     // 여는 단어는 제목으로 남기지 않고, 고치기 전 제목으로 되돌린다.
     setNote((previous) => ({ ...previous, title: titleBeforeEdit.current ?? previous.title }));
-    openRudiments();
+    if (chordQuiz) { playback.stop(); closePanel(); onChordQuiz(); } else openRudiments();
   };
   const rememberTitle = () => { titleBeforeEdit.current = note.title; };
   const createRudiments = (options: RudimentOptions) => {

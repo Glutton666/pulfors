@@ -95,3 +95,19 @@ test("an unsaved notebook is not replaced without asking", async () => {
   await act(async () => { mockAlert.mock.calls[0][2][1].onPress(); });
   expect(mockPaper.page.strokes).toHaveLength(0);
 });
+
+test("the chord quiz word opens the quiz and keeps the old title", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook("My notes");
+  const onChordQuiz = jest.fn();
+  await act(async () => { render(<StaffNotebookWorkspace onChordQuiz={onChordQuiz} />); }); await settle();
+  await openLibrary();
+  await act(async () => { fireEvent.focus(screen.getByTestId("notebook-title-input")); });
+  for (const value of ["", "chooooor", "choooooor"]) await act(async () => { fireEvent.change(screen.getByTestId("notebook-title-input"), { target: { value } }); });
+  expect(onChordQuiz).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.change(screen.getByTestId("notebook-title-input"), { target: { value: "Choooooord" } }); });
+  expect(onChordQuiz).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("notebook-library-panel")).toBeNull();
+  expect(screen.queryByTestId("notebook-rudiment-dialog")).toBeNull();
+  await openLibrary();
+  expect((screen.getByTestId("notebook-title-input") as HTMLInputElement).value).toBe("My notes");
+});

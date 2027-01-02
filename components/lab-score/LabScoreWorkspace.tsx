@@ -16,9 +16,10 @@ type Props = {
   onTabChange?: (tab: LabScoreTab) => void;
   onRegisterNotebookExit?: (handler: ((next: () => void) => void) | null) => void;
   notebookKeyboardObscured?: boolean;
+  onChordQuiz?: () => void;
 };
 
-export function LabScoreWorkspace({ onClose, initialTab = "rhythm", initialDocument, initialNotebook, onTabChange, onRegisterNotebookExit, notebookKeyboardObscured }: Props) {
+export function LabScoreWorkspace({ onClose, initialTab = "rhythm", initialDocument, initialNotebook, onTabChange, onRegisterNotebookExit, notebookKeyboardObscured, onChordQuiz }: Props) {
   const { colors: C } = useTheme();
   const { language } = useLanguage();
   const ko = language === "ko";
@@ -59,7 +60,7 @@ export function LabScoreWorkspace({ onClose, initialTab = "rhythm", initialDocum
       </View></>}
       <View style={{ flex: 1, minHeight: 0, display: tab === "rhythm" ? "flex" : "none" }}><RhythmWorkspace active={tab === "rhythm"} initialDocument={initialDocument} /></View>
       <View style={{ flex: 1, minHeight: 0, display: tab === "notebook" ? "flex" : "none" }}><StaffNotebookWorkspace
-        initialNotebook={initialNotebook} active={tab === "notebook"} keyboardObscured={notebookKeyboardObscured || help} onRegisterExit={onRegisterNotebookExit} /></View>
+        initialNotebook={initialNotebook} active={tab === "notebook"} keyboardObscured={notebookKeyboardObscured || help} onRegisterExit={onRegisterNotebookExit} onChordQuiz={onChordQuiz} /></View>
       <Modal transparent visible={help} animationType="fade" onRequestClose={() => setHelp(false)}>
         <View style={s.modalBackdrop}>
           <ScrollView style={[s.helpCard, { backgroundColor: C.surface, borderColor: C.border, maxHeight: "82%" }]} contentContainerStyle={{ flexGrow: 1 }}>
