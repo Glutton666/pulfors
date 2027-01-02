@@ -78,7 +78,7 @@ export function useNotebookPlayback(note: StaffNotebook | undefined, active: boo
       const snapshot = input ?? latest.current;
       if (!snapshot) throw new Error("EMPTY_PATTERN");
       const finite = mode !== "once" || !!options?.onComplete || !!options?.onInterrupt;
-      const { source, plan, continuousClick, schedule } = prepareNotebookPatternOutput(snapshot, finite, getNotebookPatternSchedule);
+      const { source, plan, continuousClick, schedule } = prepareNotebookPatternOutput(snapshot, finite, getNotebookPatternSchedule, inQueue ? undefined : { loop: loopOutput });
       const { durationMs } = schedule;
       // Render the final schedule, not sliced old audio: sample tails must
       // overlap their NEW neighbours in the shuffled sheet.

@@ -254,5 +254,5 @@ export function sourceMixNotebook(mix: RudimentSource[], options: SourceMixOptio
   });
   return { id: `staff_${now}_${options.seed}`, title, updatedAt: now, pages: [page],
     settings: { ...DEFAULT_NOTEBOOK_SETTINGS, bpm: options.bpm, showBarlines: true, lineUnit: "measure", measuresPerRow: 1,
-      notationMeter: meter, beatsPerMeasure: Number.isInteger(quarters) && quarters <= 12 ? quarters : 1, rowsPerPage: page.staffCount } };
+      notationMeter: meter, beatsPerMeasure: Number.isInteger(quarters) && quarters <= 12 ? quarters : 1, rowsPerPage: page.staffCount, follow: true } };
 }

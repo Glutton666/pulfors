@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { MetronomeEngine, soundSets } from "./metronome-engine";
+import { MetronomeEngine, exerciseSounds, soundSets } from "./metronome-engine";
 import {
   loadAssetPCM,
   decodeSampleFile,
@@ -95,10 +95,9 @@ async function loadClickPCMsForSoundSet(
   signal?: AbortSignal,
 ): Promise<ClickPCMs> {
   throwIfAborted(signal);
-  const resolvedName = (soundSets as Record<string, typeof soundSets.classic>)[setName]
-    ? setName
-    : "classic";
-  const set = (soundSets as Record<string, typeof soundSets.classic>)[resolvedName] ?? soundSets.classic;
+  const sets: Record<string, typeof soundSets.classic> = { ...soundSets, ...exerciseSounds };
+  const resolvedName = Object.hasOwn(sets, setName) ? setName : "classic";
+  const set = sets[resolvedName];
   try {
     const pcms = await getClickPCM(
       `export:click:${resolvedName}`,
@@ -251,7 +250,7 @@ async function loadEntrySamplePCMs(
 async function renderSingleEntryLoopPCM(
   entry: PracticeEntry,
   signal?: AbortSignal,
-  preparedSchedule?: ReturnType<MetronomeEngine["getScheduleInfo"]>,
+  preparedSchedule?: { ticks: TickInfo[]; durationMs: number },
   strictSamples = false,
 ): Promise<Float32Array> {
   throwIfAborted(signal);
@@ -261,7 +260,7 @@ async function renderSingleEntryLoopPCM(
   if (!info.ticks.length || info.durationMs <= 0) {
     return new Float32Array(0);
   }
-  const ticks = info.ticks as TickInfo[];
+  const ticks: TickInfo[] = info.ticks;
   const [clickPCMs, layerClickPCMs, samplePCMs] = await Promise.all([
     loadDefaultClickPCMs(signal),
     loadLayerClickPCMsForSchedule(ticks, signal),
@@ -294,7 +293,7 @@ export function getNotebookPatternSchedule(entry: PracticeEntry) {
 }
 
 export async function renderNotebookPatternPCM(entry: PracticeEntry, signal?: AbortSignal,
-  preparedSchedule?: ReturnType<MetronomeEngine["getScheduleInfo"]>) {
+  preparedSchedule?: { ticks: TickInfo[]; durationMs: number }) {
   const schedule = preparedSchedule ?? getNotebookPatternSchedule(entry);
   const releases = Object.values(entry.noteSamples ?? {}).map(retainNoteTtsFile);
   try {

@@ -19,12 +19,14 @@ type Props = {
   layoutKey?: number;
   pickerTop?: number;
   pickerBottom?: number;
+  /** 랜덤 루디먼트 문제에서만: 출제 창을 다시 연다. 박자는 악보대로 세므로 박자 고르기 자리에 놓는다. */
+  onNewExercise?: () => void;
   keyboardRef?: React.RefObject<((event: KeyboardEvent) => boolean) | null>;
 };
 
 const meters = Array.from({ length: 12 }, (_, index) => index + 1);
 
-export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettings, onToggle, pageIndex, pageCount, onPage, layoutKey, pickerTop, pickerBottom, keyboardRef }: Props) {
+export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettings, onToggle, pageIndex, pageCount, onPage, layoutKey, pickerTop, pickerBottom, keyboardRef, onNewExercise }: Props) {
   const { colors: C } = useTheme();
   const styles = React.useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const { height: windowHeight } = useWindowDimensions();
@@ -91,7 +93,13 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
           <Text style={styles.collapsedText}>{running ? (ko ? "재생 중" : "Playing") : (ko ? "재생" : "Playback")}</Text>
         ) : (
           <>
-            <View style={styles.control}>
+            {onNewExercise && !locked ? <Pressable testID="notebook-rudiment-next" accessibilityRole="button"
+              accessibilityLabel={ko ? "다른 랜덤 루디먼트 내기" : "New random rudiments"} onPress={onNewExercise} hitSlop={4} style={styles.control}>
+              <Text style={styles.miniLabel}>{ko ? "루디먼트" : "RUDIMENTS"}</Text>
+              <View style={[styles.meterButton, compact && styles.compactMeterButton]}>
+                <Ionicons name="dice-outline" size={14} color={C.accent} /><Text style={styles.meterValue}>{ko ? "새 문제" : "New"}</Text>
+              </View>
+            </Pressable> : <View style={styles.control}>
               <Text style={styles.miniLabel}>{ko ? "박자" : "METER"}</Text>
               <Pressable
                 testID="notebook-meter"
@@ -105,7 +113,7 @@ export function NotebookPlaybackBar({ ko, settings, running, preparing, onSettin
                 <Text style={styles.meterValue}>{displayedMeter}/4</Text>
                 <Ionicons name={meterOpen ? "chevron-up" : "chevron-down"} size={13} color={C.textSecondary} />
               </Pressable>
-            </View>
+            </View>}
             <View style={styles.divider} />
             <View style={styles.control}>
               <Text style={styles.miniLabel}>{ko ? "빠르기" : "BPM"}</Text>

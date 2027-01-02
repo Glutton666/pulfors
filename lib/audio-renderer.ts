@@ -80,6 +80,8 @@ export interface TickInfo {
   barRepeatIteration: number;
   layerIndex?: number;
   layerSoundSet?: string;
+  /** Loudness of this one hit, on top of the click volume. */
+  gain?: number;
 }
 
 export interface DecodedSample {
@@ -537,9 +539,9 @@ export function renderMeasure(params: RenderMeasureParams): Float32Array | { lef
           else if (tick.type === "accent") clickPCM = effectiveClickPCMs.high;
           else clickPCM = effectiveClickPCMs.low;
           if (right) {
-            mixToChannel(left, right, clickPCM, offsetSamples, clickVolume, effectiveMetroChannel as SampleChannel);
+            mixToChannel(left, right, clickPCM, offsetSamples, clickVolume * (tick.gain ?? 1), effectiveMetroChannel as SampleChannel);
           } else {
-            mixInto(left, clickPCM, offsetSamples, clickVolume, shouldAbort);
+            mixInto(left, clickPCM, offsetSamples, clickVolume * (tick.gain ?? 1), shouldAbort);
           }
           }
           const event = voiceCountEvent(tick, voiceCountLanguage, voiceCountOutput);
@@ -739,9 +741,9 @@ export async function renderMeasureAbortable(
               ? effectiveClickPCMs.high
               : effectiveClickPCMs.low;
           if (right) {
-            await mixToChannel(left, right, clickPCM, offsetSamples, clickVolume, effectiveMetroChannel as SampleChannel);
+            await mixToChannel(left, right, clickPCM, offsetSamples, clickVolume * (tick.gain ?? 1), effectiveMetroChannel as SampleChannel);
           } else {
-            await mixIntoAbortable(left, clickPCM, offsetSamples, clickVolume, maybeYield);
+            await mixIntoAbortable(left, clickPCM, offsetSamples, clickVolume * (tick.gain ?? 1), maybeYield);
           }
           }
           const event = voiceCountEvent(tick, voiceCountLanguage, voiceCountOutput);

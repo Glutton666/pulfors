@@ -36,9 +36,9 @@ import { defaultNotebookBindings, loadNotebookBindings, notebookKeyAction, saveN
 import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/NotebookKeyboardDialog";
 import { MAX_SOURCE_PHOTO, sourceMixNotebook, type RudimentSource, type SourceMixOptions } from "@/lib/rudiment-sources";
 import type { PickedPhoto } from "@/components/lab-score/notebook/NotebookSourceManager";
-import { NotebookRudimentDialog } from "@/components/lab-score/notebook/NotebookRudimentDialog";
+import { NotebookRudimentDialog, type RudimentPlay } from "@/components/lab-score/notebook/NotebookRudimentDialog";
 import { isChordEasterEggTitle } from "@/lib/pitch-quiz";
-import { isRudimentEasterEggTitle, isRudimentNotebook, randomRudimentSeed, rudimentNotebook, type RudimentOptions } from "@/lib/rudiment-generator";
+import { isRudimentEasterEggTitle, isRudimentNotebook, RUDIMENT_BPM, randomRudimentSeed, rudimentNotebook, type RudimentOptions } from "@/lib/rudiment-generator";
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { useNotebookNoteHold } from "@/hooks/useNotebookNoteHold";
@@ -204,8 +204,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const [sticking, setSticking] = useState<{ target: PercussionTarget | null } | null>(null);
   const percussionFocus = useRef<PercussionTarget | null>(null);
   const [rudimentOpen, setRudimentOpen] = useState(false);
-  const rudimentOptions = useRef<RudimentOptions>({ seed: 1, level: 1, meter: "2/4", measures: 8, bpm: 80 });
+  const rudimentOptions = useRef<RudimentOptions>({ seed: 1, level: "basic", meter: "2/4", measures: 8, bpm: 80 });
   const rudimentCustom = useRef(false);
+  const rudimentPlay = useRef<RudimentPlay>({ exerciseSound: true, countIn: true, follow: true });
   const titleBeforeEdit = useRef<string | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
   const [feedback, setFeedback] = useState("");
@@ -577,7 +578,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     paperScroll.current?.scrollTo({ y: y * ratio, animated: false });
   }, [playback.running, playback.position, playback.measure, settings, paperScale, visiblePage, viewPolicy.zoom, portraitBoost, trackingProjection]);
   const confirmReplace = (action: () => void) => {
-    const changed = savedSnapshot.current !== JSON.stringify(note);
+    // 출제한 문제는 빠르기 같은 설정만 바꿨다면 묻지 않고 다음 문제로 넘어간다.
+    const paper = (value: StaffNotebook) => JSON.stringify(isRudimentNotebook(value) ? [value.id, value.title, value.pages] : value);
+    const changed = savedSnapshot.current !== JSON.stringify(note) && (!savedSnapshot.current || paper(JSON.parse(savedSnapshot.current)) !== paper(JSON.parse(JSON.stringify(note))));
     const replace = () => { playback.stop(); resetTransient(); setOffset({ x: 0, y: 0 }); action(); };
     if (!changed) { replace(); return; }
     Alert.alert(t.fresh, t.confirm, [
@@ -608,6 +611,12 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   });
   const openRudiments = () => {
     closePanel();
+    playback.stop(); resetTransient();
+    // 문제에서 다시 열면 지금 쓰던 빠르기와 재생 설정을 이어받는다.
+    if (isRudimentNotebook(note)) {
+      rudimentOptions.current = { ...rudimentOptions.current, bpm: Math.min(RUDIMENT_BPM.max, Math.max(RUDIMENT_BPM.min, settings.bpm)) };
+      rudimentPlay.current = { exerciseSound: settings.exerciseSound !== false, countIn: !!settings.countIn, follow: settings.follow };
+    }
     rudimentOptions.current = { ...rudimentOptions.current, seed: randomRudimentSeed() };
     setRudimentOpen(true);
   };
@@ -630,15 +639,19 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       redoStack.current = [];
     });
   };
-  const createRudiments = (options: RudimentOptions) => {
+  const withPlay = (made: StaffNotebook, play: RudimentPlay): StaffNotebook => {
+    rudimentPlay.current = play;
+    return { ...made, settings: { ...made.settings!, ...play } };
+  };
+  const createRudiments = (options: RudimentOptions, play: RudimentPlay) => {
     rudimentOptions.current = options;
     rudimentCustom.current = false;
-    openExercise(() => rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`));
+    openExercise(() => withPlay(rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`), play));
   };
-  const createSourceMix = (mix: RudimentSource[], options: SourceMixOptions) => {
-    rudimentOptions.current = { ...rudimentOptions.current, seed: options.seed, bpm: options.bpm, measures: options.measures as RudimentOptions["measures"] };
+  const createSourceMix = (mix: RudimentSource[], options: SourceMixOptions, play: RudimentPlay) => {
+    rudimentOptions.current = { ...rudimentOptions.current, seed: options.seed, bpm: options.bpm, measures: options.measures };
     rudimentCustom.current = true;
-    openExercise(() => sourceMixNotebook(mix, options, `${ko ? "내 소스 섞기" : "My source mix"} ${options.seed}`));
+    openExercise(() => withPlay(sourceMixNotebook(mix, options, `${ko ? "내 소스 섞기" : "My source mix"} ${options.seed}`), play));
   };
   const deleteSavedNotebook = (saved: StaffNotebook) => Alert.alert(
     t.notes,
@@ -1620,7 +1633,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
         <NotebookPlaybackBar ko={ko} settings={settings} running={playback.running} preparing={playback.preparing}
           pageIndex={pageIndex} pageCount={note.pages.length}
           onPage={(index) => { playback.stop(); resetTransient(); setPageIndex(index); setOffset({ x: 0, y: 0 }); }}
-          keyboardRef={playbackKeyboard}
+          keyboardRef={playbackKeyboard} onNewExercise={isRudimentNotebook(note) ? openRudiments : undefined}
           layoutKey={dockLayoutKey} pickerTop={paperTop} pickerBottom={paperTop + viewport.height}
           onSettings={updateSettings} onToggle={(mode) => void togglePlayback(mode)} />
       </NotebookFloatingDock>
@@ -1736,7 +1749,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           </View>
         </View>
       </Modal>
-      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} initialCustom={rudimentCustom.current}
+      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} initialCustom={rudimentCustom.current} initialPlay={rudimentPlay.current}
         notebooks={[note, ...notebooks.filter((saved) => saved.id !== note.id)]} onPickPhoto={pickSourcePhoto}
         onClose={() => setRudimentOpen(false)} onCreate={createRudiments} onCreateCustom={createSourceMix} />}
       {keyboardDialog && <NotebookKeyboardDialog ko={ko} edit={keyboardDialog === "edit"} bindings={keyboardBindings} loaded={bindingsLoaded}

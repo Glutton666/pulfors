@@ -9,7 +9,7 @@ import { validateProfileBackupData } from "../lib/backup/profile-validation";
 import { isProfileBackupKey } from "../lib/backup/shared";
 
 const meter = { beats: 2, unit: 4 } as const;
-const written = rudimentNotebook({ seed: 5, level: 2, meter: "2/4", measures: 8, bpm: 80 }, "Book", 1);
+const written = rudimentNotebook({ seed: 5, level: "basic", meter: "2/4", measures: 8, bpm: 80 }, "Book", 1);
 const image = (size = 40) => ({ imageUri: `data:image/jpeg;base64,${"A".repeat(size)}`, aspectRatio: 6 });
 const notes = (page: { stamps?: StaffStamp[] }) => (page.stamps ?? []).filter((s) => s.sticking).map((s) => `${s.glyph}${s.sticking!.lines[0]}`).join(" ");
 const mix = (sources: RudimentSource[], measures = 8, seed = 3) => mixRudimentSources(sources, { seed, measures, meter: "2/4", bpm: 80 });
