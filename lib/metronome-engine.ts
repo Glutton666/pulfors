@@ -138,6 +138,20 @@ export const soundSets = {
   },
 };
 
+/** The user's own recorded strikes, shaped by scripts/rudiment-strikes.py. Only rudiment exercises use them. */
+export const exerciseSounds = {
+  rudimentR: {
+    strong: require("@/assets/sounds/rudiment/accent-r.wav"),
+    high: require("@/assets/sounds/rudiment/tap-r.wav"),
+    low: require("@/assets/sounds/rudiment/light-r.wav"),
+  },
+  rudimentL: {
+    strong: require("@/assets/sounds/rudiment/accent-l.wav"),
+    high: require("@/assets/sounds/rudiment/tap-l.wav"),
+    low: require("@/assets/sounds/rudiment/light-l.wav"),
+  },
+};
+
 /**
  * Drum-machine sounds used exclusively by the drum pad.
  * Kept separate from soundSets so they don't appear in the metronome sound picker.

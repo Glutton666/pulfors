@@ -4,7 +4,7 @@ import { act, render, cleanup, fireEvent, screen } from "@testing-library/react"
 import { StaffNotebookWorkspace } from "../components/lab-score/StaffNotebookWorkspace";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-let mockPaper: any, mockMenu: any, mockInitialNote: any = null;
+let mockBar: any, mockPaper: any, mockMenu: any, mockInitialNote: any = null;
 const mockSave = jest.fn();
 jest.mock("@/contexts/ThemeContext", () => ({
   useTheme: () => ({ colors: require("@/constants/colors").getColors("gold", "#D4A846", "night") }),
@@ -25,7 +25,7 @@ jest.mock("@/components/lab-score/notebook/NotebookPaper", () => ({ NotebookPape
 jest.mock("@/components/lab-score/notebook/NotebookBottomTools", () => ({ NotebookBottomTools: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookObjectEditor", () => ({ NotebookObjectEditor: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookNoteHoldOverlay", () => ({ NotebookNoteHoldOverlay: () => null }));
-jest.mock("@/components/lab-score/notebook/NotebookPlaybackBar", () => ({ NotebookPlaybackBar: () => null }));
+jest.mock("@/components/lab-score/notebook/NotebookPlaybackBar", () => ({ NotebookPlaybackBar: (props: any) => { mockBar = props; return null; } }));
 jest.mock("@/components/lab-score/notebook/NotebookSettingsPanel", () => ({ NotebookSettingsPanel: () => null }));
 jest.mock("@/components/lab-score/notebook/NotebookModeMenu", () => ({ NotebookModeMenu: (props: any) => { mockMenu = props; return null; } }));
 afterEach(() => { cleanup(); mockInitialNote = null; });
@@ -70,16 +70,28 @@ test("the word opens the exercise window, keeps the old title and makes the chos
   await click("notebook-library-close");
 
   await typeWord();
-  await click("rudiment-level-2"); await click("rudiment-level-1"); await click("rudiment-meter-6-8"); await click("rudiment-measures-4"); await click("rudiment-bpm+10");
+  await click("rudiment-level-hard"); await click("rudiment-meter-6-8"); await click("rudiment-measures-4"); await click("rudiment-bpm+10");
   await act(async () => { fireEvent.change(screen.getByTestId("rudiment-seed"), { target: { value: "0" } }); });
   await click("rudiment-create");
   expect(screen.queryByTestId("notebook-rudiment-dialog")).not.toBeNull();
   await act(async () => { fireEvent.change(screen.getByTestId("rudiment-seed"), { target: { value: "37" } }); });
   await click("rudiment-create");
   const glyphs = (page: any) => page.stamps.map((s: any) => [s.glyph, s.sticking?.lines[0]]);
-  const expected = require("../lib/rudiment-generator").rudimentNotebook({ seed: 37, levels: [2], meter: "6/8", measures: 4, bpm: 90 }, "x");
+  const expected = require("../lib/rudiment-generator").rudimentNotebook({ seed: 37, level: "hard", meter: "6/8", measures: 4, bpm: 90 }, "x");
   expect(mockAlert).not.toHaveBeenCalled();
   expect(glyphs(mockPaper.page)).toEqual(glyphs(expected.pages[0]));
+  // The button on the playback bar leads straight back to the window, with the last choices.
+  await act(async () => { mockBar.onNewExercise(); });
+  await click("rudiment-count-in");
+  await act(async () => { fireEvent.change(screen.getByTestId("rudiment-measures"), { target: { value: "0" } }); });
+  expect((screen.getByTestId("rudiment-create") as HTMLButtonElement).disabled).toBe(true);
+  await act(async () => { fireEvent.change(screen.getByTestId("rudiment-measures"), { target: { value: "5" } }); });
+  await act(async () => { fireEvent.change(screen.getByTestId("rudiment-seed"), { target: { value: "38" } }); });
+  await click("rudiment-create");
+  expect(mockAlert).not.toHaveBeenCalled();
+  const again = require("../lib/rudiment-generator").rudimentNotebook({ seed: 38, level: "hard", meter: "6/8", measures: 5, bpm: 90 }, "x");
+  expect(glyphs(mockPaper.page)).toEqual(glyphs(again.pages[0]));
+  expect(mockPaper.settings).toMatchObject({ countIn: false, exerciseSound: true, follow: true });
   await openLibrary(); await click("notebook-rudiment-again");
   expect(screen.queryByTestId("notebook-rudiment-dialog")).not.toBeNull();
 });
@@ -97,10 +109,10 @@ test("an unsaved notebook is not replaced without asking", async () => {
 });
 
 test("measures taken from the open notebook become the custom level", async () => {
-  mockInitialNote = require("../lib/rudiment-generator").rudimentNotebook({ seed: 5, levels: [2], meter: "2/4", measures: 8, bpm: 80 }, "My beats");
+  mockInitialNote = require("../lib/rudiment-generator").rudimentNotebook({ seed: 5, level: "basic", meter: "2/4", measures: 8, bpm: 80 }, "My beats");
   await act(async () => { render(<StaffNotebookWorkspace />); }); await settle();
   await typeWord(); await settle();
-  await click("rudiment-level-custom"); await click("rudiment-level-1");
+  await click("rudiment-level-custom");
   expect((screen.getByTestId("rudiment-create") as HTMLButtonElement).disabled).toBe(true);
   await click("rudiment-sources"); await click("source-from-notebook"); await click("source-notebook-0");
   await click("source-measures-more");

@@ -386,6 +386,7 @@ export function NotebookSettingsPanel(props: Props) {
       <Text style={styles.sectionTitle}>{ko ? "진행 방식" : "Follow the page"}</Text>
       {toggle(t.follow, settings.follow, (follow) => props.onSettings({ follow }), "notebook-follow")}
       {isRudimentNotebook(note) ? toggle(ko ? "문제 소리 내기" : "Play the exercise aloud", settings.exerciseSound !== false, (exerciseSound) => props.onSettings({ exerciseSound }), "notebook-exercise-sound") : null}
+      {isRudimentNotebook(note) ? toggle(ko ? "예비박" : "Count-in", !!settings.countIn, (countIn) => props.onSettings({ countIn }), "notebook-count-in") : null}
       {toggle(ko ? "반복 · 이동 기호 따라가기" : "Follow repeat & navigation marks", settings.followSymbols ?? false, (followSymbols) => props.onSettings({ followSymbols }), "notebook-follow-symbols")}
        <Text style={styles.meta}>{ko ? "놓은 부호만 해석해요. 도돌이표는 2회, D.C./D.S. 뒤에는 반복하지 않아요. 코다는 앞의 이동 지점과 뒤의 도착 지점, 두 곳에 놓아 주세요." : "Reads placed marks only. Repeats play twice, without repeats after D.C./D.S. Place two Coda marks: the earlier trigger and later destination."}</Text>
       <View style={styles.fieldGroup}>

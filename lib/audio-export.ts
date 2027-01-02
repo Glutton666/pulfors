@@ -1,7 +1,7 @@
 import { Platform } from "react-native";
 import { File, Paths } from "expo-file-system";
 import * as Sharing from "expo-sharing";
-import { MetronomeEngine, soundSets } from "./metronome-engine";
+import { MetronomeEngine, exerciseSounds, soundSets } from "./metronome-engine";
 import {
   loadAssetPCM,
   decodeSampleFile,
@@ -95,10 +95,9 @@ async function loadClickPCMsForSoundSet(
   signal?: AbortSignal,
 ): Promise<ClickPCMs> {
   throwIfAborted(signal);
-  const resolvedName = (soundSets as Record<string, typeof soundSets.classic>)[setName]
-    ? setName
-    : "classic";
-  const set = (soundSets as Record<string, typeof soundSets.classic>)[resolvedName] ?? soundSets.classic;
+  const sets: Record<string, typeof soundSets.classic> = { ...soundSets, ...exerciseSounds };
+  const resolvedName = Object.hasOwn(sets, setName) ? setName : "classic";
+  const set = sets[resolvedName];
   try {
     const pcms = await getClickPCM(
       `export:click:${resolvedName}`,

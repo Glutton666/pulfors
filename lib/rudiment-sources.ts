@@ -9,7 +9,7 @@ import { NOTEBOOK_LEFT, NOTEBOOK_SPAN, isManualBar, naturalPaperWidth } from "./
 import { meterLength, notebookSections, type NotebookMeter, type SectionMeasure } from "./notebook-sections";
 import { notebookPhotoBounds } from "./notebook-photo-geometry";
 import { isNavigationSign } from "./notebook-random";
-import { METERS, rudimentNotebook, seededRandom, type RudimentLevel, type RudimentMeter, type RudimentOptions } from "./rudiment-generator";
+import { seededRandom } from "./rudiment-generator";
 
 export type RudimentSource = {
   id: string; label: string; createdAt: number; measures: number; meter: NotebookMeter;
@@ -229,19 +229,6 @@ export function mixRudimentSources(all: RudimentSource[], options: SourceMixOpti
     photos += photoSize(picked);
   }
   return result;
-}
-
-/** 고른 난이도의 랜덤 루디먼트와 내 소스를 반씩 번갈아 놓는다. 6/8, 2/4, 4/4가 아닌 박자는 내 소스만으로 채운다. */
-export function mixWithRudiments(all: RudimentSource[], options: SourceMixOptions, levels: RudimentLevel[]): RudimentSource[] {
-  if (!levels.length || !Object.hasOwn(METERS, options.meter)) return mixRudimentSources(all, options);
-  const half = mixRudimentSources(all, { ...options, measures: options.measures / 2 });
-  // 절반보다 긴 소스뿐이면 그 소스를 먼저 넣고 남은 자리를 채운다.
-  const own = half.length ? half : mixRudimentSources(all, options).slice(0, 1);
-  if (!own.length) return [];
-  const room = options.measures - own.reduce((sum, s) => sum + s.measures, 0);
-  const exercise = rudimentNotebook({ seed: options.seed, levels, meter: options.meter as RudimentMeter, bpm: options.bpm, measures: options.measures as RudimentOptions["measures"] }, "", 0);
-  const made = cutNotebookSources(exercise, 1, METERS[options.meter as RudimentMeter], 0).sources.slice(0, room);
-  return own.flatMap((source, i) => [...made.slice(Math.floor(made.length * i / own.length), Math.floor(made.length * (i + 1) / own.length)), source]);
 }
 
 /** 섞은 소스를 차례로 쌓아 새 오선노트로 만든다. */

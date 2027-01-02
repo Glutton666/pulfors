@@ -1,5 +1,5 @@
 // ============================================================
-// 랜덤 루디먼트 문제를 앱의 스네어 샘플로 들려준다.
+// 랜덤 루디먼트 문제를 사용자가 녹음한 타격으로 만든 소리로 들려준다.
 // 종이에 적힌 음표를 그대로 읽으므로, 고친 음표와 직접 모은 소스도 적힌 대로 소리 난다.
 // 사진과 손으로 그린 부분은 읽을 수 없어 메트로놈만 난다.
 // ============================================================
@@ -9,14 +9,15 @@ import type { NotebookPlan } from "./notebook-playback-plan";
 import { meterLength, notebookSections, type NotebookMeter } from "./notebook-sections";
 import type { StaffNotebook, StaffStamp } from "./staff-notebook";
 import { rowAt } from "./staff-notebook-layout";
+import { otherHand, type Hand } from "./rudiment-generator";
 
 /** 꾸밈음이 본음보다 앞서는 시간(밀리초). */
 export const GRACE_LEAD_MS = 30;
-/** 샘플마다 크기가 달라, 강세와 작은 타가 또렷이 갈리도록 맞춘 비율. */
-const GAIN = { click: 0.4, accent: 1, normal: 0.5, roll: 0.6, ghost: 0.5, grace: 0.6 };
+/** 타의 세기는 파일에 이미 담겨 있어(강세, 보통, 작은 타) 메트로놈만 낮춘다. */
+const CLICK_GAIN = 0.3;
 
-const tick = (time: number, type: "strong" | "accent" | "normal", gain: number, snare: boolean): TickInfo =>
-  ({ time, type, gain, beat: 0, subBeat: 0, repeatIteration: 0, barRepeatIteration: 0, ...(snare ? { layerIndex: 1, layerSoundSet: "snare" } : {}) });
+const tick = (time: number, type: "strong" | "accent" | "normal", hand?: Hand): TickInfo =>
+  ({ time, type, gain: hand ? 1 : CLICK_GAIN, beat: 0, subBeat: 0, repeatIteration: 0, barRepeatIteration: 0, ...(hand ? { layerIndex: 1, layerSoundSet: `rudiment${hand}` } : {}) });
 
 /** 메트로놈이 한 번 치는 길이(4분음표 = 1). 6/8은 점4분음표마다 친다. */
 const clickBeats = ({ beats, unit }: NotebookMeter) => unit >= 8 && beats % 3 === 0 && beats > 3 ? 12 / unit : 4 / unit;
@@ -58,24 +59,30 @@ export function rudimentTicks(note: StaffNotebook, plan: NotebookPlan, sound: bo
     const meter = region?.meter ?? note.settings?.notationMeter ?? { beats: 4, unit: 4 as const };
     const step = clickBeats(meter), perBar = Math.round(meterLength(meter) / step);
     for (let i = 0; i * step * beatMs < length - 1; i++)
-      ticks.push(tick(start + i * step * beatMs, i % perBar ? "normal" : "strong", GAIN.click, false));
+      ticks.push(tick(start + i * step * beatMs, i % perBar ? "normal" : "strong"));
     for (const { stamp, at, beats } of sound ? region?.hits ?? [] : []) {
       if (stamp.glyph.startsWith("rest-") || at * beatMs >= length - 1) continue;
       // 이음줄로 이어진 음은 새로 치지 않는다. 롤의 끝음은 마지막 한 타다.
       if (stamp.tieFrom && !rolled.has(stamp.tieFrom)) continue;
-      const time = start + at * beatMs, parts = strokes(stamp);
+      const time = start + at * beatMs, parts = strokes(stamp), hand: Hand = stamp.sticking?.lines[0] === "L" ? "L" : "R";
       const graces = stamp.flam ? stamp.flam.count ?? 1 : 0;
       for (let i = graces; i > 0; i--) {
-        const before = tick(time - i * GRACE_LEAD_MS, "normal", GAIN.grace, true);
+        const before = tick(time - i * GRACE_LEAD_MS, "normal", otherHand(hand));
         ticks.push(before.time < 0 && loop ? { ...before, time: plan.durationMs + before.time } : before);
       }
       for (let i = 0; i < parts; i++) {
         const loud = stamp.role === "strong" && i === 0;
         ticks.push(tick(time + beats * beatMs * i / parts, loud ? "strong" : parts > 1 || stamp.role === "ghost" ? "normal" : "accent",
-          loud ? GAIN.accent : stamp.role === "ghost" ? GAIN.ghost : parts > 1 ? GAIN.roll : GAIN.normal, true));
+          Math.floor(i / 2) % 2 ? otherHand(hand) : hand));
       }
     }
     start += length;
   }
   return ticks.sort((a, b) => a.time - b.time);
+}
+
+/** 예비박은 적어도 네 번 세도록 온마디로 늘린다. */
+export function countInTicks(meter: NotebookMeter, bpm: number): { ticks: TickInfo[]; durationMs: number } {
+  const step = clickBeats(meter), perBar = Math.round(meterLength(meter) / step), count = perBar * Math.ceil(4 / perBar), ms = step * 60_000 / bpm;
+  return { ticks: Array.from({ length: count }, (_, i) => tick(i * ms, i % perBar ? "normal" : "strong")), durationMs: count * ms };
 }
