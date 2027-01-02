@@ -30,6 +30,8 @@ type Props = {
   onLoad: (note: StaffNotebook) => void;
   onDelete: (note: StaffNotebook) => void;
   onTitle: (title: string) => void;
+  onTitleFocus?: () => void;
+  onRudiment?: () => void;
   pageIndex: number;
   onPage: (index: number) => void;
   onAddPage: () => void;
@@ -457,6 +459,7 @@ export function NotebookSettingsPanel(props: Props) {
         ko={ko} t={t} note={note} notebooks={notebooks} error={props.error}
         onNew={props.onNew} onSave={props.onSave} onLoad={props.onLoad}
         onDelete={props.onDelete} onTitle={props.onTitle}
+        onTitleFocus={props.onTitleFocus} onRudiment={props.onRudiment}
       />
       </SettingsGroup>}
     </ScrollView>

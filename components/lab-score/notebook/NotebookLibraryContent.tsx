@@ -16,10 +16,13 @@ export type NotebookLibraryContentProps = {
   onLoad: (note: StaffNotebook) => void;
   onDelete: (note: StaffNotebook) => void;
   onTitle: (title: string) => void;
+  onTitleFocus?: () => void;
+  /** 랜덤 루디먼트 노트를 열어 둔 때에만 있다. */
+  onRudiment?: () => void;
 };
 
 export function NotebookLibraryContent({
-  ko, t, note, notebooks, error, onNew, onSave, onLoad, onDelete, onTitle,
+  ko, t, note, notebooks, error, onNew, onSave, onLoad, onDelete, onTitle, onTitleFocus, onRudiment,
 }: NotebookLibraryContentProps) {
   const { colors: C } = useTheme();
   const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
@@ -39,11 +42,18 @@ export function NotebookLibraryContent({
         testID="notebook-title-input"
         value={note.title}
         onChangeText={onTitle}
+        onFocus={onTitleFocus}
         placeholder={t.title}
         placeholderTextColor={C.textTertiary}
         accessibilityLabel={t.title}
         style={styles.titleInput}
       />
+      {onRudiment ? (
+        <Pressable testID="notebook-rudiment-again" accessibilityRole="button" onPress={onRudiment} style={[styles.newButton, { flex: 0, marginTop: 8 }]}>
+          <Ionicons name="shuffle-outline" size={17} color={C.textSecondary} />
+          <Text style={styles.buttonText}>{ko ? "다른 루디먼트 문제 내기" : "Another rudiment exercise"}</Text>
+        </Pressable>
+      ) : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
       {!notebooks.length ? (
         <View style={styles.emptyLibrary}>
