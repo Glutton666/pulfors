@@ -19,10 +19,14 @@ config.resolver.blockList = Array.isArray(existingBlockList)
   ? [...existingBlockList, ...additionalBlockList]
   : additionalBlockList;
 
-// Browser tests only: playwright.config.ts sets PULFORS_E2E for its own server.
+// Browser tests: playwright.config.ts sets PULFORS_E2E for its own server.
+// Developer web: scripts/build-dev-web.mjs sets PULFORS_DEV_WEB for its own build.
 // The swap happens here so that the app itself contains no way around Premium.
-if (process.env.PULFORS_E2E === "1") {
-  const overrides = path.join(__dirname, "e2e", "app-overrides");
+const overrides =
+  process.env.PULFORS_E2E === "1" ? path.join(__dirname, "e2e", "app-overrides")
+  : process.env.PULFORS_DEV_WEB === "1" ? path.join(__dirname, "dev-web")
+  : null;
+if (overrides) {
   const real = path.join(__dirname, "lib", "premium-entitlement.ts");
   config.resolver.resolveRequest = (context, moduleName, platform) => {
     const resolved = context.resolveRequest(context, moduleName, platform);

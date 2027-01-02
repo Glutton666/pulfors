@@ -14,6 +14,7 @@ import path from "node:path";
 import process from "node:process";
 
 const buildDir = path.resolve(process.argv[2] ?? "static-build");
+const devWeb = process.argv.includes("--dev-web"); // Only scripts/build-dev-web.mjs passes this.
 const indexPath = path.join(buildDir, "index.html");
 
 let html = await readFile(indexPath, "utf8").catch(() => "");
@@ -31,8 +32,14 @@ const MIME = { ttf: "font/ttf", wav: "audio/wav" };
 async function packStartupAssets() {
   const [entryUrl, ...others] = new Set(html.match(/\/_expo\/static\/js\/web\/entry-[\w-]+\.js/g));
   if (!entryUrl || others.length) throw new Error("Expected exactly one app JavaScript file.");
-  if (entryUrl.endsWith("-packed.js")) return; // Already done for this export.
   let code = await readFile(path.join(buildDir, entryUrl), "utf8");
+  // dev-web/premium-entitlement.ts puts this text in a build with Premium open.
+  if (code.includes("pulfors-dev-web-unlocked") !== devWeb) {
+    throw new Error(devWeb
+      ? "This build does not have Premium open. Run npm run dev-web:build."
+      : "This build has Premium open and must not reach the public address. Run npm run expo:static:build again.");
+  }
+  if (entryUrl.endsWith("-packed.js")) return; // Already done for this export.
   for (const name of STARTUP_ASSETS) {
     // Metro exports a font or sound as the plain address of its file.
     const found = [...code.matchAll(new RegExp(`"(/assets/[^"]*/${name}\\.[0-9a-f]{32}\\.(ttf|wav))"`, "g"))];

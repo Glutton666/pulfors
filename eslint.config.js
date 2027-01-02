@@ -9,6 +9,7 @@ module.exports = defineConfig([
       "**/.expo/**",
       "dist/**",
       "static-build/**",
+      "dev-web-build/**",
       "playwright-report/**",
       "test-results/**",
       "attached_assets/**",

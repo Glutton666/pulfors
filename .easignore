@@ -89,3 +89,7 @@ static-build/
 /docs/reference-screenshots/
 # 개발용 참고 자료(녹음/스크린샷, 약 50MB). 앱 코드는 참조하지 않으므로 업로드 제외.
 attached_assets/
+
+# Developer web password and build (scripts/build-dev-web.mjs)
+.dev-web-password
+/dev-web-build/

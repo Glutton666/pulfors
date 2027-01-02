@@ -438,6 +438,7 @@ const styles = StyleSheet.create({
   card: {
     width: "100%",
     maxWidth: 440,
+    maxHeight: "100%", // On a phone held sideways the content scrolls instead of leaving the screen.
     borderRadius: 16,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 18,
