@@ -1,4 +1,4 @@
-import { COMPOUND_CELLS, METERS, SIMPLE_CELLS, MAX_HAND_RUN, createRudimentExercise, handsCanPlay, hitBeats, longestHandRun, otherHand, rudimentNotebook, type RudimentLevel, type RudimentMeter } from "../lib/rudiment-generator";
+import { COMPOUND_CELLS, METERS, SIMPLE_CELLS, MAX_HAND_RUN, createRudimentExercise, handsCanPlay, isRudimentEasterEggTitle, rudimentPlainShare, hitBeats, longestHandRun, otherHand, rudimentNotebook, type RudimentLevel, type RudimentMeter } from "../lib/rudiment-generator";
 import { isNotebook } from "../lib/staff-notebook";
 import { layoutNotebookMusic, isMusic } from "../lib/notebook-music-layout";
 import { notebookBeaming } from "../lib/notebook-beaming";
@@ -89,4 +89,15 @@ test("notes of one beat are beamed without printing a tuplet number", () => {
   for (const beam of beams) expect(beaming.groups.some((g) => g.noteIds.length === beam.stampIds.length && g.noteIds.every((id) => beam.stampIds.includes(id)))).toBe(true);
   const shown = notebookTupletSpans(note.pages[0], undefined, beaming).map((s) => s.id);
   for (const beam of beams) expect(shown).not.toContain(beam.id);
+});
+
+test("only the exact word opens the exercise window", () => {
+  for (const title of ["paradiddddddle", " Paradiddddddle "]) expect(isRudimentEasterEggTitle(title)).toBe(true);
+  for (const title of ["", "paradiddle", "paradidddddle", "paradidddddddle", "choooooord"]) expect(isRudimentEasterEggTitle(title)).toBe(false);
+});
+
+test("the window can tell when the tempo leaves little room for rudiments", () => {
+  const options = { seed: 1, level: 1 as const, meter: "2/4" as const, measures: 16 as const };
+  expect(rudimentPlainShare({ ...options, bpm: 80 })).toBeLessThan(0.4);
+  expect(rudimentPlainShare({ ...options, bpm: 200 })).toBeGreaterThan(0.6);
 });

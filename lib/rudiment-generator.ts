@@ -13,6 +13,13 @@ export type RudimentLevel = 1 | 2 | 3;
 export type RudimentMeter = "2/4" | "4/4" | "6/8";
 export type RudimentOptions = { seed: number; level: RudimentLevel; measures: 4 | 8 | 16; meter: RudimentMeter; bpm: number };
 
+/** 오선노트 제목에 이 단어를 넣으면 출제 창이 열린다. */
+const EASTER_EGG_TITLE = "paradiddddddle";
+export const isRudimentEasterEggTitle = (title: string) => title.trim().toLowerCase() === EASTER_EGG_TITLE;
+export const RUDIMENT_SEED_MAX = 9999;
+export const RUDIMENT_BPM = { min: 40, max: 200 };
+export const randomRudimentSeed = () => 1 + Math.floor(Math.random() * RUDIMENT_SEED_MAX);
+
 /** 한 타. 길이는 4분음표 = 1이고, 셋잇단·여섯잇단은 적힌 음표의 2/3만큼 걸린다. */
 export type RudimentHit = {
   hand: Hand; glyph: "half" | "quarter" | "eighth" | "sixteenth"; dotted?: boolean; accent?: boolean;
@@ -265,6 +272,16 @@ export function createRudimentExercise(options: RudimentOptions): RudimentMeasur
   }
   return measures;
 }
+
+/** 루디먼트가 아니라 쉬어 가는 한 타나 평범한 8분음표로 채운 박의 비율. 난이도에 비해 빠르면 커진다. */
+export function rudimentPlainShare(options: RudimentOptions): number {
+  const cells = createRudimentExercise(options).flatMap((measure) => measure.cells);
+  const beats = (list: typeof cells) => list.reduce((sum, c) => sum + c.hits.reduce((all, hit) => all + hitBeats(hit), 0), 0);
+  return beats(cells.filter((c) => c.id === "breather" || c.id === "eighths")) / beats(cells);
+}
+
+/** 출제 창에서 만든 노트인지. 저장했다 다시 열어도 알아본다. */
+export const isRudimentNotebook = (note: StaffNotebook) => !!note.pages[0]?.id.startsWith("rudiment-");
 
 /** 오선노트가 이미 그릴 수 있는 음표, 플램, 빗금, 스티킹만으로 새 노트를 만든다. */
 export function rudimentNotebook(options: RudimentOptions, title: string, now = Date.now()): StaffNotebook {
