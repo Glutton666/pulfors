@@ -19,6 +19,7 @@ import { audioDataUri, readWebAudioBase64 } from "../web-audio-asset";
 import { CUSTOM_TUNING_SETS_KEY, validateCustomTuningSets } from "../custom-tuning-sets";
 import { SIGNAL_SENSITIVITY_KEY, parseSignalSensitivity } from "../signal-noise-gate";
 import * as Crypto from "expo-crypto";
+import { RUDIMENT_SOURCE_KEY_PREFIX } from "@/lib/rudiment-sources";
 import { EXTRACTED_SAMPLES_KEY, SOUND_LIBRARY_GROUPS_KEY, validateSoundLibraryGroups, validateExtractedSamples } from "../extracted-sample-types";
 
 export const ALL_KEYS = [
@@ -77,7 +78,7 @@ export const ALL_KEYS = [
 // 악보 개별 항목 키 접두사
 export const SCORE_KEY_PREFIX = "metronome_score_";
 export function isProfileBackupKey(key: string): boolean {
-  return ALL_KEYS.includes(key) || key.startsWith(SCORE_KEY_PREFIX) || key.startsWith("hint_shown_v1_");
+  return ALL_KEYS.includes(key) || key.startsWith(SCORE_KEY_PREFIX) || key.startsWith(RUDIMENT_SOURCE_KEY_PREFIX) || key.startsWith("hint_shown_v1_");
 }
 
 // 복원 트랜잭션용 임시 스냅샷 키. restoreFromJson 시작 시 ALL_KEYS의 현재

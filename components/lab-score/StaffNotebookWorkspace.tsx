@@ -34,6 +34,8 @@ import { hasNotebookSections, materializedNotebookSections, measureAtPoint, mete
 import { isEditableTarget } from "@/lib/keyboard-bindings";
 import { defaultNotebookBindings, loadNotebookBindings, notebookKeyAction, saveNotebookBindings, type NotebookBindings, type NotebookSymbolCategory } from "@/lib/notebook-keyboard";
 import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/NotebookKeyboardDialog";
+import { MAX_SOURCE_PHOTO, sourceMixNotebook, type RudimentSource, type SourceMixOptions } from "@/lib/rudiment-sources";
+import type { PickedPhoto } from "@/components/lab-score/notebook/NotebookSourceManager";
 import { NotebookRudimentDialog } from "@/components/lab-score/notebook/NotebookRudimentDialog";
 import { isRudimentEasterEggTitle, isRudimentNotebook, randomRudimentSeed, rudimentNotebook, type RudimentOptions } from "@/lib/rudiment-generator";
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
@@ -201,6 +203,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const percussionFocus = useRef<PercussionTarget | null>(null);
   const [rudimentOpen, setRudimentOpen] = useState(false);
   const rudimentOptions = useRef<RudimentOptions>({ seed: 1, level: 1, meter: "2/4", measures: 8, bpm: 80 });
+  const rudimentCustom = useRef(false);
   const titleBeforeEdit = useRef<string | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
   const [feedback, setFeedback] = useState("");
@@ -613,17 +616,26 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     openRudiments();
   };
   const rememberTitle = () => { titleBeforeEdit.current = note.title; };
-  const createRudiments = (options: RudimentOptions) => {
-    rudimentOptions.current = options;
+  const openExercise = (make: () => StaffNotebook) => {
     setRudimentOpen(false);
     confirmReplace(() => {
-      const next = withDefaults(rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`));
+      const next = withDefaults(make());
       setNote(next);
       savedSnapshot.current = JSON.stringify(next);
       setPageIndex(0);
       undoStack.current = [];
       redoStack.current = [];
     });
+  };
+  const createRudiments = (options: RudimentOptions) => {
+    rudimentOptions.current = options;
+    rudimentCustom.current = false;
+    openExercise(() => rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`));
+  };
+  const createSourceMix = (mix: RudimentSource[], options: SourceMixOptions) => {
+    rudimentOptions.current = { ...rudimentOptions.current, seed: options.seed, bpm: options.bpm, measures: options.measures as RudimentOptions["measures"] };
+    rudimentCustom.current = true;
+    openExercise(() => sourceMixNotebook(mix, options, `${ko ? "내 소스 섞기" : "My source mix"} ${options.seed}`));
   };
   const deleteSavedNotebook = (saved: StaffNotebook) => Alert.alert(
     t.notes,
@@ -1337,6 +1349,14 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       setObjectEditor(true);
     });
   };
+  const pickSourcePhoto = async (): Promise<PickedPhoto> => {
+    try {
+      const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsEditing: true, quality: 0.5, base64: true });
+      if (picked.canceled || !picked.assets[0]) return null;
+      const photo = await prepareNotebookPhoto(picked.assets[0]);
+      return photo.imageUri.length > MAX_SOURCE_PHOTO ? "large" : photo;
+    } catch { return "failed"; }
+  };
   const addPhotoToScore = async () => {
     if (photoPickerBusy.current) return;
     photoPickerBusy.current = true;
@@ -1713,7 +1733,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           </View>
         </View>
       </Modal>
-      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} onClose={() => setRudimentOpen(false)} onCreate={createRudiments} />}
+      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} initialCustom={rudimentCustom.current}
+        notebooks={[note, ...notebooks.filter((saved) => saved.id !== note.id)]} onPickPhoto={pickSourcePhoto}
+        onClose={() => setRudimentOpen(false)} onCreate={createRudiments} onCreateCustom={createSourceMix} />}
       {keyboardDialog && <NotebookKeyboardDialog ko={ko} edit={keyboardDialog === "edit"} bindings={keyboardBindings} loaded={bindingsLoaded}
         onClose={() => setKeyboardDialog(null)} onSave={persistNotebookKeys} />}
     </View>
