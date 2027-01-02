@@ -47,6 +47,8 @@ export function notebookTupletSpans(page: StaffPage, openIds?: string[], beaming
     return depth;
   };
   return groups.flatMap((group) => {
+    // An even ratio only joins notes under a beam. It is not a tuplet and has no numeral.
+    if (group.ratio && group.ratio.actual === group.ratio.normal) return [];
     const members = stamps.filter((stamp) => group.stampIds.includes(stamp.id));
     if (!members.length) return [];
     const rows = [...new Set(members.map((stamp) => rowAt(stamp.y, staffCount)))].sort((a, b) => a - b);

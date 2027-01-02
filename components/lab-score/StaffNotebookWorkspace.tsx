@@ -34,6 +34,8 @@ import { hasNotebookSections, materializedNotebookSections, measureAtPoint, mete
 import { isEditableTarget } from "@/lib/keyboard-bindings";
 import { defaultNotebookBindings, loadNotebookBindings, notebookKeyAction, saveNotebookBindings, type NotebookBindings, type NotebookSymbolCategory } from "@/lib/notebook-keyboard";
 import { NotebookKeyboardDialog } from "@/components/lab-score/notebook/NotebookKeyboardDialog";
+import { NotebookRudimentDialog } from "@/components/lab-score/notebook/NotebookRudimentDialog";
+import { isRudimentEasterEggTitle, isRudimentNotebook, randomRudimentSeed, rudimentNotebook, type RudimentOptions } from "@/lib/rudiment-generator";
 import { NotebookFlamTools, NotebookStickingTools } from "@/components/lab-score/notebook/NotebookPercussionTools";
 import { useNotebookFlamGesture } from "@/hooks/useNotebookFlamGesture";
 import { useNotebookNoteHold } from "@/hooks/useNotebookNoteHold";
@@ -197,6 +199,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   });
   const [sticking, setSticking] = useState<{ target: PercussionTarget | null } | null>(null);
   const percussionFocus = useRef<PercussionTarget | null>(null);
+  const [rudimentOpen, setRudimentOpen] = useState(false);
+  const rudimentOptions = useRef<RudimentOptions>({ seed: 1, level: 1, meter: "2/4", measures: 8, bpm: 80 });
+  const titleBeforeEdit = useRef<string | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
   const [feedback, setFeedback] = useState("");
   const [mergedNoteIds, setMergedNoteIds] = useState<string[]>([]);
@@ -547,7 +552,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     const sub = BackHandler.addEventListener("hardwareBackPress", () => { closePanel(); return true; });
     return () => sub.remove();
   }, [panel, closePanel]);
-  useEffect(() => { if (!active) { playback.stop(); resetTransient(); setPanel(null); setToolPopup(null); setKeyboardDialog(null); setSymbolRequest(undefined); } }, [active, playback.stop]);
+  useEffect(() => { if (!active) { playback.stop(); resetTransient(); setPanel(null); setToolPopup(null); setKeyboardDialog(null); setRudimentOpen(false); setSymbolRequest(undefined); } }, [active, playback.stop]);
   useEffect(() => { noteHold.cancel(); }, [windowSize.width, windowSize.height, displayScale, pageIndex, tool, noteHold.cancel]);
   useEffect(() => {
     let alive = true;
@@ -596,6 +601,30 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
     redoStack.current = [];
     if (closeLibrary) closePanel();
   });
+  const openRudiments = () => {
+    closePanel();
+    rudimentOptions.current = { ...rudimentOptions.current, seed: randomRudimentSeed() };
+    setRudimentOpen(true);
+  };
+  const changeTitle = (title: string) => {
+    if (!isRudimentEasterEggTitle(title)) { setNote((previous) => ({ ...previous, title })); return; }
+    // 여는 단어는 제목으로 남기지 않고, 고치기 전 제목으로 되돌린다.
+    setNote((previous) => ({ ...previous, title: titleBeforeEdit.current ?? previous.title }));
+    openRudiments();
+  };
+  const rememberTitle = () => { titleBeforeEdit.current = note.title; };
+  const createRudiments = (options: RudimentOptions) => {
+    rudimentOptions.current = options;
+    setRudimentOpen(false);
+    confirmReplace(() => {
+      const next = withDefaults(rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`));
+      setNote(next);
+      savedSnapshot.current = JSON.stringify(next);
+      setPageIndex(0);
+      undoStack.current = [];
+      redoStack.current = [];
+    });
+  };
   const deleteSavedNotebook = (saved: StaffNotebook) => Alert.alert(
     t.notes,
     ko ? "이 노트를 삭제할까요?" : "Delete this notebook?",
@@ -1391,7 +1420,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const openKeyboardDialog = (kind: "guide" | "edit") => setKeyboardDialog(kind);
   const cancelDrop = () => { setDragDraft(null); if (dragDraft?.paste) setSelection(emptySelection()); };
   keyboardHandler.current = (event) => {
-    if (keyboardObscured || !active || getWebAlert() || event.defaultPrevented || keyboardDialog ||
+    if (keyboardObscured || !active || getWebAlert() || event.defaultPrevented || keyboardDialog || rudimentOpen ||
       event.isComposing || event.keyCode === 229 || event.getModifierState?.("AltGraph")) return;
     const editable = isEditableTarget(event);
     if (event.key === "Escape") {
@@ -1490,7 +1519,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   };
   return (
     <View testID="notebook-workspace"
-      dataSet={(keyboardDialog || decision || objectEditor || panel || toolPopup || flam.draft || noteHold.state || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
+      dataSet={(keyboardDialog || rudimentOpen || decision || objectEditor || panel || toolPopup || flam.draft || noteHold.state || sticking || dragDraft) ? { navigationBlocked: "true" } : undefined}
       style={[styles.root, { backgroundColor: C.background }]}>
       <View testID="notebook-paper-stage" ref={paperStageRef} style={styles.paperStage} onLayout={(event) => {
         setViewport({ width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height });
@@ -1630,7 +1659,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
               onRefresh={() => void refresh()} onNew={fresh} onSave={() => void saveNow()}
               onLoad={(saved) => loadSavedNotebook(saved)}
               onDelete={deleteSavedNotebook}
-              onTitle={(title) => setNote((prev) => ({ ...prev, title }))}
+              onTitle={changeTitle} onTitleFocus={rememberTitle} onRudiment={isRudimentNotebook(note) ? openRudiments : undefined}
               pageIndex={pageIndex} onPage={(index) => { playback.stop(); resetTransient(); setPageIndex(index); setOffset({ x: 0, y: 0 }); }}
               onAddPage={addPage} onRows={setRows} onZoom={changeZoom} scale={portraitPolicy.zoom}
               onReshuffle={() => updateSettings({ randomSeed: (settings.randomSeed ?? 1) + 1 })}
@@ -1659,7 +1688,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
                 onNew={freshFromLibrary} onSave={() => void saveNow()}
                 onLoad={(saved) => loadSavedNotebook(saved, true)}
                 onDelete={deleteSavedNotebook}
-                onTitle={(title) => setNote((previous) => ({ ...previous, title }))}
+                onTitle={changeTitle} onTitleFocus={rememberTitle} onRudiment={isRudimentNotebook(note) ? openRudiments : undefined}
               />
             </ScrollView>
           </View>
@@ -1684,6 +1713,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           </View>
         </View>
       </Modal>
+      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} onClose={() => setRudimentOpen(false)} onCreate={createRudiments} />}
       {keyboardDialog && <NotebookKeyboardDialog ko={ko} edit={keyboardDialog === "edit"} bindings={keyboardBindings} loaded={bindingsLoaded}
         onClose={() => setKeyboardDialog(null)} onSave={persistNotebookKeys} />}
     </View>
