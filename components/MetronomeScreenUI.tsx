@@ -1217,7 +1217,8 @@ export function MetronomeScreenUI(props: Props) {
           paddingBottom: insets.bottom,
         }]}>
           <LabScoreWorkspace initialTab={labScoreTab} initialDocument={labRhythmDocument} initialNotebook={labNotebookDocument}
-            notebookKeyboardObscured={isModeDialOpen || (activeModal !== null && activeModal !== "menu") || showKbShortcuts}
+            notebookKeyboardObscured={isModeDialOpen || (activeModal !== null && activeModal !== "menu") || showKbShortcuts || pitchQuizVisible}
+            onChordQuiz={() => enterPitchQuiz("chord")}
             onTabChange={setLabScoreTab} onRegisterNotebookExit={registerNotebookExit} onClose={() => {
             setLabScoreTab(null);
             setLabRhythmDocument(undefined);
