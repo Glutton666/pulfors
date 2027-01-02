@@ -8,7 +8,7 @@ import { LETTERS, LIT_SIDES, SHADED_LETTER_SIDES, SHADED_SIGNAL_SIDES, SIGNAL } 
 
 const SHADE = require("../../assets/images/brand/logo-banner-shade.webp");
 
-/** The lettering on the left, its signal running on to the right edge. */
+/** The lettering on the left, its signal running on to the right edge. It has no background of its own. */
 export function LogoBanner({ colors, height, style, testID }: {
   colors: LogoColors;
   height: number;
@@ -21,7 +21,7 @@ export function LogoBanner({ colors, height, style, testID }: {
       accessible
       accessibilityRole="image"
       accessibilityLabel="PulFors"
-      style={[styles.banner, { height, backgroundColor: colors.wall }, style]}
+      style={[styles.banner, { height }, style]}
     >
       <Image source={SHADE} contentFit="cover" contentPosition="left" style={[StyleSheet.absoluteFill, { opacity: colors.shadeOpacity }]} />
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" viewBox={`0 0 ${LOGO_BANNER_UNITS_HIGH * LOGO_BANNER_MAX_RATIO} ${LOGO_BANNER_UNITS_HIGH}`} preserveAspectRatio="xMinYMid slice">

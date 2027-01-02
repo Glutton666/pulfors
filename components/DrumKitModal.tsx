@@ -9,6 +9,8 @@ import {
   ScrollView,
   type NativeSyntheticEvent,
   type NativeTouchEvent,
+  type PointerEvent,
+  type ViewProps,
 } from "react-native";
 import { releaseSpareAudioPools } from "@/lib/spare-audio-pools";
 import { Alert } from "@/lib/alert";
@@ -458,36 +460,60 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
     }
   }, []);
 
-  const handleGridTouchEnd = useCallback((e: NativeSyntheticEvent<NativeTouchEvent>) => {
-    for (const touch of e.nativeEvent.changedTouches) {
-      const padIdx = activeTouches.current.get(touch.identifier);
-      activeTouches.current.delete(touch.identifier);
-      if (padIdx === undefined) continue;
-      setPressedPads((prev) => { const n = new Set(prev); n.delete(padIdx); return n; });
-      const lpt = longPressTimers.current.get(padIdx);
-      if (lpt) { clearTimeout(lpt); longPressTimers.current.delete(padIdx); }
-    }
+  const releasePad = useCallback((touchId: string) => {
+    const padIdx = activeTouches.current.get(touchId);
+    activeTouches.current.delete(touchId);
+    if (padIdx === undefined) return;
+    setPressedPads((prev) => { const n = new Set(prev); n.delete(padIdx); return n; });
+    const lpt = longPressTimers.current.get(padIdx);
+    if (lpt) { clearTimeout(lpt); longPressTimers.current.delete(padIdx); }
   }, []);
 
-  const handleGridTouchStart = useCallback((e: NativeSyntheticEvent<NativeTouchEvent>) => {
+  const pressPad = useCallback((touchId: string, x: number, y: number) => {
     if (!kitDraft.ready || kitDraft.error || !padAssignmentDraft.ready || padAssignmentDraft.error) return;
-    for (const touch of e.nativeEvent.changedTouches) {
-      if (activeTouches.current.has(touch.identifier)) continue;
-      const padIdx = hitPadIndex(touch.locationX, touch.locationY);
-      if (padIdx < 0) continue;
-      activeTouches.current.set(touch.identifier, padIdx);
-      setPressedPads((prev) => new Set([...prev, padIdx]));
-      triggerPad(padIdx);
-      const lpt = setTimeout(() => {
-        setAssignSlot(padIdx);
-        setPendingConfig(null);
-        setAssignmentChosen(false);
-        setAssignWizardStep(0);
-        longPressTimers.current.delete(padIdx);
-      }, 400);
-      longPressTimers.current.set(padIdx, lpt);
-    }
+    if (activeTouches.current.has(touchId)) return;
+    const padIdx = hitPadIndex(x, y);
+    if (padIdx < 0) return;
+    activeTouches.current.set(touchId, padIdx);
+    setPressedPads((prev) => new Set([...prev, padIdx]));
+    triggerPad(padIdx);
+    const lpt = setTimeout(() => {
+      setAssignSlot(padIdx);
+      setPendingConfig(null);
+      setAssignmentChosen(false);
+      setAssignWizardStep(0);
+      longPressTimers.current.delete(padIdx);
+    }, 400);
+    longPressTimers.current.set(padIdx, lpt);
   }, [hitPadIndex, triggerPad, kitDraft.ready, kitDraft.error, padAssignmentDraft.ready, padAssignmentDraft.error]);
+
+  const gridHandlers = useMemo<ViewProps>(() => {
+    if (Platform.OS === "web") {
+      // Browser touches carry no locationX/locationY, and a mouse sends no touches at all.
+      const release = (e: PointerEvent) => releasePad(String(e.nativeEvent.pointerId));
+      return {
+        onPointerDown: (e) => {
+          const { pointerId, button, clientX, clientY } = e.nativeEvent;
+          if (button !== 0) return;
+          const grid = (e.currentTarget as unknown as HTMLElement).getBoundingClientRect();
+          pressPad(String(pointerId), clientX - grid.left, clientY - grid.top);
+        },
+        onPointerUp: release,
+        onPointerLeave: release,
+        onPointerCancel: release,
+      };
+    }
+    const release = (e: NativeSyntheticEvent<NativeTouchEvent>) => {
+      for (const touch of e.nativeEvent.changedTouches) releasePad(touch.identifier);
+    };
+    return {
+      onTouchStart: (e) => {
+        for (const touch of e.nativeEvent.changedTouches) pressPad(touch.identifier, touch.locationX, touch.locationY);
+      },
+      onTouchEnd: release,
+      onTouchCancel: release,
+    };
+  }, [pressPad, releasePad]);
 
   const updatePendingConfig = useCallback(async (next: DrumPadConfig | null) => {
     const current = pendingConfig;
@@ -726,9 +752,7 @@ export function DrumKitModal({ visible, onClose, onCustomSoundSetsChange }: Drum
               <View
                 // Touches are matched to exactly DRUM_KIT_COLS columns, so the grid must not wrap at more.
                 style={[styles.padGrid, { gap: Spacing.sm, alignSelf: "center", width: padSize * DRUM_KIT_COLS + Spacing.sm * (DRUM_KIT_COLS - 1) }]}
-                onTouchStart={handleGridTouchStart}
-                onTouchEnd={handleGridTouchEnd}
-                onTouchCancel={handleGridTouchEnd}
+                {...gridHandlers}
               >
                 {Array.from({ length: DRUM_PAD_COUNT }).map((_, i) => (
                   <DrumPad

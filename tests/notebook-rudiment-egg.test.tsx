@@ -95,3 +95,40 @@ test("an unsaved notebook is not replaced without asking", async () => {
   await act(async () => { mockAlert.mock.calls[0][2][1].onPress(); });
   expect(mockPaper.page.strokes).toHaveLength(0);
 });
+
+test("measures taken from the open notebook become the custom level", async () => {
+  mockInitialNote = require("../lib/rudiment-generator").rudimentNotebook({ seed: 5, level: 2, meter: "2/4", measures: 8, bpm: 80 }, "My beats");
+  await act(async () => { render(<StaffNotebookWorkspace />); }); await settle();
+  await typeWord(); await settle();
+  await click("rudiment-level-custom");
+  expect((screen.getByTestId("rudiment-create") as HTMLButtonElement).disabled).toBe(true);
+  await click("rudiment-sources"); await click("source-from-notebook"); await click("source-notebook-0");
+  await click("source-measures-more");
+  expect(screen.queryByTestId("source-cut-4")).toBeNull();
+  await click("source-cut-3");
+  await click("source-save"); await settle();
+  expect(screen.getAllByTestId(/^source-item-/)).toHaveLength(3);
+  const remove = screen.getAllByTestId(/^source-delete-/)[0].getAttribute("data-testid")!;
+  await click(remove); await click(remove); await settle();
+  expect(screen.getAllByTestId(/^source-item-/)).toHaveLength(2);
+  await click("source-back");
+  await click("rudiment-create");
+  expect(mockPaper.page.id).toMatch(/^rudiment-custom-/);
+  expect(mockPaper.page.stamps.filter((s: any) => s.sticking).length).toBeGreaterThan(20);
+});
+
+test("the chord quiz word opens the quiz and keeps the old title", async () => {
+  mockInitialNote = require("../lib/staff-notebook").createStaffNotebook("My notes");
+  const onChordQuiz = jest.fn();
+  await act(async () => { render(<StaffNotebookWorkspace onChordQuiz={onChordQuiz} />); }); await settle();
+  await openLibrary();
+  await act(async () => { fireEvent.focus(screen.getByTestId("notebook-title-input")); });
+  for (const value of ["", "chooooor", "choooooor"]) await act(async () => { fireEvent.change(screen.getByTestId("notebook-title-input"), { target: { value } }); });
+  expect(onChordQuiz).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.change(screen.getByTestId("notebook-title-input"), { target: { value: "Choooooord" } }); });
+  expect(onChordQuiz).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId("notebook-library-panel")).toBeNull();
+  expect(screen.queryByTestId("notebook-rudiment-dialog")).toBeNull();
+  await openLibrary();
+  expect((screen.getByTestId("notebook-title-input") as HTMLInputElement).value).toBe("My notes");
+});

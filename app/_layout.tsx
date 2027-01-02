@@ -49,7 +49,7 @@ import {
 
 import { Ionicons, Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { AppIconSync } from "@/components/brand/AppIconSync";
-import { DEFAULT_STARTUP_THEME, peekStartupTheme } from "@/lib/startup-theme";
+import { peekStartupTheme, type StartupTheme } from "@/lib/startup-theme";
 import { AppPreparationScreen, type PreparationStage } from "@/components/AppPreparationScreen";
 import { ProfileRecoveryPanel } from "@/components/ProfileRecoveryPanel";
 import { PlatformKeyboardProvider } from "@/components/PlatformKeyboardProvider";
@@ -66,7 +66,7 @@ export default function RootLayout() {
   const [appIsReady, setAppIsReady] = useState(false);
   const [preparationStage, setPreparationStage] = useState<PreparationStage>("fonts");
   const [preparationError, setPreparationError] = useState<string | null>(null);
-  const [startupTheme, setStartupTheme] = useState(DEFAULT_STARTUP_THEME);
+  const [startupTheme, setStartupTheme] = useState<StartupTheme | null>(null);
   const preparationRunRef = React.useRef(false);
 
   const [fontsLoaded, fontError] = useFonts({
@@ -163,6 +163,8 @@ export default function RootLayout() {
     };
   }, []);
 
+  useEffect(() => { void peekStartupTheme().then(setStartupTheme); }, []);
+
   // 앱 준비 완료 체크
   useEffect(() => {
     const prepareApp = async () => {
@@ -176,7 +178,6 @@ export default function RootLayout() {
         // The native splash covers React until it is explicitly hidden. Hide it
         // once the font decision is known so the in-app preparation surface can
         // remain visible while icon fonts and audio finish loading.
-        setStartupTheme(await peekStartupTheme());
         await SplashScreen.hideAsync();
         setPreparationStage("icons");
         await loadIconFonts();
@@ -194,11 +195,14 @@ export default function RootLayout() {
       }
     };
 
-    if (fontsLoaded || fontError) {
+    if (startupTheme && (fontsLoaded || fontError)) {
       prepareApp();
     }
-  }, [fontsLoaded, fontError, loadIconFonts, configureAudio]);
+  }, [startupTheme, fontsLoaded, fontError, loadIconFonts, configureAudio]);
 
+  // Nothing in the default color for someone who picked another one: on phones the
+  // native splash is still up, on the web the read takes a moment.
+  if (!startupTheme) return null;
   if (!appIsReady) {
     const retryPreparation = async () => {
       preparationRunRef.current = true;
@@ -243,7 +247,7 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <ThemeProvider>
+        <ThemeProvider initialTheme={startupTheme}>
           <AppIconSync />
           <LanguageProvider>
             <PremiumProvider>

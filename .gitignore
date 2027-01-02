@@ -45,6 +45,8 @@ android/
 !modules/room-link/android/**
 !modules/app-left/android/
 !modules/app-left/android/**
+!modules/splash-theme/android/
+!modules/splash-theme/android/**
 !modules/room-link/ios/
 !modules/room-link/ios/**
 *.orig.*
@@ -86,3 +88,7 @@ playwright-report/
 .cache/ms-playwright/
 static-build/
 /generated-artifacts/
+
+# Developer web (Premium open): never commit the password or the build.
+.dev-web-password
+/dev-web-build/

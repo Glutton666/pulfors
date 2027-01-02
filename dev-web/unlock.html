@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ko" translate="no" class="notranslate">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="google" content="notranslate" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>PulFors 개발자용</title>
+    <link rel="icon" href="/favicon.ico" />
+    <style>
+      html, body { height: 100%; }
+      body { overflow: hidden; margin: 0; }
+      #root { display: flex; height: 100%; flex: 1; }
+      #lock { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        background: #0D1117; color: #E6EDF3; font: 16px/1.5 system-ui, sans-serif; }
+      #lock form { width: min(320px, calc(100% - 48px)); display: grid; gap: 12px; }
+      #lock[data-busy] form { visibility: hidden; }
+      #lock h1 { font-size: 20px; margin: 0; }
+      #lock input, #lock button { font: inherit; box-sizing: border-box; width: 100%; min-height: 48px;
+        padding: 0 14px; border-radius: 10px; border: 1px solid #6E7681; background: #161B22; color: inherit; }
+      #lock button { background: #E6EDF3; color: #0D1117; font-weight: 600; cursor: pointer; }
+      #lock p { margin: 0; min-height: 24px; color: #FFA198; }
+    </style>
+  </head>
+  <body>
+    <noscript>JavaScript를 켜 주세요.</noscript>
+    <div id="root"></div>
+    <div id="lock" data-busy>
+      <form>
+        <h1>PulFors 개발자용</h1>
+        <input id="password" type="password" autocomplete="current-password" aria-label="비밀번호" placeholder="비밀번호" required />
+        <button>열기</button>
+        <p role="alert"></p>
+      </form>
+    </div>
+    <script>
+      (() => {
+        const APP = __APP__; // { url, salt, iv, iterations }
+        const STORED = "pulfors_dev_web_password";
+        const lock = document.getElementById("lock");
+        const input = document.getElementById("password");
+        const message = lock.querySelector("p");
+        const bytes = (text) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+        const ask = (text) => { message.textContent = text; lock.removeAttribute("data-busy"); input.focus(); };
+        let download;
+
+        async function open(password) {
+          lock.setAttribute("data-busy", "");
+          let data;
+          try {
+            download ??= fetch(APP.url).then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); });
+            data = await download;
+          } catch {
+            download = undefined;
+            return ask("앱을 내려받지 못했어요. 잠시 뒤에 다시 눌러 주세요.");
+          }
+          let packed;
+          try {
+            const secret = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+            const key = await crypto.subtle.deriveKey(
+              { name: "PBKDF2", hash: "SHA-256", salt: bytes(APP.salt), iterations: APP.iterations },
+              secret, { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+            packed = await crypto.subtle.decrypt({ name: "AES-GCM", iv: bytes(APP.iv) }, key, data);
+          } catch {
+            localStorage.removeItem(STORED);
+            return ask("비밀번호가 맞지 않아요.");
+          }
+          localStorage.setItem(STORED, password);
+          const code = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+          const script = document.createElement("script");
+          script.src = URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+          script.onload = () => { URL.revokeObjectURL(script.src); lock.remove(); };
+          document.body.append(script);
+        }
+
+        lock.querySelector("form").addEventListener("submit", (event) => {
+          event.preventDefault();
+          open(input.value.trim());
+        });
+        const saved = localStorage.getItem(STORED);
+        if (saved) open(saved); else ask("");
+      })();
+    </script>
+  </body>
+</html>

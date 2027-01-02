@@ -1,48 +1,90 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "@/contexts/ThemeContext";
 import { RUDIMENT_BPM, RUDIMENT_SEED_MAX, randomRudimentSeed, rudimentPlainShare, type RudimentOptions } from "@/lib/rudiment-generator";
+import { listRudimentSources, meterText, mixRudimentSources, type RudimentSource, type SourceMixOptions } from "@/lib/rudiment-sources";
+import type { StaffNotebook } from "@/lib/staff-notebook";
+import { NotebookSourceManager, type PickedPhoto } from "./NotebookSourceManager";
 import { themeNotebookStyles } from "./notebook-theme";
 
 const clampBpm = (bpm: number) => Math.min(RUDIMENT_BPM.max, Math.max(RUDIMENT_BPM.min, bpm));
 
 /** 오선노트 이스터에그: 랜덤 루디먼트의 조건을 고르는 창. */
-export function NotebookRudimentDialog({ ko, initial, onClose, onCreate }: {
+export function NotebookRudimentDialog({ ko, initial, initialCustom, notebooks, onPickPhoto, onClose, onCreate, onCreateCustom }: {
   ko: boolean; initial: RudimentOptions; onClose: () => void; onCreate: (options: RudimentOptions) => void;
+  initialCustom: boolean; /** 소스를 떼어 올 노트. 지금 열려 있는 노트가 맨 앞이다. */ notebooks: StaffNotebook[];
+  onPickPhoto: () => Promise<PickedPhoto>; onCreateCustom: (mix: RudimentSource[], options: SourceMixOptions) => void;
 }) {
   const { colors: C } = useTheme();
   const styles = useMemo(() => themeNotebookStyles(baseStyles, C), [C]);
   const [options, setOptions] = useState(initial);
   const [seedText, setSeedText] = useState(String(initial.seed));
+  const [custom, setCustom] = useState(initialCustom);
+  const [managing, setManaging] = useState(false);
+  const [sources, setSources] = useState<RudimentSource[] | null>(null);
+  const [customMeter, setCustomMeter] = useState<string | null>(null);
+  const refresh = useCallback(async () => { setSources(await listRudimentSources().catch(() => [])); }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
   const change = (patch: Partial<RudimentOptions>) => setOptions((old) => ({ ...old, ...patch }));
   const seed = Number(seedText);
   const validSeed = Number.isInteger(seed) && seed >= 1 && seed <= RUDIMENT_SEED_MAX;
-  const crowded = useMemo(() => validSeed && rudimentPlainShare({ ...options, seed }) > 0.4, [options, seed, validSeed]);
+  const crowded = useMemo(() => !custom && validSeed && rudimentPlainShare({ ...options, seed }) > 0.4, [custom, options, seed, validSeed]);
+  const sourceMeters = useMemo(() => [...new Set((sources ?? []).map((s) => meterText(s.meter)))].sort(), [sources]);
+  const meter = customMeter && sourceMeters.includes(customMeter) ? customMeter : sourceMeters[0] ?? "";
+  const mixOptions = useMemo<SourceMixOptions>(() => ({ seed, measures: options.measures, bpm: options.bpm, meter }), [seed, options.measures, options.bpm, meter]);
+  const mix = useMemo(() => custom && validSeed && sources ? mixRudimentSources(sources, mixOptions) : [], [custom, validSeed, sources, mixOptions]);
+  const filled = mix.reduce((sum, s) => sum + s.measures, 0);
+  const ready = validSeed && (!custom || filled > 0);
 
+  const radio = (testID: string, label: string, text: string, selected: boolean, onPress: () => void) => (
+    <Pressable key={testID} testID={testID} accessibilityRole="radio" accessibilityLabel={`${label} ${text}`} accessibilityState={{ checked: selected }} aria-checked={selected}
+      onPress={onPress} style={[styles.choice, selected && styles.choiceSelected]}>
+      <Text style={selected ? styles.choiceTextSelected : styles.choiceText}>{text}</Text>
+    </Pressable>
+  );
   const choices = <K extends "level" | "meter" | "measures">(key: K, label: string, items: [RudimentOptions[K], string][]) => (
     <View style={styles.section}>
       <Text style={styles.label}>{label}</Text>
       <View style={styles.choices}>
-        {items.map(([value, text]) => {
-          const selected = options[key] === value;
-          return <Pressable key={String(value)} testID={`rudiment-${key}-${String(value).replace("/", "-")}`} accessibilityRole="radio"
-            accessibilityLabel={`${label} ${text}`} accessibilityState={{ checked: selected }} aria-checked={selected}
-            onPress={() => change({ [key]: value } as Partial<RudimentOptions>)} style={[styles.choice, selected && styles.choiceSelected]}>
-            <Text style={selected ? styles.choiceTextSelected : styles.choiceText}>{text}</Text>
-          </Pressable>;
-        })}
+        {items.map(([value, text]) => radio(`rudiment-${key}-${String(value).replace("/", "-")}`, label, text, options[key] === value,
+          () => change({ [key]: value } as Partial<RudimentOptions>)))}
       </View>
     </View>
   );
 
+  if (managing) return <Modal visible transparent animationType="none" onRequestClose={() => setManaging(false)}>
+    <View style={styles.overlay}>
+      <View testID="notebook-source-manager" accessibilityViewIsModal style={styles.card}>
+        <NotebookSourceManager ko={ko} sources={sources ?? []} notebooks={notebooks} onPickPhoto={onPickPhoto} onChanged={refresh} onBack={() => setManaging(false)} />
+      </View>
+    </View>
+  </Modal>;
   return <Modal visible transparent animationType="none" onRequestClose={onClose}>
     <View style={styles.overlay}>
       <View testID="notebook-rudiment-dialog" accessibilityViewIsModal style={styles.card}>
         <ScrollView keyboardShouldPersistTaps="handled">
           <Text accessibilityRole="header" style={styles.title}>{ko ? "랜덤 루디먼트" : "Random rudiments"}</Text>
-          {choices("level", ko ? "난이도" : "Level", [[1, ko ? "쉬움" : "Easy"], [2, ko ? "보통" : "Medium"], [3, ko ? "어려움" : "Hard"]])}
-          {choices("meter", ko ? "박자" : "Meter", [["2/4", "2/4"], ["4/4", "4/4"], ["6/8", "6/8"]])}
+          <View style={styles.section}>
+            <Text style={styles.label}>{ko ? "난이도" : "Level"}</Text>
+            <View style={styles.choices}>
+              {([[1, ko ? "쉬움" : "Easy"], [2, ko ? "보통" : "Medium"], [3, ko ? "어려움" : "Hard"]] as const).map(([level, text]) =>
+                radio(`rudiment-level-${level}`, ko ? "난이도" : "Level", text, !custom && options.level === level, () => { setCustom(false); change({ level }); }))}
+              {radio("rudiment-level-custom", ko ? "난이도" : "Level", ko ? "커스텀" : "Custom", custom, () => setCustom(true))}
+            </View>
+          </View>
+          {custom ? <View style={styles.section}>
+            <Text testID="rudiment-source-count" style={styles.label}>{!sources ? (ko ? "내 소스를 읽는 중이에요." : "Loading your sources.")
+              : sources.length ? (ko ? `내 소스 ${sources.length}개를 섞어서 내요.` : `Mixes your ${sources.length} sources.`)
+              : (ko ? "내 오선노트나 사진에서 소스를 모으면 그것만 섞어서 내요." : "Collect sources from your notebooks or photos to mix them.")}</Text>
+            <Pressable testID="rudiment-sources" accessibilityRole="button" onPress={() => setManaging(true)} style={[styles.choice, { flex: 0 }]}>
+              <Text style={styles.choiceText}>{ko ? "내 소스 모으기·보기" : "Collect or view sources"}</Text>
+            </Pressable>
+          </View> : null}
+          {!custom ? choices("meter", ko ? "박자" : "Meter", [["2/4", "2/4"], ["4/4", "4/4"], ["6/8", "6/8"]]) : sourceMeters.length ? <View style={styles.section}>
+            <Text style={styles.label}>{ko ? "박자" : "Meter"}</Text>
+            <View style={[styles.choices, { flexWrap: "wrap" }]}>{sourceMeters.map((value) => radio(`rudiment-custom-meter-${value.replace("/", "-")}`, ko ? "박자" : "Meter", value, meter === value, () => setCustomMeter(value)))}</View>
+          </View> : null}
           {choices("measures", ko ? "마디 수" : "Measures", [[4, "4"], [8, "8"], [16, "16"]])}
           <View style={styles.section}>
             <Text style={styles.label}>BPM</Text>
@@ -53,7 +95,7 @@ export function NotebookRudimentDialog({ ko, initial, onClose, onCreate }: {
             </View>
           </View>
           <View style={styles.section}>
-            <Text style={styles.label}>{ko ? "문제 번호 (같은 조건과 번호면 같은 문제)" : "Exercise number (same settings and number, same exercise)"}</Text>
+            <Text style={styles.label}>{custom ? (ko ? "문제 번호 (소스까지 같으면 같은 문제)" : "Exercise number (same sources and number, same exercise)") : ko ? "문제 번호 (같은 조건과 번호면 같은 문제)" : "Exercise number (same settings and number, same exercise)"}</Text>
             <View style={styles.choices}>
               <TextInput testID="rudiment-seed" accessibilityLabel={ko ? "문제 번호" : "Exercise number"} value={seedText} onChangeText={(text) => setSeedText(text.replace(/\D/g, ""))}
                 keyboardType="number-pad" maxLength={String(RUDIMENT_SEED_MAX).length} style={styles.numberInput} />
@@ -65,10 +107,12 @@ export function NotebookRudimentDialog({ ko, initial, onClose, onCreate }: {
         </ScrollView>
         {!validSeed ? <Text accessibilityRole="alert" style={styles.error}>{ko ? `1부터 ${RUDIMENT_SEED_MAX}까지 넣어 주세요.` : `Enter 1 to ${RUDIMENT_SEED_MAX}.`}</Text> : null}
         {crowded ? <Text testID="rudiment-crowded" style={styles.hint}>{ko ? "이 난이도에는 빨라서 루디먼트가 적게 나와요. BPM을 낮추거나 난이도를 올려 보세요." : "This is fast for the level, so few rudiments fit. Lower the BPM or raise the level."}</Text> : null}
+        {custom && filled > 0 && filled < options.measures ? <Text testID="rudiment-filled" style={styles.hint}>{ko ? `이 박자의 소스로는 ${filled}마디까지 채울 수 있어요.` : `Sources in this meter fill ${filled} measures.`}</Text> : null}
+        {custom && sources?.length && !filled ? <Text testID="rudiment-unfilled" style={styles.hint}>{ko ? "이 박자의 소스는 모두 고른 마디 수보다 길어요. 마디 수를 늘려 주세요." : "Every source in this meter is longer than the exercise. Choose more measures."}</Text> : null}
         <View style={styles.actions}>
           <Pressable testID="rudiment-cancel" accessibilityRole="button" onPress={onClose} style={styles.choice}><Text style={styles.choiceText}>{ko ? "취소" : "Cancel"}</Text></Pressable>
-          <Pressable testID="rudiment-create" accessibilityRole="button" disabled={!validSeed} accessibilityState={{ disabled: !validSeed }}
-            onPress={() => onCreate({ ...options, seed })} style={[styles.choice, styles.choiceSelected, !validSeed && { opacity: 0.4 }]}>
+          <Pressable testID="rudiment-create" accessibilityRole="button" disabled={!ready} accessibilityState={{ disabled: !ready }}
+            onPress={() => custom ? onCreateCustom(mix, mixOptions) : onCreate({ ...options, seed })} style={[styles.choice, styles.choiceSelected, !ready && { opacity: 0.4 }]}>
             <Text style={styles.choiceTextSelected}>{ko ? "문제 내기" : "Create"}</Text>
           </Pressable>
         </View>

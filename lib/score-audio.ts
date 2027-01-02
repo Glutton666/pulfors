@@ -86,6 +86,7 @@ const DRUM_SOUND_PARAMS: Record<DrumType, DrumSoundParams> = {
 const _fileCache = new Map<string, string>();
 
 const NOTE_SR = 22050;          // 샘플링 레이트
+const NOTE_FILE_LEVEL = 0.6;    // 파일에 담긴 음표의 최대 진폭
 const NOTE_FILE_DUR_S = 2.0;   // 파일에 저장할 음표 최대 길이 (2초)
 
 /** 파형별 PCM 생성 (attack/release envelope 포함) */
@@ -96,11 +97,11 @@ function _generatePCM(midi: number, durationS: number, sr: number, waveform: Wav
   const attackSamples = Math.floor(sr * 0.008);   // 8ms attack
   const releaseSamples = Math.floor(sr * 0.12);   // 120ms release
   for (let i = 0; i < n; i++) {
-    let env = 0.6;
+    let env = NOTE_FILE_LEVEL;
     if (i < attackSamples) {
-      env = (i / attackSamples) * 0.6;
+      env = (i / attackSamples) * NOTE_FILE_LEVEL;
     } else if (i > n - releaseSamples) {
-      env = Math.max(0, (n - i) / releaseSamples) * 0.6;
+      env = Math.max(0, (n - i) / releaseSamples) * NOTE_FILE_LEVEL;
     }
     const phase = (freq * i / sr) % 1;
     let sample: number;
@@ -326,6 +327,22 @@ function _playWebDrum(drumType: DrumType, volume: number): () => void {
   };
 }
 
+/**
+ * 소리가 끝나거나 멈추면 플레이어를 해제한다. Android는 멈춰 두기만 한 플레이어도
+ * 오디오 트랙을 계속 쥐고 있어, 쌓이면 새 소리가 나지 않을 수 있다.
+ */
+function _disposeAfter(player: any, delayMs: number): () => void {
+  let disposed = false;
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    clearTimeout(timer);
+    disposeAudioPlayer(player);
+  };
+  const timer = setTimeout(dispose, delayMs);
+  return dispose;
+}
+
 // ── 네이티브: 드럼 WAV 파일 기반 발음 ────────────────────────
 
 async function _playNativeDrum(drumType: DrumType, volume: number, onAccepted?: () => void): Promise<() => void> {
@@ -348,18 +365,7 @@ async function _playNativeDrum(drumType: DrumType, volume: number, onAccepted?: 
     return () => {};
   }
 
-  const durationMs = DRUM_SOUND_PARAMS[drumType].decayS * 1000;
-  const stopTid = setTimeout(() => {
-    try { player.pause(); } catch {}
-  }, durationMs + 50);
-
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    clearTimeout(stopTid);
-    try { player.pause(); } catch {}
-  };
+  return _disposeAfter(player, DRUM_SOUND_PARAMS[drumType].decayS * 1000 + 50);
 }
 
 // ── 네이티브: WAV 파일 기반 발음 ─────────────────────────────
@@ -382,20 +388,11 @@ async function _playNativeNote(
     player.volume = Math.max(0, Math.min(1, volume));
     safePlay(player, "score-audio.play");
   } catch {
+    disposeAudioPlayer(player);
     return () => {};
   }
 
-  const stopTid = setTimeout(() => {
-    try { player.pause(); } catch {}
-  }, durationMs + 50);
-
-  let stopped = false;
-  return () => {
-    if (stopped) return;
-    stopped = true;
-    clearTimeout(stopTid);
-    try { player.pause(); } catch {}
-  };
+  return _disposeAfter(player, durationMs + 50);
 }
 
 // ── 공개 API ─────────────────────────────────────────────────
@@ -715,6 +712,9 @@ export function playPitchSequence(notes: number[], gapMs = 500, durationMs = 440
   };
 }
 
+/** 화음 전체가 낼 수 있는 최대 진폭 */
+const CHORD_PEAK = 0.9;
+
 /**
  * 여러 MIDI 음을 동시에 재생한다.
  * 화음 퀴즈에서는 기본 위치의 3·4음을 하나의 단서로 들려줘야 하므로
@@ -724,9 +724,12 @@ export function playChord(midiNotes: number[], durationMs = 1050, volume = 0.62)
   stopPreviewNote();
   const notes = midiNotes.filter((midi) => midi >= 21 && midi <= 108);
   if (!notes.length) return;
+  // 음들이 더해져 출력 한계(1)를 넘으면 찌그러지므로 합이 넘지 않게 낮춘다.
+  const noteLevel = Platform.OS === "web" ? 1 : NOTE_FILE_LEVEL;
+  const noteVolume = Math.min(volume, CHORD_PEAK / (notes.length * noteLevel));
 
   if (Platform.OS === "web") {
-    const stops = notes.map((midi) => _playWebNote(midi, durationMs, volume, "triangle"));
+    const stops = notes.map((midi) => _playWebNote(midi, durationMs, noteVolume, "triangle"));
     _currentPreviewStop = () => {
       stops.forEach((stop) => {
         try { stop(); } catch {}
@@ -743,7 +746,7 @@ export function playChord(midiNotes: number[], durationMs = 1050, volume = 0.62)
   };
   Promise.all(notes.map(async (midi) => {
     await _ensureNoteFile(midi, "triangle");
-    const stop = await _playNativeNote(midi, durationMs, volume, "triangle");
+    const stop = await _playNativeNote(midi, durationMs, noteVolume, "triangle");
     if (token.cancelled) stop();
     return stop;
   })).then((stops) => {

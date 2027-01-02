@@ -8,6 +8,7 @@ const soak = process.env.E2E_SOAK === "1";
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/helpers/global-setup.ts",
   ...(soak ? { testMatch: /count-audio-soak\.spec\.ts/ } : { testIgnore: /count-audio-soak\.spec\.ts/ }),
   // Expo 웹의 첫 Metro 번들은 CI의 깨끗한 캐시에서 30초를 넘길 수 있다.
   timeout: process.env.CI ? 120000 : 30000,

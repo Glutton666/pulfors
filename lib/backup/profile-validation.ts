@@ -1,3 +1,4 @@
+import { RUDIMENT_SOURCE_KEY_PREFIX, isRudimentSource } from "@/lib/rudiment-sources";
 import { isProfileBackupKey, SCORE_KEY_PREFIX } from "./shared";
 import { validateScoreDocument } from "../score-io";
 import { isNotebook } from "../staff-notebook";
@@ -58,6 +59,7 @@ export function validateProfileBackupData(data: Record<string, string | null>): 
     }
     if (key === POLYGON_LAYERS_KEY) readPolygonSetup(value);
     if (key === "lab_staff_notebooks_v1" && (!Array.isArray(value) || !value.every(isNotebook))) throw new Error("Invalid staff notebook");
+    if (key.startsWith(RUDIMENT_SOURCE_KEY_PREFIX) && (!isRudimentSource(value) || RUDIMENT_SOURCE_KEY_PREFIX + value.id !== key)) throw new Error("Invalid rudiment source");
     if (key === "rhythm_lab_documents_v1") {
       if (!Array.isArray(value)) throw new Error("Invalid rhythm documents");
       value.forEach(validateRhythmDocument);

@@ -13,10 +13,7 @@ import { make_styles } from "./SettingsModal.styles";
 import { useScale } from "@/lib/scale";
 import { Spacing } from "@/constants/tokens";
 import { useTheme } from "@/contexts/ThemeContext";
-import { LogoBanner } from "@/components/brand/LogoBanner";
-import { logoBannerHeight } from "@/components/brand/logo-banner-layout";
 import { applyAppIcon } from "@/lib/app-icon";
-import { baseAccent, logoColors } from "@/lib/brand-theme";
 import { useLanguage } from "@/contexts/LanguageContext";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -192,7 +189,7 @@ export function SettingsModal({
   practiceBookContent,
   profileContent,
 }: SettingsModalProps) {
-  const { colors: C, themeColor, customHex, themeMode } = useTheme();
+  const { colors: C } = useTheme();
   const S = useScale();
   const styles = make_styles(C);
   const { t } = useLanguage();
@@ -431,14 +428,6 @@ export function SettingsModal({
       <Animated.View style={{ width: "100%", maxWidth: 640, opacity: tabFadeAnim, transform: [{ translateX: tabSlideAnim }] }}>
         {renderTabContent()}
       </Animated.View>
-      <View style={[{ marginTop: "auto", paddingTop: Spacing.xxl, width: "100%", maxWidth: 640 }, !wide && { width: winW - insets.left - insets.right, marginHorizontal: -Spacing.lg }]}>
-        <LogoBanner
-          testID="settings-logo-banner"
-          colors={logoColors(baseAccent(themeColor, customHex), themeMode)}
-          height={wide ? 120 : logoBannerHeight(winW, 160)}
-          style={wide && { borderRadius: 14 }}
-        />
-      </View>
     </ScrollView>
   );
 

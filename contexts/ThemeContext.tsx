@@ -2,9 +2,9 @@ import React, { createContext, useContext, useState, useEffect, useMemo, useCall
 import { StyleSheet, View } from "react-native";
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing, runOnJS } from "react-native-reanimated";
 import AsyncStorage from "@/lib/profile-storage";
-import Colors, { DEFAULT_THEME_COLOR, getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
+import Colors, { getColors, type ThemeColor, type ThemeMode } from "@/constants/colors";
 import {
-  CUSTOM_HEX_KEY, ICON_FOLLOWS_THEME_KEY, SETTINGS_KEY, THEME_KEY, THEME_MODE_KEY, resolveSavedThemeColor,
+  CUSTOM_HEX_KEY, DEFAULT_STARTUP_THEME, ICON_FOLLOWS_THEME_KEY, SETTINGS_KEY, THEME_KEY, THEME_MODE_KEY, resolveSavedThemeColor, type StartupTheme,
 } from "@/lib/startup-theme";
 import { Duration } from "@/constants/tokens";
 import { isNoteVideoAssetId, parseYouTubeVideo, type NoteVideoSource } from "@/lib/note-video";
@@ -98,10 +98,14 @@ function readHubMedia(raw: string | null): HubMedia | null {
   }
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [themeColor, setThemeColorState] = useState<ThemeColor>(DEFAULT_THEME_COLOR);
-  const [customHex, setCustomHexState] = useState<string>("#D4A846");
-  const [themeMode, setThemeModeState] = useState<ThemeMode>("night");
+export function ThemeProvider({ children, initialTheme = DEFAULT_STARTUP_THEME }: {
+  children: ReactNode;
+  /** Shown until the saved theme has been read, so the screen does not change color while loading. */
+  initialTheme?: StartupTheme;
+}) {
+  const [themeColor, setThemeColorState] = useState<ThemeColor>(initialTheme.themeColor);
+  const [customHex, setCustomHexState] = useState<string>(initialTheme.customHex);
+  const [themeMode, setThemeModeState] = useState<ThemeMode>(initialTheme.themeMode);
   const [themeLoaded, setThemeLoaded] = useState(false);
   const [iconFollowsTheme, setIconFollowsThemeState] = useState(true);
   const [hubImages, setHubImagesState] = useState<HubImage[]>([]);
