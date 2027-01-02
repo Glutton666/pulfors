@@ -48,6 +48,8 @@ android/
 !modules/room-link/android/**
 !modules/app-left/android/
 !modules/app-left/android/**
+!modules/splash-theme/android/
+!modules/splash-theme/android/**
 !modules/room-link/ios/
 !modules/room-link/ios/**
 *.orig.*
