@@ -1,5 +1,5 @@
 import type { NotebookRow } from "./staff-notebook-layout";
-import { notebookRows } from "./staff-notebook-layout";
+import { notebookRows, rowAt } from "./staff-notebook-layout";
 import type { StaffNotebook } from "./staff-notebook";
 import { meterLength, notebookSections } from "./notebook-sections";
 
@@ -21,7 +21,9 @@ export function buildNotebookNotationPlan(note: StaffNotebook, barMs?: number): 
       row++;
       while (cursor < source.length && source[cursor].row === r) {
         const region = source[cursor++];
-        const length = barMs ?? meterLength(region.meter) * 60_000 / (note.settings?.bpm ?? 120);
+        // A photo of several measures sits in one cell and carries its own length.
+        const photo = (page.stamps ?? []).find((s) => s.glyph === "photo" && s.durationBeats && rowAt(s.y, page.staffCount ?? 7) === r && s.x >= region.left && s.x < region.right);
+        const length = barMs ?? (photo?.durationBeats ?? meterLength(region.meter)) * 60_000 / (note.settings?.bpm ?? 120);
         chunks.push({ row, measure: region.index, source: 0, startMs: 0, endMs: length });
         durationMs += length;
       }
