@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { MAX_MIX_PHOTOS, cutNotebookSources, deleteRudimentSource, isRudimentSource, listRudimentSources, mixRudimentSources, photoSource, saveRudimentSources, sourceMixNotebook, RUDIMENT_SOURCE_KEY_PREFIX, type RudimentSource } from "../lib/rudiment-sources";
+import { MAX_MIX_PHOTOS, cutNotebookSources, deleteRudimentSource, isRudimentSource, listRudimentSources, mixRudimentSources, mixWithRudiments, photoSource, saveRudimentSources, sourceMixNotebook, RUDIMENT_SOURCE_KEY_PREFIX, type RudimentSource } from "../lib/rudiment-sources";
 import { rudimentNotebook } from "../lib/rudiment-generator";
 import { buildNotebookNotationPlan } from "../lib/notebook-playback-plan";
 import { notebookMeasureRegions, notebookStampMeasure } from "../lib/notebook-measures";
@@ -9,7 +9,7 @@ import { validateProfileBackupData } from "../lib/backup/profile-validation";
 import { isProfileBackupKey } from "../lib/backup/shared";
 
 const meter = { beats: 2, unit: 4 } as const;
-const written = rudimentNotebook({ seed: 5, level: 2, meter: "2/4", measures: 8, bpm: 80 }, "Book", 1);
+const written = rudimentNotebook({ seed: 5, levels: [2], meter: "2/4", measures: 8, bpm: 80 }, "Book", 1);
 const image = (size = 40) => ({ imageUri: `data:image/jpeg;base64,${"A".repeat(size)}`, aspectRatio: 6 });
 const notes = (page: { stamps?: StaffStamp[] }) => (page.stamps ?? []).filter((s) => s.sticking).map((s) => `${s.glyph}${s.sticking!.lines[0]}`).join(" ");
 const mix = (sources: RudimentSource[], measures = 8, seed = 3) => mixRudimentSources(sources, { seed, measures, meter: "2/4", bpm: 80 });
@@ -89,4 +89,16 @@ test("sources are stored one by one, survive a broken neighbour and are part of 
   expect(isProfileBackupKey(key)).toBe(true);
   expect(() => validateProfileBackupData({ [key]: JSON.stringify(sources[1]) })).not.toThrow();
   expect(() => validateProfileBackupData({ [key]: JSON.stringify({ ...sources[1], page: {} }) })).toThrow("Invalid rudiment source");
+});
+
+test("chosen levels and the player's own sources share one exercise", () => {
+  const own = cutNotebookSources(written, 1, { beats: 2, unit: 4 }, 5).sources.slice(0, 3);
+  const options = { seed: 9, measures: 8, meter: "2/4", bpm: 80 };
+  const mix = mixWithRudiments(own, options, [1, 2]);
+  const ids = new Set(own.map((s) => s.id));
+  expect(mix).toHaveLength(8);
+  expect(mix.filter((s) => ids.has(s.id))).toHaveLength(4);
+  expect(isNotebook(sourceMixNotebook(mix, options, "Mix", 1))).toBe(true);
+  expect(mixWithRudiments(own, options, [])).toEqual(mixRudimentSources(own, options));
+  expect(mixWithRudiments([], options, [1])).toEqual([]);
 });

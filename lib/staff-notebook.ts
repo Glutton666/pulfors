@@ -56,6 +56,8 @@ export type NotebookSettings = {
   randomSigns?: boolean;
   randomInside?: boolean;
   randomSeed?: number;
+  /** 랜덤 루디먼트 노트를 재생할 때 적힌 타를 스네어로 들려준다. 끄면 메트로놈만 난다. */
+  exerciseSound?: boolean;
   playbackMode?: "once" | "repeat" | "reshuffle";
   noteheadByStaffPositionEnabled?: boolean;
   noteheadByStaffStep?: Partial<Record<number, NoteHeadType>>;
@@ -99,7 +101,7 @@ export function isNotebook(value: unknown): value is StaffNotebook {
       ![2, 4, 8, 16].includes(settings.notationMeter.unit)) ||
     settings.rowsPerPage !== undefined && (!Number.isInteger(settings.rowsPerPage) || settings.rowsPerPage < 1 || settings.rowsPerPage > 200) ||
     settings.followSymbols !== undefined && typeof settings.followSymbols !== "boolean" ||
-     ["autoSpacing", "autoScale", "showBarlines", "randomSigns", "randomInside", "randomAllowConsecutive"].some((key) => settings[key as keyof NotebookSettings] !== undefined && typeof settings[key as keyof NotebookSettings] !== "boolean") ||
+     ["autoSpacing", "autoScale", "showBarlines", "randomSigns", "randomInside", "randomAllowConsecutive", "exerciseSound"].some((key) => settings[key as keyof NotebookSettings] !== undefined && typeof settings[key as keyof NotebookSettings] !== "boolean") ||
     settings.measuresPerRow !== undefined && (!Number.isInteger(settings.measuresPerRow) || settings.measuresPerRow < 1 || settings.measuresPerRow > 32) ||
      settings.randomGroupSize !== undefined && (!Number.isInteger(settings.randomGroupSize) || settings.randomGroupSize < 1 || settings.randomGroupSize > 32) ||
      settings.randomDuplicateGroups !== undefined && (!Number.isInteger(settings.randomDuplicateGroups) || settings.randomDuplicateGroups < 0 || settings.randomDuplicateGroups > 64) ||

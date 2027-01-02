@@ -1,4 +1,4 @@
-import { COMPOUND_CELLS, METERS, SIMPLE_CELLS, MAX_HAND_RUN, createRudimentExercise, handsCanPlay, isRudimentEasterEggTitle, rudimentPlainShare, hitBeats, longestHandRun, otherHand, rudimentNotebook, type RudimentLevel, type RudimentMeter } from "../lib/rudiment-generator";
+import { rudimentShape, COMPOUND_CELLS, METERS, SIMPLE_CELLS, MAX_HAND_RUN, createRudimentExercise, handsCanPlay, isRudimentEasterEggTitle, rudimentPlainShare, hitBeats, longestHandRun, otherHand, rudimentNotebook, type RudimentLevel, type RudimentMeter } from "../lib/rudiment-generator";
 import { isNotebook } from "../lib/staff-notebook";
 import { layoutNotebookMusic, isMusic } from "../lib/notebook-music-layout";
 import { notebookBeaming } from "../lib/notebook-beaming";
@@ -18,7 +18,7 @@ test("every rudiment fills whole beats", () => {
 
 test("every measure is full, hands alternate between rudiments and no hand is overloaded", () => {
   every((seed, level, meter) => {
-    const exercise = createRudimentExercise({ seed, level, meter, measures: 8, bpm: 80 });
+    const exercise = createRudimentExercise({ seed, levels: [level], meter, measures: 8, bpm: 80 });
     expect(exercise).toHaveLength(8);
     for (const measure of exercise)
       expect(measure.cells.flatMap((c) => c.hits).reduce((sum, hit) => sum + hitBeats(hit), 0)).toBeCloseTo(METERS[meter].length);
@@ -32,17 +32,45 @@ test("every measure is full, hands alternate between rudiments and no hand is ov
   });
 });
 
-test("four measures go theme, repeat, variation, ending", () => {
-  every((seed, level, meter) => {
-    const ids = createRudimentExercise({ seed, level, meter, measures: 8, bpm: 80 }).map((m) => m.cells.map((c) => c.id).join());
-    for (const at of [0, 4]) { expect(ids[at + 1]).toBe(ids[at]); expect(ids[at + 2]).not.toBe(ids[at]); }
-    expect(ids[7].endsWith("ending")).toBe(true);
-  }, 50);
+// 세로로 든 휴대폰은 한 줄에 한 마디만 보이므로 마디끼리 견준다.
+const bars = (seed: number, chosen: RudimentLevel[], meter: RudimentMeter, bpm = 80) =>
+  createRudimentExercise({ seed, levels: chosen, meter, measures: 16, bpm }).map((m) => ({ shape: rudimentShape([m]), hand: m.cells[0].hits[0].hand }));
+const pairs = (list: ReturnType<typeof bars>) => list.flatMap((b, i) => list.slice(0, i).map((a, j) => ({ a, b, apart: i - j }))).filter(({ a, b }) => a.shape === b.shape);
+
+test("easy and medium never repeat a line, not even with the hands swapped", () => {
+  for (const bpm of [60, 80, 100]) for (const meter of meters) for (const chosen of [[1], [2], [1, 2]] as RudimentLevel[][]) for (let seed = 1; seed <= 12; seed++)
+    expect([bpm, meter, chosen, seed, pairs(bars(seed, chosen, meter, bpm))]).toEqual([bpm, meter, chosen, seed, []]);
+});
+
+test("where a fast tempo leaves too few pieces, easy and medium still never swap the hands", () => {
+  for (const bpm of [120, 150, 200]) for (const meter of meters) for (const chosen of [[1], [2]] as RudimentLevel[][]) for (let seed = 1; seed <= 12; seed++)
+    expect([bpm, meter, chosen, seed, pairs(bars(seed, chosen, meter, bpm)).filter(({ a, b }) => a.hand !== b.hand)]).toEqual([bpm, meter, chosen, seed, []]);
+});
+
+test("hard may bring a line back with the hands swapped, but never as the next line", () => {
+  let swapped = 0;
+  for (const meter of meters) for (const chosen of [[3], [1, 3], [1, 2, 3]] as RudimentLevel[][]) for (let seed = 1; seed <= 25; seed++) {
+    const same = pairs(bars(seed, chosen, meter));
+    swapped += same.length;
+    expect([meter, chosen, seed, same.filter(({ a, b, apart }) => apart < 2 || a.hand === b.hand)]).toEqual([meter, chosen, seed, []]);
+  }
+  expect(swapped).toBeGreaterThan(20);
+});
+
+test("several levels give pieces of each, and no others besides the easy ones", () => {
+  for (const meter of meters) {
+    const level = new Map(METERS[meter].cells.map((c) => [c.id, c.level]));
+    const seen = (chosen: RudimentLevel[]) => new Set(Array.from({ length: 30 }, (_, i) => createRudimentExercise({ seed: i + 1, levels: chosen, meter, measures: 8, bpm: 70 }))
+      .flat(2).flatMap((m) => m.cells.map((c) => level.get(c.id) ?? 1)));
+    expect(seen([2, 3])).toEqual(new Set([1, 2, 3]));
+    expect(seen([1, 3])).toEqual(new Set([1, 3]));
+    expect(seen([2])).toEqual(new Set([1, 2]));
+  }
 });
 
 test("both hands can follow every exercise at the chosen tempo", () => {
   for (const bpm of [60, 80, 120, 160]) every((seed, level, meter) => {
-    const hits = createRudimentExercise({ seed, level, meter, measures: 8, bpm }).flatMap((m) => m.cells.flatMap((c) => c.hits));
+    const hits = createRudimentExercise({ seed, levels: [level], meter, measures: 8, bpm }).flatMap((m) => m.cells.flatMap((c) => c.hits));
     expect([bpm, level, meter, seed, handsCanPlay(hits, bpm, level)]).toEqual([bpm, level, meter, seed, true]);
   }, 30);
 });
@@ -63,14 +91,14 @@ test("hand limits catch what a player cannot do", () => {
 });
 
 test("the same number always gives the same exercise, another number another one", () => {
-  const make = (seed: number) => createRudimentExercise({ seed, level: 3, meter: "2/4", measures: 8, bpm: 80 });
+  const make = (seed: number) => createRudimentExercise({ seed, levels: [3], meter: "2/4", measures: 8, bpm: 80 });
   expect(make(7)).toEqual(make(7));
   expect(new Set(Array.from({ length: 100 }, (_, i) => JSON.stringify(make(i + 1)))).size).toBe(100);
 });
 
 test("the exercise is a valid notebook whose measures survive the app's own layout", () => {
   every((seed, level, meter) => {
-    const note = rudimentNotebook({ seed, level, meter, measures: 8, bpm: 80 }, "Rudiments", 1);
+    const note = rudimentNotebook({ seed, levels: [level], meter, measures: 8, bpm: 80 }, "Rudiments", 1);
     expect(isNotebook(note)).toBe(true);
     const count = (n: typeof note) => n.pages.flatMap((p) => p.stamps ?? []).filter(isMusic).length;
     const laid = layoutNotebookMusic(note, { allowCrowded: true }).note;
@@ -82,7 +110,7 @@ test("the exercise is a valid notebook whose measures survive the app's own layo
 });
 
 test("notes of one beat are beamed without printing a tuplet number", () => {
-  const note = rudimentNotebook({ seed: 3, level: 1, meter: "2/4", measures: 4, bpm: 80 }, "Rudiments", 1);
+  const note = rudimentNotebook({ seed: 3, levels: [1], meter: "2/4", measures: 4, bpm: 80 }, "Rudiments", 1);
   const beams = note.pages[0].tuplets!.filter((t) => t.ratio?.actual === t.ratio?.normal);
   expect(beams.length).toBeGreaterThan(0);
   const beaming = notebookBeaming(note.pages[0], note.settings);
@@ -97,7 +125,7 @@ test("only the exact word opens the exercise window", () => {
 });
 
 test("the window can tell when the tempo leaves little room for rudiments", () => {
-  const options = { seed: 1, level: 1 as const, meter: "2/4" as const, measures: 16 as const };
+  const options = { seed: 1, levels: [1 as const], meter: "2/4" as const, measures: 16 as const };
   expect(rudimentPlainShare({ ...options, bpm: 80 })).toBeLessThan(0.4);
   expect(rudimentPlainShare({ ...options, bpm: 200 })).toBeGreaterThan(0.6);
 });

@@ -204,8 +204,9 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
   const [sticking, setSticking] = useState<{ target: PercussionTarget | null } | null>(null);
   const percussionFocus = useRef<PercussionTarget | null>(null);
   const [rudimentOpen, setRudimentOpen] = useState(false);
-  const rudimentOptions = useRef<RudimentOptions>({ seed: 1, level: 1, meter: "2/4", measures: 8, bpm: 80 });
+  const rudimentOptions = useRef<RudimentOptions>({ seed: 1, levels: [1], meter: "2/4", measures: 8, bpm: 80 });
   const rudimentCustom = useRef(false);
+  const rudimentSound = useRef(true);
   const titleBeforeEdit = useRef<string | null>(null);
   const [decision, setDecision] = useState<{ title: string; message: string; options: { label: string; action: () => void }[] } | null>(null);
   const [feedback, setFeedback] = useState("");
@@ -630,15 +631,18 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
       redoStack.current = [];
     });
   };
-  const createRudiments = (options: RudimentOptions) => {
+  const withSound = (made: StaffNotebook): StaffNotebook => ({ ...made, settings: { ...made.settings!, exerciseSound: rudimentSound.current } });
+  const createRudiments = (options: RudimentOptions, sound: boolean) => {
+    rudimentSound.current = sound;
     rudimentOptions.current = options;
     rudimentCustom.current = false;
-    openExercise(() => rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`));
+    openExercise(() => withSound(rudimentNotebook(options, `${ko ? "랜덤 루디먼트" : "Random rudiments"} ${options.seed}`)));
   };
-  const createSourceMix = (mix: RudimentSource[], options: SourceMixOptions) => {
-    rudimentOptions.current = { ...rudimentOptions.current, seed: options.seed, bpm: options.bpm, measures: options.measures as RudimentOptions["measures"] };
+  const createSourceMix = (mix: RudimentSource[], options: SourceMixOptions, levels: RudimentOptions["levels"], sound: boolean) => {
+    rudimentSound.current = sound;
+    rudimentOptions.current = { ...rudimentOptions.current, levels, seed: options.seed, bpm: options.bpm, measures: options.measures as RudimentOptions["measures"] };
     rudimentCustom.current = true;
-    openExercise(() => sourceMixNotebook(mix, options, `${ko ? "내 소스 섞기" : "My source mix"} ${options.seed}`));
+    openExercise(() => withSound(sourceMixNotebook(mix, options, `${ko ? "내 소스 섞기" : "My source mix"} ${options.seed}`)));
   };
   const deleteSavedNotebook = (saved: StaffNotebook) => Alert.alert(
     t.notes,
@@ -1736,7 +1740,7 @@ export function StaffNotebookWorkspace({ active = true, initialNotebook, keyboar
           </View>
         </View>
       </Modal>
-      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} initialCustom={rudimentCustom.current}
+      {rudimentOpen && <NotebookRudimentDialog ko={ko} initial={rudimentOptions.current} initialCustom={rudimentCustom.current} initialSound={rudimentSound.current}
         notebooks={[note, ...notebooks.filter((saved) => saved.id !== note.id)]} onPickPhoto={pickSourcePhoto}
         onClose={() => setRudimentOpen(false)} onCreate={createRudiments} onCreateCustom={createSourceMix} />}
       {keyboardDialog && <NotebookKeyboardDialog ko={ko} edit={keyboardDialog === "edit"} bindings={keyboardBindings} loaded={bindingsLoaded}

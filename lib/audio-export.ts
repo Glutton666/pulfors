@@ -251,7 +251,7 @@ async function loadEntrySamplePCMs(
 async function renderSingleEntryLoopPCM(
   entry: PracticeEntry,
   signal?: AbortSignal,
-  preparedSchedule?: ReturnType<MetronomeEngine["getScheduleInfo"]>,
+  preparedSchedule?: { ticks: TickInfo[]; durationMs: number },
   strictSamples = false,
 ): Promise<Float32Array> {
   throwIfAborted(signal);
@@ -261,7 +261,7 @@ async function renderSingleEntryLoopPCM(
   if (!info.ticks.length || info.durationMs <= 0) {
     return new Float32Array(0);
   }
-  const ticks = info.ticks as TickInfo[];
+  const ticks: TickInfo[] = info.ticks;
   const [clickPCMs, layerClickPCMs, samplePCMs] = await Promise.all([
     loadDefaultClickPCMs(signal),
     loadLayerClickPCMsForSchedule(ticks, signal),
@@ -294,7 +294,7 @@ export function getNotebookPatternSchedule(entry: PracticeEntry) {
 }
 
 export async function renderNotebookPatternPCM(entry: PracticeEntry, signal?: AbortSignal,
-  preparedSchedule?: ReturnType<MetronomeEngine["getScheduleInfo"]>) {
+  preparedSchedule?: { ticks: TickInfo[]; durationMs: number }) {
   const schedule = preparedSchedule ?? getNotebookPatternSchedule(entry);
   const releases = Object.values(entry.noteSamples ?? {}).map(retainNoteTtsFile);
   try {
