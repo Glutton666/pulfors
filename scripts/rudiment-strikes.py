@@ -2,7 +2,7 @@
 """Shape the user's own recorded strikes into drum strokes for the rudiment exercises.
 
 Needs numpy. Sources are the recordings in assets/sounds/source-takes.
-Two recordings are laid on one attack: crispSnap gives the snap, roundTap the
+Two recordings are laid on one attack: drySnap gives the snap, roundTap the
 body. Each stroke kind differs in tone and length, not only in level, and the
 left hand is a slightly lower, duller copy so that fast strokes do not sound
 like one sample repeated.
@@ -61,7 +61,7 @@ def stroke(snap, body, kind, hand):
 
 def main():
     out = Path(sys.argv[1]) if len(sys.argv) > 1 else SOUNDS / "rudiment"
-    snap, body = take(sys.argv[2] if len(sys.argv) > 2 else "crispSnap"), take(sys.argv[3] if len(sys.argv) > 3 else "roundTap")
+    snap, body = take(sys.argv[2] if len(sys.argv) > 2 else "drySnap"), take(sys.argv[3] if len(sys.argv) > 3 else "roundTap")
     out.mkdir(parents=True, exist_ok=True)
     for kind in KINDS:
         for hand in HANDS:
